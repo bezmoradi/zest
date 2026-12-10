@@ -43,6 +43,7 @@ Workflow actions are pinned by commit SHA:
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
 | `actions/download-artifact` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | v8.0.2 |
 | `bezmoradi/proctor/actions/setup-proctor` | `a5a6e051a477c5affd93fedb296d3d02114267a7` | v0.15.0 (the commit the `v0.15.0` tag points to) |
+| `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 (release workflow only) |
 
 Update a SHA and its row here together.
 
@@ -60,3 +61,23 @@ Container images are pinned by digest:
 Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. Run the specs from a shell without a controlling terminal (CI has none): the no-`--yes` specs expect no approval channel, and a terminal would let Zest prompt on it. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
 
 Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`), a `review-override` label, and branch protection requiring the `Proctor verdict` check.
+
+## Releasing
+
+Only the owner (`bezmoradi`) can release. `.github/workflows/release.yml` refuses a tag pushed by anyone else, one that isn't `vMAJOR.MINOR.PATCH` (or `-PRERELEASE`), one not on `main`, one that doesn't equal `VERSION` in `cmd/zest/version.go`, and a commit whose authoritative Proctor run on `main` (its `Proctor verdict` job) didn't pass.
+
+1. Run the release checklist first: every hand check in `docs/hand-checks.md` recorded for the commit on macOS, Linux and WSL 2, the eval gate, the mechanism register review, and Anthropic's API release notes since the last release (PRD Section 14).
+2. Set `VERSION` in `cmd/zest/version.go` to the new version (`vX.Y.Z`) and merge that to `main`. Wait for the Proctor run of that push to pass.
+3. Tag `main` and push the tag:
+
+   ```sh
+   git fetch origin && git tag -a vX.Y.Z -m "Zest X.Y.Z" origin/main && git push origin vX.Y.Z
+   ```
+
+4. The workflow waits for the Proctor verdict, builds the four archives, the notices file, `install.sh` and `SHA256SUMS` with `scripts/release.sh`, attests them, and creates a draft release. A second job checks the draft: exactly the built files, unchanged, their checksums, the tag still on the tagged commit, and each file's attestation.
+5. The `publish` job runs in the `release` environment. Configure that environment with the owner as required reviewer, so the workflow waits for your approval: look at the draft (`gh release view vX.Y.Z`), then approve the job. It publishes the draft, and the `verify` job downloads the published files and verifies each attestation again.
+
+Never move or delete a pushed tag: a failed release is fixed with a new patch version. The workflow refuses a tag that already has a release.
+
+`scripts/release.sh VERSION OUTDIR` builds the same files locally from a clean checkout; it refuses a dirty working tree and a `VERSION` that differs from `cmd/zest/version.go`. `scripts/install.sh` is a template: `scripts/release-install.sh` writes the version and the four archives' SHA-256 sums into it, and the release attaches the result.
+

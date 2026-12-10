@@ -49,6 +49,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 						return err
 					}
 				}
+				defer releaseCheckForInteractive(cmd.Context(), stdin, stdout, stderr, exitCode)()
 				code, err := runInteractive(cmd.Context(), opts, prompt, stdin, stdout, stderr, kills)
 				*exitCode = code
 				return err

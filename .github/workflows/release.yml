@@ -1,0 +1,370 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  OWNER: bezmoradi
+  TARGETS: linux-amd64 linux-arm64 darwin-amd64 darwin-arm64
+
+jobs:
+  owner:
+    name: Only the owner releases, from a version tag on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: The owner pushed the tag
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERING_ACTOR" != "$OWNER" ]; then
+            echo "::error::Only $OWNER starts a release; this run was started by $TRIGGERING_ACTOR for a push by $ACTOR."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag names VERSION on main
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
+            echo "::error::$GITHUB_REF isn't a release tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::$GITHUB_SHA isn't on main; tag a commit on main."
+            exit 1
+          fi
+          declared=$(sed -n 's/^const VERSION = "\(v[^"]*\)"$/\1/p' cmd/zest/version.go)
+          if [ "$declared" != "$TAG" ]; then
+            echo "::error::cmd/zest/version.go declares VERSION '$declared', not $TAG; bump VERSION on main and tag that commit."
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  proctor:
+    name: Proctor passed on this commit
+    needs: owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for the Proctor run that main's push of this commit started, and require its verdict to have passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT_JOB: Proctor verdict
+        run: |
+          start=$(date +%s)
+          while :; do
+            waited=$(( $(date +%s) - start ))
+            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/proctor.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f event=push -f branch=main -f per_page=100 > "$RUNNER_TEMP/runs.json"
+            run=$(jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[]
+              | select(.head_sha == $sha and .event == "push" and .head_branch == "main" and .head_repository.full_name == $repo)]
+              | max_by(.run_number) // empty' "$RUNNER_TEMP/runs.json")
+            if [ -z "$run" ]; then
+              if [ "$waited" -ge 600 ]; then
+                echo "::error::No Proctor run on main's push of $GITHUB_SHA. Tag a commit whose push to main ran Proctor (.github/workflows/proctor.yml) and passed."
+                exit 1
+              fi
+              echo "No Proctor run for $GITHUB_SHA on main yet; waiting."
+              sleep 30
+              continue
+            fi
+            id=$(printf '%s' "$run" | jq -r '.id')
+            url=$(printf '%s' "$run" | jq -r '.html_url')
+            status=$(printf '%s' "$run" | jq -r '.status')
+            conclusion=$(printf '%s' "$run" | jq -r '.conclusion // ""')
+            if [ "$status" != completed ]; then
+              if [ "$waited" -ge 5400 ]; then
+                echo "::error::Proctor's run $url for $GITHUB_SHA is still $status after $((waited / 60)) minutes; re-run this release once it has passed."
+                exit 1
+              fi
+              echo "Proctor's run $url for $GITHUB_SHA is $status; waiting."
+              sleep 60
+              continue
+            fi
+            break
+          done
+          if [ "$conclusion" != success ]; then
+            echo "::error::Proctor's run $url for $GITHUB_SHA concluded '$conclusion', not success, so this commit isn't released."
+            exit 1
+          fi
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -f per_page=100 > "$RUNNER_TEMP/jobs.json"
+          verdict=$(jq -r --arg name "$VERDICT_JOB" '[.jobs[] | select(.name == $name)] | if length == 1 then .[0].conclusion // "" else "missing" end' "$RUNNER_TEMP/jobs.json")
+          if [ "$verdict" != success ]; then
+            echo "::error::The $VERDICT_JOB job of Proctor's run $url for $GITHUB_SHA is '$verdict', not success, so this commit isn't released."
+            exit 1
+          fi
+          echo "Proctor's run $url for $GITHUB_SHA passed, its $VERDICT_JOB job included."
+
+  build:
+    needs: [owner, proctor]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the archives, the notices and install.sh
+        env:
+          VERSION: ${{ needs.owner.outputs.version }}
+        run: scripts/release.sh "$VERSION" "$RUNNER_TEMP/dist"
+      - name: Check the archives
+        env:
+          VERSION: ${{ needs.owner.outputs.version }}
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          (cd "$dist" && sha256sum --strict -c SHA256SUMS)
+          read -r -a platforms <<< "$TARGETS"
+          for target in "${platforms[@]}"; do
+            name="zest-$VERSION-$target"
+            grep -qx "[0-9a-f]\{64\}  $name.tar.gz" "$dist/SHA256SUMS"
+            check="$RUNNER_TEMP/check/$name"
+            mkdir -p "$check"
+            tar -xzf "$dist/$name.tar.gz" -C "$check" --no-same-owner
+            (cd "$check/$name" && sha256sum --strict -c SHA256SUMS && test -x zest && test -f LICENSE && test -f NOTICES.txt)
+          done
+          got=$("$RUNNER_TEMP/check/zest-$VERSION-linux-amd64/zest-$VERSION-linux-amd64/zest" version)
+          if [ "$got" != "zest v$VERSION" ]; then
+            echo "::error::The linux/amd64 zest reports '$got', not version v$VERSION."
+            exit 1
+          fi
+      - name: Check install.sh
+        env:
+          VERSION: ${{ needs.owner.outputs.version }}
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          install="$dist/install.sh"
+          grep -qx "[0-9a-f]\{64\}  install.sh" "$dist/SHA256SUMS"
+          if grep -q '@[A-Z0-9_]*@' "$install" || ! sh -n "$install" || [ "$(grep -cxF "version='$VERSION'" "$install")" != 1 ]; then
+            echo "::error::install.sh still holds a placeholder, doesn't parse, or doesn't carry version $VERSION."
+            exit 1
+          fi
+          read -r -a platforms <<< "$TARGETS"
+          for target in "${platforms[@]}"; do
+            sum=$(awk -v n="zest-$VERSION-$target.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dist/SHA256SUMS")
+            key=$(printf '%s' "$target" | tr - _)
+            if ! printf '%s\n' "$sum" | grep -Eqx '[0-9a-f]{64}' || [ "$(grep -cxF "sha256_$key='$sum'" "$install")" != 1 ]; then
+              echo "::error::install.sh doesn't carry the SHA256SUMS checksum of zest-$VERSION-$target.tar.gz."
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dist
+          path: |
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/dist/*-NOTICES.txt
+            ${{ runner.temp }}/dist/SHA256SUMS
+            ${{ runner.temp }}/dist/install.sh
+          if-no-files-found: error
+          retention-days: 1
+
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+      - name: Check the archives and install.sh against SHA256SUMS
+        run: cd "$RUNNER_TEMP/dist" && sha256sum --strict -c SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            ${{ runner.temp }}/dist/SHA256SUMS
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/dist/*-NOTICES.txt
+            ${{ runner.temp }}/dist/install.sh
+          create-storage-record: false
+
+  draft:
+    needs: [owner, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+      - name: Create a draft release with the archives, the notices, install.sh and SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.owner.outputs.version }}
+        run: |
+          [ "$TAG" = "v$VERSION" ]
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. A pushed tag is never moved or released twice; fix a failed release with a new patch version."
+            exit 1
+          fi
+          dist="$RUNNER_TEMP/dist"
+          (cd "$dist" && sha256sum --strict -c SHA256SUMS)
+          set --
+          case "$VERSION" in *-*) set -- --prerelease ;; esac
+          fence='```'
+          verify="gh attestation verify zest-$VERSION-linux-amd64.tar.gz -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref refs/tags/$TAG"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Zest $TAG for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; on Windows, use WSL 2 and the Linux build. Each archive holds \`zest\`, \`LICENSE\`, \`NOTICES.txt\` (the licences of what is built into it) and a \`SHA256SUMS\` of its files.
+
+          Install this version into \`~/.local/bin\` (or \`ZEST_INSTALL_DIR\`), without sudo, with curl, tar and sha256sum or shasum:
+
+          ${fence}sh
+          curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh
+          ${fence}
+
+          The install script checks the archive for your platform against the SHA-256 it carries and the archive's own \`SHA256SUMS\`. That catches a damaged download, not a replaced release. What ties a download to this repository's release workflow is its attestation: download the archive for your platform, then check it with a signed-in \`gh\`, for example for linux/amd64:
+
+          ${fence}sh
+          curl -fsSLO https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/zest-$VERSION-linux-amd64.tar.gz
+          $verify
+          ${fence}
+
+          To check \`install.sh\` the same way before running it, download it and run \`gh attestation verify install.sh -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref refs/tags/$TAG\`, then \`sh install.sh\`.
+
+          The archives, \`install.sh\`, \`SHA256SUMS\` and the notices carry build provenance signed keylessly with Sigstore by this repository's release workflow for $TAG, from commit $GITHUB_SHA.
+
+          SSE chunk handling and the allowlist classifier are checked by hand and by the classifier's corpus, not by automated fuzzing.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag "$@" \
+            --title "Zest $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$dist"/*.tar.gz "$dist"/*-NOTICES.txt "$dist/SHA256SUMS" "$dist/install.sh"
+
+  check-draft:
+    name: Check the draft before it is published
+    needs: [owner, draft]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dist
+          path: ${{ runner.temp }}/built
+      - name: The draft holds exactly what was built and attested, for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.owner.outputs.version }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,assets > "$RUNNER_TEMP/release.json"
+          if [ "$(jq -r '.isDraft' "$RUNNER_TEMP/release.json")" != true ]; then
+            echo "::error::The release for $TAG isn't a draft any more; it was published before it was checked."
+            exit 1
+          fi
+          expected=(SHA256SUMS install.sh "zest-$VERSION-NOTICES.txt")
+          read -r -a platforms <<< "$TARGETS"
+          for target in "${platforms[@]}"; do
+            expected+=("zest-$VERSION-$target.tar.gz")
+          done
+          want=$(printf '%s\n' "${expected[@]}" | sort)
+          got=$(jq -r '.assets[].name' "$RUNNER_TEMP/release.json" | sort)
+          if [ "$got" != "$want" ]; then
+            echo "::error::The draft's assets aren't exactly the build's: got $(printf '%s' "$got" | tr '\n' ' '), want $(printf '%s' "$want" | tr '\n' ' ')."
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/draft"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/draft"
+          for name in "${expected[@]}"; do
+            cmp "$RUNNER_TEMP/built/$name" "$RUNNER_TEMP/draft/$name"
+          done
+          (cd "$RUNNER_TEMP/draft" && sha256sum --strict -c SHA256SUMS)
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG now points at $tagged, not $GITHUB_SHA; a pushed tag is never moved."
+            exit 1
+          fi
+          for name in "${expected[@]}"; do
+            gh attestation verify "$RUNNER_TEMP/draft/$name" -R "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/$TAG"
+          done
+
+  publish:
+    name: Publish the checked draft
+    needs: check-draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::The release for $TAG isn't a draft any more."
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+  verify:
+    name: Verify the published release and its attestations
+    needs: [owner, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Download the published assets and verify each attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.owner.outputs.version }}
+        run: |
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != false ]; then
+            echo "::error::The release for $TAG isn't published."
+            exit 1
+          fi
+          dir="$RUNNER_TEMP/published"
+          mkdir "$dir"
+          cd "$dir"
+          curl -fsSLO --proto '=https' --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SHA256SUMS"
+          mapfile -t names < <(awk 'NF == 2 { print $2 }' SHA256SUMS)
+          for name in "${names[@]}"; do
+            curl -fsSLO --proto '=https' --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          sha256sum --strict -c SHA256SUMS
+          for name in SHA256SUMS "${names[@]}"; do
+            gh attestation verify "$name" -R "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/$TAG"
+          done
+          echo "Published $TAG: SHA256SUMS and ${#names[@]} more files, each with a verified attestation from this workflow."

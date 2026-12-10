@@ -47,6 +47,16 @@ Proctor reads what `script(1)` shows, but the pseudo-terminal is gone once `zest
 - Steps: in a real terminal, run `zest key set`, type a few characters, press Ctrl+C; then type at the shell prompt.
 - Expected: exit status 130, "nothing was stored", no key file, none of the typed characters shown, and the shell echoes what you type again.
 
+### HC-08: Installing a release
+
+- Steps (after the first release is published): on macOS, Linux and WSL 2, run the release's `curl -fsSL https://github.com/bezmoradi/zest/releases/download/vX.Y.Z/install.sh | sh` as an ordinary user; then run the `gh attestation verify` command from the release notes on the downloaded archive; then change one byte of a downloaded archive and run the rendered `install.sh` against it from a local web server.
+- Expected: `zest` is installed into `~/.local/bin` without sudo and `zest version` prints the release's version; the attestation check passes for `--signer-workflow bezmoradi/zest/.github/workflows/release.yml`; the changed archive is refused and nothing in `~/.local/bin` changes.
+
+### HC-09: The release check against GitHub
+
+- Steps: with a published release newer than the build, and no `ZEST_RELEASES_URL`, open `zest` in a terminal with a fresh `ZEST_HOME`, quit, and open it again; repeat with `CI=1`.
+- Expected: the first session prints the one-line notice when it ends and writes `release-check`; the second prints nothing; with `CI=1` nothing is asked. Proctor's spec 22 points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
