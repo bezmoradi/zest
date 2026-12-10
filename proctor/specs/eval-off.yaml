@@ -64,6 +64,18 @@ scenarios:
         expect:
           equal: { $.exists: true }
           matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${edit_sid}",.*"eval_off":\["edit"\].*\}' }
+      - id: ui-resume-start
+        do: zest.start
+        as: ui
+        with: { command: ui-resume, args: ["${edit_sid}"] }
+        expect: { equal: { $.started: true } }
+      - id: ui-resume-refused
+        do: zest.output
+        on: ui
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["${edit_sid}", "--eval-off", "zest --print --resume"] }
       - id: resume
         do: zest.run
         with: { command: eval-off, args: ["eo-${run.id}-edit", --continue, "Carry on with bash only for ${run.id}"] }

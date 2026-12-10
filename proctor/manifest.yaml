@@ -47,3 +47,7 @@ specifications:
     path: specs/isolation.yaml
   - id: eval-off
     path: specs/eval-off.yaml
+  - id: compaction
+    path: specs/compaction.yaml
+  - id: retry
+    path: specs/retry.yaml
