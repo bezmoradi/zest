@@ -1,0 +1,13 @@
+package ports
+
+import (
+	"context"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+type Provider interface {
+	Name() string
+	Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error)
+	Compact(ctx context.Context, req domain.Request) (domain.Response, error)
+}

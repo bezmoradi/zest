@@ -5,15 +5,76 @@ allow:
   depOnAnyVendor: false
   deepScan: false
 
+vendors:
+  cobra:  { in: [github.com/spf13/cobra, github.com/spf13/cobra/**] }
+  ansi:   { in: [github.com/charmbracelet/x/ansi, github.com/charmbracelet/x/ansi/**] }
+  x-sys:  { in: golang.org/x/sys/** }
+
 components:
-  contracts: { in: internal/core/contracts }
-  loggers:   { in: internal/adapters/loggers/** }
-  cmd:       { in: cmd/zest }
-  tools:     { in: tools/** }
+  contracts:             { in: internal/core/contracts }
+  conversation-domain:   { in: internal/core/conversation/domain }
+  conversation-ports:    { in: internal/core/conversation/ports }
+  execution-domain:      { in: internal/core/execution/domain }
+  execution-ports:       { in: internal/core/execution/ports }
+  permission-domain:     { in: internal/core/permission/domain }
+  permission-ports:      { in: internal/core/permission/ports }
+  permission-services:   { in: internal/core/permission/services/** }
+  agent-domain:          { in: internal/core/agent/domain }
+  agent-ports:           { in: internal/core/agent/ports }
+  agent-services:        { in: internal/core/agent/services/** }
+  keys-domain:           { in: internal/core/keys/domain }
+  keys-ports:            { in: internal/core/keys/ports }
+  loggers:               { in: internal/adapters/loggers/** }
+  providers:             { in: internal/adapters/providers/** }
+  shells:                { in: internal/adapters/shells/** }
+  tools-adapters:        { in: internal/adapters/tools/** }
+  sanitizers:            { in: internal/adapters/sanitizers/** }
+  keys:                  { in: internal/adapters/keys/** }
+  prompters:             { in: internal/adapters/prompters/** }
+  frontends:             { in: internal/adapters/frontends/** }
+  configs:               { in: configs/** }
+  cmd:                   { in: cmd/zest }
+  repo-tools:            { in: tools/** }
 
 deps:
+  conversation-ports:
+    mayDependOn: [conversation-domain]
+  execution-ports:
+    mayDependOn: [execution-domain]
+  permission-ports:
+    mayDependOn: [permission-domain]
+  permission-services:
+    mayDependOn: [permission-domain, permission-ports, contracts]
+  agent-domain:
+    mayDependOn: [conversation-domain, execution-domain, permission-domain]
+  agent-ports:
+    mayDependOn: [agent-domain, conversation-domain, execution-domain, permission-domain]
+  agent-services:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports, contracts]
+  keys-ports:
+    mayDependOn: [keys-domain]
+
   loggers:
     mayDependOn: [contracts]
+  providers:
+    mayDependOn: [conversation-domain, conversation-ports, keys-domain, keys-ports, contracts]
+  shells:
+    mayDependOn: [execution-domain, execution-ports, contracts]
+    canUse: [x-sys]
+  tools-adapters:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+  sanitizers:
+    mayDependOn: [contracts]
+    canUse: [ansi]
+  keys:
+    mayDependOn: [keys-domain, keys-ports]
+  prompters:
+    mayDependOn: [permission-domain, permission-ports, contracts]
+  frontends:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, contracts]
+  configs:
+    mayDependOn: [agent-domain, conversation-domain]
+
   cmd:
-    mayDependOn: [contracts, loggers]
+    mayDependOn: [contracts, conversation-domain, conversation-ports, execution-domain, execution-ports, permission-domain, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, configs]
     anyVendorDeps: true
