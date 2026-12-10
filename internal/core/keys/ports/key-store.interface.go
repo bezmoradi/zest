@@ -8,5 +8,6 @@ import (
 
 type KeyStore interface {
 	Source() string
+	Describe() string
 	Load(ctx context.Context) (domain.Key, error)
 }

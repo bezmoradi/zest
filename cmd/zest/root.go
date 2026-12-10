@@ -75,6 +75,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.cont, "continue", false, "resume the latest session for the current folder")
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode))
+	root.AddCommand(newKeyCommand(stdout, exitCode))
 	return root
 }
 

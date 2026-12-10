@@ -23,13 +23,20 @@ func (s *Store) Source() string {
 	return "env"
 }
 
+func (s *Store) Describe() string {
+	return "$" + s.varName
+}
+
 func (s *Store) Load(context.Context) (domain.Key, error) {
 	if s.varName == "" {
-		return domain.Key{}, fmt.Errorf("no environment variable is configured for the API key: %w", domain.ErrKeyMissing)
+		return domain.Key{}, domain.Missing("no environment variable is configured for the API key")
 	}
 	value, ok := os.LookupEnv(s.varName)
-	if !ok || value == "" {
-		return domain.Key{}, fmt.Errorf("environment variable %s is not set or empty: %w", s.varName, domain.ErrKeyMissing)
+	if !ok {
+		return domain.Key{}, domain.Missing(fmt.Sprintf("$%s is not set", s.varName))
+	}
+	if value == "" {
+		return domain.Key{}, domain.Missing(fmt.Sprintf("$%s is empty", s.varName))
 	}
 	key, err := domain.NewKey(value)
 	if err != nil {

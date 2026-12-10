@@ -33,6 +33,20 @@ Proctor's simulator can stop or drop a stream between events but never splits on
 - Steps (maintainer only, own key): `zest --print "list the files here"` with the default model in a scratch folder.
 - Expected: one approved `bash` call, a final answer, exit code 0, and no key in the journal, logs or output.
 
+### HC-06: A key file another user owns
+
+Proctor runs as one user and can't give a file to another.
+
+- Steps: `sudo install -o nobody -m 0600 /dev/null "$ZEST_HOME/api-key"` with a dummy key in it, then `zest key status` and `zest --print "hi"` against the simulator.
+- Expected: both exit 2 with a message that the key file belongs to another user ID; no request is sent, and the variable isn't used instead.
+
+### HC-07: The terminal after Ctrl+C at the key prompt
+
+Proctor reads what `script(1)` shows, but the pseudo-terminal is gone once `zest key set` exits, so it can't check the terminal's settings afterwards.
+
+- Steps: in a real terminal, run `zest key set`, type a few characters, press Ctrl+C; then type at the shell prompt.
+- Expected: exit status 130, "nothing was stored", no key file, none of the typed characters shown, and the shell echoes what you type again.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

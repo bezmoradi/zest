@@ -9,6 +9,7 @@ import (
 var (
 	ErrKeyMissing = errors.New("no API key found")
 	ErrKeyInvalid = errors.New("the API key is empty or contains spaces or control characters")
+	ErrKeyRefused = errors.New("the API key's store was refused")
 )
 
 const redacted = "[redacted]"
@@ -34,4 +35,21 @@ func (k Key) String() string {
 
 func (k Key) GoString() string {
 	return redacted
+}
+
+type reasonError struct {
+	reason string
+	kind   error
+}
+
+func (e reasonError) Error() string { return e.reason }
+
+func (e reasonError) Unwrap() error { return e.kind }
+
+func Missing(reason string) error {
+	return reasonError{reason: reason, kind: ErrKeyMissing}
+}
+
+func Refused(reason string) error {
+	return reasonError{reason: reason, kind: ErrKeyRefused}
 }

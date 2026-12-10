@@ -26,6 +26,7 @@ components:
   agent-services:        { in: internal/core/agent/services/** }
   keys-domain:           { in: internal/core/keys/domain }
   keys-ports:            { in: internal/core/keys/ports }
+  keys-services:         { in: internal/core/keys/services/** }
   session-domain:        { in: internal/core/session/domain }
   session-ports:         { in: internal/core/session/ports }
   session-services:      { in: internal/core/session/services/** }
@@ -61,6 +62,8 @@ deps:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports, session-domain, session-ports]
   keys-ports:
     mayDependOn: [keys-domain]
+  keys-services:
+    mayDependOn: [keys-domain, keys-ports]
   session-domain:
     mayDependOn: [conversation-domain]
   session-ports:
@@ -95,7 +98,7 @@ deps:
     canUse: [charm-ui, ansi]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]
