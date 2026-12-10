@@ -1,0 +1,128 @@
+scenarios:
+  - id: s20-round-trip
+    name: with --output jsonl every stdout line is a record the strict version 1 schema accepts, from session to one run_end, for a tool round trip under --yes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m20-${run.id} && echo out-${run.id}" } } } }
+            - { anthropic: { text: "JSONL round trip done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Round trip as JSONL for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.types[0]": session
+            "$.stdout_json.types[-1]": run_end
+            "$.stdout_json.records[0].model": claude-opus-5-5
+            "$.stdout_json.records[0].provider": anthropic
+            "$.stdout_json.records[?@.type=='user_message'].text": "Round trip as JSONL for ${run.id}"
+            "$.stdout_json.records[?@.type=='action_requested'].tool": bash
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": command
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch m20-${run.id} && echo out-${run.id}"
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].exit_code": 0
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "JSONL round trip done for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 0
+          contains: { "$.stdout_json.records[?@.type=='action_result'].output": "out-${run.id}" }
+          matches: { "$.stdout_json.records[0].root": '/.+/run/project' }
+          count:
+            $.stdout_json.records: { where: { type: usage }, is: 2 }
+          excludes: { $.stdout_json.records: proctor-dummy-key-not-a-secret }
+      - id: marker
+        do: files.read
+        with: { root: project, path: "m20-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s20-no-approval-channel
+    name: without a terminal and without --yes the JSONL records show the denial with source no-approval-channel, the call not run, and run_end with exit code 3
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m20-denied-${run.id}" } } } }
+            - { anthropic: { text: "Denied as JSONL for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl, args: ["Ask without a channel for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch m20-denied-${run.id}"
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+            "$.stdout_json.records[?@.type=='action_result'].not_run_reason": no-approval-channel
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Denied as JSONL for ${run.id}."
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 3
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m20-denied-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+
+  - id: s20-provider-error
+    name: a provider error before streaming ends the JSONL with one run_end of reason error naming the request ID, exit code 1, and no key in any record
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 401
+              headers: { request-id: "req-401j-${run.id}" }
+              json: { type: error, error: { type: authentication_error, message: invalid x-api-key } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl, args: ["Refused key as JSONL for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.types[0]": session
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": error
+            "$.stdout_json.records[-1].exit_code": 1
+          contains: { "$.stdout_json.records[-1].message": "req-401j-${run.id}" }
+          count:
+            $.stdout_json.records: { where: { type: run_end }, is: 1 }
+          none: { $.stdout_json.types: [action_requested, assistant_text] }
+          excludes: { $.stdout_json.records: proctor-dummy-key-not-a-secret }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 401 }

@@ -1,3 +1,25 @@
 specifications:
   - id: smoke
     path: specs/smoke.yaml
+  - id: print
+    path: specs/print.yaml
+  - id: tools
+    path: specs/tools.yaml
+  - id: decoding
+    path: specs/decoding.yaml
+  - id: stops
+    path: specs/stops.yaml
+  - id: streams
+    path: specs/streams.yaml
+  - id: errors
+    path: specs/errors.yaml
+  - id: processes
+    path: specs/processes.yaml
+  - id: sanitizing
+    path: specs/sanitizing.yaml
+  - id: jsonl
+    path: specs/jsonl.yaml
+  - id: limits
+    path: specs/limits.yaml
+  - id: hostile
+    path: specs/hostile.yaml

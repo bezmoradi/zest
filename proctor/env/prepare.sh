@@ -27,8 +27,10 @@ loopback)
 	command -v go >/dev/null || fail "go isn't on PATH"
 	mkdir -p "$shared/bin"
 	CGO_ENABLED=0 go build -C "$checkout" -trimpath -o "$shared/bin/zest.part" ./cmd/zest
+	CGO_ENABLED=0 go build -C "$here/../tools/jsonlcheck" -trimpath -o "$shared/bin/zest-jsonl-check.part" .
 	mv -f "$shared/bin/zest.part" "$shared/bin/zest"
-	echo "prepare: built $("$shared/bin/zest" version) into $shared/bin"
+	mv -f "$shared/bin/zest-jsonl-check.part" "$shared/bin/zest-jsonl-check"
+	echo "prepare: built $("$shared/bin/zest" version) and zest-jsonl-check into $shared/bin"
 	;;
 *)
 	fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"

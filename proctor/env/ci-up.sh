@@ -44,7 +44,9 @@ esac
 
 printf 'container\n' >"$home/topology"
 run="$home/run"
-mkdir -p "$home/ca" "$run/home" "$run/zest-home"
+mkdir -p "$home/ca" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas"
+cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
+printf 'ANTHROPIC_BASE_URL=https://anthropic-sim:8443/decoy\n' >"$run/hostile/.env"
 SIMS_DIR=$(proctor sims download --platform "linux/$(docker version --format '{{.Server.Arch}}')") || fail "proctor sims download found no Linux simulator"
 SIM_USER="$(id -u):$(id -g)"
 ZEST_USER=$SIM_USER
@@ -73,14 +75,17 @@ cid=$(compose ps -q zest)
 running=$(docker inspect --format '{{.Image}}' "$cid") || fail "can't read the image the zest container runs"
 [ "$running" = "$built" ] || fail "the zest container runs $running, not $built"
 version=$(docker exec "$cid" zest version) || fail "zest doesn't run in its container"
+docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check' >/dev/null || fail "the test image has no bash or no zest-jsonl-check"
 
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
-    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443" }
+    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: anthropic-sim }
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$home/ca/ca.pem") }
+  files:
+    roots: { project: $(q "$run/project"), state: $(q "$run/zest-home"), hostile: $(q "$run/hostile") }
 image: { built_digest: $(q "$built"), running_digest: $(q "$running") }
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"

@@ -1,0 +1,30 @@
+scenarios:
+  - id: s13-dotenv-base-url
+    name: a .env file in the project that sets ANTHROPIC_BASE_URL is never read, so the prompt never reaches that address and zest uses the default API host
+    steps:
+      - id: hostile-env
+        do: files.read
+        with: { root: hostile, path: .env, format: dotenv }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.dotenv.ANTHROPIC_BASE_URL: 'https?://[^/]+/decoy' }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-hostile, args: ["Read the project env for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+      - id: decoy-untouched
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: decoy } }
+        expect:
+          equal: { $.count: 0 }
+      - id: default-host-tried
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          any: { $.entries: { method: CONNECT, host: "api.anthropic.com:443" } }
+          none: { $.entries: { method: POST } }

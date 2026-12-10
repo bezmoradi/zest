@@ -1,0 +1,183 @@
+scenarios:
+  - id: s29-cost-budget
+    name: a reply whose usage crosses the run's cost budget runs none of its calls, gives the call one not-run (limit) result, names the budget in run_end and exits 4
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch m29-${run.id}" } }
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Spend past the budget for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 6000000
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+            "$.stdout_json.records[?@.type=='action_result'].not_run_reason": limit
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_run_cost_usd
+            "$.stdout_json.records[-1].exit_code": 4
+          at_least: { "$.stdout_json.records[?@.type=='usage'].run_cost_usd": 20 }
+          count:
+            $.stdout_json.records: { where: { type: action_result }, is: 1 }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m29-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: no-follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: s28-call-limit-mid-reply
+    name: when the tool-call limit is reached partway through a reply, the calls before it run in order and every later call gets one not-run (limit) result, and the run ends at the limit with exit code 4
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo 1 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 2 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 3 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 4 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 5 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 6 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 7 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 8 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 9 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 10 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 11 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 12 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 13 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 14 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 15 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 16 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 17 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 18 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 19 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 20 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 21 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 22 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 23 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 24 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 25 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 26 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 27 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 28 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 29 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 30 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 31 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 32 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 33 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 34 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 35 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 36 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 37 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 38 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 39 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 40 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 41 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 42 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 43 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 44 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 45 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 46 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 47 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 48 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 49 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 50 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 51 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 52 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 53 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 54 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 55 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 56 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 57 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 58 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 59 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 60 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 61 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 62 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 63 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 64 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 65 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 66 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 67 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 68 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 69 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 70 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 71 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 72 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 73 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 74 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 75 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 76 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 77 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 78 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 79 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 80 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 81 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 82 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 83 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 84 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 85 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 86 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 87 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 88 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 89 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 90 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 91 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 92 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 93 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 94 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 95 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 96 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 97 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 98 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 99 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 100 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 101 >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 102 >> m28-${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Make more calls than the limit for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_tool_calls
+            "$.stdout_json.records[-1].exit_code": 4
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 2 }
+            $.stdout_json.types: { where: { $: action_result }, is: 102 }
+      - id: limited
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: ran-in-order
+        do: files.read
+        with: { root: project, path: "m28-${run.id}", format: lines }
+        expect:
+          equal:
+            $.lines: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97", "98", "99", "100"]

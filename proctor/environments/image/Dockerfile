@@ -1,3 +1,3 @@
 FROM docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
-RUN apk add --no-cache util-linux-misc
-COPY --chmod=0555 zest /usr/local/bin/zest
+RUN apk add --no-cache bash util-linux-misc
+COPY --chmod=0555 zest zest-jsonl-check /usr/local/bin/

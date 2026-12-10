@@ -1,0 +1,97 @@
+scenarios:
+  - id: s01-print-text
+    name: zest --print prints only the final answer and sends one streamed, cached request with the bash tool, the pinned headers and the default model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Plain answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Plain answer for ${run.id}.\n" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.cache_control.type": ephemeral
+            "$.entries[0].body.system[-1].cache_control.type": ephemeral
+            "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": error
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[0].input_schema.type": object
+            "$.entries[0].body.tools[0].input_schema.properties.command.type": string
+            "$.entries[0].body.tools[0].input_schema.required": [command]
+            "$.entries[0].body.messages[0].role": user
+            "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
+            "$.entries[0].headers.anthropic-version": ["2026-10-21"]
+            "$.entries[0].headers.x-api-key": ["[redacted]"]
+          length: { "$.entries[0].body.tools": 1, "$.entries[0].body.messages": 1 }
+          contains: { "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01 }
+          absent:
+            - "$.entries[0].body.temperature"
+            - "$.entries[0].body.top_p"
+            - "$.entries[0].body.top_k"
+            - "$.entries[0].body.tool_choice"
+            - "$.entries[0].headers.authorization"
+      - id: log
+        do: files.read
+        with: { root: state, path: logs/zest.log }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          excludes: { $.text: [proctor-dummy-key-not-a-secret, "Say hello for ${run.id}", "Plain answer for ${run.id}"] }
+
+  - id: s01-model-flag
+    name: --model chooses the model the request names
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Fable answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--model, claude-fable-5-2, "Which model for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Fable answer for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.model": claude-fable-5-2
+            "$.entries[0].body.messages[0].content[0].text": "Which model for ${run.id}"
+
+  - id: cli05-usage-error
+    name: an invalid --output value is a usage error, exit code 2, and sends nothing to the model
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--output, xml, "Never sent ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

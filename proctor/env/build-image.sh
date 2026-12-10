@@ -17,6 +17,7 @@ arch=$(docker version --format '{{.Server.Arch}}') || fail "can't ask Docker whi
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$checkout" -trimpath -o "$ctx/zest" ./cmd/zest
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/jsonlcheck" -trimpath -o "$ctx/zest-jsonl-check" .
 cp "$here/../environments/image/Dockerfile" "$ctx/Dockerfile"
 docker build --quiet --tag "$tag" "$ctx" >/dev/null
 docker image inspect --format '{{.Id}}' "$tag"

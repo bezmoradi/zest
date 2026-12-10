@@ -3,3 +3,6 @@ routes:
   - id: messages
     match: { method: POST, path: /v1/messages }
     respond: { anthropic: { text: Hello from the Anthropic simulator. } }
+  - id: decoy
+    match: { method: POST, path: /decoy/v1/messages }
+    respond: { anthropic: { text: Hello from the decoy base URL. } }

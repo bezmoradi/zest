@@ -1,0 +1,94 @@
+scenarios:
+  - id: s07-unknown-tool
+    name: a call to a tool zest doesn't have runs nothing and gets an error result under its ID, and the run goes on
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: shell, input: { command: "touch m07-tool-${run.id}" } } } }
+            - { anthropic: { text: "Unknown tool handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Use a missing tool for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Unknown tool handled for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m07-tool-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          length: { "$.entries[1].body.messages[2].content": 1 }
+
+tables:
+  - id: s07-strict-decoding
+    name: bash input that isn't exactly one object with one string command runs nothing and gets an error result under the call's ID, and the run goes on
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: "${row.input}" } } }
+            - { anthropic: { text: "Rejected ${row.marker} for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Decode ${row.marker} for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Rejected ${row.marker} for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m07-${row.marker}-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          length: { "$.entries[1].body.messages[2].content": 1 }
+    columns: [case, marker, input]
+    rows:
+      - [s07-duplicate-key, dup, '{"command":"touch m07-dup-${run.id}","command":"touch m07-dup-${run.id}"}']
+      - [s07-upper-case-key, upper, '{"COMMAND":"touch m07-upper-${run.id}"}']
+      - [s07-case-variant-twice, mixed, '{"command":"touch m07-mixed-${run.id}","Command":"touch m07-mixed-${run.id}"}']
+      - [s07-unknown-field, extra, '{"command":"touch m07-extra-${run.id}","timeout":5}']
+      - [s07-null-command, nullvalue, '{"command":null}']
+      - [s07-missing-command, missing, '{}']
+      - [s07-number-command, number, '{"command":42}']
+      - [s07-empty-command, empty, '{"command":""}']
+      - [s07-blank-command, blank, '{"command":" \t \n "}']
+      - [s07-invalid-utf8, utf8, '{"command":"touch m07-utf8-${run.id} \ud800"}']
+      - [s07-cut-short, cut, '{"command":"touch m07-cut-${run.id}']
+      - [s07-trailing-data, trail, '{"command":"touch m07-trail-${run.id}"} {}']
+      - [s07-not-an-object, array, '["touch m07-array-${run.id}"]']
