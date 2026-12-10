@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shlex
 import tempfile
 import time
@@ -22,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_BLOCKED_HOSTS = ("github.com", "huggingface.co", "www.tbench.ai")
 SIDECAR = "harbor-docker-egress-control-sidecar"
 ARCHES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
+SWITCH_NAME = re.compile(r"[a-z][a-z0-9-]{0,63}")
 
 
 class AnswerSourceReachableError(RuntimeError):
@@ -51,6 +53,7 @@ class ZestAgent(BaseInstalledAgent):
         blocked_hosts: list[str] | str | None = None,
         zest_commit: str | None = None,
         ca_file: str | None = None,
+        eval_off: list[str] | str | None = None,
         **kwargs,
     ):
         if not binaries_dir:
@@ -68,6 +71,12 @@ class ZestAgent(BaseInstalledAgent):
         self._ca_file = Path(ca_file).expanduser().resolve() if ca_file else None
         if self._ca_file is not None and not self._ca_file.is_file():
             raise ValueError(f"ca_file {self._ca_file} is not a file")
+        if isinstance(eval_off, str):
+            eval_off = [n for n in eval_off.split(",") if n]
+        for name in eval_off or []:
+            if not SWITCH_NAME.fullmatch(name):
+                raise ValueError(f"eval_off: {name!r} is not a mechanism name")
+        self._eval_off = sorted(set(eval_off or []))
         super().__init__(logs_dir, *args, **kwargs)
 
     @staticmethod
@@ -188,6 +197,7 @@ class ZestAgent(BaseInstalledAgent):
             "ZEST_EVAL_LOG_DIR": str(self.environment_logs_dir),
             "ZEST_EVAL_TOKEN_CAP": str(self._token_cap),
             "ZEST_EVAL_MODEL": model,
+            "ZEST_EVAL_SWITCHES": " ".join(self._eval_off),
         }
         base_url = os.environ.get(BASE_URL_VARIABLE)
         if base_url:
@@ -232,4 +242,4 @@ class ZestAgent(BaseInstalledAgent):
         context.n_cache_tokens = totals["cache_read"]
         context.n_output_tokens = totals["output"]
         context.cost_usd = cost
-        context.metadata = {**(context.metadata or {}), "zest_run_end": run_end, "zest_tokens": totals}
+        context.metadata = {**(context.metadata or {}), "zest_run_end": run_end, "zest_tokens": totals, "zest_eval_off": self._eval_off}

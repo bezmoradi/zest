@@ -23,6 +23,7 @@ type Header struct {
 	ZestVersion   string
 	System        string
 	Tools         []conversation.ToolSpec
+	EvalOff       []string
 }
 
 type Loaded struct {

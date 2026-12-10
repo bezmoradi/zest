@@ -87,7 +87,9 @@ def main() -> None:
     parser.add_argument("--trials", type=int)
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--ca-file", type=Path)
+    parser.add_argument("--eval-off", action="append", default=[], metavar="NAME")
     args = parser.parse_args()
+    eval_off = sorted(set(args.eval_off))
 
     taskset = json.loads(args.taskset.read_text(encoding="utf-8"))
     trials = args.trials or taskset["trials"]
@@ -133,7 +135,7 @@ def main() -> None:
         )
         dataset_paths.append(str(bench_dir))
 
-    kwargs = {"binaries_dir": str(args.binaries_dir.resolve()), "zest_commit": args.zest_commit}
+    kwargs = {"binaries_dir": str(args.binaries_dir.resolve()), "zest_commit": args.zest_commit, "eval_off": eval_off}
     if args.ca_file:
         kwargs["ca_file"] = str(args.ca_file.resolve())
     job = {
@@ -154,6 +156,7 @@ def main() -> None:
     manifest["trials"] = trials
     manifest["model"] = args.model
     manifest["api_host"] = args.api_host
+    manifest["eval_off"] = eval_off
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (out / "job.json").write_text(json.dumps(job, indent=2) + "\n", encoding="utf-8")
     print(f"prepare: {len(manifest['tasks'])} task(s) x {trials} trial(s) in {tasks_root}")

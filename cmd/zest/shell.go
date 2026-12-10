@@ -31,6 +31,10 @@ func newShell(ctx context.Context, cfg configs.Config, root string, kills *killS
 }
 
 func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) (agentports.ToolRegistry, error) {
+	return newEvalTools(cfg, root, sh, sanitizer, evalOff{})
+}
+
+func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	tool := bash.New(bash.Config{
 		Runner:         sh.runner,
@@ -43,6 +47,9 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 	})
 	if err := registry.Register(tool); err != nil {
 		return nil, err
+	}
+	if !off.keeps(switchEdit) {
+		return registry, nil
 	}
 	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
 		return nil, err

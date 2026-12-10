@@ -4,6 +4,8 @@ dir=${ZEST_EVAL_DIR:?}
 logs=${ZEST_EVAL_LOG_DIR:?}
 cap=${ZEST_EVAL_TOKEN_CAP:?}
 model=${ZEST_EVAL_MODEL:?}
+switches=${ZEST_EVAL_SWITCHES:-}
+unset ZEST_EVAL_SWITCHES
 key_file="$dir/key"
 if [ ! -r "$key_file" ]; then
 	echo "zest-eval: the key file is missing" >&2
@@ -16,12 +18,22 @@ work=$(mktemp -d /tmp/zest-eval.XXXXXX)
 ZEST_HOME="$work/zest-home"
 export ZEST_HOME
 mkdir -p "$ZEST_HOME"
-set --
+awk_mode=
 if awk -W version 2>&1 | grep -q mawk; then
-	set -- -W interactive
+	awk_mode=interactive
 fi
+set --
+for name in $switches; do
+	set -- "$@" --eval-off "$name"
+done
 date +%s >"$logs/zest.started"
-sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$work/pid" "$dir/zest" --print --yes --output jsonl --model "$model" <"$dir/instruction.txt" 2>"$logs/zest.stderr" |
-	awk "$@" -v cap="$cap" -v pidfile="$work/pid" -v capfile="$logs/token-cap.json" -f "$dir/cap.awk" >"$logs/zest.jsonl"
+sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$work/pid" "$dir/zest" --print --yes --output jsonl --model "$model" "$@" <"$dir/instruction.txt" 2>"$logs/zest.stderr" |
+	awk ${awk_mode:+-W "$awk_mode"} -v cap="$cap" -v pidfile="$work/pid" -v capfile="$logs/token-cap.json" -f "$dir/cap.awk" >"$logs/zest.jsonl"
 date +%s >"$logs/zest.finished"
+for journal in "$ZEST_HOME"/sessions/*.jsonl; do
+	if [ -f "$journal" ]; then
+		head -n 1 "$journal" >"$logs/journal-header.json"
+	fi
+	break
+done
 exit 0

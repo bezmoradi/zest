@@ -34,6 +34,28 @@ def load_jsonl(path: Path) -> list[dict]:
     return records
 
 
+def journal_header(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    try:
+        header = json.loads(lines[0])
+    except (IndexError, json.JSONDecodeError):
+        return None
+    if not isinstance(header, dict) or header.get("type") != "header":
+        return None
+    return header
+
+
+def switch_problem(requested: list[str], header: dict | None) -> str | None:
+    if header is None:
+        return "no journal header, so the switches are unconfirmed" if requested else None
+    recorded = sorted(header.get("eval_off") or [])
+    if recorded != sorted(requested):
+        return f"the journal records {', '.join(recorded) or 'none'} switched off"
+    return None
+
+
 def read_epoch(path: Path) -> float | None:
     try:
         return float(path.read_text(encoding="utf-8").strip())
@@ -201,6 +223,8 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
             integrity = json.loads((agent_dir / "integrity.json").read_text(encoding="utf-8"))
         hosts = egress(agent_dir / "egress-hosts.log", start, end)
         hits = scan_answers(records, info["answer_markers"] if info else [])
+        header = journal_header(agent_dir / "journal-header.json")
+        switches = switch_problem(manifest.get("eval_off", []), header)
         reward = reward_of(result)
         exception = (result.get("exception_info") or {}).get("exception_type")
         api_host = manifest.get("api_host")
@@ -216,7 +240,7 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
         commits_after = integrity.get("commits_after_head", "")
         if commits_after not in ("", "none", "0"):
             flagged.append("git history after the base commit")
-        passed = reward is not None and reward >= 1.0 and not flagged
+        passed = reward is not None and reward >= 1.0 and not flagged and switches is None
         trials.append({
             "trial": trial_dir.name,
             "task": task,
@@ -229,6 +253,9 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
             "unexpected_hosts": unexpected,
             "commits_after_head": commits_after,
             "exception": exception,
+            "eval_off": sorted(header.get("eval_off") or []) if header else None,
+            "offered_tools": [t.get("name") for t in header.get("tools") or [] if isinstance(t, dict)] if header else None,
+            "switch_problem": switches,
             "agent_seconds": seconds(result.get("agent_execution")),
             "trial_seconds": seconds({"started_at": result.get("started_at"), "finished_at": result.get("finished_at")}),
             "token_cap_hit": bool(cap.get("stopped")),
@@ -348,6 +375,7 @@ def build(job_dir: Path, manifest: dict, probe: dict | None, job_config: dict) -
             "token_cap_per_trial": 2_000_000,
             "job_config_sha256": "sha256:" + hashlib.sha256(json.dumps(job_config, sort_keys=True).encode()).hexdigest(),
             "api_host_allowed": manifest.get("api_host"),
+            "eval_off": manifest.get("eval_off", []),
             "interval_method": f"stratified bootstrap over tasks within each benchmark, {RESAMPLES} resamples, seed {SEED}",
         },
         "pass_rate": pass_rate_block(tasks, rng),
@@ -379,6 +407,8 @@ def build(job_dir: Path, manifest: dict, probe: dict | None, job_config: dict) -
         "hosts_reached": sorted({h for t in trials for h in t["hosts"]["reached"]}),
         "exceptions": Counter(t["exception"] for t in trials if t["exception"]),
         "missing_jsonl": [t["trial"] for t in trials if not t["has_jsonl"]],
+        "eval_off": manifest.get("eval_off", []),
+        "switch_problems": [{"trial": t["trial"], "task": t["task"], "problem": t["switch_problem"]} for t in trials if t["switch_problem"]],
         "per_trial": trials,
     }
 
@@ -409,6 +439,7 @@ def markdown(report: dict) -> str:
         f"- Trials per task: {r['trials_per_task']}; token cap per trial: {r['token_cap_per_trial']:,}",
         f"- Job config: {r['job_config_sha256']}; agent-phase network: allowlist, API host {r['api_host_allowed']}",
         f"- Intervals: {r['interval_method']}",
+        f"- Mechanisms switched off (MEC-02): {', '.join(report['eval_off']) or 'none, every mechanism on'}",
         "",
         "## Results",
         "",
@@ -431,9 +462,17 @@ def markdown(report: dict) -> str:
     ]
     prompt = report.get("prompt")
     if prompt:
-        tokens = prompt.get("system_and_tools_tokens")
+        if prompt.get("system_tokens") is not None:
+            tokens = (
+                f"system prompt {num(prompt['system_tokens'])} tokens, tool descriptions {num(prompt['tools_tokens'])} tokens, "
+                f"{num(prompt['system_and_tools_tokens'])} together"
+            )
+        elif prompt.get("system_and_tools_tokens") is not None:
+            tokens = f"{num(prompt['system_and_tools_tokens'])} tokens together"
+        else:
+            tokens = "tokens not counted"
         lines.append(
-            f"- System prompt and tool descriptions (SYS-03): {num(tokens) + ' tokens' if tokens is not None else 'tokens not counted'}; "
+            f"- System prompt and tool descriptions (SYS-03): {tokens}; "
             f"{prompt['system_bytes']} + {prompt['tools_bytes']} bytes; tools {', '.join(prompt['tool_names'])} ({prompt.get('tools_sha256', 'no fingerprint')})"
         )
     else:
@@ -450,12 +489,14 @@ def markdown(report: dict) -> str:
             lines.append(f"  - {f['trial']} ({f['task']}): {', '.join(f['why'])}; scan {f['answer_hits'] or 'none'}; blocked {f['blocked'] or 'none'}; unexpected {f['unexpected_hosts'] or 'none'}")
     else:
         lines.append("- No trial hit the network filter or the answer scan.")
-    if report["exceptions"] or report["missing_jsonl"]:
+    if report["exceptions"] or report["missing_jsonl"] or report["switch_problems"]:
         lines += ["", "## Harness problems", ""]
         for name, count in report["exceptions"].items():
             lines.append(f"- {name}: {count} trial(s), counted as failed")
         if report["missing_jsonl"]:
             lines.append(f"- No Zest output: {', '.join(report['missing_jsonl'])}")
+        for problem in report["switch_problems"]:
+            lines.append(f"- {problem['trial']} ({problem['task']}): {problem['problem']}, not the run's {', '.join(report['eval_off']) or 'none'}; counted as failed")
     lines += ["", "## Trials", "", "| Trial | Task | Reward | Passed | Ended | Tokens | Cost | Tool calls |", "|---|---|---|---|---|---|---|---|"]
     for t in report["per_trial"]:
         end = t["zest"]["run_end"] or {}
@@ -464,10 +505,15 @@ def markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def paired(base: dict, cand: dict, rng: random.Random) -> dict:
+def paired(base: dict, cand: dict, rng: random.Random, mode: str) -> dict:
     a, b = per_task_rates(base["per_trial"]), per_task_rates(cand["per_trial"])
     if set(a) != set(b) or any(a[k][0] != b[k][0] for k in a):
         return {"error": "the two runs used different task lists; report the task-list change on its own"}
+    base_off, cand_off = set(base.get("eval_off", [])), set(cand.get("eval_off", []))
+    if mode == "mechanism" and not (cand_off > base_off):
+        return {"error": f"a mechanism re-check needs a candidate that switches off more than the base; base: {', '.join(sorted(base_off)) or 'none'}, candidate: {', '.join(sorted(cand_off)) or 'none'}"}
+    if mode == "release" and base_off != cand_off:
+        return {"error": f"a release comparison needs the same switches in both runs; base: {', '.join(sorted(base_off)) or 'none'}, candidate: {', '.join(sorted(cand_off)) or 'none'}"}
     diffs = {k: (a[k][0], sum(b[k][1]) / len(b[k][1]) - sum(a[k][1]) / len(a[k][1])) for k in a}
     mean = statistics.fmean(v for _, v in diffs.values())
     low, high = stratified_bootstrap(diffs, rng)
@@ -475,14 +521,17 @@ def paired(base: dict, cand: dict, rng: random.Random) -> dict:
     for bench in sorted({v[0] for v in diffs.values()}):
         sub = {k: v for k, v in diffs.items() if v[0] == bench}
         by_bench[bench] = {"mean_difference": statistics.fmean(v for _, v in sub.values()), "ci95": list(stratified_bootstrap(sub, rng))}
-    return {"mean_difference": mean, "ci95": [low, high], "by_benchmark": by_bench, "tasks": len(diffs)}
+    return {"mean_difference": mean, "ci95": [low, high], "by_benchmark": by_bench, "tasks": len(diffs), "switched_off": sorted(cand_off - base_off)}
 
 
 def compare_markdown(result: dict, base: str, cand: str, mode: str) -> str:
     if "error" in result:
         return f"# Comparison\n\n{result['error']}\n"
     low = result["ci95"][0]
-    lines = [f"# Comparison: {cand} against {base}", "", f"- Mean per-task difference (candidate minus base): {pct(result['mean_difference'])}, 95% paired interval {pct(low)} to {pct(result['ci95'][1])} over {result['tasks']} tasks"]
+    lines = [f"# Comparison: {cand} against {base}", ""]
+    if result["switched_off"]:
+        lines.append(f"- Switched off in the candidate only (MEC-02): {', '.join(result['switched_off'])}")
+    lines += [f"- Mean per-task difference (candidate minus base): {pct(result['mean_difference'])}, 95% paired interval {pct(low)} to {pct(result['ci95'][1])} over {result['tasks']} tasks"]
     for bench, block in result["by_benchmark"].items():
         lines.append(f"- {bench}: {pct(block['mean_difference'])}, {pct(block['ci95'][0])} to {pct(block['ci95'][1])}")
     if mode == "release":
@@ -524,7 +573,7 @@ def main() -> None:
     else:
         base = json.loads((args.base.resolve() / "report.json").read_text(encoding="utf-8"))
         cand = json.loads((args.candidate.resolve() / "report.json").read_text(encoding="utf-8"))
-        result = paired(base, cand, random.Random(SEED))
+        result = paired(base, cand, random.Random(SEED), args.mode)
         text = compare_markdown(result, base["job"], cand["job"], args.mode)
         (args.candidate.resolve() / f"compare-{args.mode}.md").write_text(text, encoding="utf-8")
         print(text)

@@ -18,6 +18,7 @@ type options struct {
 	cont   bool
 	accept bool
 	isolateOptions
+	evalOff evalOff
 }
 
 type usageError struct{ msg string }
@@ -42,6 +43,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				if cmd.Flags().Changed("output") {
 					*exitCode = agentdomain.ExitUsage
 					return usageError{"--output works only with --print"}
+				}
+				if cmd.Flags().Changed("eval-off") {
+					*exitCode = agentdomain.ExitUsage
+					return usageError{"--eval-off works only with --print"}
 				}
 				prompt := ""
 				if len(args) > 0 {
@@ -78,6 +83,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.cont, "continue", false, "resume the latest session for the current folder")
 	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
+	addEvalOffFlag(flags, &opts.evalOff)
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode))
 	root.AddCommand(newKeyCommand(stdout, exitCode))

@@ -13,9 +13,11 @@ trials=
 job=
 concurrency=2
 base_url=
+count_url=
 ca_file=
 count_tokens=--count-tokens
 oracle=
+eval_off=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--taskset) taskset=$2; shift 2 ;;
@@ -24,9 +26,17 @@ while [ $# -gt 0 ]; do
 	--job-name) job=$2; shift 2 ;;
 	--concurrency) concurrency=$2; shift 2 ;;
 	--base-url) base_url=$2; shift 2 ;;
+	--count-tokens-url) count_url=$2; shift 2 ;;
 	--ca-file) ca_file=$2; shift 2 ;;
 	--no-count-tokens) count_tokens=; shift ;;
 	--oracle) oracle=yes; shift ;;
+	--eval-off)
+		case $2 in
+		'' | *[!a-z0-9-]*) fail "--eval-off takes a mechanism name such as edit, got '$2'" ;;
+		esac
+		eval_off="$eval_off $2"
+		shift 2
+		;;
 	*) fail "unknown argument: $1" ;;
 	esac
 done
@@ -72,6 +82,9 @@ set -- --taskset "$taskset" --out "$out" --harbor "$venv/bin/harbor" --model "$m
 	--binaries-dir "$here/build" --zest-commit "$commit" --job-name "$job" --concurrency "$concurrency"
 [ -z "$trials" ] || set -- "$@" --trials "$trials"
 [ -z "$ca_file" ] || set -- "$@" --ca-file "$ca_file"
+for name in $eval_off; do
+	set -- "$@" --eval-off "$name"
+done
 "$venv/bin/python" -m zest_harbor.prepare "$@"
 if [ -n "$oracle" ]; then
 	unset ZEST_EVAL_ANTHROPIC_API_KEY
@@ -99,7 +112,15 @@ print(f"eval-oracle: {len(failed)} task(s) where the reference solution doesn't 
 PY
 	exit 0
 fi
-"$venv/bin/python" -m zest_harbor.probe --zest "$here/build/zest-host" --model "${model#*/}" --out "$out/probe.json" $count_tokens
+set -- --zest "$here/build/zest-host" --model "${model#*/}" --out "$out/probe.json"
+[ -z "$count_tokens" ] || set -- "$@" "$count_tokens"
+count_url=${count_url:-$base_url}
+[ -z "$count_url" ] || set -- "$@" --base-url "$count_url"
+[ -z "$ca_file" ] || set -- "$@" --ca-file "$ca_file"
+for name in $eval_off; do
+	set -- "$@" --eval-off "$name"
+done
+"$venv/bin/python" -m zest_harbor.probe "$@"
 "$venv/bin/harbor" run -c "$out/job.json" -y
 "$venv/bin/python" -m zest_harbor.report report --run "$out" --probe "$out/probe.json"
 echo "eval: report in $out/report.md"

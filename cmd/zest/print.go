@@ -64,6 +64,10 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
+	off, err := settleEvalOff(opts.evalOff, resuming, old.header, stderr)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -76,7 +80,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	tools, err := newTools(cfg, root, shell, sanitizer)
+	tools, err := newEvalTools(cfg, root, shell, sanitizer, off)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -112,6 +116,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 			ShellPath:     shell.info.Path,
 			ShellVersion:  shell.info.Version,
 			ZestVersion:   VERSION,
+			EvalOff:       off.names,
 			System: agentdomain.SystemPrompt(agentdomain.PromptFacts{
 				OS:             promptOS(opts.isolateOptions),
 				ShellPath:      shell.info.Path,
@@ -168,7 +173,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		Tools:                 header.Tools,
 		History:               state.History,
 		AskAgain:              state.Unknown,
-		Instructions:          projectInstructions(ctx, root, len(state.History) == 0, sink),
+		Instructions:          projectInstructions(ctx, root, len(state.History) == 0 && off.keeps(switchAgentsMD), sink),
 		AcceptEdits:           state.AcceptEdits,
 		AcceptEditsFlag:       opts.accept,
 	})

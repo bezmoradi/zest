@@ -81,6 +81,10 @@ Proctor can't stop Zest between `edit_writing` and `tool_completed`, so this use
 - Steps: in a scratch git repository, `ln -s .git dotgit`; run `zest --print --accept-edits --output jsonl` with a reply that creates `dotgit/hooks/post-checkout`.
 - Expected: the `action_requested` record has `location: "protected"`, the edit is denied as `no-approval-channel`, Zest exits 3 and no hook is written.
 
+## Container isolation checks
+
+These cover what `proctor/specs/isolation.yaml` can't: it runs on one machine with Docker Desktop, and it can't mount a filesystem or crash Zest mid-command and drive the recovery prompt. See [isolation.md](reference/isolation.md).
+
 ### HC-14: Start time per call (ISO-07)
 
 - Steps: on Docker on Linux, on rootless Podman on Linux, and on Docker Desktop on macOS, run ten times `time docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --init --log-driver none --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777 --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=$PWD,bind-recursive=disabled" --workdir "$PWD" --entrypoint bash debian:bookworm-slim -c true` (Podman: `podman`, `--userns=keep-id` instead of `--user`, `bind-nonrecursive` instead of `bind-recursive=disabled`).
@@ -108,18 +112,23 @@ Podman isn't installed where the specs run, so its paths were built from its doc
 - Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
 - Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. `zest --print --isolate --continue` doesn't look for the container until `cmd/zest/journal.go` passes the container-aware inspector.
 
+## Eval checks
+
 ### HC-19: The eval pipeline against the fake model (Section 11.3)
 
 Proctor doesn't run Harbor, so the eval adapter and report are checked by their own self-test.
 
 - Steps: with Docker Desktop running and the eval virtual environment set up as `docs/evals.md` says, run `ZEST_EVAL_VENV="$HOME/.local/share/zest-evals/venv" make eval-selftest`.
-- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials and reaches only the simulator's host; the second pass stops at the third reply, the one that crosses 2,000,000 input tokens.
+- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials, reaches only the simulator's host and reports the simulator's token counts; the second pass, with `--eval-off edit`, offers only `bash`, records the switch in the journal header and the report, and passes; the third pass stops at the third reply, the one that crosses 2,000,000 input tokens.
+
+### HC-20: Counting the prompt with the real endpoint (SYS-03)
+
+The self-test's simulator answers `count_tokens` with fixed numbers, so it shows the probe's arithmetic and wiring, not that Anthropic's endpoint accepts the probe's requests (system blocks with `cache_control`, Zest's tool schemas) or that the counts are plausible. Only the maintainer runs it, with the eval key; `count_tokens` is free, but it needs a real key.
+
+- Steps: `make eval-build`; then, with `ZEST_EVAL_ANTHROPIC_API_KEY` set, run `PYTHONPATH=evals "$ZEST_EVAL_VENV/bin/python" -m zest_harbor.probe --zest evals/build/zest-host --model claude-opus-5-5 --out /tmp/probe-on.json --count-tokens`, and the same with `--eval-off edit --out /tmp/probe-off.json`.
+- Expected: both exit 0 and print a positive token count for the system prompt and for the tools; the system prompt's count is the same in both, the tools' count is smaller with `--eval-off edit`, and `tool_names` in `probe-off.json` is `["bash"]`. The first real `make eval` does the same, and its report shows the counts.
 
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
-
-## Container isolation checks
-
-These cover what `proctor/specs/isolation.yaml` can't: it runs on one machine with Docker Desktop, and it can't mount a filesystem or crash Zest mid-command and drive the recovery prompt. See [isolation.md](reference/isolation.md).

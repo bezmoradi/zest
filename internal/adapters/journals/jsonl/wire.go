@@ -13,6 +13,7 @@ type wireHeader struct {
 	ZestVersion   string     `json:"zest_version"`
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`
+	EvalOff       []string   `json:"eval_off,omitzero"`
 }
 
 type wireTool struct {

@@ -140,6 +140,9 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		System:        h.System,
 		Tools:         []wireTool{},
 	}
+	if len(h.EvalOff) > 0 {
+		w.EvalOff = h.EvalOff
+	}
 	for _, t := range h.Tools {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
@@ -185,6 +188,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		ShellVersion:  w.ShellVersion,
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
+		EvalOff:       w.EvalOff,
 	}
 	for _, t := range w.Tools {
 		native, ok := nativeByName[t.Native]

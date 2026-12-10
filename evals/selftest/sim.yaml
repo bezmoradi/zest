@@ -13,3 +13,15 @@ routes:
       anthropic:
         text: I created /app/hello.txt.
         usage: { input_tokens: 2300, output_tokens: 12 }
+  - id: count_with_edit
+    match: { method: POST, path: /v1/messages/count_tokens, headers: { x-api-key: proctor-dummy-key-not-a-secret }, body_paths: { "$.tools[*].name": edit } }
+    respond: { json: { input_tokens: 3010 } }
+  - id: count_with_bash
+    match: { method: POST, path: /v1/messages/count_tokens, headers: { x-api-key: proctor-dummy-key-not-a-secret }, body_paths: { "$.tools[*].name": bash } }
+    respond: { json: { input_tokens: 2010 } }
+  - id: count_with_system
+    match: { method: POST, path: /v1/messages/count_tokens, headers: { x-api-key: proctor-dummy-key-not-a-secret }, body_paths: { "$.system[0].type": text } }
+    respond: { json: { input_tokens: 1210 } }
+  - id: count_bare
+    match: { method: POST, path: /v1/messages/count_tokens, headers: { x-api-key: proctor-dummy-key-not-a-secret } }
+    respond: { json: { input_tokens: 10 } }
