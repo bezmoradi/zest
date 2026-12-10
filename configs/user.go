@@ -26,6 +26,7 @@ const (
 type User struct {
 	Allow           []permission.Entry
 	CompactAtTokens int
+	Theme           string
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -105,8 +106,8 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if len(doc) == 0 {
 		return User{}, nil
 	}
-	if key, ok := unknownKey(doc, "schema_version", "context", "permissions"); ok {
-		return User{}, userError(path, "unknown key %q; this version of Zest accepts only schema_version, [context] compact_at_tokens and [permissions] allow", key)
+	if key, ok := unknownKey(doc, "schema_version", "context", "permissions", "ui"); ok {
+		return User{}, userError(path, "unknown key %q; this version of Zest accepts only schema_version, [context] compact_at_tokens, [permissions] allow and [ui] theme", key)
 	}
 	version, ok := doc["schema_version"]
 	if !ok {
@@ -119,9 +120,13 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
+	theme, err := decodeUI(path, doc)
+	if err != nil {
+		return User{}, err
+	}
 	raw, ok := doc["permissions"]
 	if !ok {
-		return User{CompactAtTokens: compactAt}, nil
+		return User{CompactAtTokens: compactAt, Theme: theme}, nil
 	}
 	perms, ok := raw.(map[string]any)
 	if !ok {
@@ -132,13 +137,13 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	}
 	rawAllow, ok := perms["allow"]
 	if !ok {
-		return User{CompactAtTokens: compactAt}, nil
+		return User{CompactAtTokens: compactAt, Theme: theme}, nil
 	}
 	list, ok := rawAllow.([]any)
 	if !ok {
 		return User{}, userError(path, "permissions.allow must be an array of entries")
 	}
-	user := User{Allow: make([]permission.Entry, 0, len(list)), CompactAtTokens: compactAt}
+	user := User{Allow: make([]permission.Entry, 0, len(list)), CompactAtTokens: compactAt, Theme: theme}
 	for i, item := range list {
 		entry, err := decodeEntry(item)
 		if err != nil {
@@ -170,6 +175,41 @@ func decodeContext(path string, doc map[string]any) (int, error) {
 		return 0, userError(path, "context.compact_at_tokens must be a whole number of tokens from %d to %d, got %v", MinCompactAtTokens, maxCompactAtTokens, value)
 	}
 	return int(n), nil
+}
+
+func decodeUI(path string, doc map[string]any) (string, error) {
+	raw, ok := doc["ui"]
+	if !ok {
+		return "", nil
+	}
+	table, ok := raw.(map[string]any)
+	if !ok {
+		return "", userError(path, "ui must be a table")
+	}
+	if key, ok := unknownKey(table, "theme"); ok {
+		return "", userError(path, "unknown key %q in [ui]; only theme is accepted", key)
+	}
+	value, ok := table["theme"]
+	if !ok {
+		return "", nil
+	}
+	name, isString := value.(string)
+	if !isString || !ValidThemeName(name) {
+		return "", userError(path, "ui.theme must be a theme name of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit, got %v", value)
+	}
+	return name, nil
+}
+
+func ValidThemeName(name string) bool {
+	if name == "" || len(name) > 64 || name[0] == '-' {
+		return false
+	}
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func unknownKey(table map[string]any, allowed ...string) (string, bool) {

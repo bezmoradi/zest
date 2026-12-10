@@ -15,6 +15,9 @@ allow = [
   ["git", "status", "--porcelain"],
   { prefix = ["ls"] },
 ]
+
+[ui]
+theme = "default"
 ```
 
 | Key | Meaning |
@@ -22,6 +25,7 @@ allow = [
 | `schema_version` | Required, must be `1`. |
 | `context.compact_at_tokens` | The input size, in tokens, at which the provider compacts the conversation automatically (CTX-03). A whole number from 50000 to 100000000. Default: 150000, the Anthropic API's own default. |
 | `permissions.allow` | The allowlist. Default: empty. |
+| `ui.theme` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. Default: `default`, the built-in theme. |
 
 A bad file, a bad entry or a TOML syntax error stops Zest before any request with exit code 2 and one line on stderr: `zest: config <path>: <problem>`. Approval settings such as `--yes` and `--accept-edits` are never read from the config.
 
