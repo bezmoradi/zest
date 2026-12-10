@@ -17,16 +17,21 @@ func Retain(store ports.JournalStore, retentionDays int, now time.Time, keep str
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions for retention: %w", err)
 	}
+	due := func(s domain.Summary) bool {
+		return s.ID != keep && s.Damaged == "" && domain.Expired(s.LastActivity, retentionDays, now)
+	}
 	var deleted []string
 	var firstErr error
 	for _, s := range summaries {
-		if s.ID == keep || s.Damaged != "" || !domain.Expired(s.LastActivity, retentionDays, now) {
+		if !due(s) {
 			continue
 		}
-		err := store.Remove(s.ID)
+		removed, err := store.RemoveIf(s.ID, due)
 		switch {
 		case err == nil:
-			deleted = append(deleted, s.ID)
+			if removed {
+				deleted = append(deleted, s.ID)
+			}
 		case errors.Is(err, domain.ErrLocked), errors.Is(err, domain.ErrNotFound):
 		case firstErr == nil:
 			firstErr = fmt.Errorf("deleting session %s: %w", s.ID, err)

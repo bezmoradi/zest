@@ -93,8 +93,10 @@ func (r *Runner) Compact(ctx context.Context) domain.RunEnd {
 	if err := r.CanCompact(); err != nil {
 		return refusedEnd(err)
 	}
-	rn := r.newRun(ctx)
-	r.setActiveRun(rn.id)
+	rn, err := r.newRun(ctx)
+	if err != nil {
+		return refusedEnd(err)
+	}
 	defer r.setActiveRun("")
 	end := rn.compact()
 	end.ExitCode = domain.ExitCodeFor(end)

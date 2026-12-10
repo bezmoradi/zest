@@ -179,14 +179,34 @@ func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		return usageError{err.Error()}
 	}
 	err = writer.Remove(ctx)
-	if errors.Is(err, keydomain.ErrKeyMissing) {
-		_, err = fmt.Fprintf(stdout, "Nothing to remove: %v.\n", err)
+	msg := fmt.Sprintf("Removed %s.\n", writer.Describe())
+	switch {
+	case errors.Is(err, keydomain.ErrKeyMissing):
+		msg = fmt.Sprintf("Nothing to remove: %v.\n", err)
+	case err != nil:
+		*exitCode = agentdomain.ExitError
 		return err
+	}
+	if _, err := io.WriteString(stdout, msg); err != nil {
+		return err
+	}
+	return removeKeyLeftovers(stdout, exitCode, sources)
+}
+
+func removeKeyLeftovers(stdout io.Writer, exitCode *int, sources keySources) error {
+	n, err := sources.file.RemoveLeftovers()
+	if n > 0 {
+		copies := "copy"
+		if n > 1 {
+			copies = "copies"
+		}
+		if _, werr := fmt.Fprintf(stdout, "Removed %d leftover %s of the key that an interrupted zest key set left in %s.\n", n, copies, sources.file.Folder()); werr != nil && err == nil {
+			err = werr
+		}
 	}
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Removed %s.\n", writer.Describe())
-	return err
+	return nil
 }

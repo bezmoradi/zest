@@ -13,8 +13,13 @@ func (r *Runner) SetLimits(maxOutputTokens int, limits domain.Limits) {
 	r.limits = limits
 }
 
-func (r *Runner) newRun(ctx context.Context) *run {
+func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens}
+	if r.activeRun != "" {
+		return nil, ErrBusy
+	}
+	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens}
+	r.activeRun = rn.id
+	return rn, nil
 }

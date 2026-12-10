@@ -1,6 +1,7 @@
 package jsonl
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -152,6 +153,9 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if loaded.Header.SessionID != id {
 		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
 	}
+	if v := loaded.Header.SchemaVersion; v != domain.SchemaVersion {
+		return fail(fmt.Errorf("session %s is in journal schema version %d, and this Zest adds records only in version %d, so it can't continue the session; the file is unchanged", id, v, domain.SchemaVersion))
+	}
 	if loaded.DroppedBytes > 0 {
 		if err := f.Truncate(int64(valid)); err != nil {
 			return fail(fmt.Errorf("session %s: drop the incomplete last line: %w", id, err))
@@ -251,17 +255,140 @@ func (s *Store) List() ([]domain.Summary, error) {
 
 func (s *Store) summarize(id string) domain.Summary {
 	sum := domain.Summary{ID: id}
-	path := filepath.Join(s.dir, id+journalSuffix)
-	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
 		sum.Damaged = err.Error()
 		return sum
 	}
 	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err == nil {
-		sum.LastActivity = info.ModTime().UTC()
+	sum.LastActivity = info.ModTime().UTC()
+	r := bufio.NewReader(f)
+	var loaded domain.Loaded
+	headerLine, complete, err := readLine(r)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
 	}
+	if !complete {
+		sum.Damaged = incompleteHeader(headerLine).Error()
+		return sum
+	}
+	if err := parseLine(&loaded, 1, headerLine); err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	h := loaded.Header
+	sum.Root, sum.Model, sum.Created = h.Root, h.Model, h.Created
+	headerEnd := int64(len(headerLine)) + 1
+	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
+		line, complete, err := readLine(r)
+		if err != nil {
+			sum.Damaged = err.Error()
+			return sum
+		}
+		if !complete {
+			break
+		}
+		if err := parseLine(&loaded, lineNo, line); err != nil {
+			sum.Damaged = err.Error()
+			return sum
+		}
+		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
+			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlock(e.Text), firstPromptRune)
+		}
+	}
+	last, err := lastCompleteLine(f, info.Size(), headerEnd)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	if last == nil {
+		sum.LastActivity = h.Created
+		return sum
+	}
+	e, err := decodeEntry(last)
+	if err != nil {
+		sum.Damaged = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
+		return sum
+	}
+	sum.LastActivity = e.Time
+	return sum
+}
+
+func openForReading(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+func readLine(r *bufio.Reader) ([]byte, bool, error) {
+	line, err := r.ReadBytes('\n')
+	switch {
+	case err == nil:
+		return line[:len(line)-1], true, nil
+	case errors.Is(err, io.EOF):
+		return line, false, nil
+	}
+	return nil, false, err
+}
+
+func incompleteHeader(rest []byte) error {
+	if len(rest) == 0 {
+		return fmt.Errorf("%w: the journal is empty", domain.ErrDamaged)
+	}
+	return fmt.Errorf("%w: the header line is incomplete", domain.ErrDamaged)
+}
+
+func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
+	const chunk = 64 << 10
+	var tail []byte
+	off := size
+	end := -1
+	for {
+		if end < 0 {
+			end = bytes.LastIndexByte(tail, '\n')
+		}
+		if end >= 0 {
+			if start := bytes.LastIndexByte(tail[:end], '\n'); start >= 0 {
+				return tail[start+1 : end], nil
+			}
+		}
+		if off <= from {
+			break
+		}
+		n := min(int64(chunk), off-from)
+		off -= n
+		buf := make([]byte, n, n+int64(len(tail)))
+		if _, err := f.ReadAt(buf, off); err != nil {
+			return nil, err
+		}
+		tail = append(buf, tail...)
+		if end >= 0 {
+			end += int(n)
+		}
+	}
+	if end < 0 {
+		return nil, nil
+	}
+	return tail[:end], nil
+}
+
+func inspect(path, id string) domain.Summary {
+	sum := domain.Summary{ID: id}
+	f, info, err := openForReading(path)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	defer func() { _ = f.Close() }()
+	sum.LastActivity = info.ModTime().UTC()
 	data, err := io.ReadAll(f)
 	if err != nil {
 		sum.Damaged = err.Error()
@@ -270,11 +397,6 @@ func (s *Store) summarize(id string) domain.Summary {
 	loaded, _, err := parse(data)
 	if err != nil {
 		sum.Damaged = err.Error()
-		if end := bytes.IndexByte(data, '\n'); end > 0 {
-			if h, herr := decodeHeader(data[:end]); herr == nil {
-				sum.Root, sum.Model, sum.Created = h.Root, h.Model, h.Created
-			}
-		}
 		return sum
 	}
 	sum.Root, sum.Model, sum.Created = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created
@@ -289,26 +411,38 @@ func (s *Store) summarize(id string) domain.Summary {
 }
 
 func (s *Store) Remove(id string) error {
+	_, err := s.remove(id, nil)
+	return err
+}
+
+func (s *Store) RemoveIf(id string, due func(domain.Summary) bool) (bool, error) {
+	return s.remove(id, due)
+}
+
+func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
 	path, lockPath, err := s.paths(id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%w %s", domain.ErrNotFound, id)
+		return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
 	}
 	lock, err := lockSession(lockPath, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer unlock(lock)
+	if due != nil && !due(inspect(path, id)) {
+		return false, nil
+	}
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w %s", domain.ErrNotFound, id)
+			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
 		}
-		return fmt.Errorf("delete session %s: %w", id, err)
+		return false, fmt.Errorf("delete session %s: %w", id, err)
 	}
 	_ = os.Remove(lockPath)
-	return syncDir(s.dir)
+	return true, syncDir(s.dir)
 }
 
 func syncDir(dir string) error {

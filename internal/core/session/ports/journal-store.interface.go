@@ -7,4 +7,5 @@ type JournalStore interface {
 	Open(id string) (domain.Loaded, Journal, error)
 	List() ([]domain.Summary, error)
 	Remove(id string) error
+	RemoveIf(id string, due func(domain.Summary) bool) (bool, error)
 }

@@ -16,7 +16,7 @@ import (
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-const defaultResendBackoff = 2 * time.Second
+const resendBackoff = 2 * time.Second
 
 type Deps struct {
 	Provider conversationports.Provider
@@ -33,7 +33,6 @@ type Config struct {
 	Limits                domain.Limits
 	SessionRoot           string
 	ResendInterruptedOnce bool
-	ResendBackoff         time.Duration
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
@@ -66,9 +65,6 @@ var (
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
-	if cfg.ResendBackoff <= 0 {
-		cfg.ResendBackoff = defaultResendBackoff
-	}
 	tools := cfg.Tools
 	if tools == nil {
 		tools = deps.Tools.Specs()
@@ -107,8 +103,10 @@ func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
 }
 
 func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) domain.RunEnd {
-	rn := r.newRun(ctx)
-	r.setActiveRun(rn.id)
+	rn, err := r.newRun(ctx)
+	if err != nil {
+		return refusedEnd(err)
+	}
 	defer r.setActiveRun("")
 	end := body(rn)
 	r.setLastEnd(end.Reason.String())
@@ -259,7 +257,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
 				return conversation.Response{}, outputError(err), false
 			}
-			if !rn.wait(rn.cfg.ResendBackoff) {
+			if !rn.wait(resendBackoff) {
 				return conversation.Response{}, cancelledEnd(), false
 			}
 			continue

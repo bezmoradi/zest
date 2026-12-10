@@ -18,6 +18,6 @@ func networkFilesystem(path string) (string, bool) {
 	if err := unix.Statfs(path, &st); err != nil {
 		return "", false
 	}
-	name, ok := networkFilesystems[int64(st.Type)]
+	name, ok := networkFilesystems[st.Type]
 	return name, ok
 }

@@ -199,6 +199,9 @@ func (j *lazyJournal) open() (sessionports.Journal, error) {
 	}
 	if err := journal.Append(j.first); err != nil {
 		_ = journal.Close()
+		if rmErr := j.store.Remove(j.header.SessionID); rmErr != nil {
+			return nil, fmt.Errorf("%w; removing the session file it began: %w", err, rmErr)
+		}
 		return nil, err
 	}
 	j.journal = journal

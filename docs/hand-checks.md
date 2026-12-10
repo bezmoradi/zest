@@ -164,3 +164,24 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256
 
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
+
+## Session and run-loop checks
+
+These need two processes racing, a write that fails at one exact moment, or two runs at once, which Proctor can't arrange.
+
+### HC-25: Retention and a session resumed at the same moment (SES-07)
+
+Two real processes rarely hit this window, because listing reads only the ends of each journal, so the check puts the second process's work inside it.
+
+- Steps: in a scratch copy of the repository, write a small program under `cmd/` that creates a `jsonl.Store` in a temporary folder holding one session whose records are all from 2020, and wraps the store so that its `List` first lists, then opens that session, appends a `user_message` and closes it (what a second Zest process resuming it would do), and only then returns the list it read. Call `services.Retain` on the wrapper with `retentionDays` 1.
+- Expected: `Retain` deletes nothing and the session file is still there with the new record.
+
+### HC-26: A failed first journal write in the UI (SES-01)
+
+- Steps, on Linux: open `zest` once in a scratch project with its own `ZEST_HOME`, send a prompt, quit, and note the length of the new session file's first line (`head -1 <file> | wc -c`). Then, from a shell that ignores the file-size signal (`trap '' XFSZ`), start `prlimit --fsize=<that length plus 100>:unlimited zest`, so a new session's header fits but its next record doesn't. Send a prompt. From another terminal raise the limit (`prlimit --pid <zest's pid> --fsize=unlimited:unlimited`), then send a second prompt.
+- Expected: the first prompt ends with a journal error ("file too large") and leaves no session file behind; the second prompt runs normally and its session file is complete, from the header through `run_completed`. No "file exists" error.
+
+### HC-27: A second run on a busy runner
+
+- Steps: in a scratch copy of the repository, write a small program under `cmd/` that builds an agent `Runner` with a stub provider that blocks until released, starts `Run` in one goroutine, waits until the provider is entered, then calls `Run` again; build and run it with `go run -race`.
+- Expected: the second `Run` returns at once with "a run is active", the provider is entered once, and the race detector reports nothing.

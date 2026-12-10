@@ -55,7 +55,8 @@ Zest reads a journal only under its lock, and strictly: unknown fields, repeated
 
 - An incomplete last line (no line feed after it) is dropped, reported on stderr, and cut from the file before Zest appends. It can only be a record whose write a crash interrupted, and a synced record is complete before Zest goes on, so no command ran on its strength.
 - A corrupt line anywhere else, a `seq` that isn't the previous one plus 1, or a `parent_id` that doesn't name the previous record is refused with the line number. Zest changes nothing and exits 1.
-- A header with a newer `schema_version` is refused the same way.
+- A header with a newer `schema_version` is refused the same way, as written by a newer version of Zest, never as damaged.
+- A session in an older `schema_version` is refused too, naming both versions, and the file is left as it was: Zest adds records to a session only in that session's version. Version 1 is the only one so far.
 
 Then the conversation is rebuilt: user messages, kept assistant messages, kept `compaction` records (as an assistant message holding the block), and after each assistant turn with tool calls one user message holding each call's result in call order, taken from `tool_rejected`, `not_run`, `tool_completed` or a final `recovery` record. Discarded assistant messages and failed compactions are left out. The rebuilt history is the whole record; the provider adapter builds each request's view from it by the provider's rules (CTX-03), with the same function a session that never stopped uses, so a resumed session sends exactly what an uninterrupted one would. For Anthropic, a view starts at the newest on-demand compaction block and leaves out the messages before it; an automatic compaction block stays where it is, and the API ignores what comes before it.
 
@@ -75,6 +76,14 @@ Each final result is a synced `recovery` record, so running recovery again finds
 
 Strings are written with every control character, DEL and non-ASCII character as a `\u` escape (a surrogate pair above U+FFFF), so the file is plain ASCII and holds no raw escape sequence or bidirectional character. Decoding gives back the exact text, so a raw provider block is sent back byte for byte.
 
+## Versions
+
+Any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
+
+## Listing
+
+`zest sessions list`, `--continue`, `/sessions` and retention don't read every line. For each journal they read the header, the lines from the top up to the first `user_message` (the first prompt), and the last complete line (the last activity). A corrupt line between those shows only when the session is opened.
+
 ## Retention
 
-With `sessions.retention_days` set to a whole number of days in the [config file](config.md), Zest deletes at startup, after it opens its own session, every session whose last record is older than that, except the session it opened, one whose lock is held and one it can't read. It logs each ID it deletes.
+With `sessions.retention_days` set to a whole number of days in the [config file](config.md), Zest deletes at startup, after it opens its own session, every session whose last record is older than that, except the session it opened, one whose lock is held and one it can't read. Before it deletes one, it takes the session's lock and reads the whole journal again, and deletes it only if it reads cleanly and its last record is still older than the limit, so a session that another Zest process resumed in the meantime is kept. It logs each ID it deletes.
