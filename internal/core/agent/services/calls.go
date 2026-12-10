@@ -6,8 +6,8 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 type halt struct {
@@ -55,6 +55,9 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 		} else {
 			out, h = rn.call(resp, call)
 		}
+		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
+			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+		}
 		results = append(results, conversation.ToolResult{CallID: call.ID, Content: out.Content, IsError: out.IsError})
 		err := rn.emit(domain.Event{Kind: domain.EventActionResult, CallID: call.ID, Outcome: out})
 		if err != nil && h == nil {
@@ -85,6 +88,10 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	if err != nil {
 		return rejected(fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err)), nil
 	}
+	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
+	if err := rn.record(requested); err != nil {
+		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+	}
 
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
@@ -93,6 +100,14 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
+	}
+	resolved := session.Entry{
+		Type:     session.RecordApprovalResolved,
+		CallID:   call.ID,
+		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail},
+	}
+	if err := rn.record(resolved); err != nil {
+		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventDecision, CallID: call.ID, Action: prepared.Action, Decision: decision}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
@@ -117,7 +132,10 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("call %s failed the dispatch check", call.ID)}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
-	hooks := domain.ExecHooks{Launched: func(execution.Launch) error { return nil }}
+	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
+		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+	}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID)}
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}
@@ -130,7 +148,12 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 }
 
 func (rn *run) decide(callID string, prepared domain.PreparedCall) (permission.Decision, error) {
-	req := permission.ApprovalRequest{CallID: callID, Action: prepared.Action, SessionRoot: rn.cfg.SessionRoot}
+	req := permission.ApprovalRequest{
+		CallID:               callID,
+		Action:               prepared.Action,
+		SessionRoot:          rn.cfg.SessionRoot,
+		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
+	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {
 	case err == nil:

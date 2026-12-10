@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 )
 
@@ -22,6 +23,8 @@ const (
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
 	microUSDPerUSD         = 1_000_000
+	RetentionDaysEnv       = "ZEST_SESSIONS_RETENTION_DAYS"
+	maxRetentionDays       = 100_000
 )
 
 type Config struct {
@@ -36,6 +39,7 @@ type Config struct {
 	Shell              string
 	ShellTimeout       time.Duration
 	MaxOutputBytes     int
+	RetentionDays      int
 	Paths              Paths
 }
 
@@ -45,6 +49,8 @@ type Paths struct {
 }
 
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
+
+func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
 
 func Load(getenv func(string) string) (Config, error) {
 	paths, err := resolvePaths(getenv, runtime.GOOS)
@@ -68,7 +74,23 @@ func Load(getenv func(string) string) (Config, error) {
 	if base := getenv("ANTHROPIC_BASE_URL"); base != "" {
 		cfg.BaseURL = base
 	}
+	days, err := retentionDays(getenv(RetentionDaysEnv))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RetentionDays = days
 	return cfg, nil
+}
+
+func retentionDays(value string) (int, error) {
+	if value == "" {
+		return 0, nil
+	}
+	days, err := strconv.Atoi(value)
+	if err != nil || days < 1 || days > maxRetentionDays {
+		return 0, fmt.Errorf("%s must be a whole number of days from 1 to %d, got %q", RetentionDaysEnv, maxRetentionDays, value)
+	}
+	return days, nil
 }
 
 func resolvePaths(getenv func(string) string, goos string) (Paths, error) {

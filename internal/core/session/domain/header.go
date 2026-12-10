@@ -1,0 +1,89 @@
+package domain
+
+import (
+	"strings"
+	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const SchemaVersion = 1
+
+const maxSessionIDLength = 128
+
+type Header struct {
+	SchemaVersion int
+	SessionID     string
+	Created       time.Time
+	Root          string
+	Model         string
+	Provider      string
+	ShellPath     string
+	ShellVersion  string
+	ZestVersion   string
+	System        string
+	Tools         []conversation.ToolSpec
+}
+
+type Loaded struct {
+	Header       Header
+	Entries      []Entry
+	DroppedBytes int
+}
+
+type Summary struct {
+	ID           string
+	Root         string
+	Model        string
+	Created      time.Time
+	LastActivity time.Time
+	FirstPrompt  string
+	Damaged      string
+}
+
+func ValidSessionID(id string) bool {
+	if id == "" || len(id) > maxSessionIDLength || strings.Contains(id, "..") {
+		return false
+	}
+	for i, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case i > 0 && (r == '-' || r == '_' || r == '.'):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func LatestFor(summaries []Summary, root string) (string, bool) {
+	var best Summary
+	found := false
+	for _, s := range summaries {
+		if s.Root != root {
+			continue
+		}
+		if !found || s.LastActivity.After(best.LastActivity) || (s.LastActivity.Equal(best.LastActivity) && s.ID > best.ID) {
+			best = s
+			found = true
+		}
+	}
+	return best.ID, found
+}
+
+func FirstLine(text string, maxRunes int) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line = strings.TrimRight(line, "\r")
+	runes := []rune(line)
+	if maxRunes > 0 && len(runes) > maxRunes {
+		return string(runes[:maxRunes]) + "..."
+	}
+	return line
+}
+
+func Expired(lastActivity time.Time, retentionDays int, now time.Time) bool {
+	if retentionDays <= 0 || lastActivity.IsZero() {
+		return false
+	}
+	return now.Sub(lastActivity) > time.Duration(retentionDays)*24*time.Hour
+}

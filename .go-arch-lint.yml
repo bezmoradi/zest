@@ -26,12 +26,16 @@ components:
   agent-services:        { in: internal/core/agent/services/** }
   keys-domain:           { in: internal/core/keys/domain }
   keys-ports:            { in: internal/core/keys/ports }
+  session-domain:        { in: internal/core/session/domain }
+  session-ports:         { in: internal/core/session/ports }
+  session-services:      { in: internal/core/session/services/** }
   loggers:               { in: internal/adapters/loggers/** }
   providers:             { in: internal/adapters/providers/** }
   shells:                { in: internal/adapters/shells/** }
   tools-adapters:        { in: internal/adapters/tools/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
+  journals:              { in: internal/adapters/journals/** }
   prompters:             { in: internal/adapters/prompters/** }
   frontends:             { in: [internal/adapters/frontends/print/**, internal/adapters/frontends/jsonl/**] }
   tui:                   { in: internal/adapters/frontends/tui/** }
@@ -54,9 +58,15 @@ deps:
   agent-ports:
     mayDependOn: [agent-domain, conversation-domain]
   agent-services:
-    mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports]
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports, session-domain, session-ports]
   keys-ports:
     mayDependOn: [keys-domain]
+  session-domain:
+    mayDependOn: [conversation-domain]
+  session-ports:
+    mayDependOn: [session-domain]
+  session-services:
+    mayDependOn: [session-domain, session-ports, execution-domain, execution-ports]
 
   loggers:
     mayDependOn: [contracts]
@@ -72,6 +82,9 @@ deps:
     canUse: [ansi]
   keys:
     mayDependOn: [keys-domain, keys-ports]
+  journals:
+    mayDependOn: [session-domain, session-ports, conversation-domain]
+    canUse: [x-sys]
   prompters:
     mayDependOn: [permission-domain, permission-ports, contracts]
     canUse: [x-sys]
@@ -82,7 +95,7 @@ deps:
     canUse: [charm-ui, ansi]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

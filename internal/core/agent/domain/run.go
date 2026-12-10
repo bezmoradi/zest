@@ -46,3 +46,22 @@ type RunEnd struct {
 	NoChannelDenials int
 	ExitCode         int
 }
+
+var endReasonNames = map[EndReason]string{
+	EndFinished:            "finished",
+	EndLimit:               "limit",
+	EndOutputLimit:         "output_limit",
+	EndRefused:             "refused",
+	EndContextLimit:        "context_limit",
+	EndResponseInterrupted: "response_interrupted",
+	EndUnexpectedStop:      "unexpected_stop",
+	EndError:               "error",
+	EndCancelled:           "cancelled",
+}
+
+func (r EndReason) String() string {
+	if name, ok := endReasonNames[r]; ok {
+		return name
+	}
+	return "unknown"
+}

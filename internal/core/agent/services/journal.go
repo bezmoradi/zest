@@ -1,0 +1,137 @@
+package services
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
+	domain.StatusCompleted: session.ResultCompleted,
+	domain.StatusRejected:  session.ResultRejected,
+	domain.StatusFailed:    session.ResultFailed,
+	domain.StatusTimedOut:  session.ResultTimedOut,
+	domain.StatusCancelled: session.ResultCancelled,
+	domain.StatusNotRun:    session.ResultNotRun,
+}
+
+func newRunID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+func (rn *run) record(e session.Entry) error {
+	if rn.deps.Journal == nil {
+		return nil
+	}
+	e.RunID = rn.id
+	if err := rn.deps.Journal.Append(e); err != nil {
+		return fmt.Errorf("recording the session journal: %w", err)
+	}
+	return nil
+}
+
+func (rn *run) recordSync(e session.Entry) error {
+	if rn.deps.Journal == nil {
+		return nil
+	}
+	e.RunID = rn.id
+	if err := rn.deps.Journal.AppendSync(e); err != nil {
+		return fmt.Errorf("recording the session journal: %w", err)
+	}
+	return nil
+}
+
+func journalEnd(err error) domain.RunEnd {
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error()}
+}
+
+func (rn *run) recordResult(callID string, out domain.Outcome) error {
+	e := session.Entry{CallID: callID, Result: resultRecord(out)}
+	switch out.Status {
+	case domain.StatusRejected:
+		e.Type = session.RecordToolRejected
+	case domain.StatusNotRun:
+		e.Type = session.RecordNotRun
+	default:
+		e.Type = session.RecordToolCompleted
+		return rn.recordSync(e)
+	}
+	return rn.record(e)
+}
+
+func (rn *run) recordLaunch(callID string) func(execution.Launch) error {
+	return func(l execution.Launch) error {
+		return rn.recordSync(session.Entry{
+			Type:   session.RecordToolLaunched,
+			CallID: callID,
+			Launch: session.Launch{PGID: l.PGID, StartTime: l.StartTime},
+		})
+	}
+}
+
+func resultRecord(o domain.Outcome) session.Result {
+	return session.Result{
+		Status:      resultStatuses[o.Status],
+		NotRun:      string(o.NotRun),
+		ExitCode:    o.ExitCode,
+		HasExitCode: o.HasExitCode,
+		Truncated:   o.Truncated,
+		Content:     o.Content,
+		IsError:     o.IsError,
+	}
+}
+
+func actionRecord(a permission.Action) session.Action {
+	kind := ""
+	if a.Kind == permission.ActionCommand {
+		kind = session.ActionCommand
+	}
+	return session.Action{Kind: kind, Tool: a.Tool, Command: a.Command}
+}
+
+func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+	return session.Entry{
+		Type: session.RecordAssistantMessage,
+		Assistant: session.Assistant{
+			Message: resp.Message,
+			Stop:    resp.Stop,
+			Usage:   resp.Usage,
+			Kept:    reason == "",
+			Discard: reason,
+		},
+	}
+}
+
+func endRecord(end domain.RunEnd) session.Entry {
+	t := session.RecordRunFailed
+	switch end.Reason {
+	case domain.EndFinished, domain.EndLimit:
+		t = session.RecordRunCompleted
+	case domain.EndCancelled:
+		t = session.RecordRunCancelled
+	}
+	return session.Entry{Type: t, End: session.RunEnd{
+		Reason:   end.Reason.String(),
+		Limit:    string(end.Limit),
+		ExitCode: end.ExitCode,
+		Message:  end.Message,
+	}}
+}
+
+func (rn *run) repeatsUnknown(a permission.Action) bool {
+	rec := actionRecord(a)
+	for _, u := range rn.cfg.AskAgain {
+		if session.SameAction(u, rec) {
+			return true
+		}
+	}
+	return false
+}

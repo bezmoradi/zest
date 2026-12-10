@@ -1,0 +1,111 @@
+package jsonl
+
+type wireHeader struct {
+	SchemaVersion int        `json:"schema_version"`
+	Type          string     `json:"type"`
+	SessionID     string     `json:"session_id"`
+	Created       string     `json:"created"`
+	Root          string     `json:"root"`
+	Model         string     `json:"model"`
+	Provider      string     `json:"provider"`
+	ShellPath     string     `json:"shell_path"`
+	ShellVersion  string     `json:"shell_version"`
+	ZestVersion   string     `json:"zest_version"`
+	System        string     `json:"system"`
+	Tools         []wireTool `json:"tools"`
+}
+
+type wireTool struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	InputSchema string `json:"input_schema"`
+	Native      string `json:"native,omitzero"`
+}
+
+type wireEnvelope struct {
+	SchemaVersion int    `json:"schema_version"`
+	Type          string `json:"type"`
+}
+
+type wireEntry struct {
+	Seq         int64         `json:"seq"`
+	ID          string        `json:"id"`
+	ParentID    string        `json:"parent_id"`
+	Time        string        `json:"time"`
+	Type        string        `json:"type"`
+	RunID       string        `json:"run_id,omitzero"`
+	Text        *string       `json:"text,omitzero"`
+	Blocks      []wireBlock   `json:"blocks,omitzero"`
+	Stop        *wireStop     `json:"stop,omitzero"`
+	Usage       *wireUsage    `json:"usage,omitzero"`
+	Disposition string        `json:"disposition,omitzero"`
+	CallID      string        `json:"call_id,omitzero"`
+	Tool        string        `json:"tool,omitzero"`
+	Action      *wireAction   `json:"action,omitzero"`
+	Allowed     *bool         `json:"allowed,omitzero"`
+	Source      string        `json:"source,omitzero"`
+	Detail      string        `json:"detail,omitzero"`
+	PGID        int           `json:"pgid,omitzero"`
+	StartTime   string        `json:"start_time,omitzero"`
+	State       string        `json:"state,omitzero"`
+	Pending     *bool         `json:"pending,omitzero"`
+	Identity    string        `json:"identity,omitzero"`
+	DecidedBy   string        `json:"decided_by,omitzero"`
+	Choice      string        `json:"choice,omitzero"`
+	Result      *wireResult   `json:"result,omitzero"`
+	Reason      string        `json:"reason,omitzero"`
+	Limit       string        `json:"limit,omitzero"`
+	ExitCode    *int          `json:"exit_code,omitzero"`
+	Message     string        `json:"message,omitzero"`
+	Config      []wireSetting `json:"config,omitzero"`
+}
+
+type wireBlock struct {
+	Kind        string `json:"kind"`
+	Text        string `json:"text,omitzero"`
+	CallID      string `json:"call_id,omitzero"`
+	Name        string `json:"name,omitzero"`
+	Input       string `json:"input,omitzero"`
+	InputBase64 []byte `json:"input_base64,omitzero"`
+	CallResult  string `json:"result_content,omitzero"`
+	IsError     bool   `json:"is_error,omitzero"`
+	Provider    string `json:"provider,omitzero"`
+	Raw         string `json:"raw,omitzero"`
+	RawBase64   []byte `json:"raw_base64,omitzero"`
+}
+
+type wireStop struct {
+	Kind   string `json:"kind"`
+	Raw    string `json:"raw,omitzero"`
+	Detail string `json:"detail,omitzero"`
+}
+
+type wireUsage struct {
+	InputTokens        int64 `json:"input_tokens,omitzero"`
+	OutputTokens       int64 `json:"output_tokens,omitzero"`
+	CacheReadTokens    int64 `json:"cache_read_tokens,omitzero"`
+	CacheWrite5mTokens int64 `json:"cache_write_5m_tokens,omitzero"`
+	CacheWrite1hTokens int64 `json:"cache_write_1h_tokens,omitzero"`
+	CostMicroUSD       int64 `json:"cost_micro_usd,omitzero"`
+	PriceAssumed       bool  `json:"price_assumed,omitzero"`
+	Estimated          bool  `json:"estimated,omitzero"`
+}
+
+type wireAction struct {
+	Kind    string `json:"kind"`
+	Command string `json:"command,omitzero"`
+}
+
+type wireResult struct {
+	Status       string `json:"status"`
+	NotRunReason string `json:"not_run_reason,omitzero"`
+	ExitCode     *int   `json:"exit_code,omitzero"`
+	Truncated    bool   `json:"truncated"`
+	Content      string `json:"content"`
+	IsError      bool   `json:"is_error"`
+}
+
+type wireSetting struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}

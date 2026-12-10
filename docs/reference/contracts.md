@@ -37,9 +37,9 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 
 - `Tool.Prepare` returns an error when the input is invalid (BSH-01, AGT-06). The agent service then gives the call an error result with `Outcome{Status: StatusRejected, IsError: true}` and the error's text; it was never shown for approval. An unknown tool name gets the same treatment from the service.
 - `Tool.Execute` returns an `Outcome` for everything that happens to the action: a nonzero exit is `StatusCompleted` with the exit code (BSH-04); a timeout is `StatusTimedOut`; a cancel is `StatusCancelled`; a command that couldn't be started at all (the shell is missing, the session root is gone) is `StatusFailed` with `IsError`.
-- `Tool.Execute` returns an **error** only when Zest itself can't keep its guarantees, such as the `Launched` hook failing (from M2, the journal couldn't record `tool_launched`). The command didn't start. The agent service gives the call *not run (interrupted)* and ends the run with `EndError`.
+- `Tool.Execute` returns an **error** only when Zest itself can't keep its guarantees, such as the `Launched` hook failing because the journal couldn't record `tool_launched`. The command didn't start. The agent service gives the call *not run (interrupted)* and ends the run with `EndError`.
 - Not-run reasons are exactly AGT-07's: `limit`, `cancelled`, `denied`, `no-approval-channel`, `interrupted`.
-- `ExecHooks.Launched` is called by the shell runner, synchronously, after the launch gate starts and before it writes `go` (SES-03). In M1 the agent service passes a hook that returns nil; M2 makes it write and sync `tool_launched`.
+- `ExecHooks.Launched` is called by the shell runner, synchronously, after the launch gate starts and before it writes `go` (SES-03). The agent service's hook writes and syncs `tool_launched`; an error from it makes the gate exit 125, so the command never runs.
 
 ## Provider errors
 
@@ -54,10 +54,27 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 
 ## Events and the journal
 
-`EventSink` is for display and the JSONL output only. The journal (M2) gets its own port in `session/ports` and is written at fixed points in the agent loop, not from events: after `Prepare`, after the decision, before `Execute` (`tool_started`, synced), inside the `Launched` hook (`tool_launched`, synced) and after `Execute` (`tool_completed`, synced). An error from `EventSink.Emit` ends the run with `EndError`; it can't stop a command that already started.
+`EventSink` is for display and the JSONL output only. The journal is `session/ports.Journal`, given to the agent service in `Deps.Journal`, and written at fixed points in the agent loop, not from events ([journal.md](journal.md)): the user message when a run starts; each complete response, kept or discarded, before it is acted on; `tool_requested` after `Prepare`; `approval_resolved` after the decision; `tool_started`, synced, before `Execute`; `tool_launched`, synced, inside the `Launched` hook; each call's result (`tool_completed`, synced, after `Execute`; `tool_rejected` or `not_run` otherwise), before its `EventActionResult`; and the run's end record before `EventRunEnd`. An error from `EventSink.Emit` ends the run with `EndError`; it can't stop a command that already started.
+
+A failed journal write ends the run with `EndError`, and its message says the journal couldn't be written:
+
+- before `Execute` (`tool_requested`, `approval_resolved`, `tool_started`): the call gets *not run (interrupted)* and nothing runs;
+- inside the `Launched` hook: the gate exits 125, the command never runs, and the call gets *not run (interrupted)*;
+- after `Execute`: the command has run, so its result still goes to the model in memory, and the run ends;
+- once a write fails, the journal takes no more records, so a half-written line can never sit in the middle of the file. A failure at the end record turns any end but `EndCancelled` into `EndError`.
+
+`Deps.Journal` may be nil, for a front end that keeps its conversation in memory only; nothing is recorded and nothing can be recovered then. `zest --print` always gives one.
+
+A resumed session gives the runner `Config.Tools` and `Config.System` from the header, unchanged (CTX-01), `Config.History` rebuilt from the journal after recovery, and `Config.AskAgain`, the actions that got *outcome unknown*. A call whose action equals one of them is decided with `ApprovalRequest.OutcomeUnknownRepeat` set, which makes the approval policy ask even under `--yes`; without a terminal it is denied as `no-approval-channel` (SES-05).
+
+## Recovery
+
+- `execution/ports.ProcessInspector` checks a recorded launch: `Inspect` returns `ProcessGone`, `ProcessSame` (the group exists and its leader has the recorded start time) or `ProcessUnconfirmed` (the group exists, but its leader is gone or started at another time). `Terminate` sends SIGTERM to the group, waits a grace period, then SIGKILL, like the shell runner. Both refuse a process group of 1 or less and Zest's own.
+- `session/services.Recover` never terminates a process unless a person chose to through `session/ports.RecoveryChooser`. Without a chooser, a launch whose group still exists leaves the session blocked: a pending recovery record, nothing run, and the caller exits 1.
+- `session/ports.JournalStore.Open` takes the lock first, so recovery never runs beside another writer, and returns `ErrLocked`, `ErrNotFound`, `ErrNewerSchema` or `ErrDamaged` (with the line) from `session/domain`.
 
 ## Ports grow by adding
 
 - `Prompter.Ask` returns an `Answer` struct, so M3 can add the "always allow" entry as a field.
-- M2 adds a way to check and stop a launched process; the runner will then own an opaque identity in `Launch`, and `RunOptions.CallID` names the container in M5 (ISO-02).
+- `execution/domain.Launch` holds the process group and the leader's start time, which the journal records and `ProcessInspector` checks. M5's container runner, whose process lives in a container named from `RunOptions.CallID` (ISO-02), adds what it needs to identify it as new fields of `Launch`, so the port keeps its shape.
 - A new action kind (M3's edit) adds fields to `permission/domain.Action` and a value to `ActionKind`.

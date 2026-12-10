@@ -1,10 +1,12 @@
 # Session journal format
 
-The journal is Zest's private record of a session, used for resume and crash recovery. It is not a public contract: scripts should read `--output jsonl` instead ([jsonl.md](jsonl.md)). It has its own `schema_version`, separate from the JSONL output's. M2 builds the journal; this file fixes its record types first, so the agent loop's order of writes is known in advance.
+The journal is Zest's private record of a session, used for resume and crash recovery. It is not a public contract: scripts should read `--output jsonl` instead ([jsonl.md](jsonl.md)). It has its own `schema_version`, separate from the JSONL output's. Its encoder and strict decoder are `internal/adapters/journals/jsonl`.
 
 ## File
 
-One JSONL file per session in Zest's state folder (`sessions/<session-id>.jsonl`), folder mode 0700, file mode 0600, with an exclusive `flock` on `sessions/<session-id>.lock` for the life of the process. The folder is synced after a session file is created.
+One JSONL file per session in Zest's state folder (`sessions/<session-id>.jsonl`), folder mode 0700, file mode 0600, with an exclusive, non-blocking `flock` on `sessions/<session-id>.lock` for the life of the process. A second process that finds the lock held fails at once, naming the session as in use by another Zest process; `zest sessions rm` refuses such a session too. On a network filesystem (NFS, SMB, CIFS, AFS and 9P on Linux; NFS, SMB, AFP and WebDAV on macOS) Zest warns that the lock may not hold. The header is synced, then the folder, when a session file is created.
+
+A session ID is 1 to 128 letters, digits, `-`, `_` and `.`, starting with a letter or digit and without `..`; Zest makes them as `<UTC date>-<UTC time>-<8 hex digits>`, so they sort by creation time.
 
 The first line is the header:
 
@@ -17,34 +19,54 @@ The first line is the header:
 | `model`, `provider` | as first used |
 | `shell_path`, `shell_version` | the resolved shell |
 | `zest_version` | the writing binary's version |
-| `system`, `tools` | the exact system prompt and tool specs as first sent; resume reuses them unchanged |
+| `system`, `tools` | the exact system prompt and tool specs as first sent; resume reuses them unchanged. Each tool is `name`, `description`, `input_schema` (the schema's JSON text, as a string) and `native` (`shell`, `text_editor`, or absent) |
 
-Every later line has `seq` (strictly increasing from 1), `id`, `time`, `type`, `parent_id` (always the previous entry's `id` in v1, reserved for branching) and, inside a run, `run_id`.
+Every later line starts with `seq` (1 for the first record, then each one more than the last), `id` (16 hex digits), `parent_id` (the previous record's `id`, `""` for the first; always the previous one in v1, reserved for branching), `time` (RFC 3339, UTC), `type` and, inside a run, `run_id`. Then come the fields of its type.
 
 ## Record types
 
 | `type` | Written | Synced before Zest goes on | Holds |
 |---|---|---|---|
-| `user_message` | when the user sends a message | no | the text |
-| `assistant_message` | after a complete response, or a discarded one | no | each block's provider name and raw JSON, the stop reason, usage, and `disposition`: `kept`, or `discarded` with `reason` (`output_limit`, `refused`, `interrupted`, `context_limit`, `compaction_failed`) |
-| `tool_requested` | after `Prepare`, before the decision | no | call ID, tool, the action as shown (command, or path and diff) |
-| `tool_rejected` | when `Prepare` rejects the input | no | call ID, the error result |
-| `approval_resolved` | after the decision | no | call ID, allowed, `source` (the PRM-08 values), detail |
+| `config_snapshot` | when a session is created | no | `config`: a list of `{name, value}`, the effective settings and whether `--yes` was given; no key, and no key variable's name |
+| `user_message` | when a run starts | no | `text`, the prompt as given |
+| `assistant_message` | after a complete response, kept or discarded | no | `blocks`, `stop` (`kind`: `finished`, `tool_use`, `output_limit`, `context_limit`, `refused` or `unexpected`, plus the provider's `raw` value and `detail`), `usage`, and `disposition`: `kept`, or `discarded` with `reason` (`output_limit`, `refused`, `context_limit`, `unexpected_stop`, `repeated_call_id`; `interrupted` and `compaction_failed` are reserved). A response that broke before it was complete is never recorded: there is nothing to replay |
+| `tool_requested` | after `Prepare`, before the decision | no | `call_id`, `tool`, `action` (`kind`: `command`; `command`) |
+| `tool_rejected` | when the tool is unknown or `Prepare` rejects the input | no | `call_id`, `result` |
+| `approval_resolved` | after the decision | no | `call_id`, `allowed`, `source` (the PRM-08 values), `detail` |
 | `snapshot_taken` | after the before snapshot (M3) | no | call ID, snapshot ID |
-| `tool_started` | after approval, before the process starts or the file is written | **yes** | call ID |
-| `tool_launched` | after the launch gate starts, before Zest writes `go` | **yes** | call ID, process group ID, the leader's start time |
-| `tool_completed` | after the action ends | **yes** | call ID, outcome, exit code, the capped and sanitized output the model gets, edit hashes, after-snapshot ID |
-| `not_run` | for a call that never started | no | call ID, reason (`limit`, `cancelled`, `denied`, `no-approval-channel`, `interrupted`) |
+| `tool_started` | after approval, before the process starts or the file is written | **yes** | `call_id` |
+| `tool_launched` | after the launch gate starts, before Zest writes `go` | **yes** | `call_id`, `pgid` (the process group, above 1), `start_time` (the leader's start time, RFC 3339 with the precision the OS gives) |
+| `tool_completed` | after the action ends | **yes** | `call_id`, `result`; for a command, the capped and sanitized output the model gets (edit hashes and the after-snapshot ID join in M3) |
+| `not_run` | for a call that never started | no | `call_id`, `result` with `not_run_reason` (`limit`, `cancelled`, `denied`, `no-approval-channel`, `interrupted`) |
 | `edit_mode_changed` | on `/accept-edits` (M3) | no | on or off, and who changed it |
-| `run_completed`, `run_failed`, `run_cancelled` | at a run's terminal event | no | end reason, limit, exit code, message |
+| `run_completed`, `run_failed`, `run_cancelled` | at a run's terminal event | no | `reason` (the JSONL `run_end` reasons), `limit`, `exit_code`, `message`. A run that finished or stopped at a limit is `run_completed`, a cancelled one `run_cancelled`, every other `run_failed` |
 | `compaction` | after a compaction (M4) | no | the opaque compaction block |
-| `recovery` | for each recovered call on resume | yes | call ID, the lifecycle state found, the result given |
-| `config_snapshot` | at session start and on `/reload` | no | the effective config, secrets redacted |
+| `recovery` | for each recovered call on resume | **yes** | `call_id`, `state` (the last lifecycle record found: `none`, `tool_requested`, `approval_resolved`, `tool_started`, `tool_launched`), `pending`, and for a launched command `pgid`, `start_time` and `identity` (`gone`, `same`, or `unconfirmed` when the group exists but its leader is gone or started at another time). A final record (`pending: false`) has the `result` the model gets; one the user decided also has `decided_by: user` and `choice` (`wait`, `terminate`, `carry_on`). A pending record (`pending: true`, no `result`) says the command may still be running and nobody decided |
 
-## Recovery
+A `result` is `status` (`completed`, `rejected`, `failed`, `timed_out`, `cancelled`, `not_run`, `outcome_unknown`), `not_run_reason`, `exit_code` when there is one, `truncated`, `content` (the exact text the model gets) and `is_error`.
 
-`tool_started` without `tool_launched` means the command never ran. `tool_launched` without `tool_completed` means it may still be running: recovery checks the recorded process group and the leader's start time. The full rules are in the requirements (SES-05); nothing is ever run again automatically.
+A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fields (`text`; or `call_id`, `name` and `input`, the input's exact text), and `provider` with `raw`, the exact JSON text the provider sent, as a string. An `input` or `raw` that isn't valid UTF-8 is kept byte for byte as `input_base64` or `raw_base64` instead. A block without `raw` is rebuilt by the provider adapter from its typed fields.
+
+## Reading and recovery
+
+Zest reads a journal only under its lock, and strictly: unknown fields, repeated keys, invalid UTF-8, an unknown record type or a record without its required fields make a line corrupt.
+
+- An incomplete last line (no line feed after it) is dropped, reported on stderr, and cut from the file before Zest appends. It can only be a record whose write a crash interrupted, and a synced record is complete before Zest goes on, so no command ran on its strength.
+- A corrupt line anywhere else, a `seq` that isn't the previous one plus 1, or a `parent_id` that doesn't name the previous record is refused with the line number. Zest changes nothing and exits 1.
+- A header with a newer `schema_version` is refused the same way.
+
+Then the conversation is rebuilt: user messages, kept assistant messages, and after each assistant turn with tool calls one user message holding each call's result in call order, taken from `tool_rejected`, `not_run`, `tool_completed` or a final `recovery` record. Discarded assistant messages are left out. Calls of the last assistant turn without a result are recovered (SES-05):
+
+- no `tool_requested`, or `tool_requested` or `approval_resolved` without `tool_started`, or a command with `tool_started` and no `tool_launched`: *not run (interrupted)*;
+- `tool_started` for an action that isn't a command (M3's edits, until EDT-07's hash check lands): *outcome unknown*;
+- `tool_launched`: Zest checks the process group. Gone: *outcome unknown*. Still there: in `--print`, Zest prints the command and its process group, appends a pending `recovery` record, runs nothing and exits 1; a pending record identical to the last one isn't written again. An interactive front end asks through the `RecoveryChooser` port: wait for it, terminate it, or carry on; each ends with *outcome unknown* and records who decided and the identity checked.
+
+Each final result is a synced `recovery` record, so running recovery again finds every call answered and adds nothing. After recovery, a call whose action equals one that got *outcome unknown* anywhere in the session asks for approval even under `--yes`; with no terminal it is denied as `no-approval-channel`.
 
 ## Encoding
 
-Strings are written with every control, non-ASCII and invisible character as a `\u` escape, so the file holds no raw escape sequence or bidirectional character; a raw provider block's parsed value is unchanged by this, which is what the API compares.
+Strings are written with every control character, DEL and non-ASCII character as a `\u` escape (a surrogate pair above U+FFFF), so the file is plain ASCII and holds no raw escape sequence or bidirectional character. Decoding gives back the exact text, so a raw provider block is sent back byte for byte.
+
+## Retention
+
+With `ZEST_SESSIONS_RETENTION_DAYS` set to a whole number of days (until M5's config file adds `sessions.retention_days`), Zest deletes at startup, after it opens its own session, every session whose last record is older than that, except the session it opened, one whose lock is held and one it can't read. It logs each ID it deletes.

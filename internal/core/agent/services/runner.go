@@ -11,6 +11,8 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
 const defaultResendBackoff = 2 * time.Second
@@ -20,6 +22,7 @@ type Deps struct {
 	Tools    ports.ToolRegistry
 	Approver permissionports.Approver
 	Sink     ports.EventSink
+	Journal  sessionports.Journal
 }
 
 type Config struct {
@@ -30,6 +33,9 @@ type Config struct {
 	SessionRoot           string
 	ResendInterruptedOnce bool
 	ResendBackoff         time.Duration
+	Tools                 []conversation.ToolSpec
+	History               []conversation.Message
+	AskAgain              []session.Action
 }
 
 type Runner struct {
@@ -46,21 +52,31 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 	if cfg.ResendBackoff <= 0 {
 		cfg.ResendBackoff = defaultResendBackoff
 	}
-	return &Runner{deps: deps, cfg: cfg, tools: deps.Tools.Specs()}
+	tools := cfg.Tools
+	if tools == nil {
+		tools = deps.Tools.Specs()
+	}
+	return &Runner{deps: deps, cfg: cfg, tools: tools, messages: append([]conversation.Message(nil), cfg.History...)}
 }
 
 type run struct {
 	*Runner
 	ctx       context.Context
+	id        string
 	budget    *domain.Budget
 	noChannel int
 }
 
 func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
-	rn := &run{Runner: r, ctx: ctx, budget: domain.NewBudget(r.cfg.Limits)}
+	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.cfg.Limits)}
 	end := rn.loop(prompt)
 	end.NoChannelDenials = rn.noChannel
 	end.ExitCode = domain.ExitCodeFor(end)
+	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
+		end = journalEnd(err)
+		end.NoChannelDenials = rn.noChannel
+		end.ExitCode = domain.ExitCodeFor(end)
+	}
 	if err := r.emit(domain.Event{Kind: domain.EventRunEnd, End: end}); err != nil && end.Reason != domain.EndCancelled {
 		end = domain.RunEnd{
 			Reason:           domain.EndError,
@@ -73,6 +89,9 @@ func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
 }
 
 func (rn *run) loop(prompt string) domain.RunEnd {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: prompt}); err != nil {
+		return journalEnd(err)
+	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt}); err != nil {
 		return outputError(err)
 	}
@@ -84,16 +103,16 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 		}
 		switch resp.Stop.Kind {
 		case conversation.StopFinished:
-			if err := rn.keep(resp); err != nil {
-				return outputError(err)
+			if end, ok := rn.keep(resp); !ok {
+				return end
 			}
 			return domain.RunEnd{Reason: domain.EndFinished}
 		case conversation.StopToolUse:
 			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
-				return rn.discard(domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
+				return rn.discard(resp, session.DiscardRepeatedCallID, domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
 			}
-			if err := rn.keep(resp); err != nil {
-				return outputError(err)
+			if end, ok := rn.keep(resp); !ok {
+				return end
 			}
 			if len(resp.Message.ToolCalls()) == 0 {
 				return domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model stopped for tool use but asked for no tool"}
@@ -102,32 +121,45 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 				return end
 			}
 		case conversation.StopOutputLimit:
-			return rn.discard(domain.RunEnd{Reason: domain.EndOutputLimit, Message: "output limit reached; no tool ran"})
+			return rn.discard(resp, session.DiscardOutputLimit, domain.RunEnd{Reason: domain.EndOutputLimit, Message: "output limit reached; no tool ran"})
 		case conversation.StopRefused:
-			return rn.discard(domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
+			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
-			return rn.discard(domain.RunEnd{Reason: domain.EndContextLimit, Message: "the conversation no longer fits the model's context window; no tool ran"})
+			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: "the conversation no longer fits the model's context window; no tool ran"})
 		default:
-			return rn.discard(domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
+			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}
 	}
 }
 
-func (rn *run) keep(resp conversation.Response) error {
+func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
+	if err := rn.record(assistantRecord(resp, "")); err != nil {
+		return journalEnd(err), false
+	}
 	rn.messages = append(rn.messages, resp.Message)
 	text := resp.Message.Text()
 	if text == "" {
-		return nil
+		return domain.RunEnd{}, true
 	}
 	err := rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
-	if err != nil && len(resp.Message.ToolCalls()) > 0 {
-		rn.messages = append(rn.messages, conversation.ToolResults(notRunResults(resp.Message.ToolCalls(), domain.NotRunInterrupted)))
+	if err == nil {
+		return domain.RunEnd{}, true
 	}
-	return err
+	if calls := resp.Message.ToolCalls(); len(calls) > 0 {
+		for _, c := range calls {
+			_ = rn.recordResult(c.ID, notRun(domain.NotRunInterrupted))
+		}
+		rn.messages = append(rn.messages, conversation.ToolResults(notRunResults(calls, domain.NotRunInterrupted)))
+	}
+	return outputError(err), false
 }
 
-func (rn *run) discard(end domain.RunEnd) domain.RunEnd {
+func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
+	err := rn.record(assistantRecord(resp, reason))
 	rn.emitText(conversation.TextDelta{Discard: true})
+	if err != nil {
+		return journalEnd(err)
+	}
 	return end
 }
 

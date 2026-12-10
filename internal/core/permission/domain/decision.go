@@ -25,9 +25,10 @@ type Decision struct {
 }
 
 type ApprovalRequest struct {
-	CallID      string
-	Action      Action
-	SessionRoot string
+	CallID               string
+	Action               Action
+	SessionRoot          string
+	OutcomeUnknownRepeat bool
 }
 
 type Choice int
