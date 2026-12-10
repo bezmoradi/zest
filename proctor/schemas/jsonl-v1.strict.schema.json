@@ -101,21 +101,63 @@
           "type": "string"
         },
         "action": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "enum": [
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "command"
+                },
+                "command": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
                 "command"
-              ]
+              ],
+              "additionalProperties": false
             },
-            "command": {
-              "type": "string"
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "edit"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "location": {
+                  "enum": [
+                    "inside",
+                    "outside",
+                    "protected"
+                  ]
+                },
+                "create": {
+                  "type": "boolean"
+                },
+                "old_text": {
+                  "type": "string"
+                },
+                "new_text": {
+                  "type": "string"
+                },
+                "diff": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "location",
+                "create",
+                "old_text",
+                "new_text"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "kind"
-          ],
-          "additionalProperties": false
+          ]
         }
       },
       "required": [
