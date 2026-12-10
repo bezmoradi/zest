@@ -1,0 +1,177 @@
+scenarios:
+  - id: sh-01-key-rm-leftovers
+    name: zest key rm also deletes the hidden temporary copies of the key that an interrupted zest key set left in the config folder, says so, and leaves other files alone
+    steps:
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["sh01-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh01-${run.id}/.api-key-1234567890", "proctor-file-key-not-a-secret\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh01-${run.id}/api-key.bak", "not a leftover\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rm
+        do: zest.run
+        with: { command: key-cmd, args: ["sh01-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Removed the key file", "sh01-${run.id}/api-key", "Removed 1 leftover copy of the key"] }
+          excludes: { $.stdout_text: proctor-file-key-not-a-secret }
+      - id: key-gone
+        do: files.read
+        with: { root: state, path: "keys/sh01-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+      - id: leftover-gone
+        do: files.read
+        with: { root: state, path: "keys/sh01-${run.id}/.api-key-1234567890" }
+        expect:
+          equal: { $.exists: false }
+      - id: other-kept
+        do: files.read
+        with: { root: state, path: "keys/sh01-${run.id}/api-key.bak" }
+        expect:
+          equal: { $.exists: true, $.text: "not a leftover\n" }
+
+  - id: sh-02-key-rm-leftover-only
+    name: with no key file but a leftover temporary copy of the key, zest key rm says there is no key file and still deletes the copy
+    steps:
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh02-${run.id}/.api-key-987654321", "proctor-file-key-not-a-secret\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rm
+        do: zest.run
+        with: { command: key-cmd, args: ["sh02-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Nothing to remove: there is no key file at", "Removed 1 leftover copy of the key"] }
+          excludes: { $.stdout_text: proctor-file-key-not-a-secret }
+      - id: leftover-gone
+        do: files.read
+        with: { root: state, path: "keys/sh02-${run.id}/.api-key-987654321" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: sh-03-key-set-leftovers
+    name: zest key set deletes a leftover temporary copy of an earlier key before it stores the new one, so the folder holds only the key file
+    steps:
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh03-${run.id}/.api-key-555555555", "proctor-old-key-not-a-secret\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: key-set-tty, args: ["sh03-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "proctor-typed-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stored
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stored the API key in ", "sh03-${run.id}/api-key"] }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/sh03-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600", $.text: "proctor-typed-key-not-a-secret\n" }
+      - id: only-the-key
+        do: files.tree
+        with: { root: state, path: "keys/sh03-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": api-key }
+
+  - id: sh-04-retention-keeps-damaged
+    name: retention deletes an expired session but keeps an expired one with a corrupt middle line, unchanged, even though its first and last lines read cleanly
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sh04-${run.id}/config.toml", "schema_version = 1\n\n[sessions]\nretention_days = 30\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: old
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/sh04-${run.id}/sessions/sh04-old.jsonl"
+            - |
+              {"schema_version":1,"type":"header","session_id":"sh04-old","created":"2020-01-01T00:00:00Z","root":"/nonexistent/sh04","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh04-old.","tools":[]}
+              {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for sh04-old."}
+              {"seq":2,"id":"e2","parent_id":"e1","time":"2020-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: damaged
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/sh04-${run.id}/sessions/sh04-damaged.jsonl"
+            - |
+              {"schema_version":1,"type":"header","session_id":"sh04-damaged","created":"2020-01-01T00:00:00Z","root":"/nonexistent/sh04","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh04-damaged.","tools":[]}
+              {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for sh04-damaged."}
+              {"seq":2,"id":"e2","parent_id":"e1","time":"2020-01-01T00:00:00Z","type":"assistant_message","blocks":[{"kind":
+              {"seq":3,"id":"e3","parent_id":"e2","time":"2020-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: before
+        do: files.read
+        with: { root: project, path: "sh04-${run.id}/sessions/sh04-damaged.jsonl" }
+        expect:
+          equal: { $.exists: true }
+        save: { sum: $.sha256 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Retention ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-own-home, args: [home, "sh04-${run.id}", "Start a session with retention ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Retention ran for ${run.id}.\n" }
+      - id: old-deleted
+        do: files.read
+        with: { root: project, path: "sh04-${run.id}/sessions/sh04-old.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: damaged-kept
+        do: files.read
+        with: { root: project, path: "sh04-${run.id}/sessions/sh04-damaged.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Start a session with retention ${run.id}" }

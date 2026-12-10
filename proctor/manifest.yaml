@@ -61,3 +61,5 @@ specifications:
     path: specs/release-config.yaml
   - id: reload-limits
     path: specs/reload-limits.yaml
+  - id: sessions-hardening
+    path: specs/sessions-hardening.yaml
