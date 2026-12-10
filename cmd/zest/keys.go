@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -52,14 +53,14 @@ func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keypor
 	return nil, err
 }
 
-func newKeyStore(ctx context.Context, cfg configs.Config) (keyports.KeyStore, error) {
+func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (keyports.KeyStore, error) {
 	sources := newKeySources(cfg)
 	store, err := sources.selectStore(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 	if sources.configured == "" && store == keyports.KeyStore(sources.env) && takeEnvKeyNotice(cfg.Paths) {
-		_, _ = fmt.Fprintf(os.Stderr, "zest: using the key from %s; zest key set stores it in Zest's key file\n", sources.env.Describe())
+		_, _ = fmt.Fprintf(notices, "zest: using the key from %s; zest key set stores it in Zest's key file\n", sources.env.Describe())
 	}
 	return store, nil
 }

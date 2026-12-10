@@ -78,7 +78,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		cfg.Model = opts.model
 	}
 	sessions.cfg = cfg
-	keys, err := newKeyStore(ctx, cfg)
+	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

@@ -64,7 +64,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
-	keys, err := newKeyStore(ctx, cfg)
+	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

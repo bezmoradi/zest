@@ -108,6 +108,13 @@ Podman isn't installed where the specs run, so its paths were built from its doc
 - Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
 - Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. `zest --print --isolate --continue` doesn't look for the container until `cmd/zest/journal.go` passes the container-aware inspector.
 
+### HC-19: The eval pipeline against the fake model (Section 11.3)
+
+Proctor doesn't run Harbor, so the eval adapter and report are checked by their own self-test.
+
+- Steps: with Docker Desktop running and the eval virtual environment set up as `docs/evals.md` says, run `ZEST_EVAL_VENV="$HOME/.local/share/zest-evals/venv" make eval-selftest`.
+- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials and reaches only the simulator's host; the second pass stops at the third reply, the one that crosses 2,000,000 input tokens.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
