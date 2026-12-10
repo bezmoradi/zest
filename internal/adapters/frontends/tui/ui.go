@@ -45,6 +45,7 @@ type UI struct {
 	program   *tea.Program
 	done      chan struct{}
 	approvals atomic.Uint64
+	forced    atomic.Bool
 }
 
 func New(cfg Config) *UI {
@@ -109,6 +110,9 @@ func (u *UI) Run(ctx context.Context, start StartFunc) (int, error) {
 			u.cfg.Kill()
 		}
 	}
+	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
+		return agentdomain.ExitInterrupted, nil
+	}
 	if runErr != nil {
 		if code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
@@ -116,6 +120,16 @@ func (u *UI) Run(ctx context.Context, start StartFunc) (int, error) {
 		return code, fmt.Errorf("terminal UI: %w", runErr)
 	}
 	return code, nil
+}
+
+func (u *UI) ForceQuit() {
+	u.mu.Lock()
+	p := u.program
+	u.mu.Unlock()
+	u.forced.Store(true)
+	if p != nil {
+		p.Kill()
+	}
 }
 
 func (u *UI) send(msg tea.Msg) error {

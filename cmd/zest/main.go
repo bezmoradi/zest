@@ -15,6 +15,24 @@ import (
 type killSwitch struct {
 	mu    sync.Mutex
 	kills []func()
+	force func()
+}
+
+func (k *killSwitch) onForce(force func()) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.force = force
+}
+
+func (k *killSwitch) forceQuit() bool {
+	k.mu.Lock()
+	force := k.force
+	k.mu.Unlock()
+	if force == nil {
+		return false
+	}
+	force()
+	return true
 }
 
 func (k *killSwitch) add(kill func()) {
@@ -51,6 +69,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			received++
 			if received > 1 {
 				kills.fire()
+				if kills.forceQuit() {
+					continue
+				}
 				_, _ = fmt.Fprintln(stderr, "zest: interrupted")
 				os.Exit(agentdomain.ExitInterrupted)
 			}

@@ -87,6 +87,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		Prompt:    prompt,
 		Kill:      kills.fire,
 	})
+	kills.onForce(ui.ForceQuit)
 	approver := services.NewPolicy(services.PolicyConfig{Yes: opts.yes}, ui.Prompter())
 	session := sessionStarter{
 		ctx:      ctx,

@@ -18,30 +18,26 @@ func (m *model) View() tea.View {
 	if m.quitting || !m.ready {
 		return v
 	}
-	bottom := m.bottomLines()
-	var middle []string
 	if m.approval != nil {
-		middle = m.approvalLines(m.height - len(bottom) - 1)
+		bottom := m.approvalBottom()
+		lines := append([]string{""}, m.approvalLines(m.approvalRoom())...)
+		lines = append(lines, bottom...)
+		v.SetContent(strings.Join(lines, "\n"))
+		return v
 	}
+	bottom := m.bottomLines()
 	var top []string
 	if m.live != nil {
-		room := m.height - len(bottom) - len(middle) - 2
-		top = m.liveLines(room)
+		top = m.liveLines(m.height - len(bottom) - 2)
 	}
 	lines := []string{""}
 	lines = append(lines, top...)
-	if len(top) > 0 && len(middle) > 0 {
-		lines = append(lines, "")
-	}
-	lines = append(lines, middle...)
 	above := len(lines) + m.inputOffset()
 	lines = append(lines, bottom...)
 	v.SetContent(strings.Join(lines, "\n"))
-	if m.approval == nil {
-		if c := m.input.Cursor(); c != nil {
-			c.Y += above
-			v.Cursor = c
-		}
+	if c := m.input.Cursor(); c != nil {
+		c.Y += above
+		v.Cursor = c
 	}
 	return v
 }
@@ -62,32 +58,98 @@ func (m *model) liveLines(room int) []string {
 	return gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", lines, m.th.plain)
 }
 
+const approvalFixedLines = 3
+
+func (m *model) approvalBottom() []string {
+	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
+	return []string{rule, m.statusLine()}
+}
+
+func (m *model) approvalRoom() int {
+	return m.height - len(m.approvalBottom()) - 1
+}
+
+func (m *model) approvalCommand() []string {
+	inner := m.width - 2
+	var command []string
+	for line := range strings.SplitSeq(expandTabs(m.reveal(m.approval.req.Action.Command)), "\n") {
+		command = append(command, wrapLines(line, inner-2)...)
+	}
+	return command
+}
+
+func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
+	total = len(m.approvalCommand())
+	room := m.approvalRoom()
+	visible = room - approvalFixedLines
+	if visible < total {
+		visible--
+	}
+	if visible < 1 {
+		return 0, total, true
+	}
+	return min(visible, total), total, false
+}
+
+func (m *model) markApprovalSeen() {
+	a := m.approval
+	if a == nil {
+		return
+	}
+	visible, total, tooSmall := m.approvalWindow()
+	if tooSmall {
+		return
+	}
+	a.scroll = min(max(a.scroll, 0), total-visible)
+	if a.scroll+visible >= total {
+		a.seenAll = true
+	}
+}
+
+func (m *model) scrollApproval(delta int) {
+	a := m.approval
+	visible, total, tooSmall := m.approvalWindow()
+	if tooSmall {
+		return
+	}
+	a.scroll = min(max(a.scroll+delta, 0), total-visible)
+	m.markApprovalSeen()
+}
+
+func (m *model) mayApprove() bool {
+	_, _, tooSmall := m.approvalWindow()
+	return m.approval.seenAll && !tooSmall
+}
+
 func (m *model) approvalLines(room int) []string {
 	a := m.approval
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
-	var command []string
-	for line := range strings.SplitSeq(expandTabs(m.reveal(a.req.Action.Command)), "\n") {
-		command = append(command, wrapLines(line, inner-2)...)
+	title := bar + th.warning.Bold(true).Render("Run this command?")
+	visible, total, tooSmall := m.approvalWindow()
+	if tooSmall {
+		lines := []string{title, bar + th.warning.Render(fit("the window is too small to show the command: make it taller, or press n", inner))}
+		if room < len(lines) {
+			lines = lines[len(lines)-max(room, 1):]
+		}
+		return lines
 	}
-	maxCommand := max(room-3, 1)
-	hidden := 0
-	if len(command) > maxCommand {
-		keep := max(maxCommand-1, 1)
-		hidden = len(command) - keep
-		command = command[:keep]
-	}
-	lines := []string{bar + th.warning.Bold(true).Render("Run this command?")}
-	for i, line := range command {
+	command := m.approvalCommand()
+	lines := []string{title}
+	for i, line := range command[a.scroll : a.scroll+visible] {
 		lead := span{"  ", th.plain}
-		if i == 0 {
+		if a.scroll+i == 0 {
 			lead = span{glyphCommand + " ", th.command.Bold(true)}
 		}
 		lines = append(lines, bar+spans(lead, span{line, th.command}))
 	}
-	if hidden > 0 {
-		lines = append(lines, bar+th.muted.Render(fit(fmt.Sprintf("%s %s; the whole command is printed above", ellipsis, plural(hidden, "more line", "more lines")), inner)))
+	if visible < total {
+		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", a.scroll+1, a.scroll+visible, total, separator)
+		if !a.seenAll {
+			note += separator + "scroll to the end to approve"
+		}
+		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
 	}
 	root := m.reveal(a.req.SessionRoot)
 	lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
@@ -97,12 +159,16 @@ func (m *model) approvalLines(room int) []string {
 		keyStyle = th.faint
 		textStyle = th.faint
 	}
-	hint := spans(
-		span{"y", keyStyle}, span{" or ", textStyle}, span{"Enter", keyStyle}, span{" run it", textStyle}, span{separator, th.rule},
+	approveKeys := []span{span{"y", keyStyle}, span{" or ", textStyle}, span{"Enter", keyStyle}, span{" run it", textStyle}}
+	if !a.seenAll {
+		approveKeys = []span{span{"↓", keyStyle}, span{" read the whole command first", textStyle}}
+	}
+	parts := append(approveKeys,
+		span{separator, th.rule},
 		span{"n", keyStyle}, span{" don't run", textStyle}, span{separator, th.rule},
 		span{"Ctrl+C", keyStyle}, span{" stop the run", textStyle},
 	)
-	lines = append(lines, bar+ansi.Truncate(hint, inner, ellipsis))
+	lines = append(lines, bar+ansi.Truncate(spans(parts...), inner, ellipsis))
 	return lines
 }
 

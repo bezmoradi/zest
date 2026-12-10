@@ -107,6 +107,7 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 		return nil
 	}
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
+	m.markApprovalSeen()
 	m.input.Blur()
 	id := msg.id
 	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
@@ -124,8 +125,22 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.approval.armed = true
 	switch stroke {
+	case "up", "k":
+		m.scrollApproval(-1)
+	case "down", "j":
+		m.scrollApproval(1)
+	case "pgup":
+		m.scrollApproval(-max(m.height/2, 1))
+	case "pgdown", "space":
+		m.scrollApproval(max(m.height/2, 1))
+	case "home":
+		m.scrollApproval(-1 << 30)
+	case "end":
+		m.scrollApproval(1 << 30)
 	case "y", "shift+y", "enter":
-		m.answer(permission.ChoiceAllowOnce)
+		if m.mayApprove() {
+			m.answer(permission.ChoiceAllowOnce)
+		}
 	case "n", "shift+n", "esc":
 		m.answer(permission.ChoiceDeny)
 	}

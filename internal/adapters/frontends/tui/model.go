@@ -52,11 +52,13 @@ type activeRun struct {
 }
 
 type pendingApproval struct {
-	id    uint64
-	req   permission.ApprovalRequest
-	reply chan<- permission.Answer
-	shown time.Time
-	armed bool
+	id      uint64
+	req     permission.ApprovalRequest
+	reply   chan<- permission.Answer
+	shown   time.Time
+	armed   bool
+	scroll  int
+	seenAll bool
 }
 
 type liveText struct {
@@ -198,7 +200,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = max(msg.Width, 20), max(msg.Height, 8)
+		m.width, m.height = max(msg.Width, 20), max(msg.Height, 1)
+		m.markApprovalSeen()
 		m.haveSize = true
 		m.input.SetWidth(m.width)
 		return m.checkReady()
