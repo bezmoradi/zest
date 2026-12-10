@@ -168,3 +168,32 @@ conversation() {
 	assistant_text 2 "$now" "Earlier answer for f31-v1."
 	run_completed 3 "$now"
 } | write f31-v1
+
+{
+	header 1 fui-resume "$now"
+	user 1 "$now" "Fixture prompt for fui-resume."
+	assistant_text 2 "$now" 'Earlier answer for fui-resume \u001b]52;c;Zm9v\u0007 done.'
+	run_completed 3 "$now"
+} | write fui-resume
+
+{
+	header 1 fui-switch-a "$now"
+	user 1 "$now" "Fixture prompt for fui-switch-a."
+	assistant_text 2 "$now" "Earlier answer for fui-switch-a."
+	run_completed 3 "$now"
+} | write fui-switch-a
+
+{
+	header 1 fui-switch-b "$now"
+	user 1 "$now" "Fixture prompt for fui-switch-b."
+	assistant_text 2 "$now" "Earlier answer for fui-switch-b."
+	run_completed 3 "$now"
+} | write fui-switch-b
+
+{
+	root=/nonexistent/fui-elsewhere-root
+	header 1 fui-elsewhere "$now"
+	user 1 "$now" "Fixture prompt for fui-elsewhere."
+	assistant_text 2 "$now" "Earlier answer for fui-elsewhere."
+	run_completed 3 "$now"
+} | write fui-elsewhere

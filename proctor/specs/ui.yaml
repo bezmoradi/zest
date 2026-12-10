@@ -751,7 +751,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           contains: { $.stdout_text: [/new, /model, /status, /exit, Shift+Enter, Ctrl+J, Ctrl+C, Ctrl+D] }
-          excludes: { $.stdout_text: [/resume, /sessions, /undo, /accept-edits, /compact, /retry, /theme, /reload, --resume, --continue] }
+          excludes: { $.stdout_text: [/undo, /accept-edits, /compact, /retry, /theme, /reload, --resume, --continue] }
       - id: status
         do: zest.stdin
         on: zest

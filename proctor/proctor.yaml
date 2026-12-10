@@ -325,6 +325,112 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        ui-continue:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest --continue";
+              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        ui-yes-continue:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest --yes --continue";
+              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        ui-resume:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              UI_SESSION=$1; export UI_SESSION; shift;
+              cmd="$size; exec zest --resume \"\$UI_SESSION\"";
+              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        ui-resume-model:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              UI_SESSION=$1; export UI_SESSION; shift;
+              cmd="$size; exec zest --model claude-fixture-other-model --resume \"\$UI_SESSION\"";
+              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
         fixture:
           program: sh
           args:
