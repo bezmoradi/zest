@@ -4,10 +4,29 @@ type ActionKind int
 
 const (
 	ActionCommand ActionKind = iota + 1
+	ActionEdit
 )
+
+type Location int
+
+const (
+	LocationInside Location = iota + 1
+	LocationOutside
+	LocationProtected
+)
+
+type EditChange struct {
+	Path     string
+	Location Location
+	Create   bool
+	Diff     string
+	OldText  string
+	NewText  string
+}
 
 type Action struct {
 	Kind    ActionKind
 	Tool    string
 	Command string
+	Edit    EditChange
 }

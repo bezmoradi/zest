@@ -29,6 +29,7 @@ type ApprovalRequest struct {
 	Action               Action
 	SessionRoot          string
 	OutcomeUnknownRepeat bool
+	EditMode             EditMode
 }
 
 type Choice int
