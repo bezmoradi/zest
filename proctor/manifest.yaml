@@ -63,3 +63,5 @@ specifications:
     path: specs/reload-limits.yaml
   - id: sessions-hardening
     path: specs/sessions-hardening.yaml
+  - id: cli-hardening
+    path: specs/cli-hardening.yaml

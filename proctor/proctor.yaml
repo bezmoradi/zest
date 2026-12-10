@@ -1041,6 +1041,61 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home/hostile-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        raw-prompt:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "raw-prompt: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$RAW_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              bad=$(printf 'Fix the bug \377 for %s' "$1");
+              case $2 in
+              arg) exec zest --print "$bad";;
+              stdin) printf '%s' "$bad" | zest --print;;
+              ui-arg) exec zest "$bad";;
+              *) echo "raw-prompt: unknown way $2" >&2; exit 64;;
+              esac
+            - zest-raw-prompt
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RAW_HOMES: "${instance.dir}/run/zest-home/raw"
+        release-ui-source:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-ui-source: not a home name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              mkdir -p "$ZEST_HOME";
+              cmd="stty cols 200 rows 50; exec zest";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-release-ui-source
+          kind: act
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          step_env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

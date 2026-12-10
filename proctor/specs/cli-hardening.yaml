@@ -1,0 +1,155 @@
+scenarios:
+  - id: cli-02-release-source-notice
+    name: when ZEST_RELEASES_URL replaces the release source and the check runs, the interactive session names it at the start; with updates.check = false it isn't used and isn't named
+    steps:
+      - id: mark
+        do: github.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: used
+        with: { command: release-ui, args: ["c02-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: notice
+        do: zest.output
+        on: used
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["using the release source ", "/repos/bezmoradi/zest/releases/latest (from ZEST_RELEASES_URL)"] }
+      - id: quit
+        do: zest.stdin
+        on: used
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: used
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: config-off
+        do: zest.run
+        with: { command: release-file, args: ["c02-off-${run.id}", config-off] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-start
+        do: zest.start
+        as: off
+        with: { command: release-ui, args: ["c02-off-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: off-ready
+        do: zest.output
+        on: off
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: off-quit
+        do: zest.stdin
+        on: off
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: off-silent
+        do: zest.output
+        on: off
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["using the release source", "ZEST_RELEASES_URL"] }
+      - id: off-not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: cli-03-release-source-plain-http
+    name: a ZEST_RELEASES_URL with http to a host other than 127.0.0.1, ::1 or localhost is refused before anything is sent or stamped, logged, and not named on the screen
+    steps:
+      - id: mark
+        do: github.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: release-ui-source
+          args: ["c03-${run.id}"]
+          env: { ZEST_RELEASES_URL: "http://releases.invalid/repos/bezmoradi/zest/releases/latest" }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: silent
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["using the release source", "releases.invalid", "is available"] }
+      - id: no-stamp
+        do: files.read
+        with: { root: state, path: "release/c03-${run.id}/release-check" }
+        expect:
+          equal: { $.exists: false }
+      - id: logged
+        do: files.read
+        with: { root: state, path: "release/c03-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          contains: { $.text: ["release check failed", "http is allowed only for 127.0.0.1, ::1 and localhost"] }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+tables:
+  - id: cli-01-prompt-not-utf8
+    name: a prompt that isn't valid UTF-8, given as an argument or on stdin, is refused as a usage error with exit 2 before any session or request exists
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: raw-prompt, args: ["${row.home}-${run.id}", "${row.way}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: the prompt isn't valid UTF-8 text" }
+          excludes: { $.stderr_text: ["journal", "needs a terminal"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+      - id: no-session
+        do: files.tree
+        with: { root: state, path: "raw/${row.home}-${run.id}/sessions" }
+        expect:
+          equal: { $.exists: false }
+    columns: [case, home, way]
+    rows:
+      - [cli-01-print-argument, c01-arg, arg]
+      - [cli-01-print-stdin, c01-stdin, stdin]
+      - [cli-01-interactive-argument, c01-ui, ui-arg]
