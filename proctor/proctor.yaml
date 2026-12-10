@@ -864,6 +864,43 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 10s
+        help:
+          program: zest
+          args: [--help]
+          kind: observe
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        eval-off:
+          program: /bin/sh
+          args: [-c, 's=$1; cd "$2" && shift 2 && exec zest-jsonl-check --schema "$s" -- --print --yes --output jsonl "$@"', eval-off, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          kind: act
+          targets: [model]
+          extra_args: 8
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_EVAL_OFF: edit
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        eval-off-zest:
+          program: zest
+          args: []
+          kind: act
+          targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

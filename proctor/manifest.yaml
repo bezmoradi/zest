@@ -45,3 +45,5 @@ specifications:
     path: specs/m3-resume.yaml
   - id: isolation
     path: specs/isolation.yaml
+  - id: eval-off
+    path: specs/eval-off.yaml
