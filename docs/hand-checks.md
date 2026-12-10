@@ -142,6 +142,15 @@ These cover what `proctor/specs/compaction.yaml` can't: the specs answer with ha
 - Steps: in an interactive session with a few turns, run `/compact`, then ask a question. Then, in the session from HC-21 (which holds an automatic compaction block), run `/compact` and ask a question.
 - Expected: each `/compact` says the conversation was compacted, and the next request is accepted: it starts with the signed block alone, carries the `compact-2026-09-04` beta header and no `context_management` edit. Two things the documentation doesn't settle are checked here: that the API accepts an on-demand compaction request whose first message holds an automatic compaction block (Zest starts that request's view at the newest compaction block of either kind), and that leaving the automatic edit off requests that carry a signed block is right (the documentation says threshold compaction "can't run" on them; Zest doesn't send it). If either is rejected, note the error and its `error_code`.
 
+## Theme checks
+
+Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256-color codes only, and the terminal never answers Zest's background-color query, so the specs only ever see the default's dark variant.
+
+### HC-23: Themes in real terminals (CFG-06, CLI-03)
+
+- Steps: in a terminal with a light background and one with a dark background, both with true color, open `zest` with no `ui.theme`; then with `ui.theme` naming a theme file whose `appearance` is `light`; then run `/theme default`, `/theme <file theme>` and `/reload` after editing the theme file's colors; repeat once with `NO_COLOR=1`.
+- Expected: with no theme, the light terminal gets the default's light variant and the dark one its dark variant; a theme file's colors are the same on both backgrounds, in the exact `#RRGGBB` values (true color, not the nearest 256-color one); each switch recolors the input box and status line at once and every line drawn after it, while earlier lines keep their colors; with `NO_COLOR=1` nothing is colored and every kind of line is still told apart by its glyph or label.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

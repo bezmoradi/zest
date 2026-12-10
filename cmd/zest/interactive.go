@@ -45,6 +45,12 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	themes := newThemeFiles(cfg.Paths)
+	theme, err := loadTheme(themes, cfg.Theme)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	fileModel := cfg.Model
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
@@ -116,6 +122,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		notices = append(notices, text)
 	}
 	allowlist := newUserConfig(cfg)
+	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, flagModel: opts.model, fileModel: fileModel}
 
 	ui := tui.New(tui.Config{
 		In:        in,
@@ -129,6 +136,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		Prompt:    prompt,
 		Kill:      kills.fire,
 		Allowlist: allowlist,
+		Theme:     theme,
+		Themes:    themes,
+		Reload:    reload.reload,
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.sink = ui.Sink()
@@ -240,6 +250,7 @@ func (s *uiSessions) New(_ context.Context, model string) (tui.Session, error) {
 		Info:     s.info(header, rt),
 		Runner:   runner,
 		EditMode: editMode,
+		Limits:   limitsOf(runner),
 		Close:    journal.Close,
 	}, nil
 }
@@ -312,6 +323,7 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 		Info:     s.info(h, rt),
 		Runner:   runner,
 		EditMode: editMode,
+		Limits:   limitsOf(runner),
 		Resumed:  true,
 		History:  report.Resumed.History,
 		Notices:  notices,

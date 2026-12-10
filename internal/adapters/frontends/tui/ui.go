@@ -32,6 +32,7 @@ type Session struct {
 	History  []conversation.Message
 	Notices  []string
 	Close    func() error
+	Limits   agentports.LimitsSwitch
 }
 
 type Sessions interface {
@@ -53,6 +54,9 @@ type Config struct {
 	Prompt    string
 	Kill      func()
 	Allowlist permissionports.AllowlistStore
+	Theme     Theme
+	Themes    Themes
+	Reload    func() (Reloaded, error)
 }
 
 type UI struct {

@@ -93,7 +93,7 @@ func (r *Runner) Compact(ctx context.Context) domain.RunEnd {
 	if err := r.CanCompact(); err != nil {
 		return refusedEnd(err)
 	}
-	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.cfg.Limits)}
+	rn := r.newRun(ctx)
 	r.setActiveRun(rn.id)
 	defer r.setActiveRun("")
 	end := rn.compact()
@@ -107,7 +107,7 @@ func (rn *run) compact() domain.RunEnd {
 		System:          rn.cfg.System,
 		Tools:           rn.tools,
 		Messages:        append([]conversation.Message(nil), rn.messages...),
-		MaxOutputTokens: rn.cfg.MaxOutputTokens,
+		MaxOutputTokens: rn.maxOutputTokens,
 	}
 	resp, err := rn.deps.Provider.Compact(rn.ctx, req)
 	if err != nil {

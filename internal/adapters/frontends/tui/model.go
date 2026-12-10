@@ -95,6 +95,7 @@ type model struct {
 	parent   context.Context
 	session  Session
 	next     string
+	chosen   bool
 	home     string
 
 	width, height int
@@ -105,6 +106,7 @@ type model struct {
 	dark          bool
 	convert       func(color.Color) color.Color
 	unstyled      bool
+	theme         Theme
 	th            theme
 
 	input textarea.Model
@@ -151,8 +153,12 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		height:  24,
 		dark:    true,
 		convert: func(c color.Color) color.Color { return c },
+		theme:   cfg.Theme,
 	}
-	m.th = newTheme(m.dark, m.convert)
+	if m.theme.name == "" {
+		m.theme = DefaultTheme()
+	}
+	m.th = newTheme(m.theme, m.dark, m.convert)
 	m.input = newInput()
 	m.styleInput()
 	m.input.SetWidth(m.width)
@@ -334,7 +340,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 }
 
 func (m *model) restyle() {
-	m.th = newTheme(m.dark, m.convert)
+	m.th = newTheme(m.theme, m.dark, m.convert)
 	m.styleInput()
 	m.input.SetWidth(m.width)
 }

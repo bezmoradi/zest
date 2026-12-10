@@ -36,6 +36,10 @@ func (m *model) slash(line string) tea.Cmd {
 		m.acceptEditsCommand(args)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
+	case "/theme":
+		m.themeCommand(args)
+	case "/reload":
+		m.reloadCommand(args)
 	default:
 		word := m.sanitize(name)
 		m.commitInfo([]span{{"unknown command ", m.th.danger}, {word, m.th.strong}, {"; /help lists commands", m.th.muted}})
@@ -61,6 +65,8 @@ func (m *model) commitHelp() {
 			row("/retry", "send the request whose answer was discarded again", 23),
 			row("/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", 23),
 			row("/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", 23),
+			row("/theme [<name>]", "list the themes, or use one for this session", 23),
+			row("/reload", "read config.toml and the theme again", 23),
 			row("/exit", "quit", 23),
 			spans(span{"  keys", th.strong}),
 			row("Enter", "send", 23),
@@ -114,6 +120,7 @@ func (m *model) modelCommand(args []string) {
 		m.commitInfo(row)
 	case len(args) == 1:
 		m.next = args[0]
+		m.chosen = true
 		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(m.next), m.th.plain}, {" takes effect with /new", m.th.muted}})
 	default:
 		m.commitInfo([]span{{"usage: /model <id>, with one model ID", m.th.danger}})

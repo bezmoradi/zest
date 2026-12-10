@@ -50,16 +50,19 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 
-	mu          sync.Mutex
-	acceptEdits bool
-	acceptFlag  bool
-	activeRun   string
-	lastEnd     string
+	mu              sync.Mutex
+	acceptEdits     bool
+	acceptFlag      bool
+	activeRun       string
+	lastEnd         string
+	maxOutputTokens int
+	limits          domain.Limits
 }
 
 var (
 	_ ports.Runner         = (*Runner)(nil)
 	_ ports.EditModeSwitch = (*Runner)(nil)
+	_ ports.LimitsSwitch   = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -71,22 +74,25 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		tools = deps.Tools.Specs()
 	}
 	return &Runner{
-		deps:        deps,
-		cfg:         cfg,
-		tools:       tools,
-		messages:    append([]conversation.Message(nil), cfg.History...),
-		acceptEdits: cfg.AcceptEdits,
-		acceptFlag:  cfg.AcceptEditsFlag,
-		lastEnd:     cfg.LastEnd,
+		deps:            deps,
+		cfg:             cfg,
+		tools:           tools,
+		messages:        append([]conversation.Message(nil), cfg.History...),
+		acceptEdits:     cfg.AcceptEdits,
+		acceptFlag:      cfg.AcceptEditsFlag,
+		lastEnd:         cfg.LastEnd,
+		maxOutputTokens: cfg.MaxOutputTokens,
+		limits:          cfg.Limits,
 	}
 }
 
 type run struct {
 	*Runner
-	ctx       context.Context
-	id        string
-	budget    *domain.Budget
-	noChannel int
+	ctx             context.Context
+	id              string
+	budget          *domain.Budget
+	maxOutputTokens int
+	noChannel       int
 }
 
 func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
@@ -101,7 +107,7 @@ func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
 }
 
 func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) domain.RunEnd {
-	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.cfg.Limits)}
+	rn := r.newRun(ctx)
 	r.setActiveRun(rn.id)
 	defer r.setActiveRun("")
 	end := body(rn)
@@ -223,7 +229,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			System:          rn.cfg.System,
 			Tools:           rn.tools,
 			Messages:        append([]conversation.Message(nil), rn.messages...),
-			MaxOutputTokens: rn.cfg.MaxOutputTokens,
+			MaxOutputTokens: rn.maxOutputTokens,
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {

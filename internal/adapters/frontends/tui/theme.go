@@ -20,39 +20,39 @@ const (
 )
 
 type palette struct {
-	accent    color.Color
-	user      color.Color
-	assistant color.Color
-	command   color.Color
-	muted     color.Color
-	success   color.Color
-	warning   color.Color
-	danger    color.Color
-	rule      color.Color
+	accent    color.RGBA
+	user      color.RGBA
+	assistant color.RGBA
+	command   color.RGBA
+	muted     color.RGBA
+	success   color.RGBA
+	warning   color.RGBA
+	danger    color.RGBA
+	rule      color.RGBA
 }
 
 var darkPalette = palette{
-	accent:    lipgloss.Color("#C3E84F"),
-	user:      lipgloss.Color("#F4A65D"),
-	assistant: lipgloss.Color("#E9D86A"),
-	command:   lipgloss.Color("#7FC8E6"),
-	muted:     lipgloss.Color("#8E9187"),
-	success:   lipgloss.Color("#93D69A"),
-	warning:   lipgloss.Color("#F2C14E"),
-	danger:    lipgloss.Color("#EF7A6E"),
-	rule:      lipgloss.Color("#43473D"),
+	accent:    mustHex("#C3E84F"),
+	user:      mustHex("#F4A65D"),
+	assistant: mustHex("#E9D86A"),
+	command:   mustHex("#7FC8E6"),
+	muted:     mustHex("#8E9187"),
+	success:   mustHex("#93D69A"),
+	warning:   mustHex("#F2C14E"),
+	danger:    mustHex("#EF7A6E"),
+	rule:      mustHex("#43473D"),
 }
 
 var lightPalette = palette{
-	accent:    lipgloss.Color("#4F7A00"),
-	user:      lipgloss.Color("#B4500E"),
-	assistant: lipgloss.Color("#8A6D00"),
-	command:   lipgloss.Color("#1D6A8F"),
-	muted:     lipgloss.Color("#6B6F66"),
-	success:   lipgloss.Color("#2D7A35"),
-	warning:   lipgloss.Color("#946200"),
-	danger:    lipgloss.Color("#B83226"),
-	rule:      lipgloss.Color("#C8CBC0"),
+	accent:    mustHex("#4F7A00"),
+	user:      mustHex("#B4500E"),
+	assistant: mustHex("#8A6D00"),
+	command:   mustHex("#1D6A8F"),
+	muted:     mustHex("#6B6F66"),
+	success:   mustHex("#2D7A35"),
+	warning:   mustHex("#946200"),
+	danger:    mustHex("#B83226"),
+	rule:      mustHex("#C8CBC0"),
 }
 
 type theme struct {
@@ -70,14 +70,17 @@ type theme struct {
 	rule      lipgloss.Style
 }
 
-func newTheme(dark bool, convert func(color.Color) color.Color) theme {
-	p := lightPalette
-	if dark {
-		p = darkPalette
+func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
+	if t.name == "" {
+		t = DefaultTheme()
 	}
-	paint := func(c color.Color) lipgloss.Style {
+	p := t.light
+	if dark {
+		p = t.dark
+	}
+	paint := func(rgba color.RGBA) lipgloss.Style {
 		s := lipgloss.NewStyle()
-		if c = convert(c); c != nil {
+		if c := convert(rgba); c != nil {
 			s = s.Foreground(c)
 		}
 		return s

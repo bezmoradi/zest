@@ -118,6 +118,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	switch {
 	case o.purpose == openNew:
 		m.next = ""
+		m.chosen = false
 		m.commitInfo([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
 			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
