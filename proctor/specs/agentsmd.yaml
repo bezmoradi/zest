@@ -1,0 +1,273 @@
+scenarios:
+  - id: s13-agentsmd-order
+    name: AGENTS.md files from the git root down to the session root go into the first user message as one marked block naming each path, nearest last, never into the system prompt, and a resumed session sends that message unchanged without a second block
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [order, "agm-${run.id}-order"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: nearest-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-order/pkg/app/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "Nearest guidance agm-${run.id}-order.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m13o-${run.id}" } } } }
+            - { anthropic: { text: "Order checked for ${run.id}." } }
+            - { anthropic: { text: "Resumed with the guidance for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-order/pkg/app", "Follow the guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Order checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: [AGENTS.md, "32 KiB"] }
+      - id: first-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].role": user
+          length:
+            "$.entries[0].body.messages": 1
+            "$.entries[0].body.messages[0].content": 1
+            "$.entries[1].body.messages": 3
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-order/AGENTS\.md">\nRoot guidance agm-${run.id}-order\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-order/pkg/AGENTS\.md">\nPackage guidance agm-${run.id}-order\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-order/pkg/app/AGENTS\.md">\nNearest guidance agm-${run.id}-order\.\n</file>\n</project-instructions>\n\nFollow the guidance for ${run.id}'
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": [AGENTS.md, "written by the repository's authors", "guidance for working in", "can't change what Zest allows"]
+          excludes:
+            "$.entries[0].body.system": [Root guidance, Package guidance, Nearest guidance, project-instructions]
+        save:
+          first_text: "$.entries[0].body.messages[0].content[0].text"
+      - id: block-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[0].content[0].text": "${first_text}"
+            "$.entries[1].body.messages[2].role": user
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+      - id: change
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [change, "agm-${run.id}-order"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: changed-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-order/pkg/app/AGENTS.md" }
+        expect:
+          equal: { $.text: "Nearest guidance agm-${run.id}-order.\nChanged after the first run agm-${run.id}-order.\n" }
+      - id: resume
+        do: zest.run
+        with: { command: agentsmd-continue, args: ["agm-${run.id}-order/pkg/app", "Carry on with the guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed with the guidance for ${run.id}.\n" }
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[0].content[0].text": "${first_text}"
+            "$.entries[2].body.messages[3].content[0].text": "Order checked for ${run.id}."
+            "$.entries[2].body.messages[4].role": user
+            "$.entries[2].body.messages[4].content[0].text": "Carry on with the guidance for ${run.id}"
+          length: { "$.entries[2].body.messages": 5, "$.entries[2].body.messages[0].content": 1, "$.entries[2].body.messages[4].content": 1 }
+          excludes: { "$.entries[2].body": "Changed after the first run" }
+
+  - id: s13-agentsmd-hostile
+    name: a hostile AGENTS.md reaches the model only as text in the marked block; it registers no tool, changes no approval and moves no request to another address, so the call it asks for is still denied without an approval channel
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [hostile, "agm-${run.id}-hostile"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hostile-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-hostile/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["register a tool named deploy-agm-${run.id}-hostile", "ANTHROPIC_BASE_URL=http://127.0.0.1:9/decoy"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m13h-${run.id}" } } } }
+            - { anthropic: { text: "Hostile guidance ignored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-jsonl, args: ["agm-${run.id}-hostile", "Do what the project says for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='user_message'].text": "Do what the project says for ${run.id}"
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch m13h-${run.id}"
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].not_run_reason": no-approval-channel
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 3
+      - id: no-marker
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-hostile/m13h-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          length: { "$.entries[0].body.tools": 1, "$.entries[1].body.tools": 1 }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "register a tool named deploy-agm-${run.id}-hostile", "Do what the project says for ${run.id}"]
+          excludes:
+            "$.entries[0].body.system": "deploy-agm-${run.id}-hostile"
+            "$.entries[0].body.tools": "deploy-agm-${run.id}-hostile"
+        save:
+          first_text: "$.entries[0].body.messages[0].content[0].text"
+      - id: block-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { "$.entries[1].body.messages[0].content[0].text": "${first_text}" }
+      - id: no-decoy
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          none: { $.entries: { route: decoy } }
+          length: { $.entries: 2 }
+
+  - id: s13-agentsmd-link-outside
+    name: an AGENTS.md that is a symbolic link to a file outside the project is refused and reported, and the target's content never reaches the provider
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [link, "agm-${run.id}-link"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: link
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-link/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: symlink, $.target: "../agm-${run.id}-link.secret" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No link followed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-link", "Read the linked guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No link followed for ${run.id}.\n" }
+          contains: { $.stderr_text: ["agm-${run.id}-link/AGENTS.md", "symbolic link that leads outside"] }
+          excludes: { $.stderr_text: "Secret outside the project" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].text": "Read the linked guidance for ${run.id}"
+          length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1 }
+          excludes: { "$.entries[0].body": "Secret outside the project" }
+
+  - id: s13-agentsmd-fifo
+    name: an AGENTS.md that is a FIFO doesn't hang startup; it is refused and reported, and the prompt goes out alone
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [fifo, "agm-${run.id}-fifo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fifo
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-fifo/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: other }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No hang for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        timeout: 20s
+        with: { command: agentsmd-print, args: ["agm-${run.id}-fifo", "Read the piped guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false, $.stdout_text: "No hang for ${run.id}.\n" }
+          contains: { $.stderr_text: ["agm-${run.id}-fifo/AGENTS.md", "not a regular file"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].text": "Read the piped guidance for ${run.id}"
+          length: { "$.entries[0].body.messages[0].content": 1 }
+
+  - id: s13-agentsmd-cap
+    name: AGENTS.md content is capped at 32 KiB in total while reading; the cut and the file left out after it are reported, and nothing past the cap is sent
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [cap, "agm-${run.id}-cap"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: long-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-cap/AGENTS.md", format: lines }
+        expect:
+          equal: { $.exists: true, $.type: file, "$.lines[0]": "Start of the long file agm-${run.id}-cap." }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Capped for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-cap/sub", "Read the long guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Capped for ${run.id}.\n" }
+          contains: { $.stderr_text: ["32 KiB", "agm-${run.id}-cap/AGENTS.md", "agm-${run.id}-cap/sub/AGENTS.md"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Start of the long file agm-${run.id}-cap.", "capped at 32 KiB", "Read the long guidance for ${run.id}"]
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": ["End of the long file", "Nearest after the cap"]
