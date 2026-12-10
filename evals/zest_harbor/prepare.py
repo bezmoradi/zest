@@ -9,8 +9,6 @@ import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import toml
-
 EVALS = Path(__file__).resolve().parent.parent
 
 
@@ -41,12 +39,34 @@ def fetch(dataset: dict, downloads: Path, harbor: str) -> Path:
     return folders[0]
 
 
+AGENT_HEADER = re.compile(r"^[ \t]*\[[ \t]*agent[ \t]*\][ \t]*(#.*)?$")
+TABLE_HEADER = re.compile(r"^[ \t]*\[")
+NETWORK_KEY = re.compile(r"^[ \t]*(network_mode|allowed_hosts)[ \t]*=")
+
+
 def lock_agent_network(task_toml: Path, allowed_hosts: list[str]) -> None:
-    config = tomllib.loads(task_toml.read_text(encoding="utf-8"))
-    agent = config.setdefault("agent", {})
-    agent["network_mode"] = "allowlist"
-    agent["allowed_hosts"] = list(allowed_hosts)
-    task_toml.write_text(toml.dumps(config), encoding="utf-8")
+    text = task_toml.read_bytes().decode("utf-8")
+    original = tomllib.loads(text)
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    added = [f'network_mode = "allowlist"{newline}', f"allowed_hosts = {json.dumps(list(allowed_hosts))}{newline}"]
+    header = next((i for i, line in enumerate(lines) if AGENT_HEADER.match(line.rstrip("\r\n"))), None)
+    if header is None:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += newline
+        lines += [newline, f"[agent]{newline}", *added]
+    else:
+        end = next((i for i in range(header + 1, len(lines)) if TABLE_HEADER.match(lines[i])), len(lines))
+        lines[header + 1 : end] = added + [line for line in lines[header + 1 : end] if not NETWORK_KEY.match(line)]
+    result = "".join(lines)
+    expected = {**original, "agent": {**original.get("agent", {}), "network_mode": "allowlist", "allowed_hosts": list(allowed_hosts)}}
+    try:
+        locked = tomllib.loads(result)
+    except tomllib.TOMLDecodeError as exc:
+        raise SystemExit(f"prepare: can't lock the agent network in {task_toml}: {exc}")
+    if locked != expected:
+        raise SystemExit(f"prepare: can't lock the agent network in {task_toml} without changing anything else; edit its [agent] table by hand")
+    task_toml.write_bytes(result.encode("utf-8"))
 
 
 X86_ONLY_FROM = re.compile(r"^FROM (?!--platform)(\S*\.x86_64\.\S*)", re.MULTILINE)
@@ -88,7 +108,10 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--ca-file", type=Path)
     parser.add_argument("--eval-off", action="append", default=[], metavar="NAME")
+    parser.add_argument("--max-run-cost-usd", type=float, default=20.0)
     args = parser.parse_args()
+    if not 0 <= args.max_run_cost_usd <= 10000:
+        raise SystemExit(f"prepare: --max-run-cost-usd must be from 0 to 10000, got {args.max_run_cost_usd}")
     eval_off = sorted(set(args.eval_off))
 
     taskset = json.loads(args.taskset.read_text(encoding="utf-8"))
@@ -127,6 +150,7 @@ def main() -> None:
                 "source_sha256": sha256_tree(original),
                 "platform_pinned_amd64": platform_pinned,
                 "allowed_hosts": task.get("allowed_hosts", []),
+                "git_expected": "repo" in task,
                 "answer_markers": answer_markers(dataset, task),
             }
         manifest["datasets"].append(
@@ -135,7 +159,12 @@ def main() -> None:
         )
         dataset_paths.append(str(bench_dir))
 
-    kwargs = {"binaries_dir": str(args.binaries_dir.resolve()), "zest_commit": args.zest_commit, "eval_off": eval_off}
+    kwargs = {
+        "binaries_dir": str(args.binaries_dir.resolve()),
+        "zest_commit": args.zest_commit,
+        "eval_off": eval_off,
+        "max_run_cost_usd": args.max_run_cost_usd,
+    }
     if args.ca_file:
         kwargs["ca_file"] = str(args.ca_file.resolve())
     job = {
@@ -157,6 +186,7 @@ def main() -> None:
     manifest["model"] = args.model
     manifest["api_host"] = args.api_host
     manifest["eval_off"] = eval_off
+    manifest["max_run_cost_usd"] = args.max_run_cost_usd
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (out / "job.json").write_text(json.dumps(job, indent=2) + "\n", encoding="utf-8")
     print(f"prepare: {len(manifest['tasks'])} task(s) x {trials} trial(s) in {tasks_root}")

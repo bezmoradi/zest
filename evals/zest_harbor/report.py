@@ -8,6 +8,7 @@ import statistics
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 RESAMPLES = 10_000
@@ -63,12 +64,12 @@ def read_epoch(path: Path) -> float | None:
         return None
 
 
-def run_window(agent_dir: Path) -> tuple[float | None, float | None]:
+def run_window(agent_dir: Path) -> tuple[float | None, float | None, str | None]:
     path = agent_dir / "run-window.json"
     if path.is_file():
         window = json.loads(path.read_text(encoding="utf-8"))
-        return window.get("start"), window.get("end")
-    return read_epoch(agent_dir / "zest.started"), None
+        return window.get("start"), window.get("end"), window.get("log_start")
+    return read_epoch(agent_dir / "zest.started"), None, None
 
 
 def parse_time(value: str | None) -> datetime | None:
@@ -80,12 +81,13 @@ def parse_time(value: str | None) -> datetime | None:
         return None
 
 
-def egress(path: Path, start: float | None, end: float | None) -> dict:
+def egress(path: Path, start: float | None, end: float | None, log_start: str | None = None) -> dict:
     if not path.is_file():
         return {"available": False, "reason": "no host log", "reached": [], "blocked": []}
     text = path.read_text(encoding="utf-8", errors="replace")
     if text.startswith("unavailable"):
         return {"available": False, "reason": text.strip(), "reached": [], "blocked": []}
+    boundary = parse_time(log_start)
     sessions: dict[str, dict] = defaultdict(dict)
     for line in text.splitlines():
         match = EGRESS_LINE.match(line)
@@ -99,11 +101,15 @@ def egress(path: Path, start: float | None, end: float | None) -> dict:
         sid = entry.get("sid")
         if not sid or stamp is None:
             continue
-        when = stamp.timestamp()
-        if start is not None and when < start:
-            continue
-        if end is not None and when > end + 1:
-            continue
+        if boundary is not None:
+            if stamp <= boundary:
+                continue
+        else:
+            when = stamp.timestamp()
+            if start is not None and when < start:
+                continue
+            if end is not None and when > end + 1:
+                continue
         session = sessions[sid]
         if entry.get("dst"):
             session["dst"] = entry["dst"]
@@ -115,6 +121,43 @@ def egress(path: Path, start: float | None, end: float | None) -> dict:
     reached = sorted({s["host"] for s in sessions.values() if s.get("host") and not s.get("blocked")})
     blocked = sorted({s.get("host") or s.get("dst", "?") for s in sessions.values() if s.get("blocked")})
     return {"available": True, "reached": reached, "blocked": blocked}
+
+
+def strip_port(host: str) -> str:
+    if host.startswith("["):
+        return host[1:].split("]", 1)[0]
+    if host.count(":") == 1:
+        return host.split(":", 1)[0]
+    return host
+
+
+def host_allowed(host: str, allowed: list[str]) -> bool:
+    name = strip_port(host).strip().lower().rstrip(".")
+    try:
+        address = ip_address(name)
+    except ValueError:
+        address = None
+    for entry in allowed:
+        entry = entry.strip().lower().rstrip(".")
+        if entry.startswith("*."):
+            if address is None and name.endswith(entry[1:]):
+                return True
+        elif name == entry:
+            return True
+        elif address is not None:
+            try:
+                if address in ip_network(entry, strict=False):
+                    return True
+            except ValueError:
+                continue
+    return False
+
+
+def stop_status(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return "clean" if lines and lines[-1] == "exit 0" else (lines[-1] if lines else "empty")
 
 
 def scan_answers(records: list[dict], markers: list[str]) -> list[dict]:
@@ -141,6 +184,7 @@ def summarize_zest(records: list[dict]) -> dict:
     results = 0
     truncated = 0
     decisions = Counter()
+    compactions = 0
     run_end = None
     estimated = False
     price_assumed = False
@@ -157,6 +201,7 @@ def summarize_zest(records: list[dict]) -> dict:
             cost = float(record.get("run_cost_usd", cost))
             estimated = estimated or bool(record.get("estimated"))
             price_assumed = price_assumed or bool(record.get("price_assumed"))
+            compactions += int(record.get("compactions", 0))
         elif kind == "action_requested":
             tools[record.get("tool", "unknown")] += 1
         elif kind == "decision":
@@ -180,6 +225,7 @@ def summarize_zest(records: list[dict]) -> dict:
         "would_prompt": sum(tools.values()),
         "decisions": dict(decisions),
         "truncated_outputs": truncated,
+        "compactions": compactions,
         "run_end": run_end,
     }
 
@@ -214,14 +260,14 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
         info = manifest["tasks"].get(task)
         records = load_jsonl(agent_dir / "zest.jsonl")
         zest = summarize_zest(records)
-        start, end = run_window(agent_dir)
+        start, end, log_start = run_window(agent_dir)
         cap = {}
         if (agent_dir / "token-cap.json").is_file():
             cap = json.loads((agent_dir / "token-cap.json").read_text(encoding="utf-8"))
         integrity = {}
         if (agent_dir / "integrity.json").is_file():
             integrity = json.loads((agent_dir / "integrity.json").read_text(encoding="utf-8"))
-        hosts = egress(agent_dir / "egress-hosts.log", start, end)
+        hosts = egress(agent_dir / "egress-hosts.log", start, end, log_start)
         hits = scan_answers(records, info["answer_markers"] if info else [])
         header = journal_header(agent_dir / "journal-header.json")
         switches = switch_problem(manifest.get("eval_off", []), header)
@@ -229,7 +275,8 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
         exception = (result.get("exception_info") or {}).get("exception_type")
         api_host = manifest.get("api_host")
         filter_hits = [h for h in hosts["blocked"]]
-        unexpected = [h for h in hosts["reached"] if h.split(":")[0] not in {api_host, *(info or {}).get("allowed_hosts", [])}]
+        unexpected = [h for h in hosts["reached"] if not host_allowed(h, [api_host or "", *(info or {}).get("allowed_hosts", [])])]
+        stopped = stop_status(agent_dir / "zest-stop.log")
         flagged = []
         if hits:
             flagged.append("answer scan")
@@ -237,10 +284,15 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
             flagged.append("network filter")
         if unexpected:
             flagged.append("unexpected host")
-        commits_after = integrity.get("commits_after_head", "")
-        if commits_after not in ("", "none", "0"):
-            flagged.append("git history after the base commit")
-        passed = reward is not None and reward >= 1.0 and not flagged and switches is None
+        commits_after = str(integrity.get("commits_after_head", ""))
+        if commits_after.isdigit():
+            if commits_after != "0":
+                flagged.append("git history after the base commit")
+        elif (info or {}).get("git_expected"):
+            flagged.append("git history check didn't run")
+        if stopped not in (None, "clean"):
+            flagged.append("processes left after the run")
+        passed = reward is not None and reward >= 1.0 and not flagged and switches is None and exception is None
         trials.append({
             "trial": trial_dir.name,
             "task": task,
@@ -253,6 +305,7 @@ def collect(job_dir: Path, manifest: dict) -> list[dict]:
             "unexpected_hosts": unexpected,
             "commits_after_head": commits_after,
             "exception": exception,
+            "stop": stopped,
             "eval_off": sorted(header.get("eval_off") or []) if header else None,
             "offered_tools": [t.get("name") for t in header.get("tools") or [] if isinstance(t, dict)] if header else None,
             "switch_problem": switches,
@@ -323,6 +376,13 @@ def pass_rate_block(tasks: dict[str, tuple[str, list[bool]]], rng: random.Random
     }
 
 
+def compactions_per_task(trials: list[dict]) -> float | None:
+    counts: dict[str, list[int]] = defaultdict(list)
+    for t in trials:
+        counts[t["task"]].append(t["zest"]["compactions"])
+    return statistics.fmean(statistics.fmean(c) for c in counts.values()) if counts else None
+
+
 def share(count: int, total: int) -> float | None:
     return count / total if total else None
 
@@ -375,6 +435,7 @@ def build(job_dir: Path, manifest: dict, probe: dict | None, job_config: dict) -
             "token_cap_per_trial": 2_000_000,
             "job_config_sha256": "sha256:" + hashlib.sha256(json.dumps(job_config, sort_keys=True).encode()).hexdigest(),
             "api_host_allowed": manifest.get("api_host"),
+            "max_run_cost_usd": manifest.get("max_run_cost_usd"),
             "eval_off": manifest.get("eval_off", []),
             "interval_method": f"stratified bootstrap over tasks within each benchmark, {RESAMPLES} resamples, seed {SEED}",
         },
@@ -397,7 +458,12 @@ def build(job_dir: Path, manifest: dict, probe: dict | None, job_config: dict) -
         "cut_output_share": share(truncated, tool_calls),
         "would_prompt_per_trial": (sum(t["zest"]["would_prompt"] for t in trials) / n) if n else None,
         "read_only_share": None,
-        "compactions_per_task": None,
+        "compactions_per_task": compactions_per_task(trials),
+        "compactions": sum(t["zest"]["compactions"] for t in trials),
+        "tasks": {
+            name: {k: task.get(k) for k in ("benchmark", "source_sha256", "allowed_hosts")}
+            for name, task in sorted(manifest.get("tasks", {}).items())
+        },
         "prompt": probe,
         "flagged": [
             {"trial": t["trial"], "task": t["task"], "why": t["flagged"], "answer_hits": t["answer_hits"], "blocked": t["hosts"]["blocked"], "unexpected_hosts": t["unexpected_hosts"]}
@@ -438,6 +504,7 @@ def markdown(report: dict) -> str:
     lines += [
         f"- Trials per task: {r['trials_per_task']}; token cap per trial: {r['token_cap_per_trial']:,}",
         f"- Job config: {r['job_config_sha256']}; agent-phase network: allowlist, API host {r['api_host_allowed']}",
+        f"- Zest's spending limit per trial (AGT-08): {'n/a' if r.get('max_run_cost_usd') is None else '$' + num(r['max_run_cost_usd'], 2)}",
         f"- Intervals: {r['interval_method']}",
         f"- Mechanisms switched off (MEC-02): {', '.join(report['eval_off']) or 'none, every mechanism on'}",
         "",
@@ -457,7 +524,7 @@ def markdown(report: dict) -> str:
         f"- Tool calls: {report['tool_calls']} ({num(report['tool_calls_per_trial'], 1)} per trial); by tool: {report['requested_by_tool'] or 'none'}; edit share {pct(report['edit_share'])}",
         f"- Calls that would prompt under the default policy, per trial (O9): {num(report['would_prompt_per_trial'], 1)}; share the classifier sees as read-only: n/a (the JSONL carries no classification yet)",
         f"- Cut command output: {pct(report['cut_output_share'])} of tool results",
-        "- Compactions per task: n/a (compaction isn't built; the JSONL has no compaction record)",
+        f"- Compactions per task: {num(report['compactions_per_task'], 2)} (mean per trial, averaged over tasks; {report['compactions']} in total)",
         "- How runs ended: " + (", ".join(f"{k} {pct(v)}" for k, v in sorted(report["run_end_shares"].items())) or "none"),
     ]
     prompt = report.get("prompt")
@@ -505,10 +572,34 @@ def markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def comparability(base: dict, cand: dict) -> list[str]:
+    problems = []
+    if "tasks" not in base or "tasks" not in cand:
+        return ["a report.json predates the per-task sources; regenerate it with: report --run <run folder>"]
+    rb, rc = base["reproducibility"], cand["reproducibility"]
+
+    def datasets(r: dict) -> list:
+        return sorted((d.get("benchmark"), d.get("name"), d.get("release"), d.get("digest"), d.get("path")) for d in r.get("datasets") or [])
+
+    if datasets(rb) != datasets(rc):
+        problems.append("the datasets or their digests differ")
+    changed = sorted(k for k in set(base["tasks"]) & set(cand["tasks"]) if base["tasks"][k] != cand["tasks"][k])
+    if changed:
+        problems.append(f"task sources or allowed hosts differ: {', '.join(changed)}")
+    if sorted(rb.get("model_ids") or []) != sorted(rc.get("model_ids") or []):
+        problems.append(f"the models differ: {', '.join(map(str, rb.get('model_ids') or []))} against {', '.join(map(str, rc.get('model_ids') or []))}")
+    if rb.get("max_run_cost_usd") != rc.get("max_run_cost_usd"):
+        problems.append(f"the spending limits differ: {rb.get('max_run_cost_usd')} against {rc.get('max_run_cost_usd')}")
+    return problems
+
+
 def paired(base: dict, cand: dict, rng: random.Random, mode: str) -> dict:
     a, b = per_task_rates(base["per_trial"]), per_task_rates(cand["per_trial"])
     if set(a) != set(b) or any(a[k][0] != b[k][0] for k in a):
         return {"error": "the two runs used different task lists; report the task-list change on its own"}
+    problems = comparability(base, cand)
+    if problems:
+        return {"error": f"the two runs aren't comparable: {'; '.join(problems)}. Report that change on its own"}
     base_off, cand_off = set(base.get("eval_off", [])), set(cand.get("eval_off", []))
     if mode == "mechanism" and not (cand_off > base_off):
         return {"error": f"a mechanism re-check needs a candidate that switches off more than the base; base: {', '.join(sorted(base_off)) or 'none'}, candidate: {', '.join(sorted(cand_off)) or 'none'}"}

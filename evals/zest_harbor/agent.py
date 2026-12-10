@@ -1,4 +1,6 @@
+import asyncio
 import json
+import math
 import os
 import re
 import shlex
@@ -18,12 +20,22 @@ from harbor.models.agent.context import AgentContext
 KEY_VARIABLE = "ZEST_EVAL_ANTHROPIC_API_KEY"
 BASE_URL_VARIABLE = "ZEST_EVAL_BASE_URL"
 DEFAULT_TOKEN_CAP = 2_000_000
+DEFAULT_MAX_RUN_COST_USD = 20.0
 INSTALL_DIR = PurePosixPath("/installed-agent/zest-eval")
+STOP_SCRIPT = PurePosixPath("/installed-agent/zest-eval-stop.sh")
+STOP_WAIT_SECONDS = 15
 HERE = Path(__file__).resolve().parent
 DEFAULT_BLOCKED_HOSTS = ("github.com", "huggingface.co", "www.tbench.ai")
 SIDECAR = "harbor-docker-egress-control-sidecar"
 ARCHES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 SWITCH_NAME = re.compile(r"[a-z][a-z0-9-]{0,63}")
+PROCESS_ENTRY = re.compile(r"[0-9]+:[0-9]+")
+LOG_STAMP = re.compile(r"^\S+\s+\|\s+(\S+)\s")
+GIT_HISTORY_CHECK = (
+    "if ! command -v git >/dev/null 2>&1; then echo 'unavailable: no git'; "
+    "elif out=$(git rev-list --all --not HEAD --count 2>&1); then echo \"$out\"; "
+    "else echo \"failed: $(printf '%s' \"$out\" | head -n 1)\"; fi"
+)
 
 
 class AnswerSourceReachableError(RuntimeError):
@@ -54,6 +66,7 @@ class ZestAgent(BaseInstalledAgent):
         zest_commit: str | None = None,
         ca_file: str | None = None,
         eval_off: list[str] | str | None = None,
+        max_run_cost_usd: float | str = DEFAULT_MAX_RUN_COST_USD,
         **kwargs,
     ):
         if not binaries_dir:
@@ -77,6 +90,9 @@ class ZestAgent(BaseInstalledAgent):
             if not SWITCH_NAME.fullmatch(name):
                 raise ValueError(f"eval_off: {name!r} is not a mechanism name")
         self._eval_off = sorted(set(eval_off or []))
+        self._max_run_cost_usd = float(max_run_cost_usd)
+        if not math.isfinite(self._max_run_cost_usd) or not 0 <= self._max_run_cost_usd <= 10000:
+            raise ValueError(f"max_run_cost_usd must be from 0 to 10000, got {max_run_cost_usd}")
         super().__init__(logs_dir, *args, **kwargs)
 
     @staticmethod
@@ -115,9 +131,11 @@ class ZestAgent(BaseInstalledAgent):
         await environment.upload_file(binary, str(INSTALL_DIR / "zest"))
         await environment.upload_file(HERE / "launch.sh", str(INSTALL_DIR / "launch.sh"))
         await environment.upload_file(HERE / "cap.awk", str(INSTALL_DIR / "cap.awk"))
+        await environment.upload_file(HERE / "stop.sh", str(STOP_SCRIPT))
         await self.exec_as_root(
             environment,
-            command=f"chmod 755 {INSTALL_DIR} {INSTALL_DIR}/zest {INSTALL_DIR}/launch.sh && chmod 644 {INSTALL_DIR}/cap.awk",
+            command=f"chmod 755 {INSTALL_DIR} {INSTALL_DIR}/zest {INSTALL_DIR}/launch.sh && chmod 644 {INSTALL_DIR}/cap.awk "
+            f"&& chown root:root {STOP_SCRIPT} && chmod 755 {STOP_SCRIPT}",
         )
         if self._ca_file is not None:
             await environment.upload_file(self._ca_file, str(INSTALL_DIR / "ca.pem"))
@@ -142,10 +160,7 @@ class ZestAgent(BaseInstalledAgent):
             raise AnswerSourceReachableError(
                 f"the agent phase can reach {', '.join(reached)}; refusing to run without the answer-source block (D-41)"
             )
-        history = await environment.exec(
-            command="git rev-list --all --not HEAD --count 2>/dev/null || echo none",
-            timeout_sec=60,
-        )
+        history = await environment.exec(command=GIT_HISTORY_CHECK, timeout_sec=60)
         return {
             "blocked_hosts_checked": list(self._blocked_hosts),
             "commits_after_head": (history.stdout or "").strip(),
@@ -165,21 +180,42 @@ class ZestAgent(BaseInstalledAgent):
         else:
             await self.exec_as_root(environment, command=f"chmod 600 {target}")
 
-    async def _save_host_log(self, environment: BaseEnvironment) -> None:
-        run = getattr(environment, "_run_docker_compose_command", None)
-        target = self.logs_dir / "egress-hosts.log"
-        if run is None:
-            target.write_text("unavailable: the environment is not Docker\n", encoding="utf-8")
+    async def _process_snapshot(self, environment: BaseEnvironment) -> list[str]:
+        result = await self.exec_as_root(environment, command=f"sh {STOP_SCRIPT} snapshot", timeout_sec=60)
+        entries = (result.stdout or "").split()
+        if not entries or not all(PROCESS_ENTRY.fullmatch(e) for e in entries):
+            raise RuntimeError("couldn't list the container's processes before starting Zest")
+        return entries
+
+    async def _stop_agent_processes(self, environment: BaseEnvironment, snapshot: list[str]) -> None:
+        target = self.logs_dir / "zest-stop.log"
+        command = " ".join(["sh", str(STOP_SCRIPT), "stop", str(INSTALL_DIR), str(STOP_WAIT_SECONDS), *snapshot])
+        try:
+            result = await environment.exec(command=command, user="root", timeout_sec=STOP_WAIT_SECONDS + 60)
+        except Exception as exc:
+            target.write_text(f"failed: {type(exc).__name__}: {exc}\n", encoding="utf-8")
             return
+        target.write_text((result.stdout or "") + (result.stderr or "") + f"exit {result.return_code}\n", encoding="utf-8")
+
+    async def _host_log(self, environment: BaseEnvironment) -> str:
+        run = getattr(environment, "_run_docker_compose_command", None)
+        if run is None:
+            return "unavailable: the environment is not Docker\n"
         try:
             result = await run(["logs", "--no-color", "--timestamps", SIDECAR], check=False, timeout_sec=60)
         except Exception as exc:
-            target.write_text(f"unavailable: {type(exc).__name__}\n", encoding="utf-8")
-            return
+            return f"unavailable: {type(exc).__name__}\n"
         if result.return_code != 0:
-            target.write_text("unavailable: no egress sidecar in this trial\n", encoding="utf-8")
-            return
-        target.write_text(result.stdout or "", encoding="utf-8")
+            return "unavailable: no egress sidecar in this trial\n"
+        return result.stdout or ""
+
+    async def _log_boundary(self, environment: BaseEnvironment) -> str | None:
+        await asyncio.sleep(1)
+        stamps = [m.group(1) for m in map(LOG_STAMP.match, (await self._host_log(environment)).splitlines()) if m]
+        return stamps[-1] if stamps else None
+
+    async def _save_host_log(self, environment: BaseEnvironment) -> None:
+        (self.logs_dir / "egress-hosts.log").write_text(await self._host_log(environment), encoding="utf-8")
 
     @override
     @with_prompt_template
@@ -190,6 +226,8 @@ class ZestAgent(BaseInstalledAgent):
         model = self._model()
         checks = await self._check_answer_sources_blocked(environment)
         (self.logs_dir / "integrity.json").write_text(json.dumps(checks, indent=2) + "\n", encoding="utf-8")
+        snapshot = await self._process_snapshot(environment)
+        log_start = await self._log_boundary(environment)
         await self._upload_private(environment, instruction, "instruction.txt")
         await self._upload_private(environment, key, "key")
         env = {
@@ -198,19 +236,23 @@ class ZestAgent(BaseInstalledAgent):
             "ZEST_EVAL_TOKEN_CAP": str(self._token_cap),
             "ZEST_EVAL_MODEL": model,
             "ZEST_EVAL_SWITCHES": " ".join(self._eval_off),
+            "ZEST_EVAL_MAX_RUN_COST_USD": f"{self._max_run_cost_usd:.6f}",
         }
         base_url = os.environ.get(BASE_URL_VARIABLE)
         if base_url:
             env["ANTHROPIC_BASE_URL"] = base_url
         if self._ca_file is not None:
             env["SSL_CERT_FILE"] = str(INSTALL_DIR / "ca.pem")
-        window = {"start": time.time(), "end": None}
+        window = {"start": time.time(), "log_start": log_start, "end": None}
         try:
             await self.exec_as_agent(environment, command=f"{INSTALL_DIR}/launch.sh", env=env)
         finally:
-            window["end"] = time.time()
-            (self.logs_dir / "run-window.json").write_text(json.dumps(window) + "\n", encoding="utf-8")
-            await self._save_host_log(environment)
+            try:
+                await self._stop_agent_processes(environment, snapshot)
+            finally:
+                window["end"] = time.time()
+                (self.logs_dir / "run-window.json").write_text(json.dumps(window) + "\n", encoding="utf-8")
+                await self._save_host_log(environment)
         self.populate_context_post_run(context)
 
     @override

@@ -18,6 +18,7 @@ ca_file=
 count_tokens=--count-tokens
 oracle=
 eval_off=
+max_cost=20
 while [ $# -gt 0 ]; do
 	case $1 in
 	--taskset) taskset=$2; shift 2 ;;
@@ -30,6 +31,11 @@ while [ $# -gt 0 ]; do
 	--ca-file) ca_file=$2; shift 2 ;;
 	--no-count-tokens) count_tokens=; shift ;;
 	--oracle) oracle=yes; shift ;;
+	--max-run-cost-usd)
+		printf '%s\n' "$2" | grep -Eq '^[0-9]{1,5}(\.[0-9]{1,6})?$' || fail "--max-run-cost-usd takes a number of dollars such as 20 or 0.5, got '$2'"
+		max_cost=$2
+		shift 2
+		;;
 	--eval-off)
 		case $2 in
 		'' | *[!a-z0-9-]*) fail "--eval-off takes a mechanism name such as edit, got '$2'" ;;
@@ -61,7 +67,7 @@ out=$here/out/$job
 
 make -C "$repo" --no-print-directory eval-build
 commit=$(git -C "$repo" rev-parse --short=12 HEAD)
-if ! git -C "$repo" diff --quiet HEAD -- . ':(exclude)evals'; then
+if [ -n "$(git -C "$repo" status --porcelain --untracked-files=all -- . ':(exclude)evals/out' ':(exclude)evals/tasksets')" ]; then
 	commit="$commit-dirty"
 fi
 
@@ -79,7 +85,7 @@ fi
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CONFIG_DIR CLAUDE_CODE_OAUTH_TOKEN XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME
 
 set -- --taskset "$taskset" --out "$out" --harbor "$venv/bin/harbor" --model "$model" --api-host "$api_host" \
-	--binaries-dir "$here/build" --zest-commit "$commit" --job-name "$job" --concurrency "$concurrency"
+	--binaries-dir "$here/build" --zest-commit "$commit" --job-name "$job" --concurrency "$concurrency" --max-run-cost-usd "$max_cost"
 [ -z "$trials" ] || set -- "$@" --trials "$trials"
 [ -z "$ca_file" ] || set -- "$@" --ca-file "$ca_file"
 for name in $eval_off; do
