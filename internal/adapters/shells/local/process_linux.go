@@ -138,6 +138,11 @@ func adopted(live map[int]struct{}) []adoptee {
 	}
 	self := os.Getpid()
 	parent := strconv.Itoa(self)
+	ownSession, err := unix.Getsid(0)
+	if err != nil {
+		return nil
+	}
+	session := strconv.Itoa(ownSession)
 	var found []adoptee
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
@@ -148,7 +153,7 @@ func adopted(live map[int]struct{}) []adoptee {
 			continue
 		}
 		fields, err := statFields(pid)
-		if err != nil || len(fields) < 3 || fields[1] != parent {
+		if err != nil || len(fields) < 4 || fields[1] != parent || fields[3] == session {
 			continue
 		}
 		pgrp, err := strconv.Atoi(fields[2])

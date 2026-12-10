@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
@@ -66,14 +64,6 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 }
 
 func takeEnvKeyNotice(paths configs.Paths) bool {
-	stamp := filepath.Join(paths.State, "env-key-notice-shown")
-	if _, err := os.Stat(stamp); err == nil || !errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-	f, err := os.OpenFile(stamp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
-	if err != nil {
-		return false
-	}
-	_ = f.Close()
-	return true
+	first, recorded := firstTime(paths, "env-key-notice-shown")
+	return first && recorded
 }

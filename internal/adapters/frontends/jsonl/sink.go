@@ -42,6 +42,7 @@ var endReasons = map[domain.EndReason]string{
 	domain.EndUnexpectedStop:      "unexpected_stop",
 	domain.EndError:               "error",
 	domain.EndCancelled:           "cancelled",
+	domain.EndCompactionFailed:    "compaction_failed",
 }
 
 func New(cfg Config) *Sink {

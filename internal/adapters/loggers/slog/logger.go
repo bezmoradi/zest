@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"os"
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -29,9 +28,4 @@ func (l logger) Warn(ctx context.Context, message string, args ...any) {
 
 func (l logger) Error(ctx context.Context, message string, args ...any) {
 	l.logger.ErrorContext(ctx, message, args...)
-}
-
-func (l logger) Fatal(err error) {
-	l.logger.Error(err.Error())
-	os.Exit(1)
 }

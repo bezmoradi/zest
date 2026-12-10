@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,26 +9,6 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
-
-var endReasons = map[agentdomain.EndReason]string{
-	agentdomain.EndFinished:            "finished",
-	agentdomain.EndLimit:               "limit",
-	agentdomain.EndOutputLimit:         "output_limit",
-	agentdomain.EndRefused:             "refused",
-	agentdomain.EndContextLimit:        "context_limit",
-	agentdomain.EndResponseInterrupted: "response_interrupted",
-	agentdomain.EndUnexpectedStop:      "unexpected_stop",
-	agentdomain.EndError:               "error",
-	agentdomain.EndCancelled:           "cancelled",
-	agentdomain.EndCompactionFailed:    "compaction_failed",
-}
-
-func endReason(r agentdomain.EndReason) string {
-	if name, ok := endReasons[r]; ok {
-		return name
-	}
-	return fmt.Sprintf("unknown (%d)", r)
-}
 
 func (m *model) sanitize(text string) string {
 	return m.cfg.Sanitizer.Sanitize(text)
@@ -240,7 +219,7 @@ func (m *model) commitEnd(end agentdomain.RunEnd) {
 			return strings.Join(gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", lines, m.th.warning), "\n")
 		})
 	default:
-		text := "error (" + endReason(end.Reason) + ")"
+		text := "error (" + end.Reason.String() + ")"
 		if message != "" {
 			text += ": " + message
 		}

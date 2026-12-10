@@ -50,7 +50,7 @@ func (m *model) onCompactDone(end agentdomain.RunEnd) tea.Cmd {
 }
 
 func (m *model) retryHint(end agentdomain.RunEnd) {
-	if m.quitting || !agentdomain.Retryable(endReason(end.Reason)) || m.session.Runner == nil || m.session.Runner.CanRetry() != nil {
+	if m.quitting || !agentdomain.Retryable(end.Reason.String()) || m.session.Runner == nil || m.session.Runner.CanRetry() != nil {
 		return
 	}
 	m.commitInfo([]span{{"/retry", m.th.accent}, {" sends the same request again", m.th.muted}})

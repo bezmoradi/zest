@@ -32,15 +32,13 @@ const (
 type Config struct {
 	Executable  string
 	SessionRoot string
-	Grace       time.Duration
 }
 
 type Runner struct {
-	cfg    Config
-	mu     sync.Mutex
-	info   *domain.ShellInfo
-	procMu sync.Mutex
-	live   map[int]struct{}
+	cfg  Config
+	mu   sync.Mutex
+	info *domain.ShellInfo
+	live map[int]struct{}
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -48,42 +46,41 @@ var _ ports.ShellRunner = (*Runner)(nil)
 var (
 	setupOnce sync.Once
 	setupErr  error
+
+	procMu sync.Mutex
+	shells = map[int]struct{}{}
 )
 
 func New(cfg Config) *Runner {
-	if cfg.Executable == "" {
-		cfg.Executable = "bash"
-	}
-	if cfg.Grace <= 0 {
-		cfg.Grace = defaultGrace
-	}
 	return &Runner{cfg: cfg, live: map[int]struct{}{}}
 }
 
 func (r *Runner) KillActive() {
-	r.procMu.Lock()
-	defer r.procMu.Unlock()
+	procMu.Lock()
+	defer procMu.Unlock()
 	for pgid := range r.live {
 		_ = signalGroup(pgid, syscall.SIGKILL)
 	}
-	killAdopted(r.live, false)
+	killAdopted(shells, false)
 }
 
 func (r *Runner) start(cmd *exec.Cmd) error {
-	r.procMu.Lock()
-	defer r.procMu.Unlock()
+	procMu.Lock()
+	defer procMu.Unlock()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	r.live[cmd.Process.Pid] = struct{}{}
+	shells[cmd.Process.Pid] = struct{}{}
 	return nil
 }
 
 func (r *Runner) finished(pid int) {
-	r.procMu.Lock()
-	defer r.procMu.Unlock()
+	procMu.Lock()
+	defer procMu.Unlock()
 	delete(r.live, pid)
-	killAdopted(r.live, true)
+	delete(shells, pid)
+	killAdopted(shells, true)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
@@ -234,7 +231,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	cmd.Stderr = stderr
 	cmd.ExtraFiles = []*os.File{gateRead}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.WaitDelay = r.cfg.Grace
+	cmd.WaitDelay = defaultGrace
 	cmd.Cancel = func() error {
 		cancelled.Store(true)
 		termAt.CompareAndSwap(0, time.Now().UnixNano())
@@ -319,7 +316,7 @@ func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) {
 	if termAt.CompareAndSwap(0, time.Now().UnixNano()) {
 		_ = signalGroup(pgid, syscall.SIGTERM)
 	}
-	deadline := time.Unix(0, termAt.Load()).Add(r.cfg.Grace)
+	deadline := time.Unix(0, termAt.Load()).Add(defaultGrace)
 	for time.Now().Before(deadline) {
 		time.Sleep(pollInterval)
 		if !groupAlive(pgid) {

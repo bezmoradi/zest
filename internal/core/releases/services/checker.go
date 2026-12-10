@@ -10,22 +10,18 @@ import (
 )
 
 type Checker struct {
-	source   ports.ReleaseSource
-	stamp    ports.CheckStamp
-	current  domain.Version
-	settings domain.Settings
-	now      func() time.Time
+	source  ports.ReleaseSource
+	stamp   ports.CheckStamp
+	current domain.Version
+	now     func() time.Time
 }
 
-func NewChecker(source ports.ReleaseSource, stamp ports.CheckStamp, current domain.Version, settings domain.Settings, now func() time.Time) *Checker {
-	return &Checker{source: source, stamp: stamp, current: current, settings: settings, now: now}
+func NewChecker(source ports.ReleaseSource, stamp ports.CheckStamp, current domain.Version, now func() time.Time) *Checker {
+	return &Checker{source: source, stamp: stamp, current: current, now: now}
 }
 
 func (c *Checker) Check(ctx context.Context) (domain.Outcome, error) {
 	outcome := domain.Outcome{Current: c.current}
-	if !c.settings.Allowed() {
-		return outcome, nil
-	}
 	now := c.now()
 	last, checked, err := c.stamp.Last()
 	if err != nil {

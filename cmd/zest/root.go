@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -66,8 +67,9 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 						return err
 					}
 				}
-				defer releaseCheckForInteractive(cmd.Context(), opts.config, stdin, stdout, stderr, exitCode)()
-				code, err := runInteractive(cmd.Context(), opts, prompt, stdin, stdout, stderr, kills)
+				check := releaseCheckForInteractive(cmd.Context(), opts.config, stdin, stdout)
+				defer check.finish(stderr, exitCode)
+				code, err := runInteractive(cmd.Context(), opts, prompt, check.notices(), stdin, stdout, stderr, kills)
 				*exitCode = code
 				return err
 			}
@@ -106,11 +108,16 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 
 const maxPromptBytes = 1 << 20
 
+var errPromptNotUTF8 = usageError{"the prompt isn't valid UTF-8 text"}
+
 func readPrompt(args []string, stdin io.Reader) (string, error) {
 	if len(args) > 0 {
 		prompt := strings.Join(args, " ")
 		if strings.TrimSpace(prompt) == "" {
 			return "", usageError{"the prompt is empty"}
+		}
+		if !utf8.ValidString(prompt) {
+			return "", errPromptNotUTF8
 		}
 		return prompt, nil
 	}
@@ -127,6 +134,9 @@ func readPrompt(args []string, stdin io.Reader) (string, error) {
 	prompt := strings.TrimSpace(string(data))
 	if prompt == "" {
 		return "", usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+	}
+	if !utf8.ValidString(prompt) {
+		return "", errPromptNotUTF8
 	}
 	return prompt, nil
 }

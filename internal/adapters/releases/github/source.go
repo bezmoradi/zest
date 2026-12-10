@@ -24,6 +24,7 @@ const (
 
 var (
 	ErrBadURL      = errors.New("the release source URL must be an absolute http or https URL")
+	ErrPlainHTTP   = errors.New("the release source URL must use https (http is allowed only for 127.0.0.1, ::1 and localhost)")
 	ErrStatus      = errors.New("the release source answered with an unexpected status")
 	ErrBody        = errors.New("the release source's answer isn't a release")
 	ErrBodyTooLong = errors.New("the release source's answer is larger than 1 MiB")
@@ -41,6 +42,9 @@ func New(rawURL string) (*Source, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Fragment != "" {
 		return nil, ErrBadURL
 	}
+	if u.Scheme == "http" && !loopback(u.Hostname()) {
+		return nil, ErrPlainHTTP
+	}
 	return &Source{
 		url: u.String(),
 		client: &http.Client{
@@ -50,6 +54,14 @@ func New(rawURL string) (*Source, error) {
 			},
 		},
 	}, nil
+}
+
+func loopback(host string) bool {
+	switch host {
+	case "127.0.0.1", "::1", "localhost":
+		return true
+	}
+	return false
 }
 
 type wireRelease struct {

@@ -24,18 +24,6 @@ type Sink struct {
 
 var _ ports.EventSink = (*Sink)(nil)
 
-var endReasons = map[domain.EndReason]string{
-	domain.EndFinished:            "finished",
-	domain.EndLimit:               "limit",
-	domain.EndOutputLimit:         "output_limit",
-	domain.EndRefused:             "refused",
-	domain.EndContextLimit:        "context_limit",
-	domain.EndResponseInterrupted: "response_interrupted",
-	domain.EndUnexpectedStop:      "unexpected_stop",
-	domain.EndError:               "error",
-	domain.EndCancelled:           "cancelled",
-}
-
 func New(cfg Config) *Sink {
 	return &Sink{cfg: cfg}
 }
@@ -69,7 +57,7 @@ func (s *Sink) requested(a permission.Action) string {
 
 func (s *Sink) end(end domain.RunEnd) error {
 	if end.Reason != domain.EndFinished {
-		line := "zest: run ended: " + endReason(end.Reason)
+		line := "zest: run ended: " + end.Reason.String()
 		if end.Limit != domain.LimitNone {
 			line += " (" + string(end.Limit) + ")"
 		}
@@ -89,13 +77,6 @@ func (s *Sink) end(end domain.RunEnd) error {
 		return fmt.Errorf("write the final answer to stdout: %w", err)
 	}
 	return nil
-}
-
-func endReason(r domain.EndReason) string {
-	if name, ok := endReasons[r]; ok {
-		return name
-	}
-	return fmt.Sprintf("unknown (%d)", r)
 }
 
 func (s *Sink) denied(ev domain.Event) string {

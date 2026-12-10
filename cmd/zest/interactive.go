@@ -32,7 +32,7 @@ const (
 	yesNotice     = "--yes is on: every tool call runs without asking, so the model can run any command with your permissions."
 )
 
-func runInteractive(ctx context.Context, opts options, prompt string, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+func runInteractive(ctx context.Context, opts options, prompt string, startNotices []string, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
 	in, inOK := stdin.(*os.File)
 	out, outOK := stdout.(*os.File)
 	if !inOK || !outOK || !term.IsTerminal(in.Fd()) || !term.IsTerminal(out.Fd()) {
@@ -114,6 +114,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
+	notices = append(notices, startNotices...)
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
 		if line = strings.TrimPrefix(line, "zest: "); line != "" {
 			notices = append(notices, sanitizer.Sanitize(line))
@@ -246,12 +247,12 @@ func (s *uiSessions) New(_ context.Context, model string) (tui.Session, error) {
 	cfg.Model = model
 	journal := &lazyJournal{store: s.store, header: header, first: configSnapshot(cfg, s.yes)}
 	s.logger.Info(s.ctx, "session started", "session", header.SessionID, "model", model)
-	runner, editMode := s.runner(header, rt, journal, session.Resumed{})
+	logged, runner := s.runner(header, rt, journal, session.Resumed{})
 	return tui.Session{
 		Info:     s.info(header, rt),
-		Runner:   runner,
-		EditMode: editMode,
-		Limits:   limitsOf(runner),
+		Runner:   logged,
+		EditMode: runner,
+		Limits:   runner,
 		Close:    journal.Close,
 	}, nil
 }
@@ -319,12 +320,12 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 		return tui.Session{}, err
 	}
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", h.Model)
-	runner, editMode := s.runner(h, rt, r.journal, report.Resumed)
+	logged, runner := s.runner(h, rt, r.journal, report.Resumed)
 	return tui.Session{
 		Info:     s.info(h, rt),
-		Runner:   runner,
-		EditMode: editMode,
-		Limits:   limitsOf(runner),
+		Runner:   logged,
+		EditMode: runner,
+		Limits:   runner,
 		Resumed:  true,
 		History:  report.Resumed.History,
 		Notices:  notices,
@@ -344,7 +345,7 @@ func (s *uiSessions) info(h session.Header, rt rootTools) agentdomain.SessionInf
 	}
 }
 
-func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports.Journal, state session.Resumed) (agentports.Runner, agentports.EditModeSwitch) {
+func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports.Journal, state session.Resumed) (loggedRunner, *agentservices.Runner) {
 	runner := agentservices.NewRunner(agentservices.Deps{
 		Provider: s.provider,
 		Tools:    rt.registry,
@@ -369,8 +370,7 @@ func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports
 		LastEnd:         state.LastEnd,
 		Instructions:    projectInstructions(s.ctx, h.Root, len(state.History) == 0, s.sink),
 	})
-	editMode, _ := any(runner).(agentports.EditModeSwitch)
-	return loggedRunner{runner: runner, logger: s.logger, session: h.SessionID}, editMode
+	return loggedRunner{runner: runner, logger: s.logger, session: h.SessionID}, runner
 }
 
 type loggedRunner struct {

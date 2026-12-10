@@ -10,8 +10,7 @@ import (
 )
 
 const (
-	DefaultCompactAtTokens = 150_000
-	MinCompactAtTokens     = 50_000
+	MinCompactAtTokens = 50_000
 
 	betaCompactAuto = "compact-2026-01-12"
 	betaCompactNow  = "compact-2026-09-04"

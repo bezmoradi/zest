@@ -1,9 +1,6 @@
 package main
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
@@ -47,14 +44,8 @@ func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 }
 
 func takeAllowlistOffer(paths configs.Paths) (string, bool) {
-	stamp := filepath.Join(paths.State, "allowlist-offer-shown")
-	if _, err := os.Stat(stamp); err == nil || !errors.Is(err, os.ErrNotExist) {
+	if first, recorded := firstTime(paths, "allowlist-offer-shown"); !first || !recorded {
 		return "", false
 	}
-	f, err := os.OpenFile(stamp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
-	if err != nil {
-		return "", false
-	}
-	_ = f.Close()
 	return allowlistOfferNotice, true
 }

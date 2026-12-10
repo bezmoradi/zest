@@ -145,7 +145,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		MaxOutputBytes: t.cfg.MaxOutputBytes,
 	}, launched)
 	if hookErr != nil {
-		return domain.Outcome{}, fmt.Errorf("bash tool: %w", err)
+		return domain.Outcome{}, fmt.Errorf("bash tool: launch hook: %w", hookErr)
 	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{

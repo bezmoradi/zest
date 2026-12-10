@@ -19,13 +19,21 @@ func showFirstRunNotice(paths configs.Paths, stderr io.Writer) {
 }
 
 func takeFirstRunNotice(paths configs.Paths) (string, bool) {
-	stamp := filepath.Join(paths.State, "first-run-notice-shown")
-	if _, err := os.Stat(stamp); err == nil || !errors.Is(err, os.ErrNotExist) {
+	if first, _ := firstTime(paths, "first-run-notice-shown"); !first {
 		return "", false
 	}
-	f, err := os.OpenFile(stamp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
-	if err == nil {
-		_ = f.Close()
-	}
 	return firstRunNotice, true
+}
+
+func firstTime(paths configs.Paths, stampName string) (first, recorded bool) {
+	stamp := filepath.Join(paths.State, stampName)
+	if _, err := os.Stat(stamp); !errors.Is(err, os.ErrNotExist) {
+		return false, false
+	}
+	f, err := os.OpenFile(stamp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		return true, false
+	}
+	_ = f.Close()
+	return true, true
 }

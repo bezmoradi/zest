@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,14 +12,10 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
-	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const (
-	themesFolder   = "themes"
-	maxListedTheme = 200
-)
+const maxListedTheme = 200
 
 type themeFiles struct {
 	dir string
@@ -29,7 +24,7 @@ type themeFiles struct {
 var _ tui.Themes = themeFiles{}
 
 func newThemeFiles(paths configs.Paths) themeFiles {
-	return themeFiles{dir: filepath.Join(paths.Config, themesFolder)}
+	return themeFiles{dir: paths.Themes()}
 }
 
 func (t themeFiles) Folder() string {
@@ -212,12 +207,4 @@ func (u *userConfig) replace(list permission.Allowlist) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.list = list
-}
-
-func limitsOf(runner agentports.Runner) agentports.LimitsSwitch {
-	if logged, ok := runner.(loggedRunner); ok {
-		runner = logged.runner
-	}
-	limits, _ := runner.(agentports.LimitsSwitch)
-	return limits
 }

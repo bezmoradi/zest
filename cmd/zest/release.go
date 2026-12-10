@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/releases/github"
@@ -26,9 +25,8 @@ var releaseCheckOffEnv = []string{"CI", "GITHUB_ACTIONS"}
 type releaseCheck struct {
 	cancel context.CancelFunc
 	done   chan struct{}
-	mu     sync.Mutex
 	notice string
-	taken  bool
+	source string
 }
 
 func releaseNotice(outcome releasedomain.Outcome) string {
@@ -45,37 +43,43 @@ func releaseCheckEnabled(getenv func(string) string) bool {
 	return true
 }
 
-func startReleaseCheck(ctx context.Context, getenv func(string) string, configFile string, enabled bool) *releaseCheck {
-	check := &releaseCheck{done: make(chan struct{})}
+func noReleaseCheck() *releaseCheck {
+	check := &releaseCheck{cancel: func() {}, done: make(chan struct{})}
+	close(check.done)
+	return check
+}
+
+func startReleaseCheck(ctx context.Context, getenv func(string) string, configFile string) *releaseCheck {
 	current, ok := releasedomain.ParseVersion(VERSION)
 	cfg, err := loadConfig(configFile)
-	settings := releasedomain.Settings{Enabled: enabled && err == nil && cfg.UpdatesCheck && releaseCheckEnabled(getenv), Interactive: true}
-	if !ok || err != nil || !settings.Allowed() {
-		check.cancel = func() {}
-		close(check.done)
-		return check
+	if !ok || err != nil || !cfg.UpdatesCheck || !releaseCheckEnabled(getenv) {
+		return noReleaseCheck()
 	}
 	rawURL := github.LatestURL
-	if override := getenv(releasesURLEnv); override != "" {
+	override := getenv(releasesURLEnv)
+	if override != "" {
 		rawURL = override
 	}
 	logger, closeLog := newLogger(cfg.Paths, io.Discard)
+	source, err := github.New(rawURL)
+	if err != nil {
+		logger.Warn(ctx, "release check failed", "error", err.Error())
+		closeLog()
+		return noReleaseCheck()
+	}
+	check := &releaseCheck{done: make(chan struct{})}
+	if override != "" {
+		check.source = fmt.Sprintf("using the release source %s (from %s)", newSanitizer().Reveal(override), releasesURLEnv)
+	}
 	ctx, check.cancel = context.WithTimeout(ctx, github.Timeout)
 	go func() {
 		defer close(check.done)
 		defer closeLog()
-		source, err := github.New(rawURL)
-		if err != nil {
-			logger.Warn(ctx, "release check failed", "error", err.Error())
-			return
-		}
-		checker := releaseservices.NewChecker(source, stampfile.New(cfg.Paths.State), current, settings, time.Now)
+		checker := releaseservices.NewChecker(source, stampfile.New(cfg.Paths.State), current, time.Now)
 		outcome, err := checker.Check(ctx)
 		logReleaseCheck(ctx, logger, outcome, err)
 		if err == nil && outcome.Newer {
-			check.mu.Lock()
 			check.notice = releaseNotice(outcome)
-			check.mu.Unlock()
 		}
 	}()
 	return check
@@ -94,18 +98,11 @@ func logReleaseCheck(ctx context.Context, logger contracts.Logger, outcome relea
 	}
 }
 
-func (c *releaseCheck) Done() <-chan struct{} {
-	return c.done
-}
-
-func (c *releaseCheck) TakeNotice() (string, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.taken || c.notice == "" {
-		return "", false
+func (c *releaseCheck) notices() []string {
+	if c.source == "" {
+		return nil
 	}
-	c.taken = true
-	return c.notice, true
+	return []string{c.source}
 }
 
 func (c *releaseCheck) finish(stderr io.Writer, exitCode *int) {
@@ -115,17 +112,16 @@ func (c *releaseCheck) finish(stderr io.Writer, exitCode *int) {
 	}
 	<-c.done
 	c.cancel()
-	if text, ok := c.TakeNotice(); ok {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", text)
+	if c.notice != "" {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", c.notice)
 	}
 }
 
-func releaseCheckForInteractive(ctx context.Context, configFile string, stdin io.Reader, stdout, stderr io.Writer, exitCode *int) func() {
+func releaseCheckForInteractive(ctx context.Context, configFile string, stdin io.Reader, stdout io.Writer) *releaseCheck {
 	if !isTerminal(stdin) || !isTerminalWriter(stdout) {
-		return func() {}
+		return noReleaseCheck()
 	}
-	check := startReleaseCheck(ctx, os.Getenv, configFile, true)
-	return func() { check.finish(stderr, exitCode) }
+	return startReleaseCheck(ctx, os.Getenv, configFile)
 }
 
 func isTerminalWriter(w io.Writer) bool {

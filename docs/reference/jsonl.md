@@ -207,6 +207,7 @@ These are the values version 1 writes. Expect new ones.
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
 | `error` | 1 | any other failure; `message` says what |
 | `cancelled` | 130 | the run was interrupted, for example with Ctrl+C |
+| `compaction_failed` | 5 | compaction asked for on demand came back without a summary; `message` says why. Only the interactive session's `/compact` asks for it today, so `--print` doesn't write it yet |
 
 `run_end.limit`:
 

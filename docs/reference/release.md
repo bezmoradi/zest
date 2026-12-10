@@ -25,6 +25,18 @@ GitHub learns your IP address and that you run Zest.
 - `updates.check = false` in the [config file](config.md) turns it off.
 - It is also off whenever `CI` or `GITHUB_ACTIONS` is set to any non-empty value, as in gopamin.
 
-## For tests
+## `ZEST_RELEASES_URL`
 
-`ZEST_RELEASES_URL` replaces the release source's URL (http or https), so the Proctor specs can point the check at a simulator standing in for GitHub (`proctor/environments/sims/github.yaml`, spec `proctor/specs/release.yaml`). Leave it unset in normal use.
+`ZEST_RELEASES_URL` replaces the release source's URL, so the Proctor specs can point the check at a simulator standing in for GitHub (`proctor/environments/sims/github.yaml`, specs `proctor/specs/release.yaml` and `proctor/specs/cli-hardening.yaml`). Leave it unset in normal use.
+
+- It must be an absolute `https` URL with no user name, password or fragment. `http` is accepted only for `127.0.0.1`, `::1` and `localhost`, the same rule as `ANTHROPIC_BASE_URL`.
+- When the check runs with it, the interactive session names it among its startup notices:
+
+  ```text
+  using the release source https://releases.example.test/repos/bezmoradi/zest/releases/latest (from ZEST_RELEASES_URL)
+  ```
+
+- A URL that breaks these rules turns the check off for that session: nothing is sent, no stamp is written, nothing is shown, and `logs/zest.log` gets one `release check failed` line with the reason.
+- The other rules still apply: the check runs only in an interactive session, at most once a day, and never when it's turned off.
+
+A tool that sets variables for a project folder, such as direnv, can set it too, so if you see that notice and didn't set the variable, check what your shell exports.

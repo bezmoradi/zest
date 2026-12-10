@@ -77,7 +77,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		}
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
 	}
-	reqCtx, cancel := context.WithTimeoutCause(ctx, a.requestTimeout, errRequestTimeout)
+	reqCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
 	defer cancel()
 	for attempt := 0; ; attempt++ {
 		r := a.attempt(ctx, reqCtx, body, betas, key.Reveal(), req.Model, onText)
@@ -99,7 +99,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, 
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
-	timer := time.AfterFunc(a.idleTimeout, func() {
+	timer := time.AfterFunc(idleTimeout, func() {
 		idle.Store(true)
 		cancelAttempt()
 	})
@@ -127,7 +127,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, 
 	}
 
 	asm := &assembler{onText: onText}
-	events := newSSEReader(&activityReader{r: res.Body, timer: timer, idle: a.idleTimeout})
+	events := newSSEReader(&activityReader{r: res.Body, timer: timer, idle: idleTimeout})
 	for !asm.stopped {
 		ev, err := events.next()
 		if err == nil {
@@ -160,13 +160,13 @@ func (a *Adapter) interrupted(ctx, reqCtx context.Context, idle bool, requestID 
 	switch {
 	case idle:
 		pe.Kind = domain.ErrorTransport
-		pe.Message = fmt.Sprintf("no data from the API for %s", a.idleTimeout)
+		pe.Message = fmt.Sprintf("no data from the API for %s", idleTimeout)
 	case ctx.Err() != nil:
 		pe.Kind = domain.ErrorCancelled
 		pe.Message = "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):
 		pe.Kind = domain.ErrorTimeout
-		pe.Message = fmt.Sprintf("the request ran for more than %s", a.requestTimeout)
+		pe.Message = fmt.Sprintf("the request ran for more than %s", requestTimeout)
 	default:
 		pe.Kind = domain.ErrorTransport
 		pe.Message = cause.Error()
