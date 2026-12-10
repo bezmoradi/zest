@@ -12,7 +12,7 @@ const gitFileLimit = 4 << 10
 
 var protectedNames = []string{
 	".git", ".envrc", ".husky", ".vscode", ".idea",
-	"Makefile", "package.json", "pyproject.toml", "setup.py", "go.mod", ".pre-commit-config.yaml",
+	"Makefile", "GNUmakefile", "package.json", "pyproject.toml", "setup.py", "go.mod", ".pre-commit-config.yaml",
 }
 
 func protectedRel(rel string) bool {
@@ -44,6 +44,21 @@ func (t *Tool) protected(loc execution.FileLocation) bool {
 				if within(edited, gitDir) {
 					return true
 				}
+			}
+		}
+	}
+	return false
+}
+
+func (t *Tool) guarded(loc execution.FileLocation) bool {
+	for _, dir := range t.cfg.Guarded {
+		g := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(dir))
+		if !g.Inside {
+			continue
+		}
+		for _, d := range []string{g.Rel, g.Resolved} {
+			if d != "" && (within(loc.Rel, d) || within(loc.Resolved, d)) {
+				return true
 			}
 		}
 	}

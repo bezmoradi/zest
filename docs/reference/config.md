@@ -39,6 +39,7 @@ An allowlisted command runs with your permissions and no review. Known traps (PR
 - `find -exec` and `rg --pre` run commands.
 - A project's own scripts and test runners (`go test`, `make`, `npm test`) run project code.
 - `git log --output=<file>` and `git diff --output=<file>` write any file you can write, and `--ext-diff` runs a configured program, all with literal words.
-- With accepted edits on, the model can write the files that allowlisted commands then run. Protected paths (`.git`, `Makefile`, `package.json`, `.github/workflows/` and others) always ask, which closes this for those files only.
+- With accepted edits on, the model can write the files that allowlisted commands then run. Protected paths (`.git`, `Makefile`, `GNUmakefile`, `package.json`, `.github/workflows/` and others) always ask, which closes this for those files only. Zest's own config and state folders, which hold this file, always ask too, even when they are inside the project, so an accepted edit can't add allowlist entries.
+- With the session root at your home folder or above it, accepted edits cover every unprotected file under it, such as `~/.gitconfig`, `~/.ssh/config` and shell startup files. Start Zest in the project folder.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.

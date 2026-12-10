@@ -44,7 +44,7 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 	if err := registry.Register(tool); err != nil {
 		return nil, err
 	}
-	if err := registry.Register(newEditTool(root, sanitizer)); err != nil {
+	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
 		return nil, err
 	}
 	return registry, nil

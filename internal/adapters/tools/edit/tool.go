@@ -42,6 +42,7 @@ type Config struct {
 	Files       executionports.FileEditor
 	Sanitizer   contracts.Sanitizer
 	SessionRoot string
+	Guarded     []string
 }
 
 type Tool struct {
@@ -93,7 +94,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return call, nil
 	}
 	change.Location = permission.LocationInside
-	if t.protected(loc) {
+	if t.protected(loc) || t.guarded(loc) {
 		change.Location = permission.LocationProtected
 	}
 	plan, failure := t.plan(loc, oldText, newText)

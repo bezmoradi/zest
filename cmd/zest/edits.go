@@ -1,6 +1,9 @@
 package main
 
 import (
+	"path/filepath"
+
+	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/files/osroot"
 	"github.com/bezmoradi/zest/internal/adapters/tools/edit"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -15,8 +18,38 @@ func newFileEditor() executionports.FileEditor {
 	return osroot.New()
 }
 
-func newEditTool(root string, sanitizer contracts.Sanitizer) agentports.Tool {
-	return edit.New(edit.Config{Files: newFileEditor(), Sanitizer: sanitizer, SessionRoot: root})
+func newEditTool(root string, sanitizer contracts.Sanitizer, paths configs.Paths) agentports.Tool {
+	return edit.New(edit.Config{Files: newFileEditor(), Sanitizer: sanitizer, SessionRoot: root, Guarded: zestFolders(paths)})
+}
+
+func zestFolders(paths configs.Paths) []string {
+	var dirs []string
+	for _, dir := range []string{paths.Config, paths.State} {
+		if dir == "" {
+			continue
+		}
+		dirs = append(dirs, dir)
+		if real, ok := realPath(dir); ok && real != dir {
+			dirs = append(dirs, real)
+		}
+	}
+	return dirs
+}
+
+func realPath(path string) (string, bool) {
+	rest := ""
+	current := filepath.Clean(path)
+	for {
+		if real, err := filepath.EvalSymlinks(current); err == nil {
+			return filepath.Join(real, rest), true
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(current), rest)
+		current = parent
+	}
 }
 
 func announceEditMode(sink agentports.EventSink, accepting bool) error {
