@@ -2,13 +2,18 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
+
+var errChoiceCancelled = fmt.Errorf("the recovery choice was cancelled: %w", context.Canceled)
 
 type eventMsg struct {
 	ev agentdomain.Event
@@ -21,6 +26,16 @@ type approvalMsg struct {
 }
 
 type approvalGoneMsg struct {
+	id uint64
+}
+
+type choiceMsg struct {
+	id    uint64
+	call  session.RunningCall
+	reply chan<- session.RecoveryChoice
+}
+
+type choiceGoneMsg struct {
 	id uint64
 }
 
@@ -65,5 +80,34 @@ func (p *prompter) Ask(ctx context.Context, req permission.ApprovalRequest) (per
 		return permission.Answer{}, fmt.Errorf("%w: %w", permission.ErrPromptCancelled, ctx.Err())
 	case <-p.ui.done:
 		return permission.Answer{}, fmt.Errorf("%w: %w", permission.ErrPromptCancelled, errClosed)
+	}
+}
+
+type chooser struct {
+	ui *UI
+}
+
+var _ sessionports.RecoveryChooser = (*chooser)(nil)
+
+func (c *chooser) Choose(ctx context.Context, call session.RunningCall) (session.RecoveryChoice, error) {
+	if err := ctx.Err(); err != nil {
+		return session.ChoiceNone, err
+	}
+	id := c.ui.approvals.Add(1)
+	reply := make(chan session.RecoveryChoice, 1)
+	if err := c.ui.send(choiceMsg{id: id, call: call, reply: reply}); err != nil {
+		return session.ChoiceNone, errors.Join(errChoiceCancelled, err)
+	}
+	select {
+	case choice := <-reply:
+		if choice == session.ChoiceNone {
+			return session.ChoiceNone, errChoiceCancelled
+		}
+		return choice, nil
+	case <-ctx.Done():
+		_ = c.ui.send(choiceGoneMsg{id: id})
+		return session.ChoiceNone, ctx.Err()
+	case <-c.ui.done:
+		return session.ChoiceNone, errors.Join(errChoiceCancelled, errClosed)
 	}
 }

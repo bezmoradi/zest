@@ -1,0 +1,302 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+const (
+	resumedMessages = 6
+	resumedLines    = 3
+)
+
+type openPurpose int
+
+const (
+	openFirst openPurpose = iota
+	openNew
+	openResume
+)
+
+type openingSession struct {
+	purpose  openPurpose
+	target   string
+	cancel   context.CancelFunc
+	done     chan struct{}
+	result   *Session
+	started  time.Time
+	stopping bool
+	waiting  string
+}
+
+func (m *model) openSession(purpose openPurpose, target string, open func(context.Context) (Session, error)) tea.Cmd {
+	ctx, cancel := context.WithCancel(m.parent)
+	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now()}
+	m.opening = o
+	m.frameGen++
+	work := func() tea.Msg {
+		s, err := open(ctx)
+		if err == nil {
+			o.result = &s
+		}
+		close(o.done)
+		return sessionMsg{open: o, session: s, err: err}
+	}
+	return tea.Batch(work, m.nextFrame())
+}
+
+func (m *model) stopOpening() {
+	if m.opening == nil || m.opening.stopping {
+		return
+	}
+	m.opening.stopping = true
+	m.opening.cancel()
+}
+
+func (m *model) newSession() tea.Cmd {
+	model := m.session.Info.Model
+	if m.next != "" {
+		model = m.next
+	}
+	sessions := m.sessions
+	return m.openSession(openNew, "", func(ctx context.Context) (Session, error) {
+		return sessions.New(ctx, model)
+	})
+}
+
+func (m *model) resumeCommand(args []string) tea.Cmd {
+	if len(args) != 1 {
+		m.commitInfo([]span{{"usage: /resume <id>, with one session ID; /sessions lists them", m.th.danger}})
+		return nil
+	}
+	id := args[0]
+	if id == m.session.Info.ID {
+		m.commitInfo([]span{{"already in session ", m.th.muted}, {m.reveal(id), m.th.accent}})
+		return nil
+	}
+	sessions := m.sessions
+	return m.openSession(openResume, id, func(ctx context.Context) (Session, error) {
+		return sessions.Resume(ctx, id)
+	})
+}
+
+func (m *model) onSession(msg sessionMsg) tea.Cmd {
+	if msg.open != m.opening {
+		if msg.err == nil {
+			closeSession(msg.session)
+		}
+		return nil
+	}
+	o := m.opening
+	m.opening = nil
+	o.cancel()
+	m.frameGen++
+	m.closeApproval()
+	if msg.err != nil {
+		return m.openFailed(o, msg.err)
+	}
+	old := m.session
+	m.session = msg.session
+	m.usage = conversation.Usage{}
+	if o.purpose != openFirst {
+		if err := closeSessionErr(old); err != nil {
+			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
+		}
+	}
+	switch {
+	case o.purpose == openNew:
+		m.next = ""
+		m.commitInfo([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
+			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
+	case msg.session.Resumed:
+		m.commitResumed(msg.session)
+	}
+	for _, n := range msg.session.Notices {
+		m.commitNotice(m.sanitize(n))
+	}
+	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
+		return m.startRun(m.cfg.Prompt)
+	}
+	return nil
+}
+
+func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
+	stopped := o.stopping || errors.Is(err, context.Canceled)
+	text := m.sanitize(err.Error())
+	switch o.purpose {
+	case openFirst:
+		if stopped {
+			m.commitError("stopped before the session opened; nothing was sent")
+			return m.quit(agentdomain.ExitInterrupted)
+		}
+		m.commitError("couldn't open the session: " + text)
+		return m.quit(agentdomain.ExitError)
+	case openNew:
+		m.commitError("couldn't start a new session: " + text)
+	default:
+		if stopped {
+			m.commitError("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
+			return nil
+		}
+		m.commitError("couldn't resume " + m.reveal(o.target) + ": " + text)
+	}
+	return nil
+}
+
+func closeSessionErr(s Session) error {
+	if s.Close == nil {
+		return nil
+	}
+	return s.Close()
+}
+
+func (m *model) commitError(text string) {
+	m.commit(func() string {
+		lines := wrapLines(text, m.width-4)
+		return strings.Join(gutter(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "    ", lines, m.th.danger), "\n")
+	})
+}
+
+func (m *model) onChoice(msg choiceMsg) tea.Cmd {
+	if m.approval != nil {
+		m.answer(permission.ChoiceDeny)
+	}
+	if m.opening == nil || m.opening.stopping || m.quitting {
+		msg.reply <- session.ChoiceNone
+		return nil
+	}
+	m.approval = &pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply, shown: time.Now()}
+	m.markApprovalSeen()
+	m.input.Blur()
+	id := msg.id
+	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+}
+
+var choiceText = map[session.RecoveryChoice]string{
+	session.ChoiceWait:      "you chose to wait for it",
+	session.ChoiceTerminate: "you chose to terminate it",
+	session.ChoiceCarryOn:   "you chose to carry on; its outcome is unknown",
+}
+
+func (m *model) chooseRecovery(choice session.RecoveryChoice) {
+	a := m.approval
+	select {
+	case a.choose <- choice:
+	default:
+	}
+	pgid := a.call.Launch.PGID
+	m.commitNotice(fmt.Sprintf("a command from before the crash was still running in process group %d", pgid))
+	m.commitCommand(m.reveal(a.call.Action.Command))
+	text := choiceText[choice]
+	m.commit(func() string {
+		return spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(text, m.width-4), m.th.warning})
+	})
+	if choice == session.ChoiceWait && m.opening != nil {
+		m.opening.waiting = fmt.Sprintf("waiting for process group %d to end", pgid)
+	}
+	m.closeApproval()
+}
+
+func (m *model) sessionsCommand(args []string) {
+	if len(args) != 0 {
+		m.commitInfo([]span{{"usage: /sessions, with no arguments", m.th.danger}})
+		return
+	}
+	all, err := m.sessions.List()
+	if err != nil {
+		m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
+		return
+	}
+	root := m.session.Info.Root
+	var mine []session.Summary
+	for _, s := range all {
+		if s.Root == root {
+			mine = append(mine, s)
+		}
+	}
+	shown := shortPath(m.reveal(root), m.home)
+	if len(mine) == 0 {
+		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
+		return
+	}
+	rows := [][]span{{{"sessions in ", m.th.muted}, {shown, m.th.plain}, {separator + "newest first" + separator + "/resume <id> opens one", m.th.muted}}}
+	for _, s := range mine {
+		when := "-"
+		if !s.LastActivity.IsZero() {
+			when = s.LastActivity.Local().Format("2006-01-02 15:04")
+		}
+		prompt := m.sanitize(s.FirstPrompt)
+		if s.Damaged != "" {
+			prompt = "(damaged: " + m.sanitize(s.Damaged) + ")"
+		}
+		row := []span{
+			{"  " + m.reveal(s.ID), m.th.accent},
+			{"  " + when, m.th.muted},
+			{"  " + m.reveal(s.Model), m.th.muted},
+			{"  " + prompt, m.th.plain},
+		}
+		if s.ID == m.session.Info.ID {
+			row = append(row, span{"  (this session)", m.th.warning})
+		}
+		rows = append(rows, row)
+	}
+	m.commitInfo(rows...)
+}
+
+type pastText struct {
+	user bool
+	text string
+}
+
+func resumedTexts(history []conversation.Message) ([]pastText, int) {
+	var all []pastText
+	for _, msg := range history {
+		text := strings.TrimSpace(msg.Text())
+		if text == "" {
+			continue
+		}
+		all = append(all, pastText{user: msg.Role == conversation.RoleUser, text: text})
+	}
+	if len(all) <= resumedMessages {
+		return all, 0
+	}
+	return all[len(all)-resumedMessages:], len(all) - resumedMessages
+}
+
+func (m *model) commitResumed(s Session) {
+	id := m.reveal(s.Info.ID)
+	model := m.reveal(s.Info.Model)
+	texts, earlier := resumedTexts(s.History)
+	for i := range texts {
+		texts[i].text = m.sanitize(texts[i].text)
+	}
+	m.commit(func() string {
+		th := m.th
+		out := []string{"\n" + fit(spans(span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
+		if earlier > 0 {
+			out = append(out, spans(span{"  " + ellipsis + " ", th.muted}, span{plural(earlier, "earlier message", "earlier messages"), th.muted}))
+		}
+		for _, t := range texts {
+			lead := span{glyphAssistant + " ", th.assistant}
+			if t.user {
+				lead = span{glyphUser + " ", th.user}
+			}
+			lines := wrapLines(t.text, m.width-2)
+			if len(lines) > resumedLines {
+				lines = append(lines[:resumedLines], ellipsis)
+			}
+			out = append(out, gutter(lead, "  ", lines, th.muted)...)
+		}
+		return strings.Join(out, "\n")
+	})
+}

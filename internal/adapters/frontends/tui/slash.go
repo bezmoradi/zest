@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 func (m *model) slash(line string) tea.Cmd {
@@ -21,6 +20,10 @@ func (m *model) slash(line string) tea.Cmd {
 		return m.quit(agentdomain.ExitSuccess)
 	case "/new":
 		return m.newSession()
+	case "/sessions":
+		m.sessionsCommand(args)
+	case "/resume":
+		return m.resumeCommand(args)
 	case "/status":
 		m.commitStatus()
 	case "/model":
@@ -42,6 +45,8 @@ func (m *model) commitHelp() {
 			spans(span{"  commands", th.strong}),
 			row("/help", "show this list", 23),
 			row("/new", "start a new session", 23),
+			row("/sessions", "list this folder's saved sessions", 23),
+			row("/resume <id>", "switch to a saved session", 23),
 			row("/model <id>", "choose the model for the next /new", 23),
 			row("/status", "session, model, tokens and cost", 23),
 			row("/exit", "quit", 23),
@@ -100,35 +105,4 @@ func (m *model) modelCommand(args []string) {
 	default:
 		m.commitInfo([]span{{"usage: /model <id>, with one model ID", m.th.danger}})
 	}
-}
-
-func (m *model) newSession() tea.Cmd {
-	model := m.session.Info.Model
-	if m.next != "" {
-		model = m.next
-	}
-	m.starting = true
-	start := m.start
-	return func() tea.Msg {
-		session, err := start(model)
-		return sessionMsg{session: session, err: err}
-	}
-}
-
-func (m *model) onSession(msg sessionMsg) tea.Cmd {
-	m.starting = false
-	if msg.err != nil {
-		text := "couldn't start a new session: " + m.sanitize(msg.err.Error())
-		m.commit(func() string {
-			lines := wrapLines(text, m.width-4)
-			return strings.Join(gutter(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "    ", lines, m.th.danger), "\n")
-		})
-		return nil
-	}
-	m.session = msg.session
-	m.next = ""
-	m.usage = conversation.Usage{}
-	m.commitInfo([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
-		[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
-	return nil
 }

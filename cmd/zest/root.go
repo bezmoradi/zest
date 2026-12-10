@@ -32,6 +32,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("resume") && opts.resume == "" {
+				*exitCode = agentdomain.ExitUsage
+				return usageError{"--resume needs a session ID; zest sessions list shows them"}
+			}
 			if !opts.print {
 				if cmd.Flags().Changed("output") {
 					*exitCode = agentdomain.ExitUsage

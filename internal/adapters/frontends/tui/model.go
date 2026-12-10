@@ -16,6 +16,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -32,6 +33,7 @@ const (
 type (
 	runDoneMsg struct{ end agentdomain.RunEnd }
 	sessionMsg struct {
+		open    *openingSession
 		session Session
 		err     error
 	}
@@ -51,10 +53,20 @@ type activeRun struct {
 	stopping bool
 }
 
+type promptKind int
+
+const (
+	promptApproval promptKind = iota
+	promptRecovery
+)
+
 type pendingApproval struct {
+	kind    promptKind
 	id      uint64
 	req     permission.ApprovalRequest
 	reply   chan<- permission.Answer
+	call    session.RunningCall
+	choose  chan<- session.RecoveryChoice
 	shown   time.Time
 	armed   bool
 	scroll  int
@@ -67,12 +79,12 @@ type liveText struct {
 }
 
 type model struct {
-	cfg     Config
-	start   StartFunc
-	parent  context.Context
-	session Session
-	next    string
-	home    string
+	cfg      Config
+	sessions Sessions
+	parent   context.Context
+	session  Session
+	next     string
+	home     string
 
 	width, height int
 	haveSize      bool
@@ -93,7 +105,7 @@ type model struct {
 	run      *activeRun
 	live     *liveText
 	approval *pendingApproval
-	starting bool
+	opening  *openingSession
 
 	hint     string
 	hintWarn bool
@@ -108,12 +120,16 @@ type model struct {
 	exitCode     int
 }
 
-func newModel(ctx context.Context, cfg Config, start StartFunc, session Session) *model {
+func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 	m := &model{
-		cfg:     cfg,
-		start:   start,
-		parent:  ctx,
-		session: session,
+		cfg:      cfg,
+		sessions: sessions,
+		parent:   ctx,
+		session: Session{Info: agentdomain.SessionInfo{
+			Model:       cfg.Model,
+			Root:        cfg.Root,
+			ZestVersion: cfg.Version,
+		}},
 		home:    homeDir(),
 		width:   80,
 		height:  24,
@@ -239,7 +255,14 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case approvalMsg:
 		return m.onApproval(msg)
 	case approvalGoneMsg:
-		if m.approval != nil && m.approval.id == msg.id {
+		if m.approval != nil && m.approval.kind == promptApproval && m.approval.id == msg.id {
+			m.closeApproval()
+		}
+		return nil
+	case choiceMsg:
+		return m.onChoice(msg)
+	case choiceGoneMsg:
+		if m.approval != nil && m.approval.kind == promptRecovery && m.approval.id == msg.id {
 			m.closeApproval()
 		}
 		return nil
@@ -256,7 +279,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.printing = false
 		return nil
 	case frameMsg:
-		if msg.gen != m.frameGen || m.run == nil {
+		if msg.gen != m.frameGen || (m.run == nil && m.opening == nil) {
 			return nil
 		}
 		m.frame++
@@ -295,10 +318,7 @@ func (m *model) checkReady() tea.Cmd {
 	}
 	m.ready = true
 	m.commitHeader()
-	if strings.TrimSpace(m.cfg.Prompt) != "" {
-		return m.startRun(m.cfg.Prompt)
-	}
-	return nil
+	return m.openSession(openFirst, "", m.sessions.Open)
 }
 
 func (m *model) flush() tea.Cmd {
@@ -401,6 +421,7 @@ func (m *model) onContextDone() tea.Cmd {
 		return nil
 	}
 	if m.run == nil {
+		m.stopOpening()
 		return m.quit(agentdomain.ExitSuccess)
 	}
 	m.quitAfterRun = true

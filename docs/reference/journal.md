@@ -6,6 +6,8 @@ The journal is Zest's private record of a session, used for resume and crash rec
 
 One JSONL file per session in Zest's state folder (`sessions/<session-id>.jsonl`), folder mode 0700, file mode 0600, with an exclusive, non-blocking `flock` on `sessions/<session-id>.lock` for the life of the process. A second process that finds the lock held fails at once, naming the session as in use by another Zest process; `zest sessions rm` refuses such a session too. On a network filesystem (NFS, SMB, CIFS, AFS and 9P on Linux; NFS, SMB, AFP and WebDAV on macOS) Zest warns that the lock may not hold. The header is synced, then the folder, when a session file is created.
 
+A `--print` run creates its session's file at start. The interactive UI creates it at the session's first record, the first prompt's `user_message`, so opening `zest` and quitting without a prompt leaves no empty session behind; from then until the session ends (`/new`, `/resume <id>` or quitting) the UI holds its lock. A session the UI resumes is locked from the moment it is opened, before recovery runs.
+
 A session ID is 1 to 128 letters, digits, `-`, `_` and `.`, starting with a letter or digit and without `..`; Zest makes them as `<UTC date>-<UTC time>-<8 hex digits>`, so they sort by creation time.
 
 The first line is the header:
@@ -59,9 +61,9 @@ Then the conversation is rebuilt: user messages, kept assistant messages, and af
 
 - no `tool_requested`, or `tool_requested` or `approval_resolved` without `tool_started`, or a command with `tool_started` and no `tool_launched`: *not run (interrupted)*;
 - `tool_started` for an action that isn't a command (M3's edits, until EDT-07's hash check lands): *outcome unknown*;
-- `tool_launched`: Zest checks the process group. Gone: *outcome unknown*. Still there: in `--print`, Zest prints the command and its process group, appends a pending `recovery` record, runs nothing and exits 1; a pending record identical to the last one isn't written again. An interactive front end asks through the `RecoveryChooser` port: wait for it, terminate it, or carry on; each ends with *outcome unknown* and records who decided and the identity checked.
+- `tool_launched`: Zest checks the process group. Gone: *outcome unknown*. Still there: in `--print`, Zest prints the command and its process group, appends a pending `recovery` record, runs nothing and exits 1; a pending record identical to the last one isn't written again. An interactive front end asks through the `RecoveryChooser` port: wait for it, terminate it, or carry on; each ends with *outcome unknown* and records who decided and the identity checked. The terminal UI shows the command, its process group and whether its identity was confirmed, ignores keys for 400 ms after the prompt appears and until every line of the command has been on screen, and records nothing for the call if the user presses Ctrl+C instead: the session isn't opened, and the next resume asks again.
 
-Each final result is a synced `recovery` record, so running recovery again finds every call answered and adds nothing. After recovery, a call whose action equals one that got *outcome unknown* anywhere in the session asks for approval even under `--yes`; with no terminal it is denied as `no-approval-channel`.
+Each final result is a synced `recovery` record, so running recovery again finds every call answered and adds nothing. After recovery, a call whose action equals one that got *outcome unknown* anywhere in the session asks for approval even under `--yes`; with no terminal it is denied as `no-approval-channel`, and in the terminal UI the approval prompt says that the call repeats such an action.
 
 ## Encoding
 

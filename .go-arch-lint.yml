@@ -91,7 +91,7 @@ deps:
   frontends:
     mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
   tui:
-    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, contracts]
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, contracts]
     canUse: [charm-ui, ansi]
 
   cmd:

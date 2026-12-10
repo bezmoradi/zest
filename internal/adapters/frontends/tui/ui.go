@@ -14,7 +14,10 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
 const shutdownGrace = 5 * time.Second
@@ -22,17 +25,28 @@ const shutdownGrace = 5 * time.Second
 var errClosed = errors.New("the terminal UI has closed")
 
 type Session struct {
-	Info   agentdomain.SessionInfo
-	Runner agentports.Runner
+	Info    agentdomain.SessionInfo
+	Runner  agentports.Runner
+	Resumed bool
+	History []conversation.Message
+	Notices []string
+	Close   func() error
 }
 
-type StartFunc func(model string) (Session, error)
+type Sessions interface {
+	Open(ctx context.Context) (Session, error)
+	New(ctx context.Context, model string) (Session, error)
+	Resume(ctx context.Context, id string) (Session, error)
+	List() ([]session.Summary, error)
+}
 
 type Config struct {
 	In        *os.File
 	Out       *os.File
 	Sanitizer contracts.Sanitizer
+	Version   string
 	Model     string
+	Root      string
 	Yes       bool
 	Notices   []string
 	Prompt    string
@@ -63,18 +77,18 @@ func (u *UI) Prompter() permissionports.Prompter {
 	return &prompter{ui: u}
 }
 
-func (u *UI) Run(ctx context.Context, start StartFunc) (int, error) {
-	if start == nil {
-		return agentdomain.ExitError, errors.New("tui: no session starter")
+func (u *UI) Chooser() sessionports.RecoveryChooser {
+	return &chooser{ui: u}
+}
+
+func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
+	if sessions == nil {
+		return agentdomain.ExitError, errors.New("tui: no sessions")
 	}
 	if u.cfg.Sanitizer == nil {
 		return agentdomain.ExitError, errors.New("tui: no sanitizer")
 	}
-	session, err := start(u.cfg.Model)
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
-	m := newModel(ctx, u.cfg, start, session)
+	m := newModel(ctx, u.cfg, sessions)
 	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}
 	if u.cfg.In != nil {
 		opts = append(opts, tea.WithInput(u.cfg.In))
@@ -108,8 +122,16 @@ func (u *UI) Run(ctx context.Context, start StartFunc) (int, error) {
 		code = agentdomain.ExitInterrupted
 		if !waitFor(m.run.done, shutdownGrace) {
 			u.cfg.Kill()
+			waitFor(m.run.done, shutdownGrace)
 		}
 	}
+	if o := m.opening; o != nil {
+		o.cancel()
+		if waitFor(o.done, shutdownGrace) && o.result != nil {
+			closeSession(*o.result)
+		}
+	}
+	closeSession(m.session)
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
 		return agentdomain.ExitInterrupted, nil
 	}
@@ -156,5 +178,11 @@ func waitFor(done <-chan struct{}, d time.Duration) bool {
 		return true
 	case <-t.C:
 		return false
+	}
+}
+
+func closeSession(s Session) {
+	if s.Close != nil {
+		_ = s.Close()
 	}
 }

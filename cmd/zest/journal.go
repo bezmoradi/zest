@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
@@ -66,10 +67,30 @@ func openForResume(store sessionports.JournalStore, opts options, cwd string) (r
 	return resumed{header: header, journal: journal, loaded: loaded}, agentdomain.ExitSuccess, nil
 }
 
+func droppedNote(r resumed, sanitizer contracts.Sanitizer) (string, bool) {
+	if r.loaded.DroppedBytes <= 0 {
+		return "", false
+	}
+	return fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
+		sanitizer.Reveal(r.header.SessionID), r.loaded.DroppedBytes), true
+}
+
+func recoveredNotes(r resumed, report sessionservices.RecoveryReport, sanitizer contracts.Sanitizer) []string {
+	id := sanitizer.Reveal(r.header.SessionID)
+	var notes []string
+	for _, e := range report.Recovered {
+		if e.Recovery.Pending {
+			continue
+		}
+		notes = append(notes, fmt.Sprintf("session %s: call %s: %s", id, sanitizer.Reveal(e.CallID), recoveredStatus(e.Recovery.Result)))
+	}
+	return notes
+}
+
 func recoverSession(ctx context.Context, r resumed, sanitizer contracts.Sanitizer, stderr io.Writer) (sessionservices.RecoveryReport, bool, error) {
 	id := sanitizer.Reveal(r.header.SessionID)
-	if r.loaded.DroppedBytes > 0 {
-		_, _ = fmt.Fprintf(stderr, "zest: session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written\n", id, r.loaded.DroppedBytes)
+	if note, ok := droppedNote(r, sanitizer); ok {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
 	}
 	report, err := sessionservices.Recover(ctx, sessionservices.RecoveryConfig{
 		Journal:   r.journal,
@@ -78,11 +99,8 @@ func recoverSession(ctx context.Context, r resumed, sanitizer contracts.Sanitize
 	if err != nil {
 		return report, false, fmt.Errorf("recovering session %s: %w", id, err)
 	}
-	for _, e := range report.Recovered {
-		if e.Recovery.Pending {
-			continue
-		}
-		_, _ = fmt.Fprintf(stderr, "zest: session %s: call %s: %s\n", id, sanitizer.Reveal(e.CallID), recoveredStatus(e.Recovery.Result))
+	for _, note := range recoveredNotes(r, report, sanitizer) {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
 	}
 	if b := report.Blocked; b != nil {
 		var msg strings.Builder
@@ -151,4 +169,67 @@ func applyRetention(ctx context.Context, store sessionports.JournalStore, cfg co
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "zest: warning: retention: %v\n", err)
 	}
+}
+
+type lazyJournal struct {
+	mu      sync.Mutex
+	store   sessionports.JournalStore
+	header  session.Header
+	first   session.Entry
+	journal sessionports.Journal
+	closed  bool
+}
+
+var _ sessionports.Journal = (*lazyJournal)(nil)
+
+func (j *lazyJournal) open() (sessionports.Journal, error) {
+	if j.closed {
+		return nil, errors.New("the journal is closed")
+	}
+	if j.journal != nil {
+		return j.journal, nil
+	}
+	journal, err := j.store.Create(j.header)
+	if err != nil {
+		return nil, fmt.Errorf("creating the session journal: %w", err)
+	}
+	if err := journal.Append(j.first); err != nil {
+		_ = journal.Close()
+		return nil, err
+	}
+	j.journal = journal
+	return journal, nil
+}
+
+func (j *lazyJournal) Append(e session.Entry) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	journal, err := j.open()
+	if err != nil {
+		return err
+	}
+	return journal.Append(e)
+}
+
+func (j *lazyJournal) AppendSync(e session.Entry) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	journal, err := j.open()
+	if err != nil {
+		return err
+	}
+	return journal.AppendSync(e)
+}
+
+func (j *lazyJournal) Close() error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.closed {
+		return nil
+	}
+	j.closed = true
+	if j.journal == nil {
+		return nil
+	}
+	return j.journal.Close()
 }

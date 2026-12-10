@@ -63,7 +63,7 @@ A failed journal write ends the run with `EndError`, and its message says the jo
 - after `Execute`: the command has run, so its result still goes to the model in memory, and the run ends;
 - once a write fails, the journal takes no more records, so a half-written line can never sit in the middle of the file. A failure at the end record turns any end but `EndCancelled` into `EndError`.
 
-`Deps.Journal` may be nil, for a front end that keeps its conversation in memory only; nothing is recorded and nothing can be recovered then. `zest --print` always gives one.
+`Deps.Journal` may be nil, for a front end that keeps its conversation in memory only; nothing is recorded and nothing can be recovered then. `zest --print` and the terminal UI always give one; the UI's journal for a new session creates its file on the first record.
 
 A resumed session gives the runner `Config.Tools` and `Config.System` from the header, unchanged (CTX-01), `Config.History` rebuilt from the journal after recovery, and `Config.AskAgain`, the actions that got *outcome unknown*. A call whose action equals one of them is decided with `ApprovalRequest.OutcomeUnknownRepeat` set, which makes the approval policy ask even under `--yes`; without a terminal it is denied as `no-approval-channel` (SES-05).
 
@@ -71,6 +71,7 @@ A resumed session gives the runner `Config.Tools` and `Config.System` from the h
 
 - `execution/ports.ProcessInspector` checks a recorded launch: `Inspect` returns `ProcessGone`, `ProcessSame` (the group exists and its leader has the recorded start time) or `ProcessUnconfirmed` (the group exists, but its leader is gone or started at another time). `Terminate` sends SIGTERM to the group, waits a grace period, then SIGKILL, like the shell runner. Both refuse a process group of 1 or less and Zest's own.
 - `session/services.Recover` never terminates a process unless a person chose to through `session/ports.RecoveryChooser`. Without a chooser, a launch whose group still exists leaves the session blocked: a pending recovery record, nothing run, and the caller exits 1.
+- The terminal UI implements `RecoveryChooser`. `Choose` returns an error wrapping `context.Canceled` when the user presses Ctrl+C or the UI closes, and `Recover` then records nothing for that call and returns the error.
 - `session/ports.JournalStore.Open` takes the lock first, so recovery never runs beside another writer, and returns `ErrLocked`, `ErrNotFound`, `ErrNewerSchema` or `ErrDamaged` (with the line) from `session/domain`.
 
 ## Ports grow by adding

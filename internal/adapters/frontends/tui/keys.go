@@ -8,12 +8,13 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
 	hintRunActive = "a run is in progress: wait for it, or press Ctrl+C to stop it"
 	hintQuit      = "press Ctrl+C again to quit"
-	hintStarting  = "a new session is starting: wait a moment"
+	hintStarting  = "a session is opening: wait for it, or press Ctrl+C to stop it"
 )
 
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
@@ -31,7 +32,7 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		return m.interrupt()
 	case "ctrl+d":
-		if m.run == nil && !m.starting && m.input.Value() == "" {
+		if m.run == nil && m.opening == nil && m.input.Value() == "" {
 			return m.quit(agentdomain.ExitSuccess)
 		}
 	case "enter":
@@ -46,6 +47,14 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *model) interrupt() tea.Cmd {
+	if m.opening != nil {
+		if m.opening.stopping {
+			return m.quit(agentdomain.ExitInterrupted)
+		}
+		m.clearHint()
+		m.stopOpening()
+		return nil
+	}
 	if m.run != nil {
 		if m.run.stopping {
 			m.cfg.Kill()
@@ -84,7 +93,7 @@ func (m *model) submit() tea.Cmd {
 	if m.run != nil {
 		return m.setHint(hintRunActive, true)
 	}
-	if m.starting {
+	if m.opening != nil {
 		return m.setHint(hintStarting, true)
 	}
 	if !m.ready {
@@ -116,6 +125,11 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	stroke := k.Keystroke()
 	if stroke == "ctrl+c" {
+		if m.approval.kind == promptRecovery {
+			m.answer(permission.ChoiceDeny)
+			m.stopOpening()
+			return nil
+		}
 		m.stopRun()
 		m.closeApproval()
 		return nil
@@ -124,6 +138,36 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	m.approval.armed = true
+	if m.scrollKey(stroke) {
+		return nil
+	}
+	if m.approval.kind == promptRecovery {
+		if choice, ok := recoveryKeys[stroke]; ok && m.mayApprove() && (choice != session.ChoiceTerminate || m.approval.call.Identity == execSame) {
+			m.chooseRecovery(choice)
+		}
+		return nil
+	}
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if m.mayApprove() {
+			m.answer(permission.ChoiceAllowOnce)
+		}
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+var recoveryKeys = map[string]session.RecoveryChoice{
+	"w":       session.ChoiceWait,
+	"shift+w": session.ChoiceWait,
+	"t":       session.ChoiceTerminate,
+	"shift+t": session.ChoiceTerminate,
+	"c":       session.ChoiceCarryOn,
+	"shift+c": session.ChoiceCarryOn,
+}
+
+func (m *model) scrollKey(stroke string) bool {
 	switch stroke {
 	case "up", "k":
 		m.scrollApproval(-1)
@@ -137,18 +181,22 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		m.scrollApproval(-1 << 30)
 	case "end":
 		m.scrollApproval(1 << 30)
-	case "y", "shift+y", "enter":
-		if m.mayApprove() {
-			m.answer(permission.ChoiceAllowOnce)
-		}
-	case "n", "shift+n", "esc":
-		m.answer(permission.ChoiceDeny)
+	default:
+		return false
 	}
-	return nil
+	return true
 }
 
 func (m *model) answer(choice permission.Choice) {
 	if m.approval == nil {
+		return
+	}
+	if m.approval.kind == promptRecovery {
+		select {
+		case m.approval.choose <- session.ChoiceNone:
+		default:
+		}
+		m.closeApproval()
 		return
 	}
 	select {
