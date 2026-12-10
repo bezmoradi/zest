@@ -1,0 +1,122 @@
+package configs
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+)
+
+const (
+	DefaultModel           = "claude-opus-5-5"
+	DefaultProvider        = "anthropic"
+	DefaultAPIKeyEnv       = "ANTHROPIC_API_KEY"
+	DefaultBaseURL         = "https://api.anthropic.com"
+	DefaultMaxOutputTokens = 64000
+	DefaultMaxTurns        = 100
+	DefaultMaxToolCalls    = 100
+	DefaultMaxRunCostUSD   = 20
+	DefaultShell           = "bash"
+	DefaultShellTimeout    = 120 * time.Second
+	DefaultMaxOutputBytes  = 65536
+	microUSDPerUSD         = 1_000_000
+)
+
+type Config struct {
+	Model              string
+	Provider           string
+	APIKeyEnv          string
+	BaseURL            string
+	BaseURLFromEnv     bool
+	MaxOutputTokens    int
+	MaxTurns           int
+	MaxToolCalls       int
+	MaxRunCostMicroUSD int64
+	Shell              string
+	ShellTimeout       time.Duration
+	MaxOutputBytes     int
+	Paths              Paths
+}
+
+type Paths struct {
+	Config string
+	State  string
+}
+
+func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
+func (p Paths) Logs() string     { return filepath.Join(p.State, "logs") }
+
+func Load(getenv func(string) string) (Config, error) {
+	paths, err := resolvePaths(getenv, runtime.GOOS)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg := Config{
+		Model:              DefaultModel,
+		Provider:           DefaultProvider,
+		APIKeyEnv:          DefaultAPIKeyEnv,
+		BaseURL:            DefaultBaseURL,
+		MaxOutputTokens:    DefaultMaxOutputTokens,
+		MaxTurns:           DefaultMaxTurns,
+		MaxToolCalls:       DefaultMaxToolCalls,
+		MaxRunCostMicroUSD: DefaultMaxRunCostUSD * microUSDPerUSD,
+		Shell:              DefaultShell,
+		ShellTimeout:       DefaultShellTimeout,
+		MaxOutputBytes:     DefaultMaxOutputBytes,
+		Paths:              paths,
+	}
+	if base := getenv("ANTHROPIC_BASE_URL"); base != "" {
+		cfg.BaseURL = base
+		cfg.BaseURLFromEnv = true
+	}
+	return cfg, nil
+}
+
+func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
+	if home := getenv("ZEST_HOME"); home != "" {
+		if !filepath.IsAbs(home) {
+			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
+		}
+		return Paths{Config: home, State: home}, nil
+	}
+	userHome := getenv("HOME")
+	if userHome == "" {
+		return Paths{}, errors.New("HOME is not set, and neither is ZEST_HOME")
+	}
+	configDir := xdgDir(getenv, "XDG_CONFIG_HOME")
+	stateDir := xdgDir(getenv, "XDG_STATE_HOME")
+	if goos == "darwin" {
+		macDir := filepath.Join(userHome, "Library", "Application Support", "zest")
+		if configDir == "" {
+			configDir = macDir
+		}
+		if stateDir == "" {
+			stateDir = macDir
+		}
+		return Paths{Config: configDir, State: stateDir}, nil
+	}
+	if configDir == "" {
+		configDir = filepath.Join(userHome, ".config", "zest")
+	}
+	if stateDir == "" {
+		stateDir = filepath.Join(userHome, ".local", "state", "zest")
+	}
+	return Paths{Config: configDir, State: stateDir}, nil
+}
+
+func xdgDir(getenv func(string) string, name string) string {
+	value := getenv(name)
+	if value == "" || !filepath.IsAbs(value) {
+		return ""
+	}
+	return filepath.Join(value, "zest")
+}
+
+func EnsureDir(path string) error {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o700)
+}

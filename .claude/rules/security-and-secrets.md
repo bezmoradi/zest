@@ -2,6 +2,7 @@
 paths:
   - "internal/**/*.go"
   - "cmd/**/*.go"
+  - "configs/**/*.go"
 ---
 
 # Security and secrets
