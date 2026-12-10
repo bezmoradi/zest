@@ -1,0 +1,15 @@
+version: 1
+routes:
+  - id: first
+    match: { method: POST, path: /v1/messages, anthropic: { turn: first } }
+    respond:
+      anthropic:
+        text: Writing the file.
+        tool_use: { name: bash, input: { command: "printf 'hello from zest\\n' > /app/hello.txt && cat /app/hello.txt" } }
+        usage: { input_tokens: 2100, output_tokens: 60 }
+  - id: followup
+    match: { method: POST, path: /v1/messages, anthropic: { turn: followup } }
+    respond:
+      anthropic:
+        text: I created /app/hello.txt.
+        usage: { input_tokens: 2300, output_tokens: 12 }

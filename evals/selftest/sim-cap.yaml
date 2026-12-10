@@ -1,0 +1,9 @@
+version: 1
+routes:
+  - id: loop
+    match: { method: POST, path: /v1/messages }
+    respond:
+      delay: 1s
+      anthropic:
+        tool_use: { name: bash, input: { command: "echo still working" } }
+        usage: { input_tokens: 800000, output_tokens: 100 }
