@@ -28,3 +28,5 @@ func groupAlive(pgid int) bool {
 	err := syscall.Kill(-pgid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
+
+func killAdopted(map[int]struct{}, bool) {}

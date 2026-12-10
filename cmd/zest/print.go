@@ -16,43 +16,43 @@ import (
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 )
 
-func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr io.Writer) (int, error) {
+func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
 	if opts.output != "text" && opts.output != "jsonl" {
-		return exitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
+		return agentdomain.ExitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
 	}
 	cfg, err := configs.Load(os.Getenv)
 	if err != nil {
-		return exitUsage, err
+		return agentdomain.ExitUsage, err
 	}
 	if opts.model != "" {
 		cfg.Model = opts.model
 	}
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
-		return exitError, fmt.Errorf("creating the state folder: %w", err)
+		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
 	logger, closeLog := newLogger(cfg.Paths, stderr)
 	defer closeLog()
 
 	root, err := sessionRoot()
 	if err != nil {
-		return exitError, err
+		return agentdomain.ExitError, err
 	}
 	sanitizer := newSanitizer()
 	keys, err := newKeyStore(ctx, cfg)
 	if err != nil {
-		return exitUsage, err
+		return agentdomain.ExitUsage, err
 	}
 	provider, err := newProvider(cfg, keys, logger, sanitizer, stderr)
 	if err != nil {
-		return exitUsage, err
+		return agentdomain.ExitUsage, err
 	}
-	shell, err := newShell(ctx, cfg, root)
+	shell, err := newShell(ctx, cfg, root, kills)
 	if err != nil {
-		return exitError, err
+		return agentdomain.ExitError, err
 	}
 	tools, err := newTools(cfg, root, shell, sanitizer)
 	if err != nil {
-		return exitError, err
+		return agentdomain.ExitError, err
 	}
 	approver := newApprover(opts.yes, sanitizer)
 	if opts.yes {
@@ -72,7 +72,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		ShellVersion: shell.info.Version,
 	}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
-		return exitError, fmt.Errorf("writing output: %w", err)
+		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
 	system := agentdomain.SystemPrompt(agentdomain.PromptFacts{
 		OS:             runtime.GOOS,

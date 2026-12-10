@@ -372,9 +372,21 @@ func (a *assembler) blockStop(data []byte) error {
 	if err != nil {
 		return malformed("block %d: %v", *e.Index, err)
 	}
+	if block.Kind == domain.BlockToolCall && a.hasToolCall(block.ToolCall.ID) {
+		return malformed("block %d repeats tool call ID %q", *e.Index, block.ToolCall.ID)
+	}
 	b.finalBlock = block
 	b.stopped = true
 	return nil
+}
+
+func (a *assembler) hasToolCall(id string) bool {
+	for _, other := range a.blocks {
+		if other.stopped && other.finalBlock.Kind == domain.BlockToolCall && other.finalBlock.ToolCall.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *blockState) finish() (domain.Block, error) {

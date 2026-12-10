@@ -25,10 +25,22 @@ func hasCall(m conversation.Message, id string) bool {
 	if id == "" {
 		return false
 	}
+	found := 0
 	for _, call := range m.ToolCalls() {
 		if call.ID == id {
-			return true
+			found++
 		}
 	}
-	return false
+	return found == 1
+}
+
+func RepeatedCallID(m conversation.Message) (string, bool) {
+	seen := map[string]bool{}
+	for _, call := range m.ToolCalls() {
+		if seen[call.ID] {
+			return call.ID, true
+		}
+		seen[call.ID] = true
+	}
+	return "", false
 }

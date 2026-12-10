@@ -24,7 +24,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 Every string is sanitized before it's written, so no record carries a terminal escape sequence:
 
 - In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed.
-- In every string, other control characters (except tab and newline), DEL, C1 controls, bidirectional controls such as U+202E and zero-width characters such as U+200B appear as visible text: a backslash, `u` and four lowercase hex digits, for example `‮`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
+- In every string, other control characters (except tab and newline), DEL, C1 controls, every Unicode format character (category Cf: bidirectional controls such as U+202E, zero-width characters such as U+200B, the soft hyphen U+00AD and the tag characters U+E0000 to U+E007F), variation selectors (U+FE00 to U+FE0F, U+E0100 to U+E01EF) and the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0 appear as visible text: a backslash, `u` and four lowercase hex digits, for example `\u202e`, or above U+FFFF a backslash, `U` and eight lowercase hex digits, for example `\U000e0041`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
 - In `command`, IDs and paths nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran.
 - Invalid UTF-8 is replaced with U+FFFD.
 

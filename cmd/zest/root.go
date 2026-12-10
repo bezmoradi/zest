@@ -7,13 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const (
-	exitSuccess     = 0
-	exitError       = 1
-	exitUsage       = 2
-	exitInterrupted = 130
-)
-
 type options struct {
 	print  bool
 	yes    bool
@@ -25,7 +18,7 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
-func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int) *cobra.Command {
+func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {
 	var opts options
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
@@ -45,7 +38,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int) *c
 			if err != nil {
 				return err
 			}
-			code, err := runPrint(cmd.Context(), opts, prompt, stdout, stderr)
+			code, err := runPrint(cmd.Context(), opts, prompt, stdout, stderr, kills)
 			*exitCode = code
 			return err
 		},

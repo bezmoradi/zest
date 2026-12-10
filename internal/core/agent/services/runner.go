@@ -89,6 +89,9 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 			}
 			return domain.RunEnd{Reason: domain.EndFinished}
 		case conversation.StopToolUse:
+			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
+				return rn.discard(domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
+			}
 			if err := rn.keep(resp); err != nil {
 				return outputError(err)
 			}

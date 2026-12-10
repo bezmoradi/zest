@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 type Budget struct {
 	limits       Limits
@@ -43,6 +46,13 @@ func (b *Budget) CountToolCall() {
 }
 
 func (b *Budget) AddCost(microUSD int64) {
+	if microUSD <= 0 {
+		return
+	}
+	if b.costMicroUSD > math.MaxInt64-microUSD {
+		b.costMicroUSD = math.MaxInt64
+		return
+	}
 	b.costMicroUSD += microUSD
 }
 

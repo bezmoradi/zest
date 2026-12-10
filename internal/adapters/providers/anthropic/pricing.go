@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"math"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -58,12 +59,42 @@ func highestPrice() price {
 
 func priced(model string, u domain.Usage) domain.Usage {
 	p, known := priceFor(model)
-	total := u.InputTokens*p.input +
-		u.OutputTokens*p.output +
-		u.CacheReadTokens*p.cacheRead +
-		u.CacheWrite5mTokens*p.cacheWrite5m +
-		u.CacheWrite1hTokens*p.cacheWrite1h
-	u.CostMicroUSD = (total + 999_999) / 1_000_000
+	u.InputTokens = max(u.InputTokens, 0)
+	u.OutputTokens = max(u.OutputTokens, 0)
+	u.CacheReadTokens = max(u.CacheReadTokens, 0)
+	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
+	u.CacheWrite1hTokens = max(u.CacheWrite1hTokens, 0)
+	var total int64
+	for _, part := range [][2]int64{
+		{u.InputTokens, p.input},
+		{u.OutputTokens, p.output},
+		{u.CacheReadTokens, p.cacheRead},
+		{u.CacheWrite5mTokens, p.cacheWrite5m},
+		{u.CacheWrite1hTokens, p.cacheWrite1h},
+	} {
+		total = addSaturated(total, mulSaturated(part[0], part[1]))
+	}
+	u.CostMicroUSD = total / 1_000_000
+	if total%1_000_000 != 0 {
+		u.CostMicroUSD++
+	}
 	u.PriceAssumed = !known
 	return u
+}
+
+func mulSaturated(a, b int64) int64 {
+	if a <= 0 || b <= 0 {
+		return 0
+	}
+	if a > math.MaxInt64/b {
+		return math.MaxInt64
+	}
+	return a * b
+}
+
+func addSaturated(a, b int64) int64 {
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
 }

@@ -9,6 +9,7 @@ vendors:
   cobra:  { in: [github.com/spf13/cobra, github.com/spf13/cobra/**] }
   ansi:   { in: [github.com/charmbracelet/x/ansi, github.com/charmbracelet/x/ansi/**] }
   x-sys:  { in: golang.org/x/sys/** }
+  jsonschema: { in: [github.com/santhosh-tekuri/jsonschema/v6, github.com/santhosh-tekuri/jsonschema/v6/**] }
 
 components:
   contracts:             { in: internal/core/contracts }
@@ -34,6 +35,7 @@ components:
   frontends:             { in: internal/adapters/frontends/** }
   configs:               { in: configs/** }
   cmd:                   { in: cmd/zest }
+  proctor-tools:         { in: proctor/tools/** }
   repo-tools:            { in: tools/** }
 
 deps:
@@ -44,22 +46,22 @@ deps:
   permission-ports:
     mayDependOn: [permission-domain]
   permission-services:
-    mayDependOn: [permission-domain, permission-ports, contracts]
+    mayDependOn: [permission-domain, permission-ports]
   agent-domain:
     mayDependOn: [conversation-domain, execution-domain, permission-domain]
   agent-ports:
-    mayDependOn: [agent-domain, conversation-domain, execution-domain, permission-domain]
+    mayDependOn: [agent-domain, conversation-domain]
   agent-services:
-    mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports, contracts]
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports]
   keys-ports:
     mayDependOn: [keys-domain]
 
   loggers:
     mayDependOn: [contracts]
   providers:
-    mayDependOn: [conversation-domain, conversation-ports, keys-domain, keys-ports, contracts]
+    mayDependOn: [conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
-    mayDependOn: [execution-domain, execution-ports, contracts]
+    mayDependOn: [execution-domain, execution-ports]
     canUse: [x-sys]
   tools-adapters:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
@@ -70,11 +72,12 @@ deps:
     mayDependOn: [keys-domain, keys-ports]
   prompters:
     mayDependOn: [permission-domain, permission-ports, contracts]
+    canUse: [x-sys]
   frontends:
-    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, contracts]
-  configs:
-    mayDependOn: [agent-domain, conversation-domain]
+    mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
 
   cmd:
-    mayDependOn: [contracts, conversation-domain, conversation-ports, execution-domain, execution-ports, permission-domain, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, configs]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, configs]
     anyVendorDeps: true
+  proctor-tools:
+    canUse: [jsonschema]

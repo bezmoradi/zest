@@ -3,6 +3,7 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -22,7 +23,7 @@ func NewRegistry() *Registry {
 }
 
 func (r *Registry) Register(t ports.Tool) error {
-	if t == nil {
+	if isNil(t) {
 		return errors.New("register tool: tool is nil")
 	}
 	name := t.Name()
@@ -57,4 +58,16 @@ func (r *Registry) Specs() []conversation.ToolSpec {
 		specs = append(specs, t.Spec())
 	}
 	return specs
+}
+
+func isNil(t ports.Tool) bool {
+	if t == nil {
+		return true
+	}
+	v := reflect.ValueOf(t)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Interface, reflect.Chan:
+		return v.IsNil()
+	}
+	return false
 }

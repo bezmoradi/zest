@@ -1,103 +1,125 @@
 package terminal
 
 import (
-	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const ttyPath = "/dev/tty"
+const (
+	ttyPath        = "/dev/tty"
+	waitStep       = 100 * time.Millisecond
+	maxAnswerBytes = 64
+)
+
+var errAnswerTooLong = errors.New("answer too long")
 
 type Config struct {
 	Sanitizer contracts.Sanitizer
-	Open      func() (io.ReadWriteCloser, error)
 }
 
 type Prompter struct {
 	sanitizer contracts.Sanitizer
-	open      func() (io.ReadWriteCloser, error)
 }
 
 var _ ports.Prompter = (*Prompter)(nil)
 
 func New(cfg Config) *Prompter {
-	open := cfg.Open
-	if open == nil {
-		open = openTTY
-	}
-	return &Prompter{sanitizer: cfg.Sanitizer, open: open}
-}
-
-func openTTY() (io.ReadWriteCloser, error) {
-	return os.OpenFile(ttyPath, os.O_RDWR, 0)
-}
-
-type line struct {
-	text string
-	err  error
+	return &Prompter{sanitizer: cfg.Sanitizer}
 }
 
 func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.Answer, error) {
-	tty, err := p.open()
+	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
 	if err != nil {
 		return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
 	}
 	defer func() { _ = tty.Close() }()
+	fd := int(tty.Fd())
 
 	if _, err := io.WriteString(tty, p.describe(req)); err != nil {
 		return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
 	}
-
-	lines := make(chan line)
-	done := make(chan struct{})
-	defer close(done)
-	go readLines(tty, lines, done)
-
 	for {
 		if _, err := io.WriteString(tty, "Allow? [y]es once / [n]o: "); err != nil {
 			return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
 		}
-		select {
-		case <-ctx.Done():
+		if err := discardInput(fd); err != nil {
+			return domain.Answer{}, fmt.Errorf("discard input typed before the prompt: %w", err)
+		}
+		text, err := readLine(ctx, fd)
+		switch {
+		case ctx.Err() != nil:
 			return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrPromptCancelled, ctx.Err())
-		case l := <-lines:
-			if ctx.Err() != nil {
-				return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrPromptCancelled, ctx.Err())
-			}
-			if l.err != nil {
-				return domain.Answer{}, fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, l.err)
-			}
-			switch strings.ToLower(strings.TrimSpace(l.text)) {
+		case errors.Is(err, errAnswerTooLong):
+		case err != nil:
+			return domain.Answer{}, fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, err)
+		default:
+			switch strings.ToLower(strings.TrimSpace(text)) {
 			case "y", "yes":
 				return domain.Answer{Choice: domain.ChoiceAllowOnce}, nil
 			case "", "n", "no":
 				return domain.Answer{Choice: domain.ChoiceDeny}, nil
 			}
-			if _, err := io.WriteString(tty, "Please answer y or n.\n"); err != nil {
-				return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
-			}
+		}
+		if _, err := io.WriteString(tty, "Please answer y or n.\n"); err != nil {
+			return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
 		}
 	}
 }
 
-func readLines(r io.Reader, lines chan<- line, done <-chan struct{}) {
-	br := bufio.NewReader(r)
+func readLine(ctx context.Context, fd int) (string, error) {
+	var line []byte
+	tooLong := false
+	var buf [256]byte
 	for {
-		text, err := br.ReadString('\n')
-		select {
-		case lines <- line{text: text, err: err}:
-		case <-done:
-			return
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		ready, err := waitReadable(fd, waitStep)
+		if err != nil && !errors.Is(err, unix.EINTR) {
+			return "", err
+		}
+		if !ready {
+			continue
+		}
+		n, err := unix.Read(fd, buf[:])
+		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
+			continue
 		}
 		if err != nil {
-			return
+			return "", err
+		}
+		if n == 0 {
+			return "", io.EOF
+		}
+		chunk := buf[:n]
+		end := len(chunk)
+		for i, b := range chunk {
+			if b == '\n' {
+				end = i
+				break
+			}
+		}
+		if len(line)+end > maxAnswerBytes {
+			tooLong = true
+		} else {
+			line = append(line, chunk[:end]...)
+		}
+		if end < len(chunk) {
+			if tooLong {
+				return "", errAnswerTooLong
+			}
+			return string(line), nil
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package ansi
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -26,14 +25,11 @@ func (Sanitizer) Reveal(text string) string {
 	for len(text) > 0 {
 		r, size := utf8.DecodeRuneInString(text)
 		text = text[size:]
-		switch {
-		case r == '\t' || r == '\n':
-			b.WriteRune(r)
-		case r < 0x20 || r == 0x7f || hidden(r):
-			fmt.Fprintf(&b, `\u%04x`, r)
-		default:
-			b.WriteRune(r)
+		if hidden(r) {
+			writeEscape(&b, r)
+			continue
 		}
+		b.WriteRune(r)
 	}
 	return b.String()
 }

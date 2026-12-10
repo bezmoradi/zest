@@ -20,8 +20,9 @@ type shell struct {
 	info   execution.ShellInfo
 }
 
-func newShell(ctx context.Context, cfg configs.Config, root string) (shell, error) {
+func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch) (shell, error) {
 	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root})
+	kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {
 		return shell{}, fmt.Errorf("finding the shell: %w", err)

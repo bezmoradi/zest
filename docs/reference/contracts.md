@@ -15,7 +15,7 @@ The types under `internal/core/*/domain` and the ports in `*.interface.go` are t
 | `EndContextLimit` | `context_limit` | 5 | Stop reason `model_context_window_exceeded` (and, from M4, a failed compaction) |
 | `EndResponseInterrupted` | `response_interrupted` | 1 | The response stream broke after it started (an `error` event, a dropped connection, 90 s of silence) and wasn't resent, or the resend failed too |
 | `EndUnexpectedStop` | `unexpected_stop` | 1 | An unknown or unexpected stop reason, such as `pause_turn` |
-| `EndError` | `error` | 1 | Any other failure: a provider error before streaming (`RunEnd.Message` names its kind and request ID), the 60-minute request cap, a failed write to stdout, a harness failure from `Execute` |
+| `EndError` | `error` | 1 | Any other failure: a provider error before streaming (`RunEnd.Message` names its kind and request ID), the 60-minute request cap, a failed write to stdout, a harness failure from `Execute`, a tool-use response that repeats a tool call ID (discarded, no tool runs) |
 | `EndCancelled` | `cancelled` | 130 | Ctrl+C or another cancellation of the run's context |
 
 When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted" in a not-run reason (below) is a different thing: the session ended before the call was decided or started.
@@ -24,12 +24,12 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 
 - The provider passes **raw** text: `onText` deltas and `Block.Text` are exactly what the model sent. They are not sanitized, because the same text is replayed to the API.
 - The adapter sends a `TextDelta{Discard: true}` only when it throws away a response itself: the stream broke after text was shown. It never sends one for a complete response.
-- The agent service forwards every delta as an `EventTextDelta`, and emits one `EventTextDelta` with `Discard: true` itself when it discards a complete response: output limit, refusal, context limit and an unexpected stop reason. A discarded response is never added to the conversation. So for each discarded response, exactly one discard event follows its text.
+- The agent service forwards every delta as an `EventTextDelta`, and emits one `EventTextDelta` with `Discard: true` itself when it discards a complete response: output limit, refusal, context limit, an unexpected stop reason and a repeated tool call ID. A discarded response is never added to the conversation. So for each discarded response, exactly one discard event follows its text.
 - `EventAssistantText` carries the text of a **kept** response only, once, after the response is complete.
 
 ## Who sanitizes
 
-- **Front ends and the prompter** sanitize everything they show (`contracts.Sanitizer`). Prose and output (assistant text, command output, error and provider messages) go through `Sanitize`, which removes escape sequences. **What the user approves or what runs** (commands, paths, diffs, IDs) goes through `Reveal`, which removes nothing and shows every control, bidirectional and zero-width character as a visible escape: removing an escape sequence from a command would hide text that bash still runs (`\x1b]0;;rm -rf ~\x07echo hi` would show as `echo hi`), against PRM-01. JSONL output is cleaned the same way before encoding, so it carries no escape sequence.
+- **Front ends and the prompter** sanitize everything they show (`contracts.Sanitizer`). Prose and output (assistant text, command output, error and provider messages) go through `Sanitize`, which removes escape sequences. **What the user approves or what runs** (commands, paths, diffs, IDs) goes through `Reveal`, which removes nothing and shows every control character and every character that renders invisibly or changes direction (Unicode format characters, variation selectors, Hangul fillers) as a visible escape, the same set `Sanitize` escapes: removing an escape sequence from a command would hide text that bash still runs (`\x1b]0;;rm -rf ~\x07echo hi` would show as `echo hi`), against PRM-01. JSONL output is cleaned the same way before encoding, so it carries no escape sequence.
 - **Tools** sanitize the model-facing output they put in `Outcome.Content` (SHL-06), because that text also goes to the model and the journal.
 - **Providers and the agent service** sanitize nothing.
 

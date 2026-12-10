@@ -97,3 +97,77 @@ func reapAdopted(pgid int) {
 		}
 	}
 }
+
+type adoptee struct {
+	pid  int
+	pgrp int
+}
+
+func killAdopted(live map[int]struct{}, reap bool) {
+	own := unix.Getpgrp()
+	deadline := time.Now().Add(killWait)
+	for {
+		found := adopted(live)
+		if len(found) == 0 {
+			return
+		}
+		for _, p := range found {
+			if p.pgrp > 1 && p.pgrp != own {
+				_ = unix.Kill(-p.pgrp, unix.SIGKILL)
+			}
+			_ = unix.Kill(p.pid, unix.SIGKILL)
+		}
+		if !reap {
+			return
+		}
+		for _, p := range found {
+			reapProcess(p.pid, deadline)
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+	}
+}
+
+func adopted(live map[int]struct{}) []adoptee {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	self := os.Getpid()
+	parent := strconv.Itoa(self)
+	var found []adoptee
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || pid == self {
+			continue
+		}
+		if _, ok := live[pid]; ok {
+			continue
+		}
+		fields, err := statFields(pid)
+		if err != nil || len(fields) < 3 || fields[1] != parent {
+			continue
+		}
+		pgrp, err := strconv.Atoi(fields[2])
+		if err != nil {
+			continue
+		}
+		found = append(found, adoptee{pid: pid, pgrp: pgrp})
+	}
+	return found
+}
+
+func reapProcess(pid int, deadline time.Time) {
+	for {
+		var status unix.WaitStatus
+		got, err := unix.Wait4(pid, &status, unix.WNOHANG, nil)
+		if got == pid || (err != nil && !errors.Is(err, unix.EINTR)) {
+			return
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(pollInterval)
+	}
+}

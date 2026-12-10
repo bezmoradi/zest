@@ -29,7 +29,6 @@ type Config struct {
 	Provider           string
 	APIKeyEnv          string
 	BaseURL            string
-	BaseURLFromEnv     bool
 	MaxOutputTokens    int
 	MaxTurns           int
 	MaxToolCalls       int
@@ -45,8 +44,7 @@ type Paths struct {
 	State  string
 }
 
-func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
-func (p Paths) Logs() string     { return filepath.Join(p.State, "logs") }
+func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
 
 func Load(getenv func(string) string) (Config, error) {
 	paths, err := resolvePaths(getenv, runtime.GOOS)
@@ -69,7 +67,6 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if base := getenv("ANTHROPIC_BASE_URL"); base != "" {
 		cfg.BaseURL = base
-		cfg.BaseURLFromEnv = true
 	}
 	return cfg, nil
 }
@@ -115,7 +112,22 @@ func xdgDir(getenv func(string) string, name string) string {
 }
 
 func EnsureDir(path string) error {
-	if err := os.MkdirAll(path, 0o700); err != nil {
+	if info, err := os.Stat(path); err == nil {
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a folder", path)
+		}
+		return nil
+	}
+	parent := filepath.Dir(path)
+	if parent != path {
+		if err := EnsureDir(parent); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil
+		}
 		return err
 	}
 	return os.Chmod(path, 0o700)

@@ -1,6 +1,7 @@
 package local
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -35,9 +36,11 @@ type Config struct {
 }
 
 type Runner struct {
-	cfg  Config
-	mu   sync.Mutex
-	info *domain.ShellInfo
+	cfg    Config
+	mu     sync.Mutex
+	info   *domain.ShellInfo
+	procMu sync.Mutex
+	live   map[int]struct{}
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -54,7 +57,33 @@ func New(cfg Config) *Runner {
 	if cfg.Grace <= 0 {
 		cfg.Grace = defaultGrace
 	}
-	return &Runner{cfg: cfg}
+	return &Runner{cfg: cfg, live: map[int]struct{}{}}
+}
+
+func (r *Runner) KillActive() {
+	r.procMu.Lock()
+	defer r.procMu.Unlock()
+	for pgid := range r.live {
+		_ = signalGroup(pgid, syscall.SIGKILL)
+	}
+	killAdopted(r.live, false)
+}
+
+func (r *Runner) start(cmd *exec.Cmd) error {
+	r.procMu.Lock()
+	defer r.procMu.Unlock()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	r.live[cmd.Process.Pid] = struct{}{}
+	return nil
+}
+
+func (r *Runner) finished(pid int) {
+	r.procMu.Lock()
+	defer r.procMu.Unlock()
+	delete(r.live, pid)
+	killAdopted(r.live, true)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
@@ -67,7 +96,7 @@ func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
 	if err != nil {
 		return domain.ShellInfo{}, err
 	}
-	version, err := shellVersion(ctx, path)
+	version, err := r.shellVersion(ctx, path)
 	if err != nil {
 		return domain.ShellInfo{}, err
 	}
@@ -96,12 +125,30 @@ func (r *Runner) resolve() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve shell %q: %w", abs, err)
 	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve session root: %w", err)
+	}
 	for _, p := range []string{abs, path} {
-		if within(root, p) {
+		if within(root, p) || insideByIdentity(rootInfo, p) {
 			return "", fmt.Errorf("refusing shell %s: it is inside the session root %s", p, root)
 		}
 	}
 	return path, nil
+}
+
+func insideByIdentity(root os.FileInfo, path string) bool {
+	dir := filepath.Dir(path)
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 func canonical(path string) (string, error) {
@@ -120,21 +167,27 @@ func within(root, path string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func shellVersion(ctx context.Context, path string) (string, error) {
+func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
+	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, "-c", versionScript)
 	cmd.Env = []string{}
+	cmd.Stdout = &out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	if err := r.start(cmd); err != nil {
+		return "", fmt.Errorf("get version of shell %s: %w", path, err)
+	}
+	err := cmd.Wait()
+	r.finished(cmd.Process.Pid)
 	if err != nil {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
-	if len(out) == 0 {
+	if out.Len() == 0 {
 		return "", fmt.Errorf("shell %s reports no bash version", path)
 	}
-	return string(out), nil
+	return out.String(), nil
 }
 
 func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.RunResult, error) {
@@ -188,7 +241,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		return signalGroup(cmd.Process.Pid, syscall.SIGTERM)
 	}
 
-	err = cmd.Start()
+	err = r.start(cmd)
 	_ = gateRead.Close()
 	if err != nil {
 		return domain.RunResult{}, fmt.Errorf("start shell %s: %w", info.Path, err)
@@ -200,6 +253,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	waitErr := cmd.Wait()
 	duration := time.Since(started)
 	r.stopGroup(pgid, &termAt)
+	r.finished(pgid)
 	if gateErr != nil {
 		return domain.RunResult{}, gateErr
 	}
