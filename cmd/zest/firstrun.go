@@ -10,7 +10,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 )
 
-const firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. --yes skips that review. For stronger isolation, zest --isolate runs each command in a container that sees only this folder and has no network, or run Zest itself inside a virtual machine.`
+const firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.`
 
 func showFirstRunNotice(paths configs.Paths, stderr io.Writer) {
 	if text, ok := takeFirstRunNotice(paths); ok {

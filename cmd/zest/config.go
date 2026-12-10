@@ -11,7 +11,7 @@ import (
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const allowlistOfferNotice = "Zest can run three read-only commands without asking: ls, pwd and git status --porcelain. /allowlist-defaults shows them and asks before adding them."
+const allowlistOfferNotice = "Zest can run ls, pwd and git status --porcelain without asking; git also runs programs the repository's .git/config names. /allowlist-defaults shows them and asks before adding them."
 
 type userConfig struct {
 	path string
