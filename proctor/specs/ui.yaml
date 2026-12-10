@@ -1,0 +1,1048 @@
+scenarios:
+  - id: ui-001-no-terminal
+    name: zest without --print and without a terminal exits 2, says it needs a terminal, and sends nothing to the model
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: bare
+        do: zest.run
+        with: { command: interactive }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: 'zest: the interactive session needs a terminal; use zest --print "<prompt>" to run once' }
+      - id: with-prompt
+        do: zest.run
+        with: { command: interactive, args: ["Never sent without a terminal ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: 'zest: the interactive session needs a terminal; use zest --print "<prompt>" to run once' }
+      - id: output-flag
+        do: zest.run
+        with: { command: interactive, args: [--output, jsonl, "Never sent with --output ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ui-002-two-turns
+    name: the UI starts with its header and input box, and a second prompt carries the first prompt and answer to the model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer for ${run.id}" } }
+            - { anthropic: { text: "Second answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: header-model
+        do: zest.output
+        on: zest
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: claude-opus-5-5 }
+      - id: placeholder
+        do: zest.output
+        on: zest
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something\. /help lists commands.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer for ${run.id}.*' }
+      - id: first-user-line
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*First question for ${run.id}.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second question for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.messages[0].content[0].text": "First question for ${run.id}"
+            "$.entries[1].body.messages[0].role": user
+            "$.entries[1].body.messages[0].content[0].text": "First question for ${run.id}"
+            "$.entries[1].body.messages[1].role": assistant
+            "$.entries[1].body.messages[1].content[0].text": "First answer for ${run.id}"
+            "$.entries[1].body.messages[2].role": user
+            "$.entries[1].body.messages[2].content[0].text": "Second question for ${run.id}"
+          length: { "$.entries[0].body.messages": 1, "$.entries[1].body.messages": 3 }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-003-approve
+    name: y at the approval prompt runs the command, which creates its marker, and the UI shows the prompt, exit 0 and the command's output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m03-${run.id} && echo made-${run.id}" } } } }
+            - { anthropic: { text: "Marker made for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the approved marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["touch m03-${run.id} && echo made-${run.id}", "Run this command?"] }
+      - id: not-run-before-approval
+        do: files.read
+        with: { root: project, path: "m03-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: marker
+        do: files.read
+        with: { root: project, path: "m03-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: result-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0.*made-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          contains: { "$.entries[1].body.messages[2].content[0].content": "made-${run.id}" }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: denied }
+
+  - id: ui-004-deny
+    name: a key that isn't an answer leaves the approval prompt open, n denies, nothing runs, the model gets a denied result under the call's ID, and the UI shows the denial
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m04-${run.id}" } } } }
+            - { anthropic: { text: "Marker declined for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Try the denied marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "touch m04-${run.id}" }
+      - id: other-keys
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "x" }
+        expect: { equal: { $.closed: false } }
+      - id: still-not-run
+        do: files.read
+        with: { root: project, path: "m04-${run.id}" }
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exists: false }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: denial-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*denied.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker declined for ${run.id}.*' }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m04-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          length: { "$.entries[1].body.messages[2].content": 1 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-004-enter-approves
+    name: Enter at the approval prompt, after the guard, runs the command once, which creates its marker, and the UI shows exit 0
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m04e-${run.id}" } } } }
+            - { anthropic: { text: "Marker made with Enter for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the Enter marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "touch m04e-${run.id}" }
+      - id: not-run-before-approval
+        do: files.read
+        with: { root: project, path: "m04e-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: approve-with-enter
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: marker
+        do: files.read
+        with: { root: project, path: "m04e-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: result-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made with Enter for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: denied }
+
+  - id: ui-005-ctrl-c-at-approval
+    name: Ctrl+C at the approval prompt runs nothing and stops the run, and the next prompt still reaches the model with the conversation so far
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m05-${run.id}" } } } }
+            - { anthropic: { text: "Still here for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Try the stopped marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "touch m05-${run.id}" }
+      - id: interrupt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*touch m05-${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*' }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m05-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: next-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Are you still there for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Try the stopped marker for ${run.id}"
+            "$.entries[1].body.messages[-1].role": user
+            "$.entries[1].body.messages[-1].content[?@.type=='text'].text": "Are you still there for ${run.id}"
+      - id: next-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still here for ${run.id}.*' }
+      - id: still-no-marker
+        do: files.read
+        with: { root: project, path: "m05-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-006-ctrl-c-during-command
+    name: one Ctrl+C while an approved command runs stops the command and everything it started, the UI shows stopped and stays open, and nothing more is sent
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m06-started-${run.id}; sleep 5; touch m06-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Run the slow command for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "touch m06-started-${run.id}" }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "m06-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: interrupt
+        do: zest.stdin
+        on: zest
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*touch m06-started-${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*' }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m06-${run.id}" }
+        consistently: { for: 7s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-006-double-ctrl-c
+    name: a second Ctrl+C while the run is still active quits with exit code 130 and kills the command and everything it started
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m06k-started-${run.id}; sleep 5; touch m06k-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Run the slow command twice stopped for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "touch m06k-started-${run.id}" }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "m06k-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: interrupt-twice
+        do: zest.stdin
+        on: zest
+        with: { text: "\x03\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m06k-${run.id}" }
+        consistently: { for: 7s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ui-007-hostile-text
+    name: escape sequences in model text, in a command and in its output never reach the terminal raw, the command shows them as visible escapes, and C1 characters show as escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "Look-${run.id} \e]52;c;Zm9v\a \e[999;999H \x9bc1 now" }
+                  - { tool_use: { name: bash, input: { command: "echo cmd-${run.id} '\e]52;c;YmFy\a' '\e[97A'" } } }
+            - { anthropic: { text: "Clean-${run.id} \e]52;c;Zm9v\a \e[97A done" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Print hostile bytes for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["echo cmd-${run.id} ", '\u001b]52;c;YmFy\u0007', '\u001b[97A'] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: final-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Clean-${run.id} .*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "cmd-${run.id}" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Look-${run.id} ", '\u009bc1', "cmd-${run.id}", "Clean-${run.id} "] }
+          excludes: { $.stdout_text: ["\e]52;", Zm9v, "\e[999;999H", "\e[97A", "\x9b"] }
+
+  - id: ui-008-slash-commands
+    name: /help, /status and an unknown command answer in the UI without reaching the model, and /model then /new makes the next prompt use the new model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Fable answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: help
+        do: zest.stdin
+        on: zest
+        with: { text: "/help\r" }
+        expect: { equal: { $.closed: false } }
+      - id: help-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: [/new, /model, /status, /exit, Shift+Enter, Ctrl+J, Ctrl+C, Ctrl+D] }
+          excludes: { $.stdout_text: [/resume, /sessions, /undo, /accept-edits, /compact, /retry, /theme, /reload, --resume, --continue] }
+      - id: status
+        do: zest.stdin
+        on: zest
+        with: { text: "/status\r" }
+        expect: { equal: { $.closed: false } }
+      - id: status-session
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
+      - id: status-model
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-opus-5-5.*' }
+      - id: status-root
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*root(?:\x1b\[[0-9;:]*m|[ ])+/[^\r\n]*/run/project.*' }
+      - id: status-cost
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*cost(?:\x1b\[[0-9;:]*m|[ ])+\$[0-9]+\.[0-9]+.*' }
+      - id: status-approval
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*approval(?:\x1b\[[0-9;:]*m|[ ])+ask.*' }
+      - id: unknown
+        do: zest.stdin
+        on: zest
+        with: { text: "/frob-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: unknown-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*unknown command(?:\x1b\[[0-9;:]*m|[ ])+/?frob-${run.id}(?:\x1b\[[0-9;:]*m)*;(?:\x1b\[[0-9;:]*m|[ ])*/help lists commands.*' }
+      - id: model
+        do: zest.stdin
+        on: zest
+        with: { text: "/model claude-fable-5-2\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: takes effect with /new }
+      - id: new
+        do: zest.stdin
+        on: zest
+        with: { text: "/new\r" }
+        expect: { equal: { $.closed: false } }
+      - id: new-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*new session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Which model now for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-fable-5-2
+            "$.entries[0].body.messages[0].content[0].text": "Which model now for ${run.id}"
+          length: { "$.entries[0].body.messages": 1 }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Fable answer for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: only-the-prompt-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ui-009-prompt-argument
+    name: zest "prompt" opens the UI and sends the prompt without typing, showing it as a user line
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Argument answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui, args: ["Start with this prompt for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Start with this prompt for ${run.id}"
+          length: { "$.entries[0].body.messages": 1 }
+      - id: shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Start with this prompt for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Argument answer for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-010-type-ahead
+    name: a y typed with the prompt, before the approval prompt opened, goes to the input box and never approves, and n after the prompt shows denies
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m10-${run.id}" } } } }
+            - { anthropic: { text: "Typed ahead declined for ${run.id}" } }
+            - { anthropic: { text: "Box kept the key for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt-and-y
+        do: zest.stdin
+        on: zest
+        with: { text: "Touch the typed ahead marker for ${run.id}\ry" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "touch m10-${run.id}" }
+      - id: not-approved
+        do: files.read
+        with: { root: project, path: "m10-${run.id}" }
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exists: false }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: denial-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*denied.*◆(?:\x1b\[[0-9;:]*m|[ ])*Typed ahead declined for ${run.id}.*' }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m10-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: finish-the-box
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[-1].role": user
+            "$.entries[2].body.messages[-1].content[0].text": "y-${run.id}"
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
+      - id: third-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Box kept the key for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+tables:
+  - id: ui-011-quit
+    name: an idle UI quits with exit code 0 on /exit, on Ctrl+D in an empty box and on two Ctrl+C, Ctrl+C first clears a box with text in it, and nothing reaches the model
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: keys
+        do: zest.stdin
+        on: zest
+        with: { text: "${row.keys}" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, keys]
+    rows:
+      - [ui-011-slash-exit, "/exit\r"]
+      - [ui-011-ctrl-d, "\x04"]
+      - [ui-011-ctrl-c-twice, "\x03\x03"]
+      - [ui-011-ctrl-c-clears-box, "Never sent draft ${run.id}\x03\r/exit\r"]
