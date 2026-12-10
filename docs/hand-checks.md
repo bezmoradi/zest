@@ -81,7 +81,38 @@ Proctor can't stop Zest between `edit_writing` and `tool_completed`, so this use
 - Steps: in a scratch git repository, `ln -s .git dotgit`; run `zest --print --accept-edits --output jsonl` with a reply that creates `dotgit/hooks/post-checkout`.
 - Expected: the `action_requested` record has `location: "protected"`, the edit is denied as `no-approval-channel`, Zest exits 3 and no hook is written.
 
+### HC-14: Start time per call (ISO-07)
+
+- Steps: on Docker on Linux, on rootless Podman on Linux, and on Docker Desktop on macOS, run ten times `time docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --init --log-driver none --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777 --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=$PWD,bind-recursive=disabled" --workdir "$PWD" --entrypoint bash debian:bookworm-slim -c true` (Podman: `podman`, `--userns=keep-id` instead of `--user`, `bind-nonrecursive` instead of `bind-recursive=disabled`).
+- Expected: record the mean, the runtime version and the platform in the table in [isolation.md](reference/isolation.md#start-time-per-call).
+
+### HC-15: Podman, rootless and rootful (ISO-01, ISO-02)
+
+Podman isn't installed where the specs run, so its paths were built from its documentation only.
+
+- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor/specs/isolation.yaml` by hand (`zest --print --isolate` with `ZEST_ISOLATE_IMAGE=debian:bookworm-slim`); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
+- Expected: the startup line names Podman; files the command creates belong to you; `.git` folders found at startup are read-only; no network; no API key in `env`; Ctrl+C leaves no container (`podman ps -a --filter label=zest.call`).
+
+### HC-16: A filesystem mounted beneath the project, on Linux (ISO-02)
+
+- Steps: as root, `mount -t tmpfs none <project>/mnt-test` and write a file into it; then, as yourself, `zest --print --isolate` with a command that runs `ls <project>/mnt-test`, on Docker 25 or later and on Podman. Repeat with Docker older than 25, which lacks `bind-recursive`.
+- Expected: on Docker 25+ and Podman, the command sees an empty folder and the file isn't there. On older Docker, Zest refuses to start isolated and names the problem. If a runtime shows the mounted file, Zest must refuse with "can't leave out the filesystem mounted at".
+
+### HC-17: File ownership on rootful and rootless Docker on Linux (ISO-02)
+
+- Steps: on rootful Docker and on rootless Docker (`dockerd-rootless-setuptool.sh`), run `zest --print --isolate` with a command that runs `touch owned`; then `ls -ln owned`.
+- Expected: the file belongs to your user ID. If a setup maps it to another ID, Zest refuses at startup with "it belongs to user ID".
+
+### HC-18: Recovery finds a container still running (ISO-05)
+
+- Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
+- Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. `zest --print --isolate --continue` doesn't look for the container until `cmd/zest/journal.go` passes the container-aware inspector.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
+
+## Container isolation checks
+
+These cover what `proctor/specs/isolation.yaml` can't: it runs on one machine with Docker Desktop, and it can't mount a filesystem or crash Zest mid-command and drive the recovery prompt. See [isolation.md](reference/isolation.md).

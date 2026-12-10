@@ -8,10 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -72,7 +72,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	shell, err := newShell(ctx, cfg, root, kills)
+	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -80,7 +80,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	approver := newApprover(opts.yes, sanitizer)
+	approver := isolateApprover(opts.isolateOptions, newApprover(opts.yes, sanitizer))
 	if opts.yes {
 		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
 	}
@@ -91,7 +91,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	var journal sessionports.Journal
 	var state session.Resumed
 	if resuming {
-		report, ok, err := recoverSession(ctx, old, sanitizer, stderr)
+		report, ok, err := recoverSession(ctx, old, isolateInspector(opts.isolateOptions, cfg, old.header.Root, local.NewInspector(0)), sanitizer, stderr)
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -113,7 +113,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 			ShellVersion:  shell.info.Version,
 			ZestVersion:   VERSION,
 			System: agentdomain.SystemPrompt(agentdomain.PromptFacts{
-				OS:             runtime.GOOS,
+				OS:             promptOS(opts.isolateOptions),
 				ShellPath:      shell.info.Path,
 				ShellVersion:   shell.info.Version,
 				SessionRoot:    root,

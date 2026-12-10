@@ -13,9 +13,9 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
-	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
@@ -87,14 +87,14 @@ func recoveredNotes(r resumed, report sessionservices.RecoveryReport, sanitizer 
 	return notes
 }
 
-func recoverSession(ctx context.Context, r resumed, sanitizer contracts.Sanitizer, stderr io.Writer) (sessionservices.RecoveryReport, bool, error) {
+func recoverSession(ctx context.Context, r resumed, inspector executionports.ProcessInspector, sanitizer contracts.Sanitizer, stderr io.Writer) (sessionservices.RecoveryReport, bool, error) {
 	id := sanitizer.Reveal(r.header.SessionID)
 	if note, ok := droppedNote(r, sanitizer); ok {
 		_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
 	}
 	report, err := sessionservices.Recover(ctx, sessionservices.RecoveryConfig{
 		Journal:   r.journal,
-		Inspector: local.NewInspector(0),
+		Inspector: inspector,
 		Files:     newFileEditor(),
 	}, r.loaded.Entries)
 	if err != nil {

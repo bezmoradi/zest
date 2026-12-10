@@ -16,6 +16,7 @@ const (
 	SourceYesFlag     Source = "yes-flag"
 	SourceNoChannel   Source = "no-approval-channel"
 	SourceCancelled   Source = "cancelled"
+	SourceIsolated    Source = "isolated"
 )
 
 type Decision struct {

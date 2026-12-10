@@ -170,6 +170,7 @@ These are the values version 1 writes. Expect new ones.
 | `yes-flag` | the run was started with `--yes` |
 | `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
+| `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 
 `action_result.status`:
 

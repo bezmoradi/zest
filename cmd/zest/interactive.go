@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +62,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
 	}
 	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, kills: kills, sanitizer: sanitizer, logger: logger, tools: map[string]rootTools{}}
+	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	root, keep := cwd, ""
 	if opts.resume != "" || opts.cont {
@@ -99,6 +99,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 	if opts.yes {
 		notices = append(notices, yesNotice)
 	}
+	notices = append(notices, isolateNotices(opts.isolateOptions)...)
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
@@ -155,6 +156,7 @@ type uiSessions struct {
 	mu    sync.Mutex
 	first *resumed
 	tools map[string]rootTools
+	isolateOptions
 }
 
 var _ tui.Sessions = (*uiSessions)(nil)
@@ -175,7 +177,7 @@ func (s *uiSessions) toolsFor(root string) (rootTools, error) {
 	if rt, ok := s.tools[root]; ok {
 		return rt, nil
 	}
-	sh, err := newShell(s.ctx, s.cfg, root, s.kills)
+	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, nil)
 	if err != nil {
 		return rootTools{}, err
 	}
@@ -216,7 +218,7 @@ func (s *uiSessions) New(_ context.Context, model string) (tui.Session, error) {
 		ShellVersion:  rt.shell.info.Version,
 		ZestVersion:   VERSION,
 		System: agentdomain.SystemPrompt(agentdomain.PromptFacts{
-			OS:             runtime.GOOS,
+			OS:             promptOS(s.isolateOptions),
 			ShellPath:      rt.shell.info.Path,
 			ShellVersion:   rt.shell.info.Version,
 			SessionRoot:    s.cwd,
@@ -278,7 +280,7 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 	}
 	report, err := sessionservices.Recover(ctx, sessionservices.RecoveryConfig{
 		Journal:   r.journal,
-		Inspector: local.NewInspector(0),
+		Inspector: isolateInspector(s.isolateOptions, s.cfg, h.Root, local.NewInspector(0)),
 		Chooser:   s.chooser,
 		Files:     newFileEditor(),
 	}, r.loaded.Entries)
@@ -326,7 +328,7 @@ func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports
 	runner := agentservices.NewRunner(agentservices.Deps{
 		Provider: s.provider,
 		Tools:    rt.registry,
-		Approver: s.approver,
+		Approver: isolateApprover(s.isolateOptions, s.approver),
 		Sink:     s.sink,
 		Journal:  journal,
 	}, agentservices.Config{

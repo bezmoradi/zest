@@ -17,6 +17,7 @@ type options struct {
 	resume string
 	cont   bool
 	accept bool
+	isolateOptions
 }
 
 type usageError struct{ msg string }
@@ -76,6 +77,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")
 	flags.BoolVar(&opts.cont, "continue", false, "resume the latest session for the current folder")
 	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
+	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode))
 	root.AddCommand(newKeyCommand(stdout, exitCode))
