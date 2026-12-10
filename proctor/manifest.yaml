@@ -29,3 +29,7 @@ specifications:
     path: specs/sessions.yaml
   - id: recovery
     path: specs/recovery.yaml
+  - id: edit
+    path: specs/edit.yaml
+  - id: allowlist
+    path: specs/allowlist.yaml

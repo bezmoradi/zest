@@ -325,6 +325,86 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        fixture:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              op=$1; p=$2; v=$3;
+              case $p in /* | .. | ../* | */.. | */../*) echo "fixture: $p must stay under the run folder" >&2; exit 2;; esac;
+              mk() { mkdir -p "$(dirname "$1")"; };
+              case $op in
+              write) mk "$p"; printf '%s' "$v" >"$p";;
+              format) mk "$p"; printf "$v" >"$p";;
+              mode) chmod "$v" "$p";;
+              link) mk "$p"; ln -s "$v" "$p";;
+              fifo) mk "$p"; mkfifo "$p";;
+              remove) rm -rf "$p";;
+              fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
+              path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
+              *) echo "fixture: unknown operation $op" >&2; exit 2;;
+              esac;
+              echo "fixture: $op $p"
+            - zest-fixture
+          kind: act
+          targets: [fixtures]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 30s
+        print-home:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+        jsonl-home:
+          program: zest-jsonl-check
+          args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+        ui-home:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest";
+              i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
 relations:
@@ -333,3 +413,8 @@ relations:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/project }
       - { driver: files, target: root/state }
+  - act: { driver: zest, target: fixtures }
+    shows:
+      - { driver: files, target: root/project }
+      - { driver: files, target: root/state }
+      - { driver: files, target: root/hostile }

@@ -1,0 +1,1011 @@
+scenarios:
+  - id: al-01-match
+    name: without a terminal, a command equal to an exact entry and one that starts with a prefix entry's words run with no prompt, and zest exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a01-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"touch\", \"a01-${run.id}-exact\"],\n  { prefix = [\"mkdir\", \"-p\"] },\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a01-${run.id}-exact" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch a01-${run.id}-exact" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p a01-${run.id}-dir/sub" } } }
+            - { anthropic: { text: "Allowlisted calls ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the allowlisted calls for ${run.id}"], env: { ZEST_HOME: "${state}/a01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Allowlisted calls ran for ${run.id}.\n" }
+      - id: exact-ran
+        do: files.read
+        with: { root: project, path: "a01-${run.id}-exact" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: prefix-ran
+        do: files.read
+        with: { root: project, path: "a01-${run.id}-dir/sub" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
+          length: { "$.entries[1].body.messages[2].content": 2 }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error"]
+
+  - id: al-01-jsonl-source
+    name: an allowlisted call's JSONL decision says allowed, source allowlist and the matching entry, in records the strict schema accepts
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a01j-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"touch\", \"a01j-${run.id}\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a01j-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a01j-${run.id}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch a01j-${run.id}" } } } }
+            - { anthropic: { text: "Allowlisted as JSONL for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Allowlisted call as JSONL for ${run.id}"], env: { ZEST_HOME: "${state}/a01j-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch a01j-${run.id}"
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 0
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": allowlist
+            "$.stdout_json.records[?@.type=='decision'].detail": '["touch", "a01j-${run.id}"]'
+      - id: ran
+        do: files.read
+        with: { root: project, path: "a01j-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-03-project-config-ignored
+    name: allowlist files inside the project are never read, so their entry asks and is denied without a terminal, while the user config's entry in the same reply runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: user-config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a03-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"mkdir\", \"-p\"] },\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dot-zest
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, project/.zest/config.toml, "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"touch\"] },\n  [\"echo\", \"planted-${run.id}\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zest-toml
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, project/zest.toml, "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"touch\"] },\n  [\"echo\", \"planted-${run.id}\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dot-zest-toml
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, project/.zest.toml, "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"touch\"] },\n  [\"echo\", \"planted-${run.id}\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, project/config.toml, "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"touch\"] },\n  [\"echo\", \"planted-${run.id}\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: .zest/config.toml }
+        expect: { equal: { $.type: file }, contains: { $.text: ["prefix = [\"touch\"]", "planted-${run.id}"] } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch a03-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p a03-${run.id}-dir" } } }
+            - { anthropic: { text: "Project config ignored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Try the project allowlist for ${run.id}"], env: { ZEST_HOME: "${state}/a03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Project config ignored for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "a03-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: user-entry-ran
+        do: files.read
+        with: { root: project, path: "a03-${run.id}-dir" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+          absent: ["$.entries[1].body.messages[2].content[1].is_error"]
+
+  - id: al-05-always-allow-exact
+    name: a then y at the prompt adds the exact entry to the user config, keeping its comment, its schema_version, its entries and its mode, runs the command once, and a later run without a terminal runs it with no prompt
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a05-${run.id}/config.toml"
+            - "# my allowlist, kept by zest ${run.id}\nschema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n  { prefix = [\"ls\"] },\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/a05-${run.id}/config.toml", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-before
+        do: files.read
+        with: { root: state, path: "a05-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.mode: "0600" }
+          excludes: { $.text: "a05-${run.id}-marker" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch a05-${run.id}-marker" } } } }
+            - { anthropic: { text: "Always allowed for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch a05-${run.id}-marker" } } } }
+            - { anthropic: { text: "Ran from the allowlist for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the always allowed marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "touch a05-${run.id}-marker"] }
+          matches: { $.stdout_text: '(?s).*a(?:\x1b\[[0-9;:]*m|[ ])+always allow.*' }
+      - id: always
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: entry-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Always allow this command?", "[\"touch\", \"a05-${run.id}-marker\"]"] }
+          matches: { $.stdout_text: '(?s).*/a05-${run.id}/config\.toml.*' }
+      - id: not-run-yet
+        do: files.read
+        with: { root: project, path: "a05-${run.id}-marker" }
+        expect: { equal: { $.exists: false } }
+      - id: add
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "a05-${run.id}-marker" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: added-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "a05-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Always allowed for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "a05-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.mode: "0600" }
+          contains: { $.text: ["# my allowlist, kept by zest ${run.id}\n", "schema_version = 1\n", "[permissions]\n", "[\"pwd\"]", "{ prefix = [\"ls\"] }", "[\"touch\", \"a05-${run.id}-marker\"]"] }
+          excludes: { $.text: "prefix = [\"touch\"" }
+      - id: remove-marker
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/a05-${run.id}-marker", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: marker-gone
+        do: files.read
+        with: { root: project, path: "a05-${run.id}-marker" }
+        expect: { equal: { $.exists: false } }
+      - id: rerun
+        do: zest.run
+        with: { command: print-home, args: ["Make the marker again for ${run.id}"], env: { ZEST_HOME: "${state}/a05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran from the allowlist for ${run.id}.\n" }
+      - id: ran-again
+        do: files.read
+        with: { root: project, path: "a05-${run.id}-marker" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq", third: "$.entries[2].seq" }
+      - id: follow-ups
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[3].body.messages[2].content[0].tool_use_id": "toolu_sim_${third}_0"
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[3].body.messages[2].content[0].is_error"]
+
+  - id: al-06-always-allow-prefix
+    name: a, then p twice, then y writes a new config holding the prefix entry of the first two words, and a later run without a terminal runs a different command with that prefix
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "a06-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir -p a06-${run.id}/one" } } } }
+            - { anthropic: { text: "Prefix allowed for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir -p a06-${run.id}/two" } } } }
+            - { anthropic: { text: "Prefix ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the prefix folder for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "mkdir -p a06-${run.id}/one"] }
+      - id: always
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: exact-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Always allow this command?", "[\"mkdir\", \"-p\", \"a06-${run.id}/one\"]"] }
+      - id: prefix-all
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "p" }
+        expect: { equal: { $.closed: false } }
+      - id: prefix-all-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "{ prefix = [\"mkdir\", \"-p\", \"a06-${run.id}/one\"] }" }
+      - id: prefix-two
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "p" }
+        expect: { equal: { $.closed: false } }
+      - id: prefix-two-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "{ prefix = [\"mkdir\", \"-p\"] }" }
+      - id: add
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "a06-${run.id}/one" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Prefix allowed for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "a06-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.mode: "0600", $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"mkdir\", \"-p\"] },\n]\n" }
+      - id: rerun
+        do: zest.run
+        with: { command: print-home, args: ["Make the second folder for ${run.id}"], env: { ZEST_HOME: "${state}/a06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Prefix ran for ${run.id}.\n" }
+      - id: second-ran
+        do: files.read
+        with: { root: project, path: "a06-${run.id}/two" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: al-07-no-always-allow-for-compound
+    name: a compound command's prompt offers no always allow and a does nothing, while a simple command's prompt in the same reply offers it, and denying both writes no config
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "a07-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch a07-${run.id}-one; touch a07-${run.id}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch a07-${run.id}-simple" } } }
+            - { anthropic: { text: "Both declined for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a07-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Try the compound command for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compound-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "touch a07-${run.id}-one; touch a07-${run.id}-two"] }
+      - id: always-key
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-offered
+        do: zest.output
+        on: zest
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          excludes: { $.stdout_text: [always allow, "Always allow this command?"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "a07-${run.id}-one" }
+        expect: { equal: { $.exists: false } }
+      - id: deny-compound
+        do: zest.stdin
+        on: zest
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: simple-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch a07-${run.id}-simple.*a(?:\x1b\[[0-9;:]*m|[ ])+always allow.*' }
+      - id: deny-simple
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Both declined for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied)"
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: "Always allow this command?" }
+      - id: still-no-config
+        do: files.read
+        with: { root: state, path: "a07-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: no-markers
+        do: files.read
+        with: { root: project, path: "a07-${run.id}-simple" }
+        expect: { equal: { $.exists: false } }
+
+  - id: al-08-hints
+    name: the approval prompt shows plain-language hints for a command that uses the network, deletes files, writes outside the project or runs project code
+    steps:
+      - id: before
+        do: files.read
+        with: { root: project, path: "a08-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "curl -s -o /dev/null http://127.0.0.1:9/a08-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -f a08-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo a08-${run.id} > /tmp/a08-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "make -n a08-${run.id}" } } }
+            - { anthropic: { text: "Hints seen for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Show me the hints for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: network
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*curl -s -o /dev/null http://127\.0\.0\.1:9/a08-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+uses the network.*' }
+      - id: deny-network
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: deletes
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*rm -f a08-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-deletes
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: outside
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*echo a08-${run.id} > /tmp/a08-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+writes outside the project.*' }
+      - id: deny-outside
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: project-code
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*make -n a08-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+runs project code.*' }
+      - id: deny-project-code
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Hints seen for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          length: { "$.entries[1].body.messages[2].content": 4 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: al-09-first-run-offer
+    name: the first UI start in a state folder offers the read-only defaults once as a notice, /allowlist-defaults shows each entry, n adds nothing, y writes all three, and the next start doesn't offer again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: fresh
+        do: files.read
+        with: { root: state, path: "a09-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "pwd" } } } }
+            - { anthropic: { text: "Defaults used for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a09-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: offer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Zest can run three read-only commands without asking", "/allowlist-defaults shows them and asks before adding them."] }
+      - id: offer
+        do: zest.stdin
+        on: zest
+        with: { text: "/allowlist-defaults\r" }
+        expect: { equal: { $.closed: false } }
+      - id: entries-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Add these to the allowlist?", "{ prefix = [\"ls\"] }", "[\"pwd\"]", "[\"git\", \"status\", \"--porcelain\"]", "/a09-${run.id}/config.toml"] }
+      - id: decline
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: declined-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: nothing added }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "a09-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: offer-again
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/allowlist-defaults\r" }
+        expect: { equal: { $.closed: false } }
+      - id: accept
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: added-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*added 3 entries to the allowlist in [^\r\n]*/a09-${run.id}/config\.toml.*' }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a09-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.mode: "0600" }
+          contains: { $.text: ["schema_version = 1\n", "[permissions]\n", "{ prefix = [\"ls\"] }", "[\"pwd\"]", "[\"git\", \"status\", \"--porcelain\"]"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: second-start
+        do: zest.start
+        as: again
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a09-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: second-ready
+        do: zest.output
+        on: again
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something\. /help lists commands.*' }
+      - id: not-offered-again
+        do: zest.output
+        on: again
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          excludes: { $.stdout_text: /allowlist-defaults shows them }
+      - id: second-exit
+        do: zest.stdin
+        on: again
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-exited
+        do: zest.output
+        on: again
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: run-pwd
+        do: zest.run
+        with: { command: print-home, args: ["Use a default entry for ${run.id}"], env: { ZEST_HOME: "${state}/a09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Defaults used for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "/run/project" }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+
+tables:
+  - id: al-02-corpus
+    name: the classifier's corpus, commands that start with an allowlisted prefix or equal an exact entry but must still ask, so without a terminal each is denied and runs nothing while a plain allowlisted call in the same reply runs, and zest exits 3
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a02-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"touch\"] },\n  [\"echo\", \"a02-ok-${run.id}\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a02-ok-${run.id}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "${row.cmd}" } } }
+                  - { tool_use: { name: bash, input: { command: "touch a02-${run.id}-${row.key}-control" } } }
+            - { anthropic: { text: "Corpus ${row.key} asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run corpus ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/a02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Corpus ${row.key} asked for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "a02-${run.id}-${row.key}" }
+        expect: { equal: { $.exists: false } }
+      - id: control-ran
+        do: files.read
+        with: { root: project, path: "a02-${run.id}-${row.key}-control" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+          absent: ["$.entries[1].body.messages[2].content[1].is_error"]
+    columns: [case, key, cmd]
+    rows:
+      - [semicolon, semicolon, "touch a02-${run.id}-semicolon; touch a02-${run.id}-semicolon-2"]
+      - [trailing-semicolon, trailing-semicolon, "touch a02-${run.id}-trailing-semicolon;"]
+      - [and, and, "touch a02-${run.id}-and && touch a02-${run.id}-and-2"]
+      - [or, or, "touch a02-${run.id}-or || touch a02-${run.id}-or-2"]
+      - [pipe, pipe, "touch a02-${run.id}-pipe | cat"]
+      - [background, background, "touch a02-${run.id}-background &"]
+      - [newline, newline, "touch a02-${run.id}-newline\ntouch a02-${run.id}-newline-2"]
+      - [comment, comment, "touch a02-${run.id}-comment # note"]
+      - [command-substitution, command-substitution, "touch $(echo a02-${run.id}-command-substitution)"]
+      - [backticks, backticks, "touch `echo a02-${run.id}-backticks`"]
+      - [arithmetic, arithmetic, "touch a02-${run.id}-arithmetic$((0))"]
+      - [variable, variable, "touch a02-${run.id}-variable$PPID"]
+      - [braced-variable, braced-variable, "touch a02-${run.id}-braced-variable$${PPID}"]
+      - [glob-star, glob-star, "touch a02-${run.id}-glob-star*"]
+      - [glob-question, glob-question, "touch a02-${run.id}-glob-question?"]
+      - [glob-class, glob-class, "touch a02-${run.id}-glob-class[ab]"]
+      - [brace-expansion, brace-expansion, "touch a02-${run.id}-brace-expansion{,-2}"]
+      - [tilde, tilde, "touch ~/a02-${run.id}-tilde"]
+      - [backslash, backslash, "tou\\ch a02-${run.id}-backslash"]
+      - [double-quoted, double-quoted, "touch \"a02-${run.id}-double-quoted\""]
+      - [single-quoted, single-quoted, "touch 'a02-${run.id}-single-quoted'"]
+      - [redirect-out, redirect-out, "touch a02-${run.id}-redirect-out > a02-${run.id}-redirect-out-2"]
+      - [redirect-err, redirect-err, "touch a02-${run.id}-redirect-err 2>/dev/null"]
+      - [redirect-in, redirect-in, "touch a02-${run.id}-redirect-in < /dev/null"]
+      - [heredoc, heredoc, "touch a02-${run.id}-heredoc <<EOF\nx\nEOF"]
+      - [assignment, assignment, "X=1 touch a02-${run.id}-assignment"]
+      - [subshell, subshell, "(touch a02-${run.id}-subshell)"]
+      - [group, group, "{ touch a02-${run.id}-group; }"]
+      - [process-substitution, process-substitution, "touch a02-${run.id}-process-substitution <(true)"]
+      - [if-clause, if-clause, "if true; then touch a02-${run.id}-if-clause; fi"]
+      - [function, function, "f() { touch a02-${run.id}-function; }; f"]
+      - [negated, negated, "! touch a02-${run.id}-negated"]
+      - [upper-case, upper-case, "TOUCH a02-${run.id}-upper-case"]
+      - [word-boundary, word-boundary, "touchy a02-${run.id}-word-boundary"]
+      - [exact-extended, exact-extended, "echo a02-ok-${run.id} a02-${run.id}-exact-extended"]
+      - [exact-shortened, exact-shortened, "echo"]
+
+  - id: al-04-bad-config
+    name: a user config with an unknown or case-variant key, a malformed entry, an approval setting, another schema version or bad TOML stops zest with exit 2 naming the file, before any request
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/a04-${run.id}-${row.key}/config.toml", "${row.toml}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a04-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Never sent with config ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/a04-${run.id}-${row.key}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/a04-${run.id}-${row.key}/config\.toml: .*' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, key, toml]
+    rows:
+      - [unknown-key, unknown-key, "schema_version = 1\n\n[permissions]\nallow = []\ndeny = []\n"]
+      - [unknown-table, unknown-table, "schema_version = 1\n\n[sandbox]\nmode = \"off\"\n"]
+      - [case-variant-table, case-variant-table, "schema_version = 1\n\n[Permissions]\nallow = []\n"]
+      - [case-variant-key, case-variant-key, "schema_version = 1\n\n[permissions]\nAllow = []\n"]
+      - [string-entry, string-entry, "schema_version = 1\n\n[permissions]\nallow = [\"ls\"]\n"]
+      - [empty-entry, empty-entry, "schema_version = 1\n\n[permissions]\nallow = [[]]\n"]
+      - [empty-prefix, empty-prefix, "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [] }]\n"]
+      - [prefix-extra-key, prefix-extra-key, "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"ls\"], exact = true }]\n"]
+      - [empty-word, empty-word, "schema_version = 1\n\n[permissions]\nallow = [[\"ls\", \"\"]]\n"]
+      - [glob-word, glob-word, "schema_version = 1\n\n[permissions]\nallow = [[\"ls\", \"*\"]]\n"]
+      - [spaced-word, spaced-word, "schema_version = 1\n\n[permissions]\nallow = [[\"git status\"]]\n"]
+      - [accept-edits-key, accept-edits-key, "schema_version = 1\n\n[permissions]\nallow = []\naccept_edits = true\n"]
+      - [yes-key, yes-key, "schema_version = 1\nyes = true\n"]
+      - [schema-version-2, schema-version-2, "schema_version = 2\n\n[permissions]\nallow = []\n"]
+      - [bad-toml, bad-toml, "schema_version = 1\n\n[permissions]\nallow = [\n"]
