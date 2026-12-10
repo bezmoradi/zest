@@ -431,6 +431,103 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        key-file:
+          program: /bin/sh
+          args: [-c, 'set -eu; umask 077; d="$KEYS_DIR/$1"; mkdir -p "$d"; printf "%s\n" "$3" >"$d/api-key"; chmod "$2" "$d/api-key"', key-file]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          timeout: 10s
+          fixed_env:
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+        key-cmd:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest key "$@"', key-cmd]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        key-cmd-env:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest key "$@"', key-cmd-env]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        key-print:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest --print "$@"', key-print]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        key-print-env:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest --print "$@"', key-print-env]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        key-print-yes-env:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest --print --yes "$@"', key-print-yes-env]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        key-set-tty:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "exec zest key set" /dev/null; fi;
+              exec script -q /dev/null zest key set
+            - zest-key-tty
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
         fixture:
           program: sh
           args:
