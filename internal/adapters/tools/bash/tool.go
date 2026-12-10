@@ -1,0 +1,222 @@
+package bash
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	name                  = "bash"
+	maxInputBytes         = 1 << 20
+	defaultTimeout        = 120 * time.Second
+	defaultMaxOutputBytes = 64 << 10
+	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
+)
+
+type Config struct {
+	Runner         executionports.ShellRunner
+	Sanitizer      contracts.Sanitizer
+	SessionRoot    string
+	Env            []string
+	Timeout        time.Duration
+	MaxOutputBytes int
+	ShellVersion   string
+}
+
+type Tool struct {
+	cfg Config
+}
+
+var _ ports.Tool = (*Tool)(nil)
+
+type input struct {
+	Command *string `json:"command"`
+}
+
+func New(cfg Config) *Tool {
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = defaultTimeout
+	}
+	if cfg.MaxOutputBytes <= 0 {
+		cfg.MaxOutputBytes = defaultMaxOutputBytes
+	}
+	return &Tool{cfg: cfg}
+}
+
+func (t *Tool) Name() string {
+	return name
+}
+
+func (t *Tool) Spec() conversation.ToolSpec {
+	return conversation.ToolSpec{
+		Name:        name,
+		Description: t.description(),
+		InputSchema: []byte(inputSchema),
+		Native:      conversation.NativeShell,
+	}
+}
+
+func (t *Tool) description() string {
+	shell := "bash"
+	if t.cfg.ShellVersion != "" {
+		shell = "bash " + t.cfg.ShellVersion
+	}
+	return fmt.Sprintf("Runs a command with %s as `bash -c <command>`. "+
+		"Each call starts a new shell in the session root, so a `cd` or a variable set in one call doesn't carry over to the next. "+
+		"Stdin is empty, so commands can't be interactive. "+
+		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
+		"Each of stdout and stderr over %s keeps only its head and tail. "+
+		"A command still running after %s is stopped.",
+		shell, byteSize(t.cfg.MaxOutputBytes/2), duration(t.cfg.Timeout))
+}
+
+func duration(d time.Duration) string {
+	if d%time.Second == 0 {
+		return fmt.Sprintf("%d s", d/time.Second)
+	}
+	return d.String()
+}
+
+func byteSize(n int) string {
+	if n >= 1024 && n%1024 == 0 {
+		return fmt.Sprintf("%d KiB", n/1024)
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
+func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
+	if len(raw) > maxInputBytes {
+		return domain.PreparedCall{}, fmt.Errorf("bash input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+	}
+	var in input
+	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
+		return domain.PreparedCall{}, fmt.Errorf("bash input is not valid: %w", err)
+	}
+	if in.Command == nil {
+		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" is missing or null`)
+	}
+	command := *in.Command
+	if strings.TrimSpace(command) == "" {
+		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" is empty`)
+	}
+	if strings.ContainsRune(command, 0) {
+		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" contains a NUL character`)
+	}
+	return domain.PreparedCall{
+		CallID: callID,
+		Tool:   name,
+		Action: permission.Action{Kind: permission.ActionCommand, Tool: name, Command: command},
+	}, nil
+}
+
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
+	if t.cfg.Runner == nil || t.cfg.Sanitizer == nil {
+		return domain.Outcome{}, errors.New("bash tool: runner or sanitizer not configured")
+	}
+	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != name {
+		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
+	}
+	var hookErr error
+	launched := func(l execution.Launch) error {
+		if hooks.Launched == nil {
+			return nil
+		}
+		hookErr = hooks.Launched(l)
+		return hookErr
+	}
+	res, err := t.cfg.Runner.Run(ctx, execution.RunOptions{
+		CallID:         call.CallID,
+		Command:        call.Action.Command,
+		Dir:            t.cfg.SessionRoot,
+		Env:            t.cfg.Env,
+		Timeout:        t.cfg.Timeout,
+		MaxOutputBytes: t.cfg.MaxOutputBytes,
+	}, launched)
+	if hookErr != nil {
+		return domain.Outcome{}, fmt.Errorf("bash tool: %w", err)
+	}
+	if err != nil && ctx.Err() != nil {
+		return domain.Outcome{
+			Status:  domain.StatusCancelled,
+			Content: "cancelled: the run was cancelled before the command started",
+			IsError: true,
+		}, nil
+	}
+	if err != nil {
+		return domain.Outcome{
+			Status:  domain.StatusFailed,
+			Content: t.cfg.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+			IsError: true,
+		}, nil
+	}
+	return t.outcome(res), nil
+}
+
+func (t *Tool) outcome(res execution.RunResult) domain.Outcome {
+	out := domain.Outcome{
+		Status:    domain.StatusCompleted,
+		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
+	}
+	var b strings.Builder
+	if res.Signal == "" {
+		out.ExitCode = res.ExitCode
+		out.HasExitCode = true
+		fmt.Fprintf(&b, "exit code: %d\n", res.ExitCode)
+	} else {
+		fmt.Fprintf(&b, "exit code: none, ended by signal %s\n", res.Signal)
+	}
+	switch {
+	case res.Cancelled:
+		out.Status = domain.StatusCancelled
+		out.IsError = true
+		b.WriteString("cancelled: the run was cancelled and the command was stopped\n")
+	case res.TimedOut:
+		out.Status = domain.StatusTimedOut
+		out.IsError = true
+		fmt.Fprintf(&b, "timed out: the command was stopped after %s\n", duration(t.cfg.Timeout))
+	}
+	t.writeStream(&b, "stdout", res.Stdout)
+	t.writeStream(&b, "stderr", res.Stderr)
+	out.Content = strings.TrimSuffix(b.String(), "\n")
+	return out
+}
+
+func (t *Tool) writeStream(b *strings.Builder, label string, c execution.Captured) {
+	if c.Total == 0 {
+		fmt.Fprintf(b, "%s: empty\n", label)
+		return
+	}
+	if !c.Truncated() {
+		fmt.Fprintf(b, "%s:\n", label)
+		writeLine(b, t.sanitize(append(append([]byte{}, c.Head...), c.Tail...)))
+		return
+	}
+	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(c.Head), len(c.Tail), c.Total)
+	writeLine(b, t.sanitize(c.Head))
+	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", c.Total-int64(len(c.Head)+len(c.Tail)))
+	writeLine(b, t.sanitize(c.Tail))
+}
+
+func (t *Tool) sanitize(segment []byte) string {
+	stream := t.cfg.Sanitizer.NewStream()
+	return stream.Write(segment) + stream.Flush()
+}
+
+func writeLine(b *strings.Builder, s string) {
+	b.WriteString(s)
+	if !strings.HasSuffix(s, "\n") {
+		b.WriteString("\n")
+	}
+}
