@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
 	"golang.org/x/sys/unix"
@@ -281,7 +282,7 @@ func (s *Store) summarize(id string) domain.Summary {
 	for _, e := range loaded.Entries {
 		sum.LastActivity = e.Time
 		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
-			sum.FirstPrompt = domain.FirstLine(e.Text, firstPromptRune)
+			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlock(e.Text), firstPromptRune)
 		}
 	}
 	return sum

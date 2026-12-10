@@ -95,6 +95,7 @@ func recoverSession(ctx context.Context, r resumed, sanitizer contracts.Sanitize
 	report, err := sessionservices.Recover(ctx, sessionservices.RecoveryConfig{
 		Journal:   r.journal,
 		Inspector: local.NewInspector(0),
+		Files:     newFileEditor(),
 	}, r.loaded.Entries)
 	if err != nil {
 		return report, false, fmt.Errorf("recovering session %s: %w", id, err)

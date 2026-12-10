@@ -20,9 +20,12 @@ const (
 	carriedOnDetail  = "After the crash the user chose to carry on without waiting, so it may still be running."
 )
 
+const editReadLimit = 64 << 20
+
 type RecoveryConfig struct {
 	Journal   ports.Journal
 	Inspector executionports.ProcessInspector
+	Files     executionports.FileEditor
 	Chooser   ports.RecoveryChooser
 	WaitEvery time.Duration
 }
@@ -82,9 +85,11 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (R
 func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (domain.Recovery, *domain.RunningCall, error) {
 	switch domain.Classify(p) {
 	case domain.VerdictNeverRan:
-		return domain.Recovery{Result: domain.InterruptedResult()}, nil, nil
+		return domain.Recovery{Result: domain.NeverRanResult(p)}, nil, nil
 	case domain.VerdictUnknown:
 		return domain.Recovery{Result: domain.OutcomeUnknownResult("")}, nil, nil
+	case domain.VerdictCheckFile:
+		return domain.Recovery{Result: checkEdit(cfg, p)}, nil, nil
 	}
 	launch := execution.Launch{PGID: p.Launch.PGID, StartTime: p.Launch.StartTime}
 	if !execution.ValidLaunch(launch) {
@@ -124,6 +129,22 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 		return domain.Recovery{}, nil, fmt.Errorf("unknown recovery choice %q for call %s", choice, p.Call.ID)
 	}
 	return rec, nil, nil
+}
+
+func checkEdit(cfg RecoveryConfig, p domain.PendingCall) domain.Result {
+	if cfg.Files == nil {
+		return domain.EditResult(p, false, "", errors.New("no file editor configured"))
+	}
+	state, err := cfg.Files.Read(execution.FileLocation{Path: p.Action.Path}, editReadLimit)
+	switch {
+	case err != nil:
+		return domain.EditResult(p, false, "", err)
+	case state.Kind == execution.FileMissing:
+		return domain.EditResult(p, false, "", nil)
+	case state.Kind == execution.FileRegular && !state.TooLarge:
+		return domain.EditResult(p, true, state.SHA256, nil)
+	}
+	return domain.EditResult(p, true, "", nil)
 }
 
 func waitGone(ctx context.Context, cfg RecoveryConfig, launch execution.Launch) error {

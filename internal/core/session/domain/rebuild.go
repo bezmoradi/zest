@@ -12,13 +12,15 @@ type PendingCall struct {
 	Action    Action
 	HasAction bool
 	Launch    Launch
+	Hashes    EditHashes
 	Last      *Recovery
 }
 
 type Resumed struct {
-	History []conversation.Message
-	Pending []PendingCall
-	Unknown []Action
+	History     []conversation.Message
+	Pending     []PendingCall
+	Unknown     []Action
+	AcceptEdits bool
 }
 
 type turn struct {
@@ -91,7 +93,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}
-		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched,
+		case RecordEditModeChanged:
+			r.AcceptEdits = e.AcceptEdits
+		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched, RecordEditWriting,
 			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
 			if err := applyCall(open, e, actions); err != nil {
 				return Resumed{}, err
@@ -137,6 +141,9 @@ func applyCall(open *turn, e Entry, actions map[string]Action) error {
 	case RecordToolLaunched:
 		p.State = StateToolLaunched
 		p.Launch = e.Launch
+	case RecordEditWriting:
+		p.State = StateEditWriting
+		p.Hashes = e.Hashes
 	case RecordRecovery:
 		if e.Recovery.Pending {
 			last := e.Recovery

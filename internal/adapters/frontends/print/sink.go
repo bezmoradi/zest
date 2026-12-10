@@ -8,6 +8,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 type Config struct {
@@ -44,7 +45,7 @@ func (s *Sink) Emit(ev domain.Event) error {
 	case domain.EventAssistantText:
 		s.final = ev.Text
 	case domain.EventActionRequested:
-		s.progress("$ " + strings.ReplaceAll(s.exact(ev.Action.Command), "\n", "\n> "))
+		s.progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed {
 			s.progress(s.denied(ev))
@@ -57,6 +58,13 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.end(ev.End)
 	}
 	return nil
+}
+
+func (s *Sink) requested(a permission.Action) string {
+	if a.Kind == permission.ActionEdit {
+		return "✎ " + s.exact(a.Edit.Path)
+	}
+	return "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 }
 
 func (s *Sink) end(end domain.RunEnd) error {

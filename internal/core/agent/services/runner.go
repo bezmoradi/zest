@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -37,6 +38,8 @@ type Config struct {
 	History               []conversation.Message
 	AskAgain              []session.Action
 	Instructions          string
+	AcceptEdits           bool
+	AcceptEditsFlag       bool
 }
 
 type Runner struct {
@@ -45,9 +48,17 @@ type Runner struct {
 	tools            []conversation.ToolSpec
 	messages         []conversation.Message
 	priceNoticeShown bool
+
+	mu          sync.Mutex
+	acceptEdits bool
+	acceptFlag  bool
+	activeRun   string
 }
 
-var _ ports.Runner = (*Runner)(nil)
+var (
+	_ ports.Runner         = (*Runner)(nil)
+	_ ports.EditModeSwitch = (*Runner)(nil)
+)
 
 func NewRunner(deps Deps, cfg Config) *Runner {
 	if cfg.ResendBackoff <= 0 {
@@ -57,7 +68,14 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 	if tools == nil {
 		tools = deps.Tools.Specs()
 	}
-	return &Runner{deps: deps, cfg: cfg, tools: tools, messages: append([]conversation.Message(nil), cfg.History...)}
+	return &Runner{
+		deps:        deps,
+		cfg:         cfg,
+		tools:       tools,
+		messages:    append([]conversation.Message(nil), cfg.History...),
+		acceptEdits: cfg.AcceptEdits,
+		acceptFlag:  cfg.AcceptEditsFlag,
+	}
 }
 
 type run struct {
@@ -70,6 +88,8 @@ type run struct {
 
 func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
 	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.cfg.Limits)}
+	r.setActiveRun(rn.id)
+	defer r.setActiveRun("")
 	end := rn.loop(prompt)
 	end.NoChannelDenials = rn.noChannel
 	end.ExitCode = domain.ExitCodeFor(end)

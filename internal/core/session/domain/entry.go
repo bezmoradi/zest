@@ -16,6 +16,7 @@ const (
 	RecordApprovalResolved RecordType = "approval_resolved"
 	RecordToolStarted      RecordType = "tool_started"
 	RecordToolLaunched     RecordType = "tool_launched"
+	RecordEditWriting      RecordType = "edit_writing"
 	RecordToolCompleted    RecordType = "tool_completed"
 	RecordNotRun           RecordType = "not_run"
 	RecordRunCompleted     RecordType = "run_completed"
@@ -23,9 +24,13 @@ const (
 	RecordRunCancelled     RecordType = "run_cancelled"
 	RecordRecovery         RecordType = "recovery"
 	RecordConfigSnapshot   RecordType = "config_snapshot"
+	RecordEditModeChanged  RecordType = "edit_mode_changed"
 )
 
-const ActionCommand = "command"
+const (
+	ActionCommand = "command"
+	ActionEdit    = "edit"
+)
 
 type Entry struct {
 	Seq      int64
@@ -42,10 +47,13 @@ type Entry struct {
 	Action    Action
 	Approval  Approval
 	Launch    Launch
+	Hashes    EditHashes
 	Result    Result
 	End       RunEnd
 	Recovery  Recovery
 	Config    []Setting
+
+	AcceptEdits bool
 }
 
 type Assistant struct {
@@ -67,9 +75,19 @@ const (
 )
 
 type Action struct {
-	Kind    string
-	Tool    string
-	Command string
+	Kind     string
+	Tool     string
+	Command  string
+	Path     string
+	Location string
+	Create   bool
+	OldText  string
+	NewText  string
+}
+
+type EditHashes struct {
+	Before string
+	After  string
 }
 
 type Approval struct {
@@ -120,6 +138,7 @@ const (
 	StateApprovalResolved CallState = "approval_resolved"
 	StateToolStarted      CallState = "tool_started"
 	StateToolLaunched     CallState = "tool_launched"
+	StateEditWriting      CallState = "edit_writing"
 )
 
 type Recovery struct {

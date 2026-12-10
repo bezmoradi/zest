@@ -162,6 +162,9 @@ func (m *model) commitEdit(change permission.EditChange) {
 func (m *model) commitEditResult(o agentdomain.Outcome, change permission.EditChange) {
 	if o.Status == agentdomain.StatusFailed || o.Status == agentdomain.StatusRejected {
 		line, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+		if path := m.sanitize(change.Path); path != "" {
+			line = strings.Replace(line, path, "the file", 1)
+		}
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "failed: "+line, m.th.danger)
 		return
 	}

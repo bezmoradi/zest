@@ -47,6 +47,9 @@ type wireEntry struct {
 	Detail      string        `json:"detail,omitzero"`
 	PGID        int           `json:"pgid,omitzero"`
 	StartTime   string        `json:"start_time,omitzero"`
+	Before      *string       `json:"before_sha256,omitzero"`
+	After       string        `json:"after_sha256,omitzero"`
+	AcceptEdits *bool         `json:"accept_edits,omitzero"`
 	State       string        `json:"state,omitzero"`
 	Pending     *bool         `json:"pending,omitzero"`
 	Identity    string        `json:"identity,omitzero"`
@@ -92,8 +95,13 @@ type wireUsage struct {
 }
 
 type wireAction struct {
-	Kind    string `json:"kind"`
-	Command string `json:"command,omitzero"`
+	Kind     string  `json:"kind"`
+	Command  string  `json:"command,omitzero"`
+	Path     string  `json:"path,omitzero"`
+	Location string  `json:"location,omitzero"`
+	Create   bool    `json:"create,omitzero"`
+	OldText  *string `json:"old_text,omitzero"`
+	NewText  *string `json:"new_text,omitzero"`
 }
 
 type wireResult struct {

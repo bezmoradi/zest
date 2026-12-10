@@ -145,6 +145,9 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
+	if err := announceEditMode(sink, state.AcceptEdits); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	}
 	runner := agentservices.NewRunner(agentservices.Deps{
 		Provider: provider,
 		Tools:    tools,
@@ -166,6 +169,8 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		History:               state.History,
 		AskAgain:              state.Unknown,
 		Instructions:          projectInstructions(ctx, root, len(state.History) == 0, sink),
+		AcceptEdits:           state.AcceptEdits,
+		AcceptEditsFlag:       opts.accept,
 	})
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
 	end := runner.Run(ctx, prompt)

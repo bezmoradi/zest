@@ -106,6 +106,24 @@
             },
             "command": {
               "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "create": {
+              "type": "boolean"
+            },
+            "old_text": {
+              "type": "string"
+            },
+            "new_text": {
+              "type": "string"
+            },
+            "diff": {
+              "type": "string"
             }
           },
           "required": [

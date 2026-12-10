@@ -12,6 +12,7 @@ vendors:
   jsonschema: { in: [github.com/santhosh-tekuri/jsonschema/v6, github.com/santhosh-tekuri/jsonschema/v6/**] }
   mvdan-sh:   { in: [mvdan.cc/sh/v3/syntax] }
   go-toml:    { in: [github.com/pelletier/go-toml/v2, github.com/pelletier/go-toml/v2/**] }
+  udiff:      { in: github.com/aymanbagabas/go-udiff }
   charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
 
 components:
@@ -42,6 +43,7 @@ components:
   providers:             { in: internal/adapters/providers/** }
   shells:                { in: internal/adapters/shells/** }
   tools-adapters:        { in: internal/adapters/tools/** }
+  files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
   journals:              { in: internal/adapters/journals/** }
@@ -99,13 +101,16 @@ deps:
     canUse: [x-sys]
   tools-adapters:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    canUse: [udiff]
+  files:
+    mayDependOn: [execution-domain, execution-ports]
   sanitizers:
     mayDependOn: [contracts]
     canUse: [ansi]
   keys:
     mayDependOn: [keys-domain, keys-ports]
   journals:
-    mayDependOn: [session-domain, session-ports, conversation-domain]
+    mayDependOn: [session-domain, session-ports, conversation-domain, instructions-domain]
     canUse: [x-sys]
   releases:
     mayDependOn: [releases-domain, releases-ports]
@@ -127,7 +132,7 @@ deps:
     mayDependOn: [instructions-domain, instructions-ports]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

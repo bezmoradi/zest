@@ -69,6 +69,18 @@ Proctor runs `--print` without a controlling terminal, so the line prompter is n
 - Steps: in the UI, answer `a`, then `y`, at a simple command's prompt three times: with `config.toml` a symbolic link to a file elsewhere; with the config folder made read-only (`chmod 0500`); and with `config.toml` holding `[permissions]` as an inline table (`permissions = { allow = [] }`).
 - Expected: the link stays a link and its target gets the entry with its mode kept; the read-only folder gives `! couldn't add to the allowlist: …; running it once` and the command runs once; the inline table gives the same notice naming the inline table, and the file is unchanged.
 
+### HC-12: Recovering an edit that was being written (EDT-07)
+
+Proctor can't stop Zest between `edit_writing` and `tool_completed`, so this uses a journal cut by hand.
+
+- Steps: with the simulator from `make proctor`, run `zest --print --yes` in a scratch folder with a reply that edits `a.txt` (one replacement), then a text reply. In the session's journal, delete the `tool_completed` record of that edit and every line after it. Resume it three times with `zest --print --resume <id> "go on"`, after setting `a.txt` first to its edited text, then to its original text, then to something else; restore the cut journal before each resume. Repeat once with an edit that creates a new file, removing the file before the resume.
+- Expected: the recovered results are *completed* ("Applied: ..."), *not run (interrupted)* ("... so the file is unchanged.") and *outcome unknown*, and the new file's case is *not run (interrupted)*. `a.txt` is never written by the resume. After the *outcome unknown* case, the same edit asked for again under `--yes` and without a terminal is denied as `no-approval-channel`.
+
+### HC-13: An edit through a symbolic link to a protected folder
+
+- Steps: in a scratch git repository, `ln -s .git dotgit`; run `zest --print --accept-edits --output jsonl` with a reply that creates `dotgit/hooks/post-checkout`.
+- Expected: the `action_requested` record has `location: "protected"`, the edit is denied as `no-approval-channel`, Zest exits 3 and no hook is written.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

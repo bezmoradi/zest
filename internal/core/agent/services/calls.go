@@ -86,6 +86,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {
+		if refused, ok := errors.AsType[*domain.RejectedError](err); ok {
+			return rejected(refused.Text), nil
+		}
 		return rejected(fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err)), nil
 	}
 	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
@@ -96,7 +99,8 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
-	decision, err := rn.decide(call.ID, prepared)
+	mode := rn.editMode()
+	decision, err := rn.decide(call.ID, prepared, mode)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
@@ -104,7 +108,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
 		CallID:   call.ID,
-		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail},
+		Approval: session.Approval{Allowed: decision.Allowed, Source: domain.JournalSource(decision, mode), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -135,7 +139,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
-	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID)}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID)}
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}
@@ -147,12 +151,13 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	return out, nil
 }
 
-func (rn *run) decide(callID string, prepared domain.PreparedCall) (permission.Decision, error) {
+func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
+		EditMode:             mode,
 	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {

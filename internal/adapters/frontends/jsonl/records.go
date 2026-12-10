@@ -28,11 +28,21 @@ type action struct {
 	Command string `json:"command"`
 }
 
+type editAction struct {
+	Kind     string `json:"kind"`
+	Path     string `json:"path"`
+	Location string `json:"location"`
+	Create   bool   `json:"create"`
+	OldText  string `json:"old_text"`
+	NewText  string `json:"new_text"`
+	Diff     string `json:"diff,omitempty"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`
 	Tool     string `json:"tool"`
-	Action   action `json:"action"`
+	Action   any    `json:"action"`
 }
 
 type decisionRecord struct {

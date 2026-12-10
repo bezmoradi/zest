@@ -9,8 +9,23 @@ type PreparedCall struct {
 	CallID string
 	Tool   string
 	Action permission.Action
+	Edit   execution.EditPlan
+}
+
+type EditHashes struct {
+	Before string
+	After  string
 }
 
 type ExecHooks struct {
 	Launched func(execution.Launch) error
+	Writing  func(EditHashes) error
+}
+
+type RejectedError struct {
+	Text string
+}
+
+func (e *RejectedError) Error() string {
+	return e.Text
 }

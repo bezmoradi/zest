@@ -17,7 +17,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 ## Reading the stream
 
 - A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
-- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`.
+- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written: `.
 - A `usage` record follows each model reply.
 - Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`.
 
@@ -25,7 +25,7 @@ Every string is sanitized before it's written, so no record carries a terminal e
 
 - In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed.
 - In every string, other control characters (except tab and newline), DEL, C1 controls, every Unicode format character (category Cf: bidirectional controls such as U+202E, zero-width characters such as U+200B, the soft hyphen U+00AD and the tag characters U+E0000 to U+E007F), variation selectors (U+FE00 to U+FE0F, U+E0100 to U+E01EF) and the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0 appear as visible text: a backslash, `u` and four lowercase hex digits, for example `\u202e`, or above U+FFFF a backslash, `U` and eight lowercase hex digits, for example `\U000e0041`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
-- In `command`, IDs and paths nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran.
+- In `command`, `path`, `old_text`, `new_text`, `diff` and IDs nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran.
 - Invalid UTF-8 is replaced with U+FFFD.
 
 ## Records
@@ -71,12 +71,18 @@ The model asked for an action.
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
-| `tool` | string | the tool that would carry it out, such as `bash` |
-| `action.kind` | string | what kind of action: `command` |
+| `tool` | string | the tool that would carry it out, such as `bash` or `edit` |
+| `action.kind` | string | what kind of action: `command` or `edit` |
 | `action.command` | string | for `command`, the exact command, in full |
+| `action.path` | string | for `edit`, the absolute path of the file |
+| `action.location` | string | for `edit`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks, such as `.git/` or a `Makefile`) |
+| `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
+| `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file |
+| `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file isn't read before approval, so it has none |
 
 ```json
 {"schema_version":1,"type":"action_requested","action_id":"toolu_01","tool":"bash","action":{"kind":"command","command":"ls -la"}}
+{"schema_version":1,"type":"action_requested","action_id":"toolu_02","tool":"edit","action":{"kind":"edit","path":"/work/proj/a.txt","location":"inside","create":false,"old_text":"one","new_text":"two","diff":"--- /work/proj/a.txt\n+++ /work/proj/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}}
 ```
 
 ### `decision`
@@ -160,7 +166,7 @@ These are the values version 1 writes. Expect new ones.
 |---|---|
 | `user` | the user answered the approval prompt |
 | `allowlist` | an allowlist entry in the user's config matched |
-| `accept-edits` | accepted edits were on and the edit was inside the project |
+| `accept-edits` | accepted edits were on and the edit was inside the project; `detail` is `--accept-edits` when the flag turned them on for this invocation, or `accept edits is on` for the session's mode |
 | `yes-flag` | the run was started with `--yes` |
 | `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
@@ -169,9 +175,9 @@ These are the values version 1 writes. Expect new ones.
 
 | Value | Meaning |
 |---|---|
-| `completed` | the command ran to the end; see `exit_code` |
-| `rejected` | the model's input was invalid or named an unknown tool; nothing ran |
-| `failed` | the command couldn't be started |
+| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written |
+| `rejected` | the model's input was invalid or named an unknown tool, or an edit inside the project failed its checks before approval; nothing ran |
+| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written |
 | `timed_out` | the command ran past its timeout and was stopped |
 | `cancelled` | the command was stopped because the run was cancelled |
 | `not_run` | the action never started; see `not_run_reason` |

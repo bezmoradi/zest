@@ -95,16 +95,40 @@ func (s *Sink) session(info domain.SessionInfo) sessionRecord {
 	}
 }
 
+var locations = map[permission.Location]string{
+	permission.LocationInside:    "inside",
+	permission.LocationOutside:   "outside",
+	permission.LocationProtected: "protected",
+}
+
 func (s *Sink) actionRequested(ev domain.Event) error {
-	if ev.Action.Kind != permission.ActionCommand {
-		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
-	}
-	return s.write(actionRequestedRecord{
+	rec := actionRequestedRecord{
 		header:   head("action_requested"),
 		ActionID: s.exact(ev.CallID),
 		Tool:     s.exact(ev.Action.Tool),
-		Action:   action{Kind: "command", Command: s.exact(ev.Action.Command)},
-	})
+	}
+	switch ev.Action.Kind {
+	case permission.ActionCommand:
+		rec.Action = action{Kind: "command", Command: s.exact(ev.Action.Command)}
+	case permission.ActionEdit:
+		e := ev.Action.Edit
+		location, ok := locations[e.Location]
+		if !ok {
+			return fmt.Errorf("jsonl: edit %s has unknown location %d", ev.CallID, e.Location)
+		}
+		rec.Action = editAction{
+			Kind:     "edit",
+			Path:     s.exact(e.Path),
+			Location: location,
+			Create:   e.Create,
+			OldText:  s.exact(e.OldText),
+			NewText:  s.exact(e.NewText),
+			Diff:     s.exact(e.Diff),
+		}
+	default:
+		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
+	}
+	return s.write(rec)
 }
 
 func (s *Sink) actionResult(ev domain.Event) error {

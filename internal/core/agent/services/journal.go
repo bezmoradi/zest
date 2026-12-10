@@ -77,6 +77,16 @@ func (rn *run) recordLaunch(callID string) func(execution.Launch) error {
 	}
 }
 
+func (rn *run) recordWriting(callID string) func(domain.EditHashes) error {
+	return func(h domain.EditHashes) error {
+		return rn.recordSync(session.Entry{
+			Type:   session.RecordEditWriting,
+			CallID: callID,
+			Hashes: session.EditHashes{Before: h.Before, After: h.After},
+		})
+	}
+}
+
 func resultRecord(o domain.Outcome) session.Result {
 	return session.Result{
 		Status:      resultStatuses[o.Status],
@@ -89,12 +99,28 @@ func resultRecord(o domain.Outcome) session.Result {
 	}
 }
 
+var locationNames = map[permission.Location]string{
+	permission.LocationInside:    "inside",
+	permission.LocationOutside:   "outside",
+	permission.LocationProtected: "protected",
+}
+
 func actionRecord(a permission.Action) session.Action {
-	kind := ""
-	if a.Kind == permission.ActionCommand {
-		kind = session.ActionCommand
+	switch a.Kind {
+	case permission.ActionCommand:
+		return session.Action{Kind: session.ActionCommand, Tool: a.Tool, Command: a.Command}
+	case permission.ActionEdit:
+		return session.Action{
+			Kind:     session.ActionEdit,
+			Tool:     a.Tool,
+			Path:     a.Edit.Path,
+			Location: locationNames[a.Edit.Location],
+			Create:   a.Edit.Create,
+			OldText:  a.Edit.OldText,
+			NewText:  a.Edit.NewText,
+		}
 	}
-	return session.Action{Kind: kind, Tool: a.Tool, Command: a.Command}
+	return session.Action{Tool: a.Tool, Command: a.Command}
 }
 
 func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {

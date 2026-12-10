@@ -16,6 +16,7 @@ type options struct {
 	model  string
 	resume string
 	cont   bool
+	accept bool
 }
 
 type usageError struct{ msg string }
@@ -74,6 +75,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.StringVar(&opts.model, "model", "", "model for this invocation (default claude-opus-5-5)")
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")
 	flags.BoolVar(&opts.cont, "continue", false, "resume the latest session for the current folder")
+	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode))
 	root.AddCommand(newKeyCommand(stdout, exitCode))

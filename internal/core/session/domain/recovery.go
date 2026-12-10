@@ -3,6 +3,10 @@ package domain
 const (
 	InterruptedText    = "Not run (interrupted): the session ended before this call was decided or started, so it never ran."
 	outcomeUnknownText = "Outcome unknown: Zest stopped while this action was running, so its result wasn't recorded. It may have run completely, partly or not at all; check its effects before you run it again."
+	editNotAppliedText = "Not run (interrupted): Zest stopped before it wrote this edit, so the file is unchanged."
+	editAppliedText    = "Applied: Zest stopped right after it wrote this edit, before it recorded the result; the file holds the edited text."
+	editChangedDetail  = "The file now holds neither the text from before the edit nor the edited text, so something else changed it; read it before you edit it again."
+	editUnreadDetail   = "Zest couldn't read the file to check whether the edit was written."
 )
 
 type Verdict int
@@ -11,14 +15,17 @@ const (
 	VerdictNeverRan Verdict = iota + 1
 	VerdictCheckProcess
 	VerdictUnknown
+	VerdictCheckFile
 )
 
 func Classify(p PendingCall) Verdict {
 	switch p.State {
 	case StateToolLaunched:
 		return VerdictCheckProcess
+	case StateEditWriting:
+		return VerdictCheckFile
 	case StateToolStarted:
-		if p.HasAction && p.Action.Kind == ActionCommand {
+		if p.HasAction && (p.Action.Kind == ActionCommand || p.Action.Kind == ActionEdit) {
 			return VerdictNeverRan
 		}
 		return VerdictUnknown
@@ -26,8 +33,27 @@ func Classify(p PendingCall) Verdict {
 	return VerdictNeverRan
 }
 
+func NeverRanResult(p PendingCall) Result {
+	if p.State == StateToolStarted && p.HasAction && p.Action.Kind == ActionEdit {
+		return Result{Status: ResultNotRun, NotRun: "interrupted", Content: editNotAppliedText, IsError: true}
+	}
+	return InterruptedResult()
+}
+
 func InterruptedResult() Result {
 	return Result{Status: ResultNotRun, NotRun: "interrupted", Content: InterruptedText, IsError: true}
+}
+
+func EditResult(p PendingCall, exists bool, sha256 string, readErr error) Result {
+	switch {
+	case readErr != nil || !p.HasAction || p.Action.Path == "":
+		return OutcomeUnknownResult(editUnreadDetail)
+	case exists && sha256 == p.Hashes.After:
+		return Result{Status: ResultCompleted, Content: editAppliedText}
+	case !exists && p.Hashes.Before == "", exists && p.Hashes.Before != "" && sha256 == p.Hashes.Before:
+		return Result{Status: ResultNotRun, NotRun: "interrupted", Content: editNotAppliedText, IsError: true}
+	}
+	return OutcomeUnknownResult(editChangedDetail)
 }
 
 func OutcomeUnknownResult(detail string) Result {
@@ -51,7 +77,8 @@ func SamePending(last *Recovery, next Recovery) bool {
 }
 
 func SameAction(a, b Action) bool {
-	return a.Kind == b.Kind && a.Tool == b.Tool && a.Command == b.Command
+	return a.Kind == b.Kind && a.Tool == b.Tool && a.Command == b.Command &&
+		a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText
 }
 
 type RunningCall struct {

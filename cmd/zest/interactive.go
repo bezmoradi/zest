@@ -62,7 +62,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 	if err != nil {
 		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
 	}
-	sessions := &uiSessions{ctx: ctx, yes: opts.yes, cwd: cwd, store: store, kills: kills, sanitizer: sanitizer, logger: logger, tools: map[string]rootTools{}}
+	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, kills: kills, sanitizer: sanitizer, logger: logger, tools: map[string]rootTools{}}
 	defer sessions.releaseFirst()
 	root, keep := cwd, ""
 	if opts.resume != "" || opts.cont {
@@ -141,6 +141,7 @@ type uiSessions struct {
 	ctx       context.Context
 	cfg       configs.Config
 	yes       bool
+	accept    bool
 	cwd       string
 	store     *jsonl.Store
 	kills     *killSwitch
@@ -279,6 +280,7 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 		Journal:   r.journal,
 		Inspector: local.NewInspector(0),
 		Chooser:   s.chooser,
+		Files:     newFileEditor(),
 	}, r.loaded.Entries)
 	if err != nil {
 		return tui.Session{}, fmt.Errorf("recovering session %s: %w", id, err)
@@ -288,6 +290,9 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
 	}
 	notices = append(notices, recoveredNotes(r, report, s.sanitizer)...)
+	if report.Resumed.AcceptEdits {
+		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
+	}
 	rt, err := s.toolsFor(h.Root)
 	if err != nil {
 		return tui.Session{}, err
@@ -338,6 +343,8 @@ func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports
 		Tools:                 h.Tools,
 		History:               state.History,
 		AskAgain:              state.Unknown,
+		AcceptEdits:           state.AcceptEdits,
+		AcceptEditsFlag:       s.accept,
 		Instructions:          projectInstructions(s.ctx, h.Root, len(state.History) == 0, s.sink),
 	})
 	editMode, _ := any(runner).(agentports.EditModeSwitch)

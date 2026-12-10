@@ -46,11 +46,12 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
+	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true,
 }
 
 var callStates = map[domain.CallState]bool{
 	domain.StateNone: true, domain.StateToolRequested: true, domain.StateApprovalResolved: true,
-	domain.StateToolStarted: true, domain.StateToolLaunched: true,
+	domain.StateToolStarted: true, domain.StateToolLaunched: true, domain.StateEditWriting: true,
 }
 
 var resultStatuses = map[domain.ResultStatus]bool{
@@ -210,7 +211,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		}
 	case domain.RecordToolRequested:
 		w.CallID, w.Tool = e.CallID, e.Tool
-		w.Action = &wireAction{Kind: e.Action.Kind, Command: e.Action.Command}
+		w.Action = encodeAction(e.Action)
 	case domain.RecordApprovalResolved:
 		allowed := e.Approval.Allowed
 		w.CallID, w.Allowed, w.Source, w.Detail = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail
@@ -218,6 +219,12 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID = e.CallID
 	case domain.RecordToolLaunched:
 		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
+	case domain.RecordEditWriting:
+		before := e.Hashes.Before
+		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
+	case domain.RecordEditModeChanged:
+		on := e.AcceptEdits
+		w.AcceptEdits = &on
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		w.CallID, w.Result = e.CallID, encodeResult(e.Result)
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
@@ -233,6 +240,27 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
 	return encodeLine(w)
+}
+
+func encodeAction(a domain.Action) *wireAction {
+	w := &wireAction{Kind: a.Kind, Command: a.Command}
+	if a.Kind == domain.ActionEdit {
+		oldText, newText := a.OldText, a.NewText
+		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
+	}
+	return w
+}
+
+func decodeAction(w *wireAction, tool string) (domain.Action, error) {
+	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Path: w.Path, Location: w.Location, Create: w.Create}
+	if w.Kind != domain.ActionEdit {
+		return a, nil
+	}
+	if w.Path == "" || w.Location == "" || w.OldText == nil || w.NewText == nil {
+		return domain.Action{}, errors.New("an edit action without its path, location, old_text or new_text")
+	}
+	a.OldText, a.NewText = *w.OldText, *w.NewText
+	return a, nil
 }
 
 func encodeAssistant(w *wireEntry, a domain.Assistant) error {
@@ -338,7 +366,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a tool_requested record without its tool or action")
 		}
 		e.Tool = w.Tool
-		e.Action = domain.Action{Kind: w.Action.Kind, Tool: w.Tool, Command: w.Action.Command}
+		a, err := decodeAction(w.Action, w.Tool)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Action = a
 	case domain.RecordApprovalResolved:
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")
@@ -350,6 +382,16 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Launch = launch
+	case domain.RecordEditWriting:
+		if w.Before == nil || w.After == "" {
+			return domain.Entry{}, errors.New("an edit_writing record without its before_sha256 or after_sha256")
+		}
+		e.Hashes = domain.EditHashes{Before: *w.Before, After: w.After}
+	case domain.RecordEditModeChanged:
+		if w.AcceptEdits == nil {
+			return domain.Entry{}, errors.New("an edit_mode_changed record without accept_edits")
+		}
+		e.AcceptEdits = *w.AcceptEdits
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {
@@ -378,7 +420,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 func needsCall(t domain.RecordType) bool {
 	switch t {
 	case domain.RecordToolRequested, domain.RecordToolRejected, domain.RecordApprovalResolved, domain.RecordToolStarted,
-		domain.RecordToolLaunched, domain.RecordToolCompleted, domain.RecordNotRun, domain.RecordRecovery:
+		domain.RecordToolLaunched, domain.RecordEditWriting, domain.RecordToolCompleted, domain.RecordNotRun, domain.RecordRecovery:
 		return true
 	}
 	return false
