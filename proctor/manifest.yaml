@@ -1,0 +1,3 @@
+specifications:
+  - id: smoke
+    path: specs/smoke.yaml

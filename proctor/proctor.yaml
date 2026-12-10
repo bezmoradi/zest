@@ -1,0 +1,24 @@
+project: zest
+manifest: manifest.yaml
+protected_owners: ["@bezmoradi"]
+requires:
+  proctor: "0.15"
+environment:
+  prepare: env/prepare.sh
+  up: env/up.sh
+  down: env/down.sh
+drivers:
+  zest:
+    official: cli
+    policy:
+      commands:
+        version:
+          program: zest
+          args: [version]
+          kind: observe
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+  anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }

@@ -1,0 +1,15 @@
+# internal/adapters
+
+Adapters connect the core to the outside world: the model provider, the shell, files, the journal, the terminal. Third-party modules live here and in `cmd/`, never in the core.
+
+## Categories
+
+Each folder directly under `internal/adapters/` is a category, such as `providers/`, `shells/` or `loggers/`, and each implementation is a subfolder: `providers/anthropic/`, `shells/local/`. A category is one component in `.go-arch-lint.yml` that covers everything below it, so a new implementation in an existing category needs no lint change.
+
+## Rules
+
+- An adapter imports the core, never another adapter. When one adapter needs another's work, the core gets a port for it and `cmd/` wires the two.
+- Each adapter asserts its port at compile time: `var _ ports.Provider = (*Adapter)(nil)`.
+- Adapters own every wire format. They decode model output with `encoding/json/v2` and reject unknown fields, duplicate keys and invalid UTF-8; never `encoding/json` v1 for anything the model wrote.
+- A provider adapter keeps its vendor's specifics to itself: caching, beta headers, API versions, retries, prices and effort settings never reach the core.
+- `cmd/` constructs each adapter and registers it with one line in the file for its concern.

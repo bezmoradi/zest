@@ -1,0 +1,15 @@
+---
+paths:
+  - "internal/**/*.go"
+  - "cmd/**/*.go"
+---
+
+# Security and secrets
+
+- **The API key** comes only from the key port. It never goes into the journal, logs, errors, diagnostics, config output or a child process's environment. Errors never include request headers.
+- **Project content is untrusted.** Zest reads no `.env` file and no project config. The endpoint comes only from the user config or the `ANTHROPIC_BASE_URL` process variable. Nothing in the project can add allowlist entries, change approvals or switch on accepted edits.
+- **The approved action is the action that runs.** Tool input is decoded strictly (`encoding/json/v2`, unknown fields, duplicate keys and invalid UTF-8 rejected, fields decoded into pointers so `null` and missing fail). `Prepare` produces exactly what the user approves, with no side effects; `Execute` does only that.
+- **Nothing runs from an incomplete response.** A tool call is dispatched only from a complete response whose stop reason is tool use, with the block closed, the input valid, the tool registered and the call approved.
+- **Every untrusted string shown in a terminal** (model text, commands, paths, diffs, command output, errors) goes through the sanitizer first. Escape sequences are removed; control, bidirectional and zero-width characters are shown as visible escapes, not deleted.
+- **Child processes** get the user's environment minus the provider key variable, `ZEST_*`, `BASH_ENV` and `ENV`, with stdin `/dev/null` and no controlling terminal.
+- **Runs under test** use a dummy key, a simulator for the endpoint and their own `ZEST_HOME`. Never a real key, never `~/.claude`.

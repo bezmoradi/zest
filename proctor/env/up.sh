@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+umask 077
+here=$(cd "$(dirname "$0")" && pwd -P)
+if [ -n "${ZEST_IMAGE:-}" ] || [ "${ZEST_PROCTOR_TOPOLOGY:-loopback}" = container ]; then
+	exec "$here/ci-up.sh"
+fi
+fail() {
+	echo "up: $*" >&2
+	exit 1
+}
+home=${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}
+shared=${PROCTOR_SHARED_DIR:?PROCTOR_SHARED_DIR is not set}
+name=${PROCTOR_INSTANCE_NAME:?PROCTOR_INSTANCE_NAME is not set}
+index=${PROCTOR_INSTANCE:?PROCTOR_INSTANCE is not set}
+checkout=$(cd "${PROCTOR_CHECKOUT:?PROCTOR_CHECKOUT is not set}" && pwd -P)
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
+
+[ "${ZEST_PROCTOR_TOPOLOGY:-loopback}" = loopback ] || fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"
+[ "$(pwd -P)" = "$checkout" ] || fail "no ZEST_IMAGE: an authoritative run tests the image the build job built, in containers"
+missing=
+for tool in curl proctor-sim; do
+	command -v "$tool" >/dev/null || missing="$missing $tool"
+done
+[ -z "$missing" ] || fail "these aren't on PATH:$missing"
+[ -x "$shared/bin/zest" ] || fail "$shared/bin has no zest build; prepare.sh builds it"
+
+printf 'loopback\n' >"$home/topology"
+mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home"
+cp "$shared/bin/zest" "$home/bin/zest"
+
+port=$((38400 + (index - 1) * 10))
+proctor-sim http --file "$here/../environments/sims/anthropic.yaml" --addr "127.0.0.1:$port" \
+	</dev/null >"$home/anthropic-sim.log" 2>&1 &
+echo $! >"$home/anthropic-sim.pid"
+endpoint="http://127.0.0.1:$port"
+tries=0
+until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$endpoint/__proctor/routes" 2>/dev/null; do
+	tries=$((tries + 1))
+	if [ "$tries" -ge 30 ]; then
+		tail -n 20 "$home/anthropic-sim.log" >&2
+		fail "the Anthropic simulator didn't answer on $endpoint within 15 s"
+	fi
+	sleep 0.5
+done
+
+cat >"$home/binding.yaml.part" <<YAML
+environment: $(q "$name")
+drivers:
+  zest:
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint") }
+  anthropic: { endpoint: $(q "$endpoint") }
+programs:
+  zest: { path: $(q "$home/bin/zest") }
+YAML
+mv -f "$home/binding.yaml.part" "$home/binding.yaml"
+echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"

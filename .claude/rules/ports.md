@@ -1,0 +1,14 @@
+---
+paths:
+  - "internal/core/*/ports/**"
+  - "internal/core/contracts/**"
+  - "internal/adapters/**/*.go"
+---
+
+# Ports
+
+- **A port promises only what every implementation can keep.** The provider port must fit other AI labs' APIs too, so it offers one streaming call that returns a complete response or nothing, plain message blocks, and opaque provider data the core stores and returns unchanged but never reads. A vendor-only feature stays inside its adapter.
+- **One port per file**, named `<name>.interface.go` in kebab case: `provider.interface.go`, `provider-registry.interface.go`.
+- **Plain names**: `Provider`, `ShellRunner`, not `ProviderInterface` or `IProvider`.
+- **No fixed list of implementations in the core.** Providers and tools register through a registry in their adapter category that rejects a nil value, an empty name and a duplicate name. The core never has an enum or switch over vendor names.
+- Adding an implementation of an existing port means a new adapter folder plus one wiring line in `cmd/zest`. If that would need a change to the core, another adapter or `.go-arch-lint.yml`, the port is wrong: fix the port first.

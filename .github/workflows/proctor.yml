@@ -1,0 +1,231 @@
+name: Proctor
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: proctor-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  PROCTOR_SERIES: "0.15"
+  OWNER: bezmoradi
+  TEST_IMAGE: zest-proctor:tested
+
+jobs:
+  approval:
+    name: Proctor approval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      approved_head: ${{ steps.approval.outputs.approved_head }}
+      changes: ${{ steps.approval.outputs.changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+      - name: Set up Proctor
+        id: proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              "$PROCTOR_BIN/proctor" diff --github-event --config proctor/proctor.yaml --json > "$RUNNER_TEMP/diff.json"
+              changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/diff.json")
+              echo "A push to main is a merged pull request: main takes changes only through pull requests that passed Proctor verdict."
+              approved_head=$GITHUB_SHA
+              ;;
+            pull_request | pull_request_review)
+              "$PROCTOR_BIN/proctor" ci approval --config proctor/proctor.yaml --label review-override --owner "$OWNER" > "$RUNNER_TEMP/approval.json"
+              jq . "$RUNNER_TEMP/approval.json"
+              changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/approval.json")
+              approved_head=$(jq -r '.approved_head // empty' "$RUNNER_TEMP/approval.json")
+              ;;
+            *)
+              echo "::error::The workflow doesn't handle the $GITHUB_EVENT_NAME event."
+              exit 1
+              ;;
+          esac
+          echo "$changes protected change(s); approved head: ${approved_head:-none}"
+          {
+            echo "changes=$changes"
+            echo "approved_head=$approved_head"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Proctor build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      image_id: ${{ steps.image.outputs.id }}
+      image_sha256: ${{ steps.image.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the test image with a static Linux zest and save it
+        id: image
+        run: |
+          id=$(proctor/env/build-image.sh "$TEST_IMAGE" "$GITHUB_WORKSPACE")
+          docker save "$TEST_IMAGE" -o "$RUNNER_TEMP/image.tar"
+          sum=$(sha256sum "$RUNNER_TEMP/image.tar" | cut -d ' ' -f 1)
+          echo "$TEST_IMAGE is $id; image.tar sha256 $sum"
+          {
+            echo "id=$id"
+            echo "sha256=$sum"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: proctor-image
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: Proctor run
+    needs: [approval, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      proctor-version: ${{ steps.proctor.outputs.version }}
+    steps:
+      - name: Check the runner
+        run: |
+          echo "Docker Engine $(docker version --format '{{.Server.Version}}'), $(nproc) CPUs, $(uname -m)"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+      - name: Set up Proctor
+        id: proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: proctor-image
+          path: ${{ runner.temp }}/image
+      - name: Check and load the build job's test image
+        env:
+          IMAGE_SHA256: ${{ needs.build.outputs.image_sha256 }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+        run: |
+          tarball="$RUNNER_TEMP/image/image.tar"
+          echo "$IMAGE_SHA256  $tarball" | sha256sum --strict -c -
+          loaded=$(docker load -i "$tarball")
+          echo "$loaded"
+          if [ "$loaded" != "Loaded image: $TEST_IMAGE" ]; then
+            echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
+            exit 1
+          fi
+          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          rm -f "$tarball"
+      - name: Run the specifications against the base commit's environment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
+          APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+        run: |
+          set --
+          if [ -n "$APPROVED_HEAD" ]; then
+            set -- --approved-head "$APPROVED_HEAD"
+          fi
+          "$PROCTOR_BIN/proctor" run --authoritative --github-event --config proctor/proctor.yaml --no-progress \
+            --environment-var "ZEST_IMAGE=$TEST_IMAGE" --environment-var "ZEST_BUILT_DIGEST=$IMAGE_ID" \
+            --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: proctor-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
+          retention-days: 14
+          if-no-files-found: error
+
+  verdict:
+    name: Proctor verdict
+    needs: [approval, build, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Download this attempt's report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: proctor-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report
+      - name: Set up Proctor
+        id: proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
+      - name: Every job succeeded and the report is a passing authoritative run of this commit
+        env:
+          PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
+          NEEDS: ${{ toJSON(needs) }}
+          VERSION: ${{ steps.proctor.outputs.version }}
+          CHANGES: ${{ needs.approval.outputs.changes }}
+        run: |
+          set --
+          if [ -n "$CHANGES" ]; then
+            set -- --protected-changes "$CHANGES"
+          fi
+          "$PROCTOR_BIN/proctor" report verdict "$RUNNER_TEMP/report/report-$GITHUB_RUN_ATTEMPT.json" \
+            --github --needs "$NEEDS" --proctor-version "$VERSION" "$@"
+
+  macos:
+    name: Proctor on macOS (loopback, not authoritative)
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Set up Proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - name: Build Zest and run the specifications on loopback
+        run: make proctor

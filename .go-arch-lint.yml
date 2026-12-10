@@ -1,0 +1,19 @@
+version: 3
+workdir: .
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  contracts: { in: internal/core/contracts }
+  loggers:   { in: internal/adapters/loggers/** }
+  cmd:       { in: cmd/zest }
+  tools:     { in: tools/** }
+
+deps:
+  loggers:
+    mayDependOn: [contracts]
+  cmd:
+    mayDependOn: [contracts, loggers]
+    anyVendorDeps: true

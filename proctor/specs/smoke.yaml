@@ -1,0 +1,19 @@
+scenarios:
+  - id: smk-001
+    name: zest version prints zest and its version, exits 0, and sends nothing to the Anthropic API
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: version
+        do: zest.run
+        with: { command: version }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\n' }
+      - id: no-model-call
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

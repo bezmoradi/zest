@@ -1,0 +1,22 @@
+---
+paths:
+  - "proctor/**"
+  - ".github/workflows/proctor.yml"
+---
+
+# Proctor specifications
+
+Proctor is Zest's only automated test. Specs are an agreement: when one fails, fix Zest, never the spec, unless the requirement itself changed. Never loosen an assertion, a timeout or a route to make a run pass.
+
+- Zest runs as a `cli` driver with a `container` binding in CI (authoritative mode) and on loopback locally. On loopback on macOS the simulator speaks http; in containers it speaks https with its own test CA, which Zest trusts through `SSL_CERT_FILE`.
+- Every run uses a dummy key with key source `env`, `ANTHROPIC_BASE_URL` pointing at the simulator, and a fresh `ZEST_HOME`. Never a real key.
+- Environment scripts find the repository through `$PROCTOR_CHECKOUT`, not their own path.
+- Proctor has no PTY: interactive specs drive Zest through `script(1)`, which the test image provides.
+- A `respond` step can break a stream (`stream: {pause, stop_after, error | drop}`) and send tool input as text; a route file can't. Thinking and compaction blocks need hand-written SSE bodies, which skip the simulator's validator: review them carefully.
+- Request bodies are kept only up to 64 KiB, so keep spec conversations short and assert with `match.anthropic` or `body_paths`.
+
+```text
+proctor validate                                   check the specs
+make proctor                                       build and run locally
+proctor diff --base origin/main --working-tree     see what a change does to the specs
+```

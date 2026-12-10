@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+home=${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}
+if [ "$(cat "$home/topology" 2>/dev/null || true)" = container ]; then
+	exec "$here/ci-down.sh"
+fi
+if [ -f "$home/anthropic-sim.pid" ]; then
+	pid=$(cat "$home/anthropic-sim.pid")
+	case $pid in
+	'' | *[!0-9]*) ;;
+	*) kill "$pid" 2>/dev/null || true ;;
+	esac
+fi
+rm -rf "${home:?}/bin" "${home:?}/run" "${home:?}/anthropic-sim.pid" "${home:?}/binding.yaml" "${home:?}/topology"
+echo "down: stopped the Anthropic simulator and removed what up.sh made in $home"

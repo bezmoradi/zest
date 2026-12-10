@@ -1,0 +1,5 @@
+version: 1
+routes:
+  - id: messages
+    match: { method: POST, path: /v1/messages }
+    respond: { anthropic: { text: Hello from the Anthropic simulator. } }
