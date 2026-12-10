@@ -66,7 +66,7 @@ Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`), a 
 
 Only the owner (`bezmoradi`) can release. `.github/workflows/release.yml` refuses a tag pushed by anyone else, one that isn't `vMAJOR.MINOR.PATCH` (or `-PRERELEASE`), one not on `main`, one that doesn't equal `VERSION` in `cmd/zest/version.go`, and a commit whose authoritative Proctor run on `main` (its `Proctor verdict` job) didn't pass.
 
-1. Run the release checklist first: every hand check in `docs/hand-checks.md` recorded for the commit on macOS, Linux and WSL 2, the eval gate, the mechanism register review, and Anthropic's API release notes since the last release (PRD Section 14).
+1. Run the release checklist first: every hand check in `docs/hand-checks.md` recorded for the commit on macOS, Linux and WSL 2, the eval gate, the [mechanism register](mechanisms.md) review, and Anthropic's API release notes since the last release (PRD Section 14).
 2. Set `VERSION` in `cmd/zest/version.go` to the new version (`vX.Y.Z`) and merge that to `main`. Wait for the Proctor run of that push to pass.
 3. Tag `main` and push the tag:
 
