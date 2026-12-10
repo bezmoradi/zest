@@ -36,6 +36,7 @@ type Config struct {
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
+	Instructions          string
 }
 
 type Runner struct {
@@ -89,13 +90,17 @@ func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
 }
 
 func (rn *run) loop(prompt string) domain.RunEnd {
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: prompt}); err != nil {
+	sent := prompt
+	if len(rn.messages) == 0 {
+		sent = domain.FirstMessage(rn.cfg.Instructions, prompt)
+	}
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent}); err != nil {
 		return journalEnd(err)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserText(prompt))
+	rn.messages = append(rn.messages, conversation.UserText(sent))
 	for {
 		resp, end, ok := rn.request()
 		if !ok {

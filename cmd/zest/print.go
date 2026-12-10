@@ -165,6 +165,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		Tools:                 header.Tools,
 		History:               state.History,
 		AskAgain:              state.Unknown,
+		Instructions:          projectInstructions(ctx, root, len(state.History) == 0, sink),
 	})
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
 	end := runner.Run(ctx, prompt)
