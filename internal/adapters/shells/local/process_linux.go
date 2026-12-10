@@ -15,6 +15,8 @@ import (
 
 const clockTicks = 100
 
+const startTimeExact = false
+
 func setupProcess() error {
 	return unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
 }

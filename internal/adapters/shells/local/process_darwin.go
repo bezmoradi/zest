@@ -8,6 +8,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const startTimeExact = true
+
 func setupProcess() error {
 	return nil
 }
