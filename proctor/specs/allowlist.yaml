@@ -751,7 +751,8 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: ["Zest can run three read-only commands without asking", "/allowlist-defaults shows them and asks before adding them."] }
+          contains: { $.stdout_text: ["Zest can run ls, pwd and git status --porcelain without asking", "git also runs programs the repository's .git/config names", "/allowlist-defaults shows them and asks before adding them."] }
+          excludes: { $.stdout_text: [read-only] }
       - id: offer
         do: zest.stdin
         on: zest
