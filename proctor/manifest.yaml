@@ -65,3 +65,5 @@ specifications:
     path: specs/sessions-hardening.yaml
   - id: cli-hardening
     path: specs/cli-hardening.yaml
+  - id: approval-hardening
+    path: specs/approval-hardening.yaml

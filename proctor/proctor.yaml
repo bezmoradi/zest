@@ -1096,6 +1096,98 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
             RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+        path-jsonl:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $2 in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-jsonl: not a project folder: $2" >&2; exit 64;; esac;
+              case $1 in first) PATH="$PWD/$2:$PATH";; relative) PATH="$2:$PATH";; empty) PATH=":$PATH";; *) echo "path-jsonl: unknown PATH mode $1" >&2; exit 64;; esac;
+              export PATH; shift 2;
+              exec zest-jsonl-check --schema "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
+            - zest-path-jsonl
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        path-check:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $2 in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-check: not a project folder: $2" >&2; exit 64;; esac;
+              case $1 in first) PATH="$PWD/$2:$PATH";; relative) PATH="$2:$PATH";; empty) PATH=":$PATH";; *) echo "path-check: unknown PATH mode $1" >&2; exit 64;; esac;
+              export PATH; shift 2;
+              exec zest config check
+            - zest-path-check
+          kind: observe
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        path-tty:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-tty: not a project folder: $1" >&2; exit 64;; esac;
+              PATH="$PWD/$1:$PATH"; export PATH; shift;
+              exec "${instance.dir}/run/bin/zest-tty" --print "$@"
+            - zest-path-tty
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        path-ui:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-ui: not a project folder: $1" >&2; exit 64;; esac;
+              PATH="$PWD/$1:$PATH"; export PATH; UI_PROMPT=$2; export UI_PROMPT;
+              cmd="stty cols 200 rows 50; exec zest \"\$UI_PROMPT\"";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-path-ui
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
