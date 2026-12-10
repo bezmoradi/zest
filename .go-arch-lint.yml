@@ -10,6 +10,7 @@ vendors:
   ansi:   { in: [github.com/charmbracelet/x/ansi, github.com/charmbracelet/x/ansi/**] }
   x-sys:  { in: golang.org/x/sys/** }
   jsonschema: { in: [github.com/santhosh-tekuri/jsonschema/v6, github.com/santhosh-tekuri/jsonschema/v6/**] }
+  charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
 
 components:
   contracts:             { in: internal/core/contracts }
@@ -32,7 +33,8 @@ components:
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
   prompters:             { in: internal/adapters/prompters/** }
-  frontends:             { in: internal/adapters/frontends/** }
+  frontends:             { in: [internal/adapters/frontends/print/**, internal/adapters/frontends/jsonl/**] }
+  tui:                   { in: internal/adapters/frontends/tui/** }
   configs:               { in: configs/** }
   cmd:                   { in: cmd/zest }
   proctor-tools:         { in: proctor/tools/** }
@@ -75,9 +77,12 @@ deps:
     canUse: [x-sys]
   frontends:
     mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
+  tui:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, contracts]
+    canUse: [charm-ui, ansi]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, configs]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-ports, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]
