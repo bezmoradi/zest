@@ -66,7 +66,11 @@ Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`), a 
 
 Only the owner (`bezmoradi`) can release. `.github/workflows/release.yml` refuses a tag pushed by anyone else, one that isn't `vMAJOR.MINOR.PATCH` (or `-PRERELEASE`), one not on `main`, one that doesn't equal `VERSION` in `cmd/zest/version.go`, and a commit whose authoritative Proctor run on `main` (its `Proctor verdict` job) didn't pass.
 
-1. Run the release checklist first: every hand check in `docs/hand-checks.md` recorded for the commit on macOS, Linux and WSL 2, the eval gate, the [mechanism register](mechanisms.md) review, and Anthropic's API release notes since the last release (PRD Section 14).
+1. Run the release checklist first:
+   - Every hand check in `docs/hand-checks.md` is recorded for the commit on macOS, Linux and WSL 2.
+   - The eval gate passes, and the baseline report goes with the release ([evals.md](evals.md)).
+   - **Mechanism register review (MEC-05).** Go through each row of the [mechanism register](mechanisms.md), even when the default model hasn't changed: an API version, an OS release or a container runtime can change a *world* row. Check that every mechanism in the code has a row and every row still matches the code, and update the "Last reviewed" line.
+   - **API changes (PRV-12).** Read Anthropic's API release notes and the Go SDK's changelog (`github.com/anthropics/anthropic-sdk-go`, `CHANGELOG.md`) since the last release. Write down every new stream event, delta, content block or stop reason. For each one Zest handles, add a Proctor spec; for each one it doesn't, check that Zest still fails safely on it (an unknown stop reason ends the run as `unexpected_stop`). Check the price table in `internal/adapters/providers/anthropic` against the published prices and update its date. Put the list in the release notes.
 2. Set `VERSION` in `cmd/zest/version.go` to the new version (`vX.Y.Z`) and merge that to `main`. Wait for the Proctor run of that push to pass.
 3. Tag `main` and push the tag:
 
