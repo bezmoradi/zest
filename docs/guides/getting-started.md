@@ -1,0 +1,138 @@
+# Getting started
+
+This guide assumes Zest is installed and has a key ([Installation](install.md)). Every command, flag and slash command it mentions is listed in [Commands](../reference/commands.md).
+
+## Before you start
+
+- **Commit or stash your work.** Zest has no undo: it can't take back a command or an edit once it ran. `git diff` and `git stash` are your way back.
+- **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and accepted edits cover every unprotected file below it. Started in your home folder, that includes files such as `~/.ssh/config` and your shell's startup files.
+
+## A first session
+
+```sh
+cd ~/projects/my-app
+zest
+```
+
+`zest "add a --verbose flag"` opens the same session and sends that request at once. The session needs a terminal; from a script, use [`--print`](#run-once-with---print).
+
+Type a request and press Enter; Shift+Enter or Ctrl+J starts a new line. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
+
+When a new session starts, Zest gives the model the project's `AGENTS.md` files, from the repository's top folder down to the session root, up to 32 KiB in total. Like every file and command output, they are untrusted: they can't change what Zest asks you.
+
+## Approving commands
+
+A command prompt is titled **Run this command?** and shows the exact command, where it runs, and hints such as `uses the network` or `deletes files`. The hints are incomplete and never decide anything; read the command itself.
+
+| Key | What it does |
+|---|---|
+| `y` or Enter | run it once |
+| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command |
+| `n` or Esc | don't run it; the model is told it was denied |
+| Ctrl+C | stop the run |
+
+Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+
+On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On your machine, a process that leaves the group, for example by calling `setsid()`, keeps running.
+
+## Approving edits
+
+An edit prompt is titled **Apply this edit?** and shows the file, whether it is inside the project, and the diff.
+
+| Key | What it does |
+|---|---|
+| `y` or Enter | apply this edit |
+| `e` | turn on accepted edits for this session, then apply it ([below](#accepted-edits)) |
+| `n` or Esc | don't apply it |
+| Ctrl+C | stop the run |
+
+Zest writes an edit only if the file still holds exactly what it showed you; if the file changed in between, the edit fails and nothing is written.
+
+## The allowlist
+
+The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
+
+You can also edit the file by hand (`zest config path` shows where it is):
+
+```toml
+schema_version = 1
+
+[permissions]
+allow = [
+  { prefix = ["ls"] },
+  ["git", "status", "--porcelain"],
+]
+```
+
+An exact entry matches only that command; a prefix entry matches the command followed by any more words. Only a single simple command can match: anything with `;`, `&&`, `|`, a redirection, a variable, a quote or a glob always asks.
+
+**The allowlist is a convenience, not a security boundary.** An allowlisted command runs with your permissions and no review, and many commands run code the project controls: `git` runs programs named in `.git/config` (`git status` included), `find -exec` and `rg --pre` run commands, and `make`, `go test` or `npm test` run project code. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](../reference/config.md#the-allowlist) has the matching rules and the known traps.
+
+## Accepted edits
+
+With accepted edits on, edits inside the project apply without asking. Edits outside the project, and edits to protected paths, still ask. The protected paths are `.git` and the folders Git points to, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, and Zest's own config and state folders, wherever they appear in the path.
+
+Turn it on in one of these ways:
+
+- `e` at an edit prompt, or `/accept-edits on`: for this session, until `/accept-edits off`. A resumed session keeps the setting.
+- `zest --accept-edits`: for this invocation only.
+
+`/accept-edits` alone shows whether it is on, and so does `/status`. Accepted edits apply without review and can't be undone, so keep your work committed.
+
+## Stopping and quitting
+
+- Ctrl+C during a run stops it: Zest cancels the request or stops the running command. A second Ctrl+C quits at once.
+- Ctrl+C with text in the input clears it; on an empty input, press it twice within 2 seconds to quit.
+- Ctrl+D on an empty input, or `/exit`, quits.
+
+## Sessions and resuming
+
+Zest saves every session as it goes. In the UI:
+
+- `/sessions` lists this folder's saved sessions, newest first;
+- `/resume <id>` switches to one;
+- `/new` starts a new session in the same folder.
+
+From the shell:
+
+```sh
+zest --continue
+zest --resume 20261210-174347-66250a58
+zest sessions list
+zest sessions rm 20261210-174347-66250a58
+```
+
+`--continue` resumes the latest session for the current folder; `--resume <id>` resumes any session, and its commands run in the folder it was created in. A session keeps the model it was created with: `/model <id>` chooses the model for the next `/new`, and `--model` can't change a session you resume. Only one Zest process can use a session at a time.
+
+If Zest stopped in the middle of an action, for example after a crash, resuming the session never runs that action again. An action that may or may not have happened is marked *outcome unknown*, and if the model asks for the same action again, Zest asks you even under `--yes`. If a command from before the crash is still running, the UI asks whether to wait for it (`w`), terminate it (`t`, offered only when Zest can confirm it is the same process) or carry on (`c`); `--print` names the command and its process group, runs nothing and exits 1.
+
+## Run once with `--print`
+
+`--print` (`-p`) runs one request without the full-screen UI, prints the model's final answer on stdout, and prints each action and its result on stderr:
+
+```sh
+zest --print "list the TODO comments in this project"
+git diff | zest --print "write a commit message for this diff"
+```
+
+The request comes from the arguments, or from standard input when there are none (up to 1 MiB).
+
+Approvals in `--print`:
+
+- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o`. Enter alone means no.
+- Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run, and so do edits under `--accept-edits`.
+- `--yes` approves every call. Never use it on input you don't control, such as issue or pull request text: it is the same as running that text as a script, with your key readable.
+
+`--output jsonl` writes the run as JSON Lines on stdout, a stable format for scripts, described in [JSONL output](../reference/jsonl.md). `--resume <id>` and `--continue` work with `--print` too. The exit code says how the run ended; [Commands](../reference/commands.md#exit-codes) lists them.
+
+## Isolated commands
+
+`zest --isolate` runs each `bash` command in a new Docker or Podman container that sees only the project folder and has no network, and runs it without asking. Edits still ask. A command can still change or delete any file in the project, so commit or stash first. [Container isolation](../reference/isolation.md) covers what it needs, the image, and what it doesn't contain.
+
+## More
+
+- `/status` shows the session, model, tokens, cost, approval mode and accepted edits.
+- `/compact` summarizes the conversation so far to free context; Zest also compacts automatically, by default at 150,000 input tokens.
+- `/retry` sends a request again after its answer was discarded, for example when it hit the output limit.
+- `/theme` and `/reload` change the colors and read the config file again ([Themes](../reference/themes.md)).
+- [The config file](../reference/config.md) sets the model, limits, timeouts, the allowlist and more.

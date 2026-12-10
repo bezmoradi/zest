@@ -1,0 +1,122 @@
+# Installation
+
+```sh
+curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | sh
+```
+
+The script:
+
+- runs on Linux and macOS, amd64 and arm64, and stops with one line on anything else. On Windows, run it inside WSL 2: there is no native Windows build;
+- needs `curl`, `tar`, and `sha256sum` or `shasum`, and stops with one line when one is missing;
+- downloads the release's archive for your platform, checks it against the SHA-256 written into the script and against the archive's own `SHA256SUMS`, and checks that its `zest version` prints the release's version;
+- installs `zest` into `~/.local/bin` without sudo, and prints the `export PATH=...` line to add to your shell's profile if that folder isn't on your `PATH`;
+- changes nothing in the install folder when a download or check fails.
+
+Zest runs the model's commands with `bash`. The script prints a note when `bash` isn't on your `PATH`; install it before you use Zest.
+
+Then check that it runs:
+
+```sh
+zest version
+```
+
+`latest` is the newest published release that isn't a prerelease; `releases/download/v<version>/install.sh` installs that version, such as `releases/download/v1.0.0/install.sh`.
+
+## Install somewhere else
+
+Set `ZEST_INSTALL_DIR` to the folder to install into:
+
+```sh
+curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | ZEST_INSTALL_DIR="$HOME/bin" sh
+```
+
+## Check a release first
+
+The script's checksums catch a damaged download, not a replaced release. Each release's archives, `install.sh` and `SHA256SUMS` carry a GitHub artifact attestation made by the repository's release workflow. To check an archive, with a signed-in [GitHub CLI](https://cli.github.com), for example version 1.0.0 on linux/amd64:
+
+```sh
+curl -fsSLO https://github.com/bezmoradi/zest/releases/download/v1.0.0/zest-1.0.0-linux-amd64.tar.gz
+gh attestation verify zest-1.0.0-linux-amd64.tar.gz -R bezmoradi/zest \
+  --signer-workflow bezmoradi/zest/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
+```
+
+The install script prints the same command for the archive it installed, and each release's notes show it too. The archive names are `zest-<version>-<os>-<arch>.tar.gz` with `<os>` `linux` or `darwin` and `<arch>` `amd64` or `arm64`.
+
+## Build from source
+
+You need Git and Go 1.27.5 or later. An older Go 1.21 or later also works when `go env GOTOOLCHAIN` is `auto` (the default): Go then downloads 1.27.5 on the first build.
+
+```sh
+git clone https://github.com/bezmoradi/zest.git
+cd zest
+git checkout v1.0.0
+make build
+./zest version
+```
+
+`make build` writes `./zest`; copy it to a folder on your `PATH`, such as `~/.local/bin`. Without `make`, run `go build -o zest ./cmd/zest`. A build reports the version written in `cmd/zest/version.go`, which a release sets at its tag. [Development](../development.md) covers checking a change and running the specifications.
+
+## Store the API key
+
+Zest needs an Anthropic API key. Either store it in Zest's key file:
+
+```sh
+zest key set
+```
+
+`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the file `api-key` in Zest's config folder with mode 0600. Or set the variable instead:
+
+```sh
+export ANTHROPIC_API_KEY=<your-key>
+```
+
+When both exist, Zest uses the key file. Check which one it uses; it never prints the key:
+
+```sh
+zest key status
+```
+
+The key file is plain text: any program running as you can read it, including a command you approve. [The API key](../reference/keys.md) covers choosing one source with `key_source`, the checks Zest makes on the file, and `zest key rm`.
+
+## First run
+
+Start Zest in a project folder:
+
+```sh
+cd ~/projects/my-app
+zest
+```
+
+On its first run Zest prints a notice on what it can do with your permissions (see the [README](../../README.md#the-security-model)), and offers three commands for the allowlist with `/allowlist-defaults`. Each notice appears once per state folder. [Getting started](getting-started.md) goes on from here.
+
+## Update
+
+Run the install command again. In an interactive session, Zest checks at most once a day whether a newer release exists, and when one does, prints one line on stderr after the session ends:
+
+```text
+zest: Zest v1.2.0 is available (you have v1.1.0): https://github.com/bezmoradi/zest/releases/tag/v1.2.0
+```
+
+The check sends one request to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with no version, identifier or key, never delays a run, gives up silently after 3 seconds, and never downloads or installs anything. It doesn't run with `--print`, for `zest version`, `zest sessions` or the other subcommands, or when standard input or output isn't a terminal. GitHub learns your IP address and that you run Zest.
+
+To turn it off, add this to the config file (`zest config path` prints where it is):
+
+```toml
+schema_version = 1
+
+[updates]
+check = false
+```
+
+It is also off whenever `CI` or `GITHUB_ACTIONS` is set to a non-empty value. [The release check](../reference/release.md) has the details.
+
+## Uninstall
+
+Delete the binary, then, if you want, Zest's folders; `zest config path` prints them before you delete it:
+
+```sh
+zest config path
+rm ~/.local/bin/zest
+```
+
+The config folder holds your config file and key file; the state folder holds your sessions and logs.

@@ -4,7 +4,7 @@ Zest tells you when a newer release exists, the way [gopamin](https://github.com
 
 ## What it does
 
-- It runs only in an interactive session (`zest`, `zest "prompt"`, `--resume`, `--continue`), never with `--print` or `--print --output jsonl`, never for `zest version` or `zest sessions`, and never when stdin or stdout isn't a terminal.
+- It runs only in an interactive session (`zest`, `zest "prompt"`, `--resume`, `--continue`), never with `--print` or `--print --output jsonl`, never for a subcommand (`zest version`, `zest sessions`, `zest key`, `zest config`), and never when stdin or stdout isn't a terminal.
 - It asks at most once a day. Before asking, Zest writes the time to `release-check` in its state folder (mode 0600, the Unix time in seconds), so a check that fails, times out or is cut short still counts as the day's check. A stamp less than 24 hours old stops the check; a missing, unreadable or future-dated stamp lets it run.
 - It starts in the background when the session starts, so it never delays a run. It gives up after 3 seconds.
 - It sends one `GET` to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` and `User-Agent: zest`, and nothing else: no version, no identifier, no cookie, no key. It honours `HTTPS_PROXY`, never follows a redirect, and reads at most 1 MiB of the answer.

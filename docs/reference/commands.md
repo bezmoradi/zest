@@ -1,0 +1,143 @@
+# Commands
+
+Every command, flag and slash command in Zest, as `zest --help`, each subcommand's `--help` and `/help` in the session list them.
+
+```text
+zest [flags] [prompt]       open the interactive session, or run once with --print
+zest config show|path|check show, locate or check the config file
+zest key set|status|rm      store, check or remove the API key
+zest sessions list|rm <id>  list or delete saved sessions
+zest version                print Zest's version
+zest help [command]         print help for a command; --help or -h works on every command too
+```
+
+## `zest`
+
+```text
+zest [flags] [prompt]
+```
+
+Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
+
+| Flag | What it does |
+|---|---|
+| `-p`, `--print` | Run once, without the full-screen UI, and print the final answer on stdout. Actions and their results go to stderr. Approval prompts go to the controlling terminal; without one, calls that need approval are denied. |
+| `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
+| `--yes` | Approve every tool call for this invocation. The model can then run any command as you. Never use it on input you don't control. |
+| `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. |
+| `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
+| `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session keeps its own model, and `--model` with a different one is refused. |
+| `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. |
+| `--continue` | Resume the latest session for the current folder. Can't be used with `--resume`. |
+| `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error. |
+| `-h`, `--help` | Print help. |
+
+`--yes` and `--accept-edits` are never read from the config file or the environment.
+
+## `zest config`
+
+Zest reads one config file: `config.toml` in its config folder, or the file `--config` names. It never reads config from the project. [The config file](config.md) lists every key.
+
+| Command | What it does |
+|---|---|
+| `zest config show` | Print the effective config, every key with its value after defaults, the file and the environment, and which key source is in use. It never prints the key. |
+| `zest config path` | Print the config file and the folders Zest uses: config folder, key file, themes, state folder, sessions and logs. Works even when the config file is missing or invalid. |
+| `zest config check` | Check the config file, and print a `warning:` line for each allowlist entry that can run code the project controls. Exits 0 for a valid file or no file, 2 for an invalid one. |
+
+`zest config` alone prints its help.
+
+## `zest key`
+
+Zest reads the API key from its key file, `api-key` in the config folder, if that file exists, else from `$ANTHROPIC_API_KEY`. `key_source` in the config file makes it use only the source it names ([The API key](keys.md)).
+
+| Command | What it does |
+|---|---|
+| `zest key set` | Read the key from the terminal without echo and store it in the key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal. |
+| `zest key status` | Say where the key comes from, without printing it. Exits 0 when a usable key exists, 2 when none does. |
+| `zest key rm` | Delete the key file. Exits 0 whether or not there was one. |
+
+`zest key` alone prints its help.
+
+## `zest sessions`
+
+| Command | What it does |
+|---|---|
+| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model, folder and first prompt. |
+| `zest sessions rm <id>` | Delete a saved session. A session another Zest process is using isn't deleted. |
+
+`zest sessions` alone prints its help.
+
+## `zest version`
+
+Prints `zest` and its version, such as `zest v1.0.0`.
+
+## In the session
+
+Type these at the input of the interactive session. `/help` lists them.
+
+| Command | What it does |
+|---|---|
+| `/help` | Show the commands and keys. |
+| `/new` | Start a new session in the same folder. |
+| `/sessions` | List this folder's saved sessions, newest first. |
+| `/resume <id>` | Switch to a saved session. |
+| `/model` | Show the session's model, and the next one if set. |
+| `/model <id>` | Choose the model for the next `/new`; a session's model is fixed. |
+| `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. |
+| `/compact` | Summarize the conversation so far to free context. |
+| `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |
+| `/accept-edits` | Show whether edits are accepted. |
+| `/accept-edits on\|off` | Apply edits inside the project without asking, except protected paths, or ask again. Kept with the session. |
+| `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
+| `/theme` | List the built-in theme and the theme files, and mark the current one. |
+| `/theme <name>` | Use that theme for this session ([Themes](themes.md)). |
+| `/reload` | Read `config.toml` and the theme again. |
+| `/exit` | Quit. |
+
+| Key | What it does |
+|---|---|
+| Enter | Send. |
+| Shift+Enter or Ctrl+J | New line. |
+| Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
+| Ctrl+D | Quit when the input is empty. |
+
+### At an approval prompt
+
+| Prompt | Keys |
+|---|---|
+| Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, Ctrl+C stop the run |
+| Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
+| Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, Ctrl+C stop the run |
+| Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
+| A command from before the crash may still be running | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
+
+Keys are ignored for 400 ms after a prompt appears. For a command or diff longer than the window, `y` works only once you have scrolled to its end with ↓, PgDn or End.
+
+With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | A runtime or provider error, a broken response, or a reply that hit the output limit. |
+| 2 | A usage or config error, such as an unknown flag, an invalid config file or no API key. |
+| 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or `--yes`). |
+| 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file). |
+| 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
+| 130 | Interrupted, with Ctrl+C. |
+
+When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
+
+## Environment variables
+
+| Variable | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | The API key, when there is no key file. `provider.anthropic.api_key_env` in the config file names another variable. Zest removes it from every command's environment. |
+| `ANTHROPIC_BASE_URL` | Send model requests to this endpoint instead of `https://api.anthropic.com`. Zest shows the endpoint at startup when it isn't the default. |
+| `ZEST_HOME` | An absolute path; Zest keeps its config and state there instead of the standard folders. |
+| `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Move the config folder to `$XDG_CONFIG_HOME/zest` and the state folder to `$XDG_STATE_HOME/zest`, on Linux and macOS. |
+| `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off. |
+| `HTTPS_PROXY` | The release check uses this proxy. |
+| `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
+| `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |

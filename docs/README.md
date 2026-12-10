@@ -1,0 +1,30 @@
+# Zest documentation
+
+Guides say how to do a task; reference pages list every option for lookup.
+
+- [README](../README.md): what Zest is, the install command, a quick start, the security model, supported platforms, where sessions and keys are kept, and the release check.
+
+## Guides
+
+- [Installation](guides/install.md): install a release or build from source, check a release's attestation, store the API key, the first run, updates and the release check, and uninstalling.
+- [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, accepted edits, sessions and resuming, `--print`, and isolated commands.
+
+## Reference
+
+- [Commands](reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
+- [The config file](reference/config.md): every key in `config.toml`, strict loading, `zest config`, and the allowlist with its caveats.
+- [The API key](reference/keys.md): the key file and the variable, `key_source`, and `zest key`.
+- [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
+- [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
+- [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
+- [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, and how to turn it off.
+- [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
+
+## For contributors
+
+- [Development](development.md): build Zest, check a change, run the Proctor specifications, and release.
+- [Core contracts](reference/contracts.md): what each value in the core types and ports means.
+- [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
+- [Evals](evals.md): the model-in-the-loop eval suite.
+- [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
+- [Security policy](../SECURITY.md): how to report a vulnerability, and what counts as one.
