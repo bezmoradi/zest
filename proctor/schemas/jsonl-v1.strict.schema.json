@@ -191,7 +191,8 @@
             "accept-edits",
             "yes-flag",
             "no-approval-channel",
-            "cancelled"
+            "cancelled",
+            "isolated"
           ]
         },
         "detail": {

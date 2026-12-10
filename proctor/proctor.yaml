@@ -757,6 +757,100 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        print-isolate:
+          program: zest
+          args: [--print, --isolate]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_ISOLATE_IMAGE: debian:bookworm-slim
+        print-isolate-start:
+          program: zest
+          args: [--print, --isolate]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_ISOLATE_IMAGE: debian:bookworm-slim
+        jsonl-isolate:
+          program: zest-jsonl-check
+          args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --isolate, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_ISOLATE_IMAGE: debian:bookworm-slim
+        isolate-no-runtime:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              kind=$1; prompt=$2;
+              d="${instance.dir}/run/no-runtime-$kind";
+              rm -rf "$d"; mkdir -p "$d";
+              ln -s "$(command -v bash)" "$d/bash";
+              case $kind in
+              none) ;;
+              broken) printf '%s\n' '#!/bin/sh' 'echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2' 'exit 1' >"$d/docker"; chmod +x "$d/docker";;
+              silent) printf '%s\n' '#!/bin/sh' 'case $1 in info) echo "29.0.0|[]";; esac' 'exit 0' >"$d/docker"; chmod +x "$d/docker";;
+              *) echo "isolate-no-runtime: unknown kind $kind" >&2; exit 2;;
+              esac;
+              PATH=$d exec "${instance.dir}/bin/zest" --print --isolate "$prompt"
+            - zest-no-runtime
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_ISOLATE_IMAGE: debian:bookworm-slim
+        containers:
+          program: docker
+          args: [ps, --all, --format, "{{.Names}}", --filter]
+          kind: observe
+          extra_args: 1
+          timeout: 30s
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+        owner:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              owner=$(ls -lnd -- "$1" | awk '{print $3}');
+              if [ "$owner" = "$(id -u)" ]; then echo owner=host-user; else echo "owner=$owner user=$(id -u)"; fi
+            - zest-owner
+          kind: observe
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 10s
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
