@@ -41,6 +41,7 @@ type Config struct {
 	MaxOutputBytes     int
 	RetentionDays      int
 	Paths              Paths
+	User               User
 }
 
 type Paths struct {
@@ -79,6 +80,11 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.RetentionDays = days
+	user, err := LoadUser(paths.UserConfig())
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.User = user
 	return cfg, nil
 }
 

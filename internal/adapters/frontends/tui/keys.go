@@ -125,13 +125,16 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	stroke := k.Keystroke()
 	if stroke == "ctrl+c" {
-		if m.approval.kind == promptRecovery {
+		switch m.approval.kind {
+		case promptRecovery:
 			m.answer(permission.ChoiceDeny)
 			m.stopOpening()
-			return nil
+		case promptDefaults:
+			m.answerDefaults(false)
+		default:
+			m.stopRun()
+			m.closeApproval()
 		}
-		m.stopRun()
-		m.closeApproval()
 		return nil
 	}
 	if !m.approval.armed && time.Since(m.approval.shown) < approvalGuard {
@@ -141,19 +144,75 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.scrollKey(stroke) {
 		return nil
 	}
-	if m.approval.kind == promptRecovery {
+	switch m.approval.kind {
+	case promptRecovery:
 		if choice, ok := recoveryKeys[stroke]; ok && m.mayApprove() && (choice != session.ChoiceTerminate || m.approval.call.Identity == execSame) {
 			m.chooseRecovery(choice)
 		}
 		return nil
+	case promptDefaults:
+		switch stroke {
+		case "y", "shift+y", "enter":
+			if m.mayApprove() {
+				m.answerDefaults(true)
+			}
+		case "n", "shift+n", "esc":
+			m.answerDefaults(false)
+		}
+		return nil
+	}
+	if m.approval.always != nil {
+		return m.alwaysKey(stroke)
+	}
+	if m.approval.isEdit() {
+		return m.editKey(stroke)
 	}
 	switch stroke {
 	case "y", "shift+y", "enter":
 		if m.mayApprove() {
 			m.answer(permission.ChoiceAllowOnce)
 		}
+	case "a", "shift+a":
+		if m.mayApprove() && m.offersAlways() {
+			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
+			return m.resetApprovalView()
+		}
 	case "n", "shift+n", "esc":
 		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+func (m *model) editKey(stroke string) tea.Cmd {
+	approvable := m.mayApprove() && m.approval.req.Action.Edit.Path != ""
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if approvable {
+			m.answer(permission.ChoiceAllowOnce)
+		}
+	case "e", "shift+e":
+		if approvable && m.offersAcceptEdits() {
+			return m.acceptEditsFromPrompt()
+		}
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+func (m *model) alwaysKey(stroke string) tea.Cmd {
+	a := m.approval
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if m.mayApprove() {
+			m.addAlways()
+		}
+	case "p", "shift+p":
+		a.always.index = (a.always.index + 1) % len(a.always.choices)
+		return m.resetApprovalView()
+	case "n", "shift+n", "esc":
+		a.always = nil
+		return m.resetApprovalView()
 	}
 	return nil
 }
@@ -191,12 +250,16 @@ func (m *model) answer(choice permission.Choice) {
 	if m.approval == nil {
 		return
 	}
-	if m.approval.kind == promptRecovery {
+	switch m.approval.kind {
+	case promptRecovery:
 		select {
 		case m.approval.choose <- session.ChoiceNone:
 		default:
 		}
 		m.closeApproval()
+		return
+	case promptDefaults:
+		m.answerDefaults(false)
 		return
 	}
 	select {

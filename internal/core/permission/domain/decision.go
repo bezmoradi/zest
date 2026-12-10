@@ -30,6 +30,7 @@ type ApprovalRequest struct {
 	SessionRoot          string
 	OutcomeUnknownRepeat bool
 	EditMode             EditMode
+	Shell                Classification
 }
 
 type Choice int
@@ -37,6 +38,8 @@ type Choice int
 const (
 	ChoiceAllowOnce Choice = iota + 1
 	ChoiceDeny
+	ChoiceAlwaysAllow
+	ChoiceAcceptEdits
 )
 
 type Answer struct {

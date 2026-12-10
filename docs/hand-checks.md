@@ -57,6 +57,18 @@ Proctor reads what `script(1)` shows, but the pseudo-terminal is gone once `zest
 - Steps: with a published release newer than the build, and no `ZEST_RELEASES_URL`, open `zest` in a terminal with a fresh `ZEST_HOME`, quit, and open it again; repeat with `CI=1`.
 - Expected: the first session prints the one-line notice when it ends and writes `release-check`; the second prints nothing; with `CI=1` nothing is asked. Proctor's spec 22 points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
 
+### HC-10: Approval prompts in `--print` with a terminal
+
+Proctor runs `--print` without a controlling terminal, so the line prompter is never reached.
+
+- Steps: in a scratch folder with the simulator from `make proctor`, run `zest --print` from a terminal with a reply that asks for an inside edit, an outside edit (`../x.txt`), and `curl -s http://127.0.0.1:9 > /tmp/x`.
+- Expected: the inside edit shows its absolute path, `inside the project` and the unified diff; the outside edit shows `outside the project` with `old text:` and `new text:`; the command shows `note:    uses the network · writes outside the project`. Each asks `[y]es once / [n]o`; the line prompter offers neither always allow nor accept edits.
+
+### HC-11: Always allow with an unusual config file
+
+- Steps: in the UI, answer `a`, then `y`, at a simple command's prompt three times: with `config.toml` a symbolic link to a file elsewhere; with the config folder made read-only (`chmod 0500`); and with `config.toml` holding `[permissions]` as an inline table (`permissions = { allow = [] }`).
+- Expected: the link stays a link and its target gets the entry with its mode kept; the read-only folder gives `! couldn't add to the allowlist: …; running it once` and the command runs once; the inline table gives the same notice naming the inline table, and the file is unchanged.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

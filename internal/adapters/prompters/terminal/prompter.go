@@ -125,6 +125,9 @@ func readLine(ctx context.Context, fd int) (string, error) {
 }
 
 func (p *Prompter) describe(req domain.ApprovalRequest) string {
+	if req.Action.Kind == domain.ActionEdit {
+		return p.describeEdit(req)
+	}
 	var b strings.Builder
 	b.WriteString("\nZest needs your approval to run a command.\n")
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
@@ -133,7 +136,38 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 	for cmdLine := range strings.SplitSeq(p.exact(req.Action.Command), "\n") {
 		fmt.Fprintf(&b, "    %s\n", cmdLine)
 	}
+	if len(req.Shell.Hints) > 0 {
+		hints := make([]string, len(req.Shell.Hints))
+		for i, h := range req.Shell.Hints {
+			hints[i] = string(h)
+		}
+		fmt.Fprintf(&b, "  note:    %s\n", strings.Join(hints, " · "))
+	}
 	return b.String()
+}
+
+func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
+	change := req.Action.Edit
+	var b strings.Builder
+	b.WriteString("\nZest needs your approval to apply an edit.\n")
+	fmt.Fprintf(&b, "  file:    %s\n", p.exact(change.Path))
+	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
+	if change.Location == domain.LocationOutside || change.Diff == "" {
+		b.WriteString("  old text:\n")
+		p.indent(&b, change.OldText)
+		b.WriteString("  new text:\n")
+		p.indent(&b, change.NewText)
+		return b.String()
+	}
+	b.WriteString("  diff:\n")
+	p.indent(&b, strings.TrimSuffix(change.Diff, "\n"))
+	return b.String()
+}
+
+func (p *Prompter) indent(b *strings.Builder, text string) {
+	for line := range strings.SplitSeq(p.exact(text), "\n") {
+		fmt.Fprintf(b, "    %s\n", line)
+	}
 }
 
 func (p *Prompter) exact(text string) string {

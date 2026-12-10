@@ -46,12 +46,22 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.dropLive()
 		m.commitAssistant(m.sanitize(ev.Text), false)
 	case agentdomain.EventActionRequested:
+		if ev.Action.Kind == permission.ActionEdit {
+			m.edits[ev.CallID] = ev.Action.Edit
+			m.commitEdit(ev.Action.Edit)
+			return nil
+		}
 		m.commitCommand(m.reveal(ev.Action.Command))
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed {
 			m.commitDenied(ev.Decision)
 		}
 	case agentdomain.EventActionResult:
+		if change, ok := m.edits[ev.CallID]; ok {
+			delete(m.edits, ev.CallID)
+			m.commitEditResult(ev.Outcome, change)
+			return nil
+		}
 		m.commitResult(ev.Outcome)
 	case agentdomain.EventUsage:
 		m.usage = m.usage.Add(ev.Usage)

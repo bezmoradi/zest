@@ -41,6 +41,7 @@ type (
 	frameMsg          struct{ gen int }
 	backgroundTimeout struct{}
 	guardMsg          struct{ id uint64 }
+	repaintMsg        struct{ id uint64 }
 	hintMsg           struct{ gen int }
 	contextDoneMsg    struct{}
 	graceMsg          struct{}
@@ -58,6 +59,7 @@ type promptKind int
 const (
 	promptApproval promptKind = iota
 	promptRecovery
+	promptDefaults
 )
 
 type pendingApproval struct {
@@ -71,6 +73,13 @@ type pendingApproval struct {
 	armed   bool
 	scroll  int
 	seenAll bool
+	always  *alwaysChoice
+	repaint bool
+}
+
+type alwaysChoice struct {
+	choices []permission.Entry
+	index   int
 }
 
 type liveText struct {
@@ -118,6 +127,10 @@ type model struct {
 	quitting     bool
 	quitAfterRun bool
 	exitCode     int
+
+	edits       map[string]permission.EditChange
+	editsOn     bool
+	localPrompt uint64
 }
 
 func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
@@ -131,6 +144,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 			ZestVersion: cfg.Version,
 		}},
 		home:    homeDir(),
+		edits:   map[string]permission.EditChange{},
 		width:   80,
 		height:  24,
 		dark:    true,
@@ -271,6 +285,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.approval.armed = true
 		}
 		return nil
+	case repaintMsg:
+		if m.approval != nil && m.approval.id == msg.id {
+			m.approval.repaint = false
+		}
+		return nil
+	case editModeMsg:
+		return m.onEditMode(msg)
 	case runDoneMsg:
 		return m.onRunDone()
 	case sessionMsg:

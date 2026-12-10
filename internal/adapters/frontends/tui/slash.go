@@ -28,6 +28,10 @@ func (m *model) slash(line string) tea.Cmd {
 		m.commitStatus()
 	case "/model":
 		m.modelCommand(args)
+	case "/accept-edits":
+		m.acceptEditsCommand(args)
+	case "/allowlist-defaults":
+		return m.allowlistDefaultsCommand(args)
 	default:
 		word := m.sanitize(name)
 		m.commitInfo([]span{{"unknown command ", m.th.danger}, {word, m.th.strong}, {"; /help lists commands", m.th.muted}})
@@ -49,6 +53,8 @@ func (m *model) commitHelp() {
 			row("/resume <id>", "switch to a saved session", 23),
 			row("/model <id>", "choose the model for the next /new", 23),
 			row("/status", "session, model, tokens and cost", 23),
+			row("/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", 23),
+			row("/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", 23),
 			row("/exit", "quit", 23),
 			spans(span{"  keys", th.strong}),
 			row("Enter", "send", 23),
@@ -87,6 +93,7 @@ func (m *model) commitStatus() {
 		[]span{label("cache write"), value(fmt.Sprintf("%d tok", u.CacheWrite5mTokens+u.CacheWrite1hTokens))},
 		[]span{label("cost"), value(agentdomain.FormatMicroUSD(u.CostMicroUSD))},
 		[]span{label("approval"), value(mode)},
+		[]span{label("edits"), value(m.editsLabel())},
 	)
 	m.commitInfo(rows...)
 }
@@ -105,4 +112,11 @@ func (m *model) modelCommand(args []string) {
 	default:
 		m.commitInfo([]span{{"usage: /model <id>, with one model ID", m.th.danger}})
 	}
+}
+
+func (m *model) editsLabel() string {
+	if m.editsOn {
+		return "accept"
+	}
+	return "ask"
 }

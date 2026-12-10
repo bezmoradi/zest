@@ -10,13 +10,17 @@ import (
 )
 
 const (
-	detailNoChannel = "approval is unavailable: no terminal to ask on and no --yes"
-	detailRepeat    = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under --yes, and there is no terminal to ask on"
-	detailCancelled = "the approval prompt was cancelled"
+	detailNoChannel       = "approval is unavailable: no terminal to ask on and no --yes"
+	detailRepeat          = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under --yes, and there is no terminal to ask on"
+	detailCancelled       = "the approval prompt was cancelled"
+	DetailAcceptEditsFlag = "--accept-edits"
+	DetailAcceptEditsMode = "accept edits is on"
 )
 
 type PolicyConfig struct {
-	Yes bool
+	Yes        bool
+	Allowlist  ports.AllowlistStore
+	Classifier ports.Classifier
 }
 
 type Policy struct {
@@ -31,10 +35,43 @@ func NewPolicy(cfg PolicyConfig, prompter ports.Prompter) *Policy {
 }
 
 func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
-	if p.cfg.Yes && !req.OutcomeUnknownRepeat {
-		return domain.Decision{Allowed: true, Source: domain.SourceYesFlag}, nil
+	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
+		req.Shell = p.cfg.Classifier.Classify(req.Action.Command, req.SessionRoot)
+	}
+	if !req.OutcomeUnknownRepeat {
+		if p.cfg.Yes {
+			return domain.Decision{Allowed: true, Source: domain.SourceYesFlag}, nil
+		}
+		if d, ok := p.automatic(req); ok {
+			return d, nil
+		}
 	}
 	return p.ask(ctx, req)
+}
+
+func (p *Policy) automatic(req domain.ApprovalRequest) (domain.Decision, bool) {
+	switch req.Action.Kind {
+	case domain.ActionCommand:
+		if !req.Shell.Simple || p.cfg.Allowlist == nil {
+			return domain.Decision{}, false
+		}
+		entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words)
+		if !ok {
+			return domain.Decision{}, false
+		}
+		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
+	case domain.ActionEdit:
+		if req.Action.Edit.Location != domain.LocationInside {
+			return domain.Decision{}, false
+		}
+		switch req.EditMode {
+		case domain.EditModeAcceptFlag:
+			return domain.Decision{Allowed: true, Source: domain.SourceAcceptEdits, Detail: DetailAcceptEditsFlag}, true
+		case domain.EditModeAccept:
+			return domain.Decision{Allowed: true, Source: domain.SourceAcceptEdits, Detail: DetailAcceptEditsMode}, true
+		}
+	}
+	return domain.Decision{}, false
 }
 
 func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
@@ -54,7 +91,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 	}
 	switch answer.Choice {
-	case domain.ChoiceAllowOnce:
+	case domain.ChoiceAllowOnce, domain.ChoiceAlwaysAllow, domain.ChoiceAcceptEdits:
 		return domain.Decision{Allowed: true, Source: domain.SourceUser}, nil
 	case domain.ChoiceDeny:
 		return domain.Decision{Allowed: false, Source: domain.SourceUser}, nil

@@ -58,29 +58,6 @@ func (m *model) liveLines(room int) []string {
 	return gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", lines, m.th.plain)
 }
 
-const (
-	approvalFixedLines = 3
-	recoveryFixedLines = 4
-	repeatNote         = "it repeats a command whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
-)
-
-func (m *model) promptFixedLines() int {
-	if m.approval.kind == promptRecovery {
-		return recoveryFixedLines
-	}
-	if m.approval.req.OutcomeUnknownRepeat {
-		return approvalFixedLines + 1
-	}
-	return approvalFixedLines
-}
-
-func (m *model) promptText() string {
-	if m.approval.kind == promptRecovery {
-		return m.approval.call.Action.Command
-	}
-	return m.approval.req.Action.Command
-}
-
 func (m *model) approvalBottom() []string {
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	return []string{rule, m.statusLine()}
@@ -88,133 +65,6 @@ func (m *model) approvalBottom() []string {
 
 func (m *model) approvalRoom() int {
 	return m.height - len(m.approvalBottom()) - 1
-}
-
-func (m *model) approvalCommand() []string {
-	inner := m.width - 2
-	var command []string
-	for line := range strings.SplitSeq(expandTabs(m.reveal(m.promptText())), "\n") {
-		command = append(command, wrapLines(line, inner-2)...)
-	}
-	return command
-}
-
-func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
-	total = len(m.approvalCommand())
-	room := m.approvalRoom()
-	visible = room - m.promptFixedLines()
-	if visible < total {
-		visible--
-	}
-	if visible < 1 {
-		return 0, total, true
-	}
-	return min(visible, total), total, false
-}
-
-func (m *model) markApprovalSeen() {
-	a := m.approval
-	if a == nil {
-		return
-	}
-	visible, total, tooSmall := m.approvalWindow()
-	if tooSmall {
-		return
-	}
-	a.scroll = min(max(a.scroll, 0), total-visible)
-	if a.scroll+visible >= total {
-		a.seenAll = true
-	}
-}
-
-func (m *model) scrollApproval(delta int) {
-	a := m.approval
-	visible, total, tooSmall := m.approvalWindow()
-	if tooSmall {
-		return
-	}
-	a.scroll = min(max(a.scroll+delta, 0), total-visible)
-	m.markApprovalSeen()
-}
-
-func (m *model) mayApprove() bool {
-	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !tooSmall
-}
-
-func (m *model) approvalLines(room int) []string {
-	a := m.approval
-	th := m.th
-	bar := th.warning.Render(approvalRule) + " "
-	inner := m.width - 2
-	titleText := "Run this command?"
-	if a.kind == promptRecovery {
-		titleText = "A command from before the crash may still be running"
-	}
-	title := bar + th.warning.Bold(true).Render(titleText)
-	visible, total, tooSmall := m.approvalWindow()
-	if tooSmall {
-		way := "press n"
-		if a.kind == promptRecovery {
-			way = "press Ctrl+C"
-		}
-		lines := []string{title, bar + th.warning.Render(fit("the window is too small to show the command: make it taller, or "+way, inner))}
-		if room < len(lines) {
-			lines = lines[len(lines)-max(room, 1):]
-		}
-		return lines
-	}
-	command := m.approvalCommand()
-	lines := []string{title}
-	for i, line := range command[a.scroll : a.scroll+visible] {
-		lead := span{"  ", th.plain}
-		if a.scroll+i == 0 {
-			lead = span{glyphCommand + " ", th.command.Bold(true)}
-		}
-		lines = append(lines, bar+spans(lead, span{line, th.command}))
-	}
-	if visible < total {
-		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", a.scroll+1, a.scroll+visible, total, separator)
-		if !a.seenAll {
-			note += separator + "scroll to the end to approve"
-		}
-		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
-	}
-	if a.kind == promptRecovery {
-		lines = append(lines, m.recoveryInfo(bar, inner)...)
-	} else {
-		if a.req.OutcomeUnknownRepeat {
-			lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+repeatNote, inner)))
-		}
-		root := m.reveal(a.req.SessionRoot)
-		lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
-	}
-	keyStyle := th.strong
-	textStyle := th.muted
-	if !a.armed {
-		keyStyle = th.faint
-		textStyle = th.faint
-	}
-	var parts []span
-	switch {
-	case !a.seenAll:
-		parts = []span{{"↓", keyStyle}, {" read the whole command first", textStyle}, {separator, th.rule}}
-	case a.kind == promptRecovery:
-		parts = []span{{"w", keyStyle}, {" wait for it", textStyle}, {separator, th.rule}}
-		if a.call.Identity == execSame {
-			parts = append(parts, span{"t", keyStyle}, span{" terminate it", textStyle}, span{separator, th.rule})
-		}
-		parts = append(parts, span{"c", keyStyle}, span{" carry on, outcome unknown", textStyle}, span{separator, th.rule})
-	default:
-		parts = []span{{"y", keyStyle}, {" or ", textStyle}, {"Enter", keyStyle}, {" run it", textStyle}, {separator, th.rule}}
-	}
-	if a.kind == promptRecovery {
-		parts = append(parts, span{"Ctrl+C", keyStyle}, span{" don't resume", textStyle})
-	} else {
-		parts = append(parts, span{"n", keyStyle}, span{" don't run", textStyle}, span{separator, th.rule}, span{"Ctrl+C", keyStyle}, span{" stop the run", textStyle})
-	}
-	lines = append(lines, bar+ansi.Truncate(spans(parts...), inner, ellipsis))
-	return lines
 }
 
 func (m *model) recoveryInfo(bar string, inner int) []string {
@@ -299,7 +149,12 @@ func (m *model) statusLine() string {
 	}
 	tokens := shortCount(totalTokens(m.usage)) + " tok"
 	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
-	fixed := ansi.StringWidth(modelID) + ansi.StringWidth(mode) + ansi.StringWidth(tokens) + ansi.StringWidth(cost) + 4*ansi.StringWidth(separator) + 1
+	edits := "edits " + m.editsLabel()
+	editsStyle := th.muted
+	if m.editsOn {
+		editsStyle = th.warning
+	}
+	fixed := ansi.StringWidth(modelID) + ansi.StringWidth(mode) + ansi.StringWidth(edits) + ansi.StringWidth(tokens) + ansi.StringWidth(cost) + 5*ansi.StringWidth(separator) + 1
 	root := shortPath(m.reveal(info.Root), m.home)
 	if room := m.width - fixed; ansi.StringWidth(root) > room {
 		root = ansi.TruncateLeft(root, ansi.StringWidth(root)-max(room-1, 1), ellipsis)
@@ -310,6 +165,7 @@ func (m *model) statusLine() string {
 		span{modelID, th.accent},
 		sep, span{root, th.muted},
 		sep, span{mode, modeStyle},
+		sep, span{edits, editsStyle},
 		sep, span{tokens, th.muted},
 		sep, span{cost, th.muted},
 	)

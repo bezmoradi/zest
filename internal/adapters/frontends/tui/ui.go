@@ -25,12 +25,13 @@ const shutdownGrace = 5 * time.Second
 var errClosed = errors.New("the terminal UI has closed")
 
 type Session struct {
-	Info    agentdomain.SessionInfo
-	Runner  agentports.Runner
-	Resumed bool
-	History []conversation.Message
-	Notices []string
-	Close   func() error
+	Info     agentdomain.SessionInfo
+	Runner   agentports.Runner
+	EditMode agentports.EditModeSwitch
+	Resumed  bool
+	History  []conversation.Message
+	Notices  []string
+	Close    func() error
 }
 
 type Sessions interface {
@@ -51,6 +52,7 @@ type Config struct {
 	Notices   []string
 	Prompt    string
 	Kill      func()
+	Allowlist permissionports.AllowlistStore
 }
 
 type UI struct {

@@ -1,0 +1,232 @@
+package shellparse
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain"
+	"github.com/bezmoradi/zest/internal/core/permission/ports"
+)
+
+const literalOnlyChars = "\\*?[]{}~#"
+
+type Classifier struct{}
+
+var _ ports.Classifier = Classifier{}
+
+func New() Classifier {
+	return Classifier{}
+}
+
+func (Classifier) Classify(command, sessionRoot string) domain.Classification {
+	file, err := parse(command)
+	if err != nil {
+		return domain.Classification{}
+	}
+	c := domain.Classification{Hints: hints(file, sessionRoot)}
+	if words, ok := simpleWords(command, file); ok {
+		c.Simple = true
+		c.Words = words
+	}
+	return c
+}
+
+func parse(command string) (*syntax.File, error) {
+	parser := syntax.NewParser(syntax.Variant(syntax.LangBash), syntax.KeepComments(true))
+	return parser.Parse(strings.NewReader(command), "")
+}
+
+func simpleWords(command string, file *syntax.File) ([]string, bool) {
+	if strings.ContainsAny(command, "\n\r") || len(file.Stmts) != 1 || len(file.Last) != 0 {
+		return nil, false
+	}
+	stmt := file.Stmts[0]
+	if len(stmt.Comments) != 0 || stmt.Semicolon.IsValid() || stmt.Negated || stmt.Background || stmt.Coprocess || stmt.Disown || len(stmt.Redirs) != 0 {
+		return nil, false
+	}
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) != 0 || len(call.Args) == 0 {
+		return nil, false
+	}
+	words := make([]string, 0, len(call.Args))
+	for _, w := range call.Args {
+		text, ok := plainLiteral(w)
+		if !ok {
+			return nil, false
+		}
+		words = append(words, text)
+	}
+	return words, true
+}
+
+func plainLiteral(w *syntax.Word) (string, bool) {
+	if w == nil || len(w.Parts) != 1 {
+		return "", false
+	}
+	lit, ok := w.Parts[0].(*syntax.Lit)
+	if !ok || lit.Value == "" || strings.ContainsAny(lit.Value, literalOnlyChars) || !domain.PlainWord(lit.Value) {
+		return "", false
+	}
+	return lit.Value, true
+}
+
+func hints(file *syntax.File, root string) []domain.Hint {
+	found := map[domain.Hint]bool{}
+	syntax.Walk(file, func(node syntax.Node) bool {
+		switch n := node.(type) {
+		case *syntax.CallExpr:
+			words := wordTexts(n.Args)
+			for _, h := range callHints(words, root) {
+				found[h] = true
+			}
+		case *syntax.Redirect:
+			if writesTo(n.Op) {
+				if target, ok := wordText(n.Word); ok && outside(target, root) {
+					found[domain.HintWritesOutside] = true
+				}
+			}
+		}
+		return true
+	})
+	var out []domain.Hint
+	for _, h := range []domain.Hint{domain.HintNetwork, domain.HintDeletes, domain.HintWritesOutside, domain.HintProjectCode} {
+		if found[h] {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func writesTo(op syntax.RedirOperator) bool {
+	switch op {
+	case syntax.RdrOut, syntax.AppOut, syntax.RdrInOut, syntax.RdrClob, syntax.AppClob, syntax.RdrAll, syntax.RdrAllClob, syntax.AppAll, syntax.AppAllClob:
+		return true
+	}
+	return false
+}
+
+func wordTexts(args []*syntax.Word) []string {
+	out := make([]string, len(args))
+	for i, w := range args {
+		out[i], _ = wordText(w)
+	}
+	return out
+}
+
+func wordText(w *syntax.Word) (string, bool) {
+	if w == nil {
+		return "", false
+	}
+	var b strings.Builder
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			b.WriteString(p.Value)
+		case *syntax.SglQuoted:
+			b.WriteString(p.Value)
+		case *syntax.DblQuoted:
+			for _, inner := range p.Parts {
+				lit, ok := inner.(*syntax.Lit)
+				if !ok {
+					return "", false
+				}
+				b.WriteString(lit.Value)
+			}
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+var (
+	wrappers       = []string{"sudo", "doas", "command", "exec", "nohup", "time", "env", "nice", "xargs"}
+	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
+	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
+	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}
+	writeFirst     = []string{"cp", "mv", "tee", "touch", "mkdir", "ln", "install"}
+	projectFirst   = []string{"make", "gmake", "just", "pytest", "tox", "nox", "rake", "gradle", "mvn", "npx", "bun", "deno"}
+	projectSecond  = map[string][]string{"npm": {"test", "run", "start", "exec", "t"}, "pnpm": {"test", "run", "start", "exec", "t"}, "yarn": {"test", "run", "start", "exec"}, "go": {"test", "run", "generate"}, "cargo": {"run", "test", "build", "bench"}, "python": {"-m"}, "python3": {"-m"}}
+	devicesAllowed = []string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+)
+
+func callHints(words []string, root string) []domain.Hint {
+	for len(words) > 0 && slices.Contains(wrappers, filepath.Base(words[0])) {
+		words = words[1:]
+		for len(words) > 0 && (strings.HasPrefix(words[0], "-") || strings.Contains(words[0], "=")) {
+			words = words[1:]
+		}
+	}
+	if len(words) == 0 || words[0] == "" {
+		return nil
+	}
+	first := filepath.Base(words[0])
+	second := ""
+	if len(words) > 1 {
+		second = words[1]
+	}
+	var out []domain.Hint
+	if slices.Contains(networkFirst, first) || slices.Contains(networkSecond[first], second) {
+		out = append(out, domain.HintNetwork)
+	}
+	if deletes(first, words) {
+		out = append(out, domain.HintDeletes)
+	}
+	if slices.Contains(writeFirst, first) {
+		for _, w := range words[1:] {
+			if w != "" && !strings.HasPrefix(w, "-") && outside(w, root) {
+				out = append(out, domain.HintWritesOutside)
+				break
+			}
+		}
+	}
+	if slices.Contains(projectFirst, first) || slices.Contains(projectSecond[first], second) || strings.HasPrefix(words[0], "./") {
+		out = append(out, domain.HintProjectCode)
+	}
+	return out
+}
+
+func deletes(first string, words []string) bool {
+	switch {
+	case slices.Contains(deleteFirst, first):
+		return true
+	case first == "git" && len(words) > 1 && words[1] == "clean":
+		return true
+	case first == "git" && len(words) > 2 && words[1] == "reset" && slices.Contains(words[2:], "--hard"):
+		return true
+	case first == "find" && slices.Contains(words[1:], "-delete"):
+		return true
+	}
+	return false
+}
+
+func outside(target, root string) bool {
+	if target == "" {
+		return false
+	}
+	if strings.HasPrefix(target, "~") {
+		return true
+	}
+	if filepath.IsAbs(target) {
+		clean := filepath.Clean(target)
+		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
+			return false
+		}
+		return root == "" || !within(clean, root)
+	}
+	if root == "" {
+		return strings.HasPrefix(filepath.Clean(target), "..")
+	}
+	return !within(filepath.Join(root, target), root)
+}
+
+func within(path, root string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), path)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}

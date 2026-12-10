@@ -1,0 +1,134 @@
+package domain
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+const forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
+
+type Entry struct {
+	Words  []string
+	Prefix bool
+}
+
+func ExactEntry(words ...string) Entry {
+	return Entry{Words: slices.Clone(words)}
+}
+
+func PrefixEntry(words ...string) Entry {
+	return Entry{Words: slices.Clone(words), Prefix: true}
+}
+
+func DefaultEntries() []Entry {
+	return []Entry{
+		PrefixEntry("ls"),
+		ExactEntry("pwd"),
+		ExactEntry("git", "status", "--porcelain"),
+	}
+}
+
+func PlainWord(word string) bool {
+	if word == "" {
+		return false
+	}
+	for _, r := range word {
+		if r == unicode.ReplacementChar || unicode.IsSpace(r) || !unicode.IsGraphic(r) || strings.ContainsRune(forbiddenWordChars, r) {
+			return false
+		}
+	}
+	return true
+}
+
+func (e Entry) Validate() error {
+	if len(e.Words) == 0 {
+		if e.Prefix {
+			return errors.New("a prefix entry needs at least one word")
+		}
+		return errors.New("an entry needs at least one word")
+	}
+	for i, w := range e.Words {
+		if w == "" {
+			return fmt.Errorf("word %d is empty", i+1)
+		}
+		if !PlainWord(w) {
+			return fmt.Errorf("word %d, %q, isn't one plain word: it may not hold whitespace, quotes, control characters or any of $ ` \\ * ? [ ] { } ~ ; | & < > ( ) #", i+1, w)
+		}
+	}
+	return nil
+}
+
+func (e Entry) Matches(words []string) bool {
+	if len(e.Words) == 0 {
+		return false
+	}
+	if e.Prefix {
+		return len(words) >= len(e.Words) && slices.Equal(words[:len(e.Words)], e.Words)
+	}
+	return slices.Equal(words, e.Words)
+}
+
+func (e Entry) Equal(other Entry) bool {
+	return e.Prefix == other.Prefix && slices.Equal(e.Words, other.Words)
+}
+
+func (e Entry) String() string {
+	quoted := make([]string, len(e.Words))
+	for i, w := range e.Words {
+		quoted[i] = quoteWord(w)
+	}
+	list := "[" + strings.Join(quoted, ", ") + "]"
+	if e.Prefix {
+		return "{ prefix = " + list + " }"
+	}
+	return list
+}
+
+func quoteWord(w string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range w {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&b, "\\u%04X", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func EntryChoices(words []string) []Entry {
+	if len(words) == 0 {
+		return nil
+	}
+	choices := []Entry{ExactEntry(words...)}
+	for n := len(words); n >= 1; n-- {
+		choices = append(choices, PrefixEntry(words[:n]...))
+	}
+	return choices
+}
+
+type Allowlist struct {
+	Entries []Entry
+}
+
+func (a Allowlist) Match(words []string) (Entry, bool) {
+	for _, e := range a.Entries {
+		if e.Matches(words) {
+			return e, true
+		}
+	}
+	return Entry{}, false
+}
+
+func (a Allowlist) Has(entry Entry) bool {
+	return slices.ContainsFunc(a.Entries, entry.Equal)
+}
