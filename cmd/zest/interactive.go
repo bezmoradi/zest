@@ -41,7 +41,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
-	cfg, err := configs.Load(os.Getenv)
+	cfg, err := loadConfig(opts.config)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -51,6 +51,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		return agentdomain.ExitUsage, err
 	}
 	fileModel := cfg.Model
+	opts.isolateOptions = opts.settle(cfg)
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
@@ -122,7 +123,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		notices = append(notices, text)
 	}
 	allowlist := newUserConfig(cfg)
-	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, flagModel: opts.model, fileModel: fileModel}
+	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel}
 
 	ui := tui.New(tui.Config{
 		In:        in,

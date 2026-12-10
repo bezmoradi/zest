@@ -6,7 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -23,47 +24,127 @@ const (
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
 	DefaultCompactAtTokens = 150_000
+	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
 	DefaultTheme           = "default"
 	MinCompactAtTokens     = 50_000
+	RunnerLocal            = "local"
+	RunnerContainer        = "container"
+	CompactionAuto         = "auto"
+	CompactionOff          = "off"
+	BaseURLEnv             = "ANTHROPIC_BASE_URL"
 	microUSDPerUSD         = 1_000_000
-	RetentionDaysEnv       = "ZEST_SESSIONS_RETENTION_DAYS"
-	maxRetentionDays       = 100_000
+)
+
+type BaseURLSource int
+
+const (
+	BaseURLDefault BaseURLSource = iota
+	BaseURLFromFile
+	BaseURLFromEnv
 )
 
 type Config struct {
 	Model              string
 	Provider           string
 	APIKeyEnv          string
+	KeySource          string
 	BaseURL            string
+	BaseURLFrom        BaseURLSource
+	Effort             string
 	MaxOutputTokens    int
 	MaxTurns           int
 	MaxToolCalls       int
 	MaxRunCostMicroUSD int64
 	Shell              string
+	ShellRunner        string
 	ShellTimeout       time.Duration
 	MaxOutputBytes     int
 	RetentionDays      int
+	Compaction         string
 	CompactAtTokens    int
+	IsolateImage       string
+	UpdatesCheck       bool
 	Theme              string
 	Paths              Paths
 	User               User
 }
 
+func (c Config) AutoCompaction() bool { return c.Compaction != CompactionOff }
+
 type Paths struct {
 	Config string
 	State  string
+	File   string
 }
 
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
 
 func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
 
-func Load(getenv func(string) string) (Config, error) {
-	paths, err := resolvePaths(getenv, runtime.GOOS)
+func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
+
+type ProviderSettings struct {
+	APIKeyEnv string
+	KeySource string
+	BaseURL   string
+	Effort    string
+}
+
+type ProviderDecoder func(table map[string]any) (ProviderSettings, error)
+
+type Sources struct {
+	Getenv     func(string) string
+	File       string
+	Providers  map[string]ProviderDecoder
+	KeySources []string
+}
+
+func Locate(src Sources) (Paths, error) {
+	paths, err := resolvePaths(src.getenv(), runtime.GOOS)
+	if err != nil {
+		return Paths{}, err
+	}
+	if src.File != "" {
+		file, err := filepath.Abs(src.File)
+		if err != nil {
+			return Paths{}, fmt.Errorf("--config %q: %w", src.File, err)
+		}
+		paths.File = file
+	}
+	return paths, nil
+}
+
+func (src Sources) getenv() func(string) string {
+	if src.Getenv == nil {
+		return os.Getenv
+	}
+	return src.Getenv
+}
+
+func Load(src Sources) (Config, error) {
+	paths, err := Locate(src)
 	if err != nil {
 		return Config{}, err
 	}
-	cfg := Config{
+	cfg := Defaults(paths)
+	user, err := loadUserFile(paths.UserConfig(), src.File != "")
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.User = user
+	cfg.apply(user)
+	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
+		return Config{}, err
+	}
+	if base := src.getenv()(BaseURLEnv); base != "" {
+		cfg.BaseURL = base
+		cfg.BaseURLFrom = BaseURLFromEnv
+	}
+	return cfg, nil
+}
+
+func Defaults(paths Paths) Config {
+	return Config{
 		Model:              DefaultModel,
 		Provider:           DefaultProvider,
 		APIKeyEnv:          DefaultAPIKeyEnv,
@@ -73,43 +154,116 @@ func Load(getenv func(string) string) (Config, error) {
 		MaxToolCalls:       DefaultMaxToolCalls,
 		MaxRunCostMicroUSD: DefaultMaxRunCostUSD * microUSDPerUSD,
 		Shell:              DefaultShell,
+		ShellRunner:        RunnerLocal,
 		ShellTimeout:       DefaultShellTimeout,
 		MaxOutputBytes:     DefaultMaxOutputBytes,
+		Compaction:         CompactionAuto,
 		CompactAtTokens:    DefaultCompactAtTokens,
+		IsolateImage:       DefaultIsolateImage,
+		UpdatesCheck:       true,
 		Theme:              DefaultTheme,
 		Paths:              paths,
 	}
-	if base := getenv("ANTHROPIC_BASE_URL"); base != "" {
-		cfg.BaseURL = base
-	}
-	days, err := retentionDays(getenv(RetentionDaysEnv))
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RetentionDays = days
-	user, err := LoadUser(paths.UserConfig())
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.User = user
-	if user.CompactAtTokens != 0 {
-		cfg.CompactAtTokens = user.CompactAtTokens
-	}
-	if user.Theme != "" {
-		cfg.Theme = user.Theme
-	}
-	return cfg, nil
 }
 
-func retentionDays(value string) (int, error) {
-	if value == "" {
-		return 0, nil
+func (c *Config) apply(u User) {
+	setString(&c.Model, u.Model)
+	setInt(&c.MaxOutputTokens, u.MaxOutputTokens)
+	setString(&c.Provider, u.Provider)
+	setInt(&c.MaxTurns, u.MaxTurns)
+	setInt(&c.MaxToolCalls, u.MaxToolCalls)
+	if u.MaxRunCostMicroUSD != nil {
+		c.MaxRunCostMicroUSD = *u.MaxRunCostMicroUSD
 	}
-	days, err := strconv.Atoi(value)
-	if err != nil || days < 1 || days > maxRetentionDays {
-		return 0, fmt.Errorf("%s must be a whole number of days from 1 to %d, got %q", RetentionDaysEnv, maxRetentionDays, value)
+	setString(&c.Shell, u.Shell)
+	setString(&c.ShellRunner, u.ShellRunner)
+	if u.ShellTimeout != 0 {
+		c.ShellTimeout = u.ShellTimeout
 	}
-	return days, nil
+	setInt(&c.MaxOutputBytes, u.MaxOutputBytes)
+	setString(&c.Compaction, u.Compaction)
+	setInt(&c.CompactAtTokens, u.CompactAtTokens)
+	setInt(&c.RetentionDays, u.RetentionDays)
+	setString(&c.IsolateImage, u.IsolateImage)
+	if u.UpdatesCheck != nil {
+		c.UpdatesCheck = *u.UpdatesCheck
+	}
+	setString(&c.Theme, u.Theme)
+}
+
+func (c *Config) applyProvider(path string, u User, src Sources) error {
+	names := make([]string, 0, len(src.Providers))
+	for name := range src.Providers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range sortedKeys(u.Providers) {
+		if _, ok := src.Providers[name]; !ok {
+			return userError(path, "unknown table [provider.%s]: this Zest has no provider named %q%s", name, name, knownList(name, names))
+		}
+	}
+	decode, ok := src.Providers[c.Provider]
+	if !ok {
+		return userError(path, "provider.name %q is not a provider this Zest has%s", c.Provider, knownList(c.Provider, names))
+	}
+	for _, name := range sortedKeys(u.Providers) {
+		if name == c.Provider {
+			continue
+		}
+		if _, err := src.Providers[name](u.Providers[name]); err != nil {
+			return userError(path, "%v", err)
+		}
+	}
+	settings, err := decode(u.Providers[c.Provider])
+	if err != nil {
+		return userError(path, "%v", err)
+	}
+	if settings.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, settings.KeySource) {
+		return userError(path, "provider.%s.key_source must be one of %s, got %q", c.Provider, quotedList(src.KeySources), settings.KeySource)
+	}
+	setString(&c.APIKeyEnv, settings.APIKeyEnv)
+	c.KeySource = settings.KeySource
+	c.Effort = settings.Effort
+	if settings.BaseURL != "" {
+		c.BaseURL = settings.BaseURL
+		c.BaseURLFrom = BaseURLFromFile
+	}
+	return nil
+}
+
+func knownList(name string, names []string) string {
+	for _, n := range names {
+		if strings.EqualFold(n, name) {
+			return fmt.Sprintf("; names are case-sensitive: did you mean %q?", n)
+		}
+	}
+	return "; it has " + quotedList(names)
+}
+
+func quotedList(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = fmt.Sprintf("%q", s)
+	}
+	switch len(quoted) {
+	case 0:
+		return "none"
+	case 1:
+		return quoted[0]
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + " and " + quoted[len(quoted)-1]
+}
+
+func setString(dst *string, v string) {
+	if v != "" {
+		*dst = v
+	}
+}
+
+func setInt(dst *int, v int) {
+	if v != 0 {
+		*dst = v
+	}
 }
 
 func resolvePaths(getenv func(string) string, goos string) (Paths, error) {

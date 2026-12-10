@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
@@ -109,20 +110,28 @@ var reloadKeys = map[string]reloadKey{
 	"BaseURL":            {"provider.anthropic.base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
+	"KeySource":          {"provider.anthropic.key_source", afterRestart},
+	"BaseURLFrom":        {"provider.anthropic.base_url", afterRestart},
+	"Effort":             {"provider.anthropic.effort", afterRestart},
+	"ShellRunner":        {"shell.runner", afterRestart},
+	"Compaction":         {"context.compaction", afterRestart},
+	"IsolateImage":       {"isolate.image", afterRestart},
+	"UpdatesCheck":       {"updates.check", afterRestart},
 }
 
 var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}
 
 type reloader struct {
-	sessions  *uiSessions
-	allowlist *userConfig
-	themes    themeFiles
-	flagModel string
-	fileModel string
+	sessions   *uiSessions
+	allowlist  *userConfig
+	themes     themeFiles
+	configFile string
+	flagModel  string
+	fileModel  string
 }
 
 func (r *reloader) reload() (tui.Reloaded, error) {
-	fresh, err := configs.Load(os.Getenv)
+	fresh, err := loadConfig(r.configFile)
 	if err != nil {
 		if ue, ok := errors.AsType[*configs.UserConfigError](err); ok {
 			return tui.Reloaded{}, &tui.FileError{What: "config", Path: ue.Path, Problem: ue.Problem}
@@ -187,7 +196,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 			out.NextRequest = append(out.NextRequest, k.key)
 		case k.when == fromNextSession:
 			out.NextSession = append(out.NextSession, k.key)
-		default:
+		case !slices.Contains(out.Restart, k.key):
 			out.Restart = append(out.Restart, k.key)
 		}
 	}

@@ -1,6 +1,6 @@
 # Container isolation (`--isolate`)
 
-With `--isolate`, Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06). Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`.
+With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06). Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`.
 
 **A command can still change or delete any file in the project, and Zest has no undo** (D-47). Commit or stash your work before you start an isolated session, and review what changed (`git status`, `git diff`) before you run any of the project's own scripts outside the container.
 
@@ -57,10 +57,11 @@ docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5
 
 It is an official Debian 13 image with `bash`, `git`, `curl`, `make`, a C compiler and common development headers, but no language toolchain such as Go, Node.js or Python packages. It is large (several hundred MB), and the first isolated start pulls it.
 
-Until the config file's `isolate.image` key exists, choose another image with the `ZEST_ISOLATE_IMAGE` environment variable:
+Choose another image with `isolate.image` in the [config file](config.md). It must be an image reference such as `name`, `name:tag`, `registry.example.com:5000/team/name:tag` or `name@sha256:<digest>`; anything else, a reference starting with a dash included, stops Zest with exit code 2:
 
-```sh
-ZEST_ISOLATE_IMAGE=golang:1.27.5-bookworm zest --isolate
+```toml
+[isolate]
+image = "golang:1.27.5-bookworm"
 ```
 
 The image needs `bash`. Alpine-based images don't have it unless you add it.
@@ -78,8 +79,14 @@ RUN go mod download
 
 ```sh
 docker build -t myproject-dev .
-ZEST_ISOLATE_IMAGE=myproject-dev zest --isolate
 ```
+
+```toml
+[isolate]
+image = "myproject-dev"
+```
+
+`--config <path>` points Zest at another config file, so one file per project image works too: `zest --config ~/zest-myproject.toml --isolate`.
 
 Commands run as your user ID, not as the image's user (except on rootless Docker, where they run as the container's root), so anything they write outside the project, such as a module cache, must be writable by any user or live under `/tmp`. For Go, `GOMODCACHE` in the image's `ENV` pointing at a world-readable folder lets builds read the cached modules; `GOCACHE=/tmp/go-build` keeps the build cache writable. Pin the image by digest if you want every session to use the same one.
 

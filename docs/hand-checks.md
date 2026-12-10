@@ -94,7 +94,7 @@ These cover what `proctor/specs/isolation.yaml` can't: it runs on one machine wi
 
 Podman isn't installed where the specs run, so its paths were built from its documentation only.
 
-- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor/specs/isolation.yaml` by hand (`zest --print --isolate` with `ZEST_ISOLATE_IMAGE=debian:bookworm-slim`); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
+- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor/specs/isolation.yaml` by hand (`zest --print --isolate` with `[isolate] image = "debian:bookworm-slim"` in the config file); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
 - Expected: the startup line names Podman; files the command creates belong to you; `.git` folders found at startup are read-only; no network; no API key in `env`; Ctrl+C leaves no container (`podman ps -a --filter label=zest.call`).
 
 ### HC-16: A filesystem mounted beneath the project, on Linux (ISO-02)
@@ -150,6 +150,15 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256
 
 - Steps: in a terminal with a light background and one with a dark background, both with true color, open `zest` with no `ui.theme`; then with `ui.theme` naming a theme file whose `appearance` is `light`; then run `/theme default`, `/theme <file theme>` and `/reload` after editing the theme file's colors; repeat once with `NO_COLOR=1`.
 - Expected: with no theme, the light terminal gets the default's light variant and the dark one its dark variant; a theme file's colors are the same on both backgrounds, in the exact `#RRGGBB` values (true color, not the nearest 256-color one); each switch recolors the input box and status line at once and every line drawn after it, while earlier lines keep their colors; with `NO_COLOR=1` nothing is colored and every kind of line is still told apart by its glyph or label.
+
+## Config file checks
+
+`proctor/specs/config.yaml` drives `--config` only through `--print` and `zest config`; the interactive allowlist writes that follow the file it names are checked by hand.
+
+### HC-24: "Always allow" and accepted edits with `--config` (PRM-05, PRM-09, CLI-01)
+
+- Steps: in a scratch project, create `~/zest-alt.toml` holding `schema_version = 1`. Start `zest --config ~/zest-alt.toml`, ask the model to run `ls`, answer `a` then `y` at the prompt. Then copy the file into the project as `alt.toml`, start `zest --config ./alt.toml --accept-edits`, and ask the model to edit `alt.toml`.
+- Expected: the `ls` entry is added to `~/zest-alt.toml` (the prompt names that file), and Zest's default `config.toml` is unchanged or still absent; `zest --config ~/zest-alt.toml config show` lists the entry. The edit of `./alt.toml` asks for approval even under `--accept-edits`, like Zest's own config folder.
 
 ## Results
 

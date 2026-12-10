@@ -77,4 +77,4 @@ Strings are written with every control character, DEL and non-ASCII character as
 
 ## Retention
 
-With `ZEST_SESSIONS_RETENTION_DAYS` set to a whole number of days (until M5's config file adds `sessions.retention_days`), Zest deletes at startup, after it opens its own session, every session whose last record is older than that, except the session it opened, one whose lock is held and one it can't read. It logs each ID it deletes.
+With `sessions.retention_days` set to a whole number of days in the [config file](config.md), Zest deletes at startup, after it opens its own session, every session whose last record is older than that, except the session it opened, one whose lock is held and one it can't read. It logs each ID it deletes.

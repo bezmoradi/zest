@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
+	"strings"
+	"time"
+	"unicode"
 
 	toml "github.com/pelletier/go-toml/v2"
 
@@ -21,19 +26,52 @@ const (
 	maxUserFileBytes   = 1 << 20
 	newUserFileMode    = 0o600
 	maxCompactAtTokens = 100_000_000
+	MaxOutputTokens    = 1_000_000
+	MaxTurns           = 10_000
+	MaxToolCalls       = 10_000
+	MaxRunCostUSD      = 10_000
+	MaxTimeoutSeconds  = 86_400
+	MinOutputBytes     = 1024
+	MaxOutputBytes     = 1 << 20
+	MaxRetentionDays   = 100_000
+	maxModelBytes      = 256
+	maxExecutableBytes = 4096
+	maxImageBytes      = 512
 )
 
 type User struct {
-	Allow           []permission.Entry
-	CompactAtTokens int
-	Theme           string
+	Allow              []permission.Entry
+	CompactAtTokens    int
+	Theme              string
+	Found              bool
+	Model              string
+	MaxOutputTokens    int
+	Provider           string
+	Providers          map[string]map[string]any
+	MaxTurns           int
+	MaxToolCalls       int
+	MaxRunCostMicroUSD *int64
+	Shell              string
+	ShellRunner        string
+	ShellTimeout       time.Duration
+	MaxOutputBytes     int
+	Compaction         string
+	RetentionDays      int
+	IsolateImage       string
+	UpdatesCheck       *bool
+	Ignored            []string
 }
 
 func (u User) Allowlist() permission.Allowlist {
 	return permission.Allowlist{Entries: append([]permission.Entry(nil), u.Allow...)}
 }
 
-func (p Paths) UserConfig() string { return filepath.Join(p.Config, UserFileName) }
+func (p Paths) UserConfig() string {
+	if p.File != "" {
+		return p.File
+	}
+	return filepath.Join(p.Config, UserFileName)
+}
 
 type UserConfigError struct {
 	Path    string
@@ -48,15 +86,29 @@ func userError(path, format string, args ...any) error {
 	return &UserConfigError{Path: path, Problem: fmt.Sprintf(format, args...)}
 }
 
+var removedKeys = map[string]string{}
+
 func LoadUser(path string) (User, error) {
+	return loadUserFile(path, false)
+}
+
+func loadUserFile(path string, required bool) (User, error) {
 	data, err := readUserFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) && !required {
 		return User{}, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return User{}, userError(path, "there is no such file (given with --config)")
 	}
 	if err != nil {
 		return User{}, userError(path, "%v", err)
 	}
-	return DecodeUser(path, data)
+	user, err := DecodeUser(path, data)
+	if err != nil {
+		return User{}, err
+	}
+	user.Found = true
+	return user, nil
 }
 
 func readUserFile(path string) ([]byte, error) {
@@ -102,102 +154,353 @@ func decodeDoc(path string, data []byte) (map[string]any, error) {
 	return doc, nil
 }
 
+type userDecoder struct {
+	path string
+	user User
+}
+
 func validateUser(path string, doc map[string]any) (User, error) {
 	if len(doc) == 0 {
 		return User{}, nil
 	}
-	if key, ok := unknownKey(doc, "schema_version", "context", "permissions", "ui"); ok {
-		return User{}, userError(path, "unknown key %q; this version of Zest accepts only schema_version, [context] compact_at_tokens, [permissions] allow and [ui] theme", key)
+	d := &userDecoder{path: path}
+	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui"); err != nil {
+		return User{}, err
 	}
 	version, ok := doc["schema_version"]
 	if !ok {
 		return User{}, userError(path, "schema_version is missing; set schema_version = %d", UserSchemaVersion)
 	}
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
-		return User{}, userError(path, "schema_version must be %d, got %v", UserSchemaVersion, version)
+		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
 	}
-	compactAt, err := decodeContext(path, doc)
-	if err != nil {
-		return User{}, err
-	}
-	theme, err := decodeUI(path, doc)
-	if err != nil {
-		return User{}, err
-	}
-	raw, ok := doc["permissions"]
-	if !ok {
-		return User{CompactAtTokens: compactAt, Theme: theme}, nil
-	}
-	perms, ok := raw.(map[string]any)
-	if !ok {
-		return User{}, userError(path, "permissions must be a table")
-	}
-	if key, ok := unknownKey(perms, "allow"); ok {
-		return User{}, userError(path, "unknown key %q in [permissions]; only allow is accepted", key)
-	}
-	rawAllow, ok := perms["allow"]
-	if !ok {
-		return User{CompactAtTokens: compactAt, Theme: theme}, nil
-	}
-	list, ok := rawAllow.([]any)
-	if !ok {
-		return User{}, userError(path, "permissions.allow must be an array of entries")
-	}
-	user := User{Allow: make([]permission.Entry, 0, len(list)), CompactAtTokens: compactAt, Theme: theme}
-	for i, item := range list {
-		entry, err := decodeEntry(item)
-		if err != nil {
-			return User{}, userError(path, "permissions.allow entry %d: %v", i+1, err)
+	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui} {
+		if err := step(doc); err != nil {
+			return User{}, err
 		}
-		user.Allow = append(user.Allow, entry)
 	}
-	return user, nil
+	return d.user, nil
 }
 
-func decodeContext(path string, doc map[string]any) (int, error) {
-	raw, ok := doc["context"]
+func (d *userDecoder) err(format string, args ...any) error {
+	return userError(d.path, format, args...)
+}
+
+func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...string) error {
+	for _, k := range sortedKeys(table) {
+		if slices.Contains(allowed, k) {
+			continue
+		}
+		full := join(prefix, k)
+		if _, ok := removedKeys[full]; ok {
+			d.user.Ignored = append(d.user.Ignored, full)
+			continue
+		}
+		where := ""
+		if prefix != "" {
+			where = " in [" + prefix + "]"
+		}
+		for _, a := range allowed {
+			if strings.EqualFold(a, k) {
+				return d.err("unknown key %q%s; keys are case-sensitive: did you mean %q?", k, where, a)
+			}
+		}
+		return d.err("unknown key %q%s; it takes %s", k, where, plainList(allowed))
+	}
+	return nil
+}
+
+func (d *userDecoder) table(doc map[string]any, name string, allowed ...string) (map[string]any, error) {
+	raw, ok := doc[name]
 	if !ok {
-		return 0, nil
+		return nil, nil
 	}
 	table, ok := raw.(map[string]any)
 	if !ok {
-		return 0, userError(path, "context must be a table")
+		return nil, d.err("%s must be a table, such as [%s]", name, name)
 	}
-	if key, ok := unknownKey(table, "compact_at_tokens"); ok {
-		return 0, userError(path, "unknown key %q in [context]; only compact_at_tokens is accepted", key)
+	if err := d.keys(name, table, allowed...); err != nil {
+		return nil, err
 	}
-	value, ok := table["compact_at_tokens"]
+	return table, nil
+}
+
+func (d *userDecoder) whole(table map[string]any, key string, min, max int64, unit string) (int, error) {
+	raw, ok := table[key]
 	if !ok {
 		return 0, nil
 	}
-	n, isInt := value.(int64)
-	if !isInt || n < MinCompactAtTokens || n > maxCompactAtTokens {
-		return 0, userError(path, "context.compact_at_tokens must be a whole number of tokens from %d to %d, got %v", MinCompactAtTokens, maxCompactAtTokens, value)
+	n, isInt := raw.(int64)
+	if !isInt || n < min || n > max {
+		return 0, d.err("%s must be a whole number of %s from %d to %d, got %s", key, unit, min, max, show(raw))
 	}
 	return int(n), nil
 }
 
-func decodeUI(path string, doc map[string]any) (string, error) {
-	raw, ok := doc["ui"]
+func (d *userDecoder) text(table map[string]any, key string) (string, bool, error) {
+	raw, ok := table[key]
 	if !ok {
-		return "", nil
+		return "", false, nil
+	}
+	s, isString := raw.(string)
+	if !isString {
+		return "", false, d.err("%s must be a string, got %s", key, show(raw))
+	}
+	return s, true, nil
+}
+
+func (d *userDecoder) choice(table map[string]any, key string, choices ...string) (string, error) {
+	s, ok, err := d.text(table, key)
+	if err != nil || !ok {
+		return "", err
+	}
+	if !slices.Contains(choices, s) {
+		return "", d.err("%s must be %s, got %q", key, orList(choices), s)
+	}
+	return s, nil
+}
+
+func (d *userDecoder) model(doc map[string]any) error {
+	t, err := d.table(doc, "model", "id", "max_output_tokens")
+	if err != nil || t == nil {
+		return err
+	}
+	id, ok, err := d.text(t, "id")
+	if err != nil {
+		return prefixed(err, "model.")
+	}
+	if ok {
+		if problem := modelProblem(id); problem != "" {
+			return d.err("model.id %s, got %q", problem, id)
+		}
+		d.user.Model = id
+	}
+	n, err := d.whole(t, "max_output_tokens", 1, MaxOutputTokens, "tokens")
+	if err != nil {
+		return prefixed(err, "model.")
+	}
+	d.user.MaxOutputTokens = n
+	return nil
+}
+
+func modelProblem(id string) string {
+	if id == "" {
+		return "must not be empty"
+	}
+	if len(id) > maxModelBytes {
+		return fmt.Sprintf("must be at most %d bytes", maxModelBytes)
+	}
+	for _, r := range id {
+		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
+			return "must have no spaces or control characters"
+		}
+	}
+	return ""
+}
+
+func (d *userDecoder) provider(doc map[string]any) error {
+	raw, ok := doc["provider"]
+	if !ok {
+		return nil
 	}
 	table, ok := raw.(map[string]any)
 	if !ok {
-		return "", userError(path, "ui must be a table")
+		return d.err("provider must be a table, such as [provider]")
 	}
-	if key, ok := unknownKey(table, "theme"); ok {
-		return "", userError(path, "unknown key %q in [ui]; only theme is accepted", key)
+	for _, k := range sortedKeys(table) {
+		if k == "name" {
+			name, _, err := d.text(table, "name")
+			if err != nil {
+				return prefixed(err, "provider.")
+			}
+			if name == "" {
+				return d.err("provider.name must not be empty")
+			}
+			d.user.Provider = name
+			continue
+		}
+		sub, isTable := table[k].(map[string]any)
+		if !isTable {
+			if strings.EqualFold(k, "name") {
+				return d.err("unknown key %q in [provider]; keys are case-sensitive: did you mean \"name\"?", k)
+			}
+			return d.err("unknown key %q in [provider]; it takes name and a [provider.<name>] table per provider", k)
+		}
+		if d.user.Providers == nil {
+			d.user.Providers = map[string]map[string]any{}
+		}
+		d.user.Providers[k] = sub
 	}
-	value, ok := table["theme"]
+	return nil
+}
+
+func (d *userDecoder) agent(doc map[string]any) error {
+	t, err := d.table(doc, "agent", "max_turns", "max_tool_calls", "max_run_cost_usd")
+	if err != nil || t == nil {
+		return err
+	}
+	if d.user.MaxTurns, err = d.whole(t, "max_turns", 1, MaxTurns, "model replies"); err != nil {
+		return prefixed(err, "agent.")
+	}
+	if d.user.MaxToolCalls, err = d.whole(t, "max_tool_calls", 1, MaxToolCalls, "tool calls"); err != nil {
+		return prefixed(err, "agent.")
+	}
+	raw, ok := t["max_run_cost_usd"]
 	if !ok {
-		return "", nil
+		return nil
+	}
+	var usd float64
+	switch v := raw.(type) {
+	case int64:
+		usd = float64(v)
+	case float64:
+		usd = v
+	default:
+		usd = math.NaN()
+	}
+	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
+		return d.err("agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to %d, got %s", MaxRunCostUSD, show(raw))
+	}
+	micro := int64(math.Round(usd * microUSDPerUSD))
+	d.user.MaxRunCostMicroUSD = &micro
+	return nil
+}
+
+func (d *userDecoder) shell(doc map[string]any) error {
+	t, err := d.table(doc, "shell", "executable", "runner", "timeout_seconds", "max_output_bytes")
+	if err != nil || t == nil {
+		return err
+	}
+	exe, ok, err := d.text(t, "executable")
+	if err != nil {
+		return prefixed(err, "shell.")
+	}
+	if ok {
+		if exe == "" || len(exe) > maxExecutableBytes || strings.ContainsFunc(exe, unicode.IsControl) {
+			return d.err("shell.executable must be a program name or path of 1 to %d bytes with no control characters, got %q", maxExecutableBytes, exe)
+		}
+		d.user.Shell = exe
+	}
+	if d.user.ShellRunner, err = d.choice(t, "runner", RunnerLocal, RunnerContainer); err != nil {
+		return prefixed(err, "shell.")
+	}
+	seconds, err := d.whole(t, "timeout_seconds", 1, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return prefixed(err, "shell.")
+	}
+	d.user.ShellTimeout = time.Duration(seconds) * time.Second
+	if d.user.MaxOutputBytes, err = d.whole(t, "max_output_bytes", MinOutputBytes, MaxOutputBytes, "bytes"); err != nil {
+		return prefixed(err, "shell.")
+	}
+	return nil
+}
+
+func (d *userDecoder) context(doc map[string]any) error {
+	t, err := d.table(doc, "context", "compaction", "compact_at_tokens")
+	if err != nil || t == nil {
+		return err
+	}
+	if d.user.Compaction, err = d.choice(t, "compaction", CompactionAuto, CompactionOff); err != nil {
+		return prefixed(err, "context.")
+	}
+	if d.user.CompactAtTokens, err = d.whole(t, "compact_at_tokens", MinCompactAtTokens, maxCompactAtTokens, "tokens"); err != nil {
+		return prefixed(err, "context.")
+	}
+	return nil
+}
+
+func (d *userDecoder) sessions(doc map[string]any) error {
+	t, err := d.table(doc, "sessions", "retention_days")
+	if err != nil || t == nil {
+		return err
+	}
+	if d.user.RetentionDays, err = d.whole(t, "retention_days", 1, MaxRetentionDays, "days"); err != nil {
+		return prefixed(err, "sessions.")
+	}
+	return nil
+}
+
+var imageReference = regexp.MustCompile(`^(?:(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*(?::[0-9]+)?/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@[A-Za-z][A-Za-z0-9]*(?:[-_+.][A-Za-z][A-Za-z0-9]*)*:[0-9a-fA-F]{32,})?$`)
+
+func ValidImage(ref string) bool {
+	return len(ref) <= maxImageBytes && imageReference.MatchString(ref)
+}
+
+func (d *userDecoder) isolate(doc map[string]any) error {
+	t, err := d.table(doc, "isolate", "image")
+	if err != nil || t == nil {
+		return err
+	}
+	image, ok, err := d.text(t, "image")
+	if err != nil {
+		return prefixed(err, "isolate.")
+	}
+	if !ok {
+		return nil
+	}
+	if !ValidImage(image) {
+		return d.err("isolate.image must be a container image reference such as debian:bookworm-slim or registry.example.com/team/dev@sha256:<digest>, got %q", image)
+	}
+	d.user.IsolateImage = image
+	return nil
+}
+
+func (d *userDecoder) permissions(doc map[string]any) error {
+	t, err := d.table(doc, "permissions", "allow")
+	if err != nil || t == nil {
+		return err
+	}
+	rawAllow, ok := t["allow"]
+	if !ok {
+		return nil
+	}
+	list, ok := rawAllow.([]any)
+	if !ok {
+		return d.err("permissions.allow must be an array of entries")
+	}
+	d.user.Allow = make([]permission.Entry, 0, len(list))
+	for i, item := range list {
+		entry, err := decodeEntry(item)
+		if err != nil {
+			return d.err("permissions.allow entry %d: %v", i+1, err)
+		}
+		d.user.Allow = append(d.user.Allow, entry)
+	}
+	return nil
+}
+
+func (d *userDecoder) updates(doc map[string]any) error {
+	t, err := d.table(doc, "updates", "check")
+	if err != nil || t == nil {
+		return err
+	}
+	raw, ok := t["check"]
+	if !ok {
+		return nil
+	}
+	check, isBool := raw.(bool)
+	if !isBool {
+		return d.err("updates.check must be true or false, got %s", show(raw))
+	}
+	d.user.UpdatesCheck = &check
+	return nil
+}
+
+func (d *userDecoder) ui(doc map[string]any) error {
+	t, err := d.table(doc, "ui", "theme")
+	if err != nil || t == nil {
+		return err
+	}
+	value, ok := t["theme"]
+	if !ok {
+		return nil
 	}
 	name, isString := value.(string)
 	if !isString || !ValidThemeName(name) {
-		return "", userError(path, "ui.theme must be a theme name of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit, got %v", value)
+		return d.err("ui.theme must be a theme name of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit, got %s", show(value))
 	}
-	return name, nil
+	d.user.Theme = name
+	return nil
 }
 
 func ValidThemeName(name string) bool {
@@ -212,13 +515,75 @@ func ValidThemeName(name string) bool {
 	return true
 }
 
-func unknownKey(table map[string]any, allowed ...string) (string, bool) {
+func prefixed(err error, prefix string) error {
+	if ue, ok := errors.AsType[*UserConfigError](err); ok {
+		return &UserConfigError{Path: ue.Path, Problem: prefix + ue.Problem}
+	}
+	return err
+}
+
+func show(v any) string {
+	switch x := v.(type) {
+	case string:
+		return fmt.Sprintf("%q", x)
+	case float64:
+		if math.IsNaN(x) {
+			return "nan"
+		}
+		if math.IsInf(x, 0) {
+			if x > 0 {
+				return "inf"
+			}
+			return "-inf"
+		}
+		return fmt.Sprintf("%v", x)
+	case map[string]any:
+		return "a table"
+	case []any:
+		return "an array"
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+func join(prefix, key string) string {
+	if prefix == "" {
+		return key
+	}
+	return prefix + "." + key
+}
+
+func plainList(items []string) string {
+	switch len(items) {
+	case 0:
+		return "nothing"
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}
+
+func orList(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = fmt.Sprintf("%q", s)
+	}
+	if len(quoted) < 2 {
+		return strings.Join(quoted, "")
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + " or " + quoted[len(quoted)-1]
+}
+
+func sortedKeys[V any](table map[string]V) []string {
 	keys := make([]string, 0, len(table))
 	for k := range table {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	for _, k := range keys {
+	return keys
+}
+
+func unknownKey(table map[string]any, allowed ...string) (string, bool) {
+	for _, k := range sortedKeys(table) {
 		if !slices.Contains(allowed, k) {
 			return k, true
 		}

@@ -24,7 +24,7 @@ func newEditTool(root string, sanitizer contracts.Sanitizer, paths configs.Paths
 
 func zestFolders(paths configs.Paths) []string {
 	var dirs []string
-	for _, dir := range []string{paths.Config, paths.State} {
+	for _, dir := range []string{paths.Config, paths.State, paths.File} {
 		if dir == "" {
 			continue
 		}

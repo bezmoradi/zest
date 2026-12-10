@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/releases/github"
 	"github.com/bezmoradi/zest/internal/adapters/releases/stampfile"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -46,11 +45,11 @@ func releaseCheckEnabled(getenv func(string) string) bool {
 	return true
 }
 
-func startReleaseCheck(ctx context.Context, getenv func(string) string, enabled bool) *releaseCheck {
+func startReleaseCheck(ctx context.Context, getenv func(string) string, configFile string, enabled bool) *releaseCheck {
 	check := &releaseCheck{done: make(chan struct{})}
 	current, ok := releasedomain.ParseVersion(VERSION)
-	cfg, err := configs.Load(getenv)
-	settings := releasedomain.Settings{Enabled: enabled && releaseCheckEnabled(getenv), Interactive: true}
+	cfg, err := loadConfig(configFile)
+	settings := releasedomain.Settings{Enabled: enabled && err == nil && cfg.UpdatesCheck && releaseCheckEnabled(getenv), Interactive: true}
 	if !ok || err != nil || !settings.Allowed() {
 		check.cancel = func() {}
 		close(check.done)
@@ -121,11 +120,11 @@ func (c *releaseCheck) finish(stderr io.Writer, exitCode *int) {
 	}
 }
 
-func releaseCheckForInteractive(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, exitCode *int) func() {
+func releaseCheckForInteractive(ctx context.Context, configFile string, stdin io.Reader, stdout, stderr io.Writer, exitCode *int) func() {
 	if !isTerminal(stdin) || !isTerminalWriter(stdout) {
 		return func() {}
 	}
-	check := startReleaseCheck(ctx, os.Getenv, true)
+	check := startReleaseCheck(ctx, os.Getenv, configFile, true)
 	return func() { check.finish(stderr, exitCode) }
 }
 

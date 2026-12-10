@@ -25,7 +25,14 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 
 func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
 	registry := providers.NewRegistry()
-	adapter, err := anthropic.New(anthropic.Config{BaseURL: cfg.BaseURL, Keys: keys, Logger: logger, CompactAt: cfg.CompactAtTokens})
+	adapter, err := anthropic.New(anthropic.Config{
+		BaseURL:        cfg.BaseURL,
+		Keys:           keys,
+		Logger:         logger,
+		Effort:         cfg.Effort,
+		CompactAt:      cfg.CompactAtTokens,
+		AutoCompactOff: !cfg.AutoCompaction(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -39,5 +46,9 @@ func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, 
 	if cfg.BaseURL == configs.DefaultBaseURL {
 		return "", false
 	}
-	return fmt.Sprintf("using the API endpoint %s (from ANTHROPIC_BASE_URL)", sanitizer.Reveal(cfg.BaseURL)), true
+	source := configs.BaseURLEnv
+	if cfg.BaseURLFrom == configs.BaseURLFromFile {
+		source = "the config file"
+	}
+	return fmt.Sprintf("using the API endpoint %s (from %s)", sanitizer.Reveal(cfg.BaseURL), source), true
 }

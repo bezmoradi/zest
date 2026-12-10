@@ -36,6 +36,7 @@ type Config struct {
 	IdleTimeout    time.Duration
 	RequestTimeout time.Duration
 	CompactAt      int
+	AutoCompactOff bool
 }
 
 type Adapter struct {
@@ -47,6 +48,7 @@ type Adapter struct {
 	idleTimeout    time.Duration
 	requestTimeout time.Duration
 	compactAt      int
+	autoOff        bool
 	compactionOff  atomic.Bool
 }
 
@@ -85,6 +87,7 @@ func New(cfg Config) (*Adapter, error) {
 		idleTimeout:    cfg.IdleTimeout,
 		requestTimeout: cfg.RequestTimeout,
 		compactAt:      cfg.CompactAt,
+		autoOff:        cfg.AutoCompactOff,
 	}
 	if a.idleTimeout == 0 {
 		a.idleTimeout = DefaultIdleTimeout

@@ -6,10 +6,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 type options struct {
+	config string
 	print  bool
 	yes    bool
 	output string
@@ -34,7 +36,15 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if f := cmd.Flag("config"); f != nil && f.Changed && opts.config == "" {
+				*exitCode = agentdomain.ExitUsage
+				return usageError{"--config needs the path of a config file"}
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.isolateSet = cmd.Flags().Changed("isolate")
 			if cmd.Flags().Changed("resume") && opts.resume == "" {
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--resume needs a session ID; zest sessions list shows them"}
@@ -56,7 +66,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 						return err
 					}
 				}
-				defer releaseCheckForInteractive(cmd.Context(), stdin, stdout, stderr, exitCode)()
+				defer releaseCheckForInteractive(cmd.Context(), opts.config, stdin, stdout, stderr, exitCode)()
 				code, err := runInteractive(cmd.Context(), opts, prompt, stdin, stdout, stderr, kills)
 				*exitCode = code
 				return err
@@ -74,6 +84,9 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	root.PersistentFlags().StringVar(&opts.config, "config", "", "use this config file instead of config.toml in Zest's config folder")
+	load := func() (configs.Config, error) { return loadConfig(opts.config) }
+	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
 	flags.BoolVar(&opts.yes, "yes", false, "approve every tool call for this invocation (the model can then run any command as you)")
@@ -85,8 +98,9 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	addEvalOffFlag(flags, &opts.evalOff)
 	root.AddCommand(newVersionCommand())
-	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode))
-	root.AddCommand(newKeyCommand(stdout, exitCode))
+	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))
+	root.AddCommand(newKeyCommand(stdout, exitCode, load))
+	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate))
 	return root
 }
 

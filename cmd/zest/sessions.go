@@ -4,17 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"text/tabwriter"
 
-	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 	"github.com/spf13/cobra"
 )
 
-func newSessionsCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
+func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sessions",
 		Short: "List or delete saved sessions",
@@ -28,7 +26,7 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command 
 		Short: "List saved sessions, the most recent first",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			return listSessions(stdout, stderr, exitCode)
+			return listSessions(stdout, stderr, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -36,14 +34,14 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command 
 		Short: "Delete a saved session",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return removeSession(args[0], stdout, stderr, exitCode)
+			return removeSession(args[0], stdout, stderr, exitCode, load)
 		},
 	})
 	return cmd
 }
 
-func sessionsStore(stderr io.Writer, exitCode *int) (sessionports.JournalStore, error) {
-	cfg, err := configs.Load(os.Getenv)
+func sessionsStore(stderr io.Writer, exitCode *int, load configLoader) (sessionports.JournalStore, error) {
+	cfg, err := load()
 	if err != nil {
 		return nil, err
 	}
@@ -55,8 +53,8 @@ func sessionsStore(stderr io.Writer, exitCode *int) (sessionports.JournalStore, 
 	return store, nil
 }
 
-func listSessions(stdout, stderr io.Writer, exitCode *int) error {
-	store, err := sessionsStore(stderr, exitCode)
+func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) error {
+	store, err := sessionsStore(stderr, exitCode, load)
 	if err != nil {
 		return err
 	}
@@ -90,11 +88,11 @@ func listSessions(stdout, stderr io.Writer, exitCode *int) error {
 	return nil
 }
 
-func removeSession(id string, stdout, stderr io.Writer, exitCode *int) error {
+func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	if !session.ValidSessionID(id) {
 		return usageError{fmt.Sprintf("%q is not a valid session ID", newSanitizer().Reveal(id))}
 	}
-	store, err := sessionsStore(stderr, exitCode)
+	store, err := sessionsStore(stderr, exitCode, load)
 	if err != nil {
 		return err
 	}

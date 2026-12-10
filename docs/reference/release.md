@@ -22,7 +22,7 @@ GitHub learns your IP address and that you run Zest.
 
 ## Turning it off
 
-- `updates.check = false` in `config.toml` turns it off, once the config file supports that key (M5). Until then the switch is a parameter of the wiring in `cmd/zest/release.go`.
+- `updates.check = false` in the [config file](config.md) turns it off.
 - It is also off whenever `CI` or `GITHUB_ACTIONS` is set to any non-empty value, as in gopamin.
 
 ## For tests

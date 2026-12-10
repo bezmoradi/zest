@@ -27,10 +27,11 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
 	resuming := opts.resume != "" || opts.cont
-	cfg, err := configs.Load(os.Getenv)
+	cfg, err := loadConfig(opts.config)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	opts.isolateOptions = opts.settle(cfg)
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
@@ -84,7 +85,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	approver := isolateApprover(opts.isolateOptions, newApprover(opts.yes, sanitizer))
+	approver := isolateApprover(opts.isolateOptions, newApprover(opts.yes, sanitizer, cfg))
 	if opts.yes {
 		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
 	}

@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
-	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
@@ -25,11 +24,11 @@ const (
 
 var errKeyInterrupted = errors.New("interrupted; nothing was stored")
 
-func newKeyCommand(stdout io.Writer, exitCode *int) *cobra.Command {
+func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's config folder, if that file exists, else from $ANTHROPIC_API_KEY.\nAny program running as you can read the key file, including a command you approve or one that --yes lets through.",
+		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's config folder, if that file exists, else from $ANTHROPIC_API_KEY; key_source in the config file makes it use only the source it names.\nAny program running as you can read the key file, including a command you approve or one that --yes lets through.",
 		Args:  noKeyArgs("zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -40,7 +39,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int) *cobra.Command {
 		Short: "Store the API key in Zest's key file, reading it from the terminal without echo",
 		Args:  noKeyArgs("zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return setKey(cmd.Context(), stdout, exitCode)
+			return setKey(cmd.Context(), stdout, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -48,7 +47,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int) *cobra.Command {
 		Short: "Say where the API key comes from",
 		Args:  noKeyArgs("zest key status takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return keyStatus(cmd.Context(), stdout, exitCode)
+			return keyStatus(cmd.Context(), stdout, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -56,7 +55,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int) *cobra.Command {
 		Short: "Delete Zest's key file",
 		Args:  noKeyArgs("zest key rm takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return removeKey(cmd.Context(), stdout, exitCode)
+			return removeKey(cmd.Context(), stdout, exitCode, load)
 		},
 	})
 	return cmd
@@ -71,8 +70,8 @@ func noKeyArgs(msg string) cobra.PositionalArgs {
 	}
 }
 
-func setKey(ctx context.Context, stdout io.Writer, exitCode *int) error {
-	cfg, err := configs.Load(os.Getenv)
+func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+	cfg, err := load()
 	if err != nil {
 		return err
 	}
@@ -155,8 +154,8 @@ func readHidden(ctx context.Context, tty *os.File) (string, error) {
 	}
 }
 
-func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int) error {
-	cfg, err := configs.Load(os.Getenv)
+func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+	cfg, err := load()
 	if err != nil {
 		return err
 	}
@@ -169,8 +168,8 @@ func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int) error {
 	return err
 }
 
-func removeKey(ctx context.Context, stdout io.Writer, exitCode *int) error {
-	cfg, err := configs.Load(os.Getenv)
+func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+	cfg, err := load()
 	if err != nil {
 		return err
 	}

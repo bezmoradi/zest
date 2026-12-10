@@ -24,7 +24,7 @@ type keySources struct {
 
 func newKeySources(cfg configs.Config) keySources {
 	return keySources{
-		configured: "",
+		configured: cfg.KeySource,
 		file:       file.New(cfg.Paths.Config),
 		env:        env.New(cfg.APIKeyEnv),
 	}

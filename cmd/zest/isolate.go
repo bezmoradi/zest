@@ -17,8 +17,6 @@ import (
 )
 
 const (
-	defaultIsolateImage = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
-	isolateImageEnv     = "ZEST_ISOLATE_IMAGE"
 	isolatedDetail      = "commands run in a container under --isolate"
 	isolateFlagUsage    = "run each bash command without asking, in a new Docker or Podman container that sees only this folder and has no network"
 	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and there is no undo, so commit or stash first."
@@ -26,14 +24,24 @@ const (
 )
 
 type isolateOptions struct {
-	isolate bool
+	isolate    bool
+	isolateSet bool
+	image      string
 }
 
-func isolateImage() string {
-	if image := os.Getenv(isolateImageEnv); image != "" {
-		return image
+func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
+	if !iso.isolateSet {
+		iso.isolate = cfg.ShellRunner == configs.RunnerContainer
 	}
-	return defaultIsolateImage
+	iso.image = cfg.IsolateImage
+	return iso
+}
+
+func (iso isolateOptions) isolateImage() string {
+	if iso.image != "" {
+		return iso.image
+	}
+	return configs.DefaultIsolateImage
 }
 
 func commandEnv(cfg configs.Config) []string {
@@ -50,7 +58,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		return shell{}, fmt.Errorf(isolateRefusal, fmt.Errorf("finding the shell that starts the container client: %w", err))
 	}
 	runner, err := container.Start(ctx, container.Config{
-		Image:       isolateImage(),
+		Image:       iso.isolateImage(),
 		SessionRoot: root,
 		Env:         commandEnv(cfg),
 		Host:        host,
@@ -77,7 +85,7 @@ func isolateNotices(iso isolateOptions) []string {
 	if !iso.isolate {
 		return nil
 	}
-	return []string{isolateNotice("Docker or Podman", isolateImage())}
+	return []string{isolateNotice("Docker or Podman", iso.isolateImage())}
 }
 
 func isolateInspector(iso isolateOptions, cfg configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {
