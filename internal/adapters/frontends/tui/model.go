@@ -1,0 +1,409 @@
+package tui
+
+import (
+	"context"
+	"image/color"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	approvalGuard   = 400 * time.Millisecond
+	quitWindow      = 2 * time.Second
+	hintDuration    = 4 * time.Second
+	frameInterval   = 150 * time.Millisecond
+	backgroundWait  = 250 * time.Millisecond
+	inputMaxHeight  = 8
+	inputMaxContent = 10_000
+	placeholder     = "Ask Zest to do something. /help lists commands"
+)
+
+type (
+	runDoneMsg struct{ end agentdomain.RunEnd }
+	sessionMsg struct {
+		session Session
+		err     error
+	}
+	printedMsg        struct{}
+	frameMsg          struct{ gen int }
+	backgroundTimeout struct{}
+	guardMsg          struct{ id uint64 }
+	hintMsg           struct{ gen int }
+	contextDoneMsg    struct{}
+	graceMsg          struct{}
+)
+
+type activeRun struct {
+	cancel   context.CancelFunc
+	done     chan struct{}
+	started  time.Time
+	stopping bool
+}
+
+type pendingApproval struct {
+	id    uint64
+	req   permission.ApprovalRequest
+	reply chan<- permission.Answer
+	shown time.Time
+	armed bool
+}
+
+type liveText struct {
+	stream contracts.SanitizerStream
+	text   strings.Builder
+}
+
+type model struct {
+	cfg     Config
+	start   StartFunc
+	parent  context.Context
+	session Session
+	next    string
+	home    string
+
+	width, height int
+	haveSize      bool
+	haveProfile   bool
+	haveColors    bool
+	ready         bool
+	dark          bool
+	convert       func(color.Color) color.Color
+	unstyled      bool
+	th            theme
+
+	input textarea.Model
+
+	queue    []func() string
+	printing bool
+
+	usage    conversation.Usage
+	run      *activeRun
+	live     *liveText
+	approval *pendingApproval
+	starting bool
+
+	hint     string
+	hintWarn bool
+	hintGen  int
+	quitArm  time.Time
+
+	frame    int
+	frameGen int
+
+	quitting     bool
+	quitAfterRun bool
+	exitCode     int
+}
+
+func newModel(ctx context.Context, cfg Config, start StartFunc, session Session) *model {
+	m := &model{
+		cfg:     cfg,
+		start:   start,
+		parent:  ctx,
+		session: session,
+		home:    homeDir(),
+		width:   80,
+		height:  24,
+		dark:    true,
+		convert: func(c color.Color) color.Color { return c },
+	}
+	m.th = newTheme(m.dark, m.convert)
+	m.input = newInput()
+	m.styleInput()
+	m.input.SetWidth(m.width)
+	return m
+}
+
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(home); err == nil {
+		return resolved
+	}
+	return home
+}
+
+func newInput() textarea.Model {
+	in := textarea.New()
+	in.Placeholder = placeholder
+	in.ShowLineNumbers = false
+	in.EndOfBufferCharacter = ' '
+	in.CharLimit = 0
+	in.MaxWidth = 0
+	in.MaxHeight = inputMaxHeight
+	in.MinHeight = 1
+	in.DynamicHeight = true
+	in.MaxContentHeight = inputMaxContent
+	in.KeyMap.InsertNewline.SetKeys("shift+enter", "alt+enter", "ctrl+j")
+	in.KeyMap.Paste.SetEnabled(false)
+	in.KeyMap.CopySelection.SetEnabled(false)
+	in.SetVirtualCursor(false)
+	in.SetHeight(1)
+	in.Focus()
+	return in
+}
+
+func (m *model) styleInput() {
+	s := textarea.Styles{}
+	s.Focused = textarea.StyleState{
+		Base:             m.th.plain,
+		Text:             m.th.plain,
+		LineNumber:       m.th.plain,
+		CursorLineNumber: m.th.plain,
+		CursorLine:       m.th.plain,
+		EndOfBuffer:      m.th.plain,
+		Placeholder:      m.th.muted,
+		Prompt:           m.th.plain,
+		Selection:        m.th.plain.Reverse(true),
+	}
+	s.Blurred = s.Focused
+	s.Blurred.Text = m.th.muted
+	s.Blurred.CursorLine = m.th.muted
+	s.Cursor = textarea.CursorStyle{Shape: tea.CursorBar, Blink: true}
+	m.input.SetStyles(s)
+	user := m.th.user
+	m.input.SetPromptFunc(2, func(info textarea.PromptInfo) string {
+		if info.LineNumber == 0 {
+			return user.Render(glyphUser) + " "
+		}
+		return "  "
+	})
+}
+
+func (m *model) Init() tea.Cmd {
+	return tea.Batch(
+		tea.RequestBackgroundColor,
+		tea.Tick(backgroundWait, func(time.Time) tea.Msg { return backgroundTimeout{} }),
+	)
+}
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := m.update(msg)
+	return m, tea.Batch(cmd, m.flush())
+}
+
+func (m *model) update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = max(msg.Width, 20), max(msg.Height, 8)
+		m.haveSize = true
+		m.input.SetWidth(m.width)
+		return m.checkReady()
+	case tea.ColorProfileMsg:
+		profile := msg.Profile
+		m.convert = profile.Convert
+		m.unstyled = profile.String() == "NoTTY"
+		m.haveProfile = true
+		m.restyle()
+		return m.checkReady()
+	case tea.BackgroundColorMsg:
+		if !m.haveColors {
+			m.dark = msg.IsDark()
+			m.haveColors = true
+			m.restyle()
+		}
+		return m.checkReady()
+	case backgroundTimeout:
+		m.haveColors = true
+		return m.checkReady()
+	case tea.KeyPressMsg:
+		return m.onKey(msg)
+	case tea.PasteMsg:
+		if m.approval != nil || m.quitting {
+			return nil
+		}
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return cmd
+	case eventMsg:
+		if m.quitting {
+			return nil
+		}
+		return m.onEvent(msg.ev)
+	case approvalMsg:
+		return m.onApproval(msg)
+	case approvalGoneMsg:
+		if m.approval != nil && m.approval.id == msg.id {
+			m.closeApproval()
+		}
+		return nil
+	case guardMsg:
+		if m.approval != nil && m.approval.id == msg.id {
+			m.approval.armed = true
+		}
+		return nil
+	case runDoneMsg:
+		return m.onRunDone()
+	case sessionMsg:
+		return m.onSession(msg)
+	case printedMsg:
+		m.printing = false
+		return nil
+	case frameMsg:
+		if msg.gen != m.frameGen || m.run == nil {
+			return nil
+		}
+		m.frame++
+		return m.nextFrame()
+	case hintMsg:
+		if msg.gen == m.hintGen {
+			m.hint = ""
+		}
+		return nil
+	case contextDoneMsg:
+		return m.onContextDone()
+	case graceMsg:
+		if m.run != nil && m.quitAfterRun {
+			m.cfg.Kill()
+			return m.quit(agentdomain.ExitInterrupted)
+		}
+		return nil
+	}
+	if m.approval == nil && !m.quitting {
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return cmd
+	}
+	return nil
+}
+
+func (m *model) restyle() {
+	m.th = newTheme(m.dark, m.convert)
+	m.styleInput()
+	m.input.SetWidth(m.width)
+}
+
+func (m *model) checkReady() tea.Cmd {
+	if m.ready || !m.haveSize || !m.haveProfile || !m.haveColors {
+		return nil
+	}
+	m.ready = true
+	m.commitHeader()
+	if strings.TrimSpace(m.cfg.Prompt) != "" {
+		return m.startRun(m.cfg.Prompt)
+	}
+	return nil
+}
+
+func (m *model) flush() tea.Cmd {
+	if m.printing {
+		return nil
+	}
+	if len(m.queue) == 0 || !m.ready {
+		if m.quitting {
+			return tea.Quit
+		}
+		return nil
+	}
+	blocks := make([]string, 0, len(m.queue))
+	for _, render := range m.queue {
+		if b := render(); b != "" {
+			blocks = append(blocks, b)
+		}
+	}
+	m.queue = nil
+	if len(blocks) == 0 {
+		return m.flush()
+	}
+	body := strings.Join(blocks, "\n")
+	if m.unstyled {
+		body = ansi.Strip(body)
+	}
+	m.printing = true
+	return tea.Sequence(tea.Println(body), func() tea.Msg { return printedMsg{} })
+}
+
+func (m *model) commit(render func() string) {
+	m.queue = append(m.queue, render)
+}
+
+func (m *model) setHint(text string, warn bool) tea.Cmd {
+	m.hint = text
+	m.hintWarn = warn
+	m.hintGen++
+	gen := m.hintGen
+	return tea.Tick(hintDuration, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
+}
+
+func (m *model) clearHint() {
+	m.hint = ""
+	m.hintGen++
+}
+
+func (m *model) quit(code int) tea.Cmd {
+	m.quitting = true
+	m.exitCode = code
+	m.input.Blur()
+	return nil
+}
+
+func (m *model) startRun(prompt string) tea.Cmd {
+	m.commitUser(prompt)
+	ctx, cancel := context.WithCancel(m.parent)
+	done := make(chan struct{})
+	m.run = &activeRun{cancel: cancel, done: done, started: time.Now()}
+	m.frameGen++
+	runner := m.session.Runner
+	run := func() tea.Msg {
+		defer close(done)
+		end := runner.Run(ctx, prompt)
+		cancel()
+		return runDoneMsg{end: end}
+	}
+	return tea.Batch(run, m.nextFrame())
+}
+
+func (m *model) nextFrame() tea.Cmd {
+	gen := m.frameGen
+	return tea.Tick(frameInterval, func(time.Time) tea.Msg { return frameMsg{gen: gen} })
+}
+
+func (m *model) stopRun() {
+	if m.run == nil || m.run.stopping {
+		return
+	}
+	m.run.stopping = true
+	m.run.cancel()
+}
+
+func (m *model) onRunDone() tea.Cmd {
+	m.commitInterrupted()
+	m.closeApproval()
+	if m.run != nil {
+		m.run.cancel()
+	}
+	m.run = nil
+	m.frameGen++
+	if m.quitAfterRun {
+		return m.quit(agentdomain.ExitInterrupted)
+	}
+	return nil
+}
+
+func (m *model) onContextDone() tea.Cmd {
+	if m.quitting {
+		return nil
+	}
+	if m.run == nil {
+		return m.quit(agentdomain.ExitSuccess)
+	}
+	m.quitAfterRun = true
+	m.stopRun()
+	if m.approval != nil {
+		m.answer(permission.ChoiceDeny)
+	}
+	return tea.Tick(shutdownGrace, func(time.Time) tea.Msg { return graceMsg{} })
+}

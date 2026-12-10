@@ -1,0 +1,154 @@
+package tui
+
+import (
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	hintRunActive = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintQuit      = "press Ctrl+C again to quit"
+	hintStarting  = "a new session is starting: wait a moment"
+)
+
+func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
+	if m.quitting {
+		return nil
+	}
+	if m.approval != nil {
+		return m.approvalKey(k)
+	}
+	stroke := k.Keystroke()
+	if stroke != "ctrl+c" {
+		m.quitArm = time.Time{}
+	}
+	switch stroke {
+	case "ctrl+c":
+		return m.interrupt()
+	case "ctrl+d":
+		if m.run == nil && !m.starting && m.input.Value() == "" {
+			return m.quit(agentdomain.ExitSuccess)
+		}
+	case "enter":
+		return m.submit()
+	}
+	if m.hint == hintQuit {
+		m.clearHint()
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(k)
+	return cmd
+}
+
+func (m *model) interrupt() tea.Cmd {
+	if m.run != nil {
+		if m.run.stopping {
+			m.cfg.Kill()
+			m.run.cancel()
+			m.commitInterrupted()
+			m.commitEnd(agentdomain.RunEnd{Reason: agentdomain.EndCancelled})
+			return m.quit(agentdomain.ExitInterrupted)
+		}
+		m.clearHint()
+		m.stopRun()
+		return nil
+	}
+	if m.input.Value() != "" {
+		m.input.Reset()
+		m.quitArm = time.Time{}
+		m.clearHint()
+		return nil
+	}
+	if !m.quitArm.IsZero() && time.Since(m.quitArm) <= quitWindow {
+		return m.quit(agentdomain.ExitSuccess)
+	}
+	m.quitArm = time.Now()
+	m.hint = hintQuit
+	m.hintWarn = true
+	m.hintGen++
+	gen := m.hintGen
+	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
+}
+
+func (m *model) submit() tea.Cmd {
+	text := m.input.Value()
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil
+	}
+	if m.run != nil {
+		return m.setHint(hintRunActive, true)
+	}
+	if m.starting {
+		return m.setHint(hintStarting, true)
+	}
+	if !m.ready {
+		return nil
+	}
+	m.input.Reset()
+	m.clearHint()
+	if strings.HasPrefix(trimmed, "/") {
+		return m.slash(trimmed)
+	}
+	return m.startRun(text)
+}
+
+func (m *model) onApproval(msg approvalMsg) tea.Cmd {
+	if m.approval != nil {
+		m.answer(permission.ChoiceDeny)
+	}
+	if m.run == nil || m.quitting || m.quitAfterRun {
+		msg.reply <- permission.Answer{Choice: permission.ChoiceDeny}
+		return nil
+	}
+	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
+	m.input.Blur()
+	id := msg.id
+	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+}
+
+func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
+	stroke := k.Keystroke()
+	if stroke == "ctrl+c" {
+		m.stopRun()
+		m.closeApproval()
+		return nil
+	}
+	if !m.approval.armed && time.Since(m.approval.shown) < approvalGuard {
+		return nil
+	}
+	m.approval.armed = true
+	switch stroke {
+	case "y", "shift+y", "enter":
+		m.answer(permission.ChoiceAllowOnce)
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+func (m *model) answer(choice permission.Choice) {
+	if m.approval == nil {
+		return
+	}
+	select {
+	case m.approval.reply <- permission.Answer{Choice: choice}:
+	default:
+	}
+	m.closeApproval()
+}
+
+func (m *model) closeApproval() {
+	if m.approval == nil {
+		return
+	}
+	m.approval = nil
+	if !m.quitting {
+		m.input.Focus()
+	}
+}

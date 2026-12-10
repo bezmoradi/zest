@@ -13,6 +13,17 @@ import (
 )
 
 func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+	provider, err := buildProvider(cfg, keys, logger)
+	if err != nil {
+		return nil, err
+	}
+	if text, ok := endpointNotice(cfg, sanitizer); ok {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", text)
+	}
+	return provider, nil
+}
+
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
 	registry := providers.NewRegistry()
 	adapter, err := anthropic.New(anthropic.Config{BaseURL: cfg.BaseURL, Keys: keys, Logger: logger})
 	if err != nil {
@@ -21,12 +32,12 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	if err := registry.Register(adapter); err != nil {
 		return nil, err
 	}
-	provider, err := registry.Lookup(cfg.Provider)
-	if err != nil {
-		return nil, err
+	return registry.Lookup(cfg.Provider)
+}
+
+func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, bool) {
+	if cfg.BaseURL == configs.DefaultBaseURL {
+		return "", false
 	}
-	if cfg.BaseURL != configs.DefaultBaseURL {
-		_, _ = fmt.Fprintf(stderr, "zest: using the API endpoint %s (from ANTHROPIC_BASE_URL)\n", sanitizer.Reveal(cfg.BaseURL))
-	}
-	return provider, nil
+	return fmt.Sprintf("using the API endpoint %s (from ANTHROPIC_BASE_URL)", sanitizer.Reveal(cfg.BaseURL)), true
 }

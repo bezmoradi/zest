@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 type options struct {
@@ -29,10 +31,21 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !opts.print {
-				if len(args) == 0 {
-					return cmd.Help()
+				if cmd.Flags().Changed("output") {
+					*exitCode = agentdomain.ExitUsage
+					return usageError{"--output works only with --print"}
 				}
-				return usageError{"the interactive session isn't built yet; run zest --print \"<prompt>\""}
+				prompt := ""
+				if len(args) > 0 {
+					var err error
+					if prompt, err = readPrompt(args, stdin); err != nil {
+						*exitCode = agentdomain.ExitUsage
+						return err
+					}
+				}
+				code, err := runInteractive(cmd.Context(), opts, prompt, stdin, stdout, stderr, kills)
+				*exitCode = code
+				return err
 			}
 			prompt, err := readPrompt(args, stdin)
 			if err != nil {
