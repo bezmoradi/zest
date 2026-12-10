@@ -71,6 +71,20 @@ until [ -s "$home/ca/ca.pem" ] && curl -fsS --noproxy '*' -o /dev/null --max-tim
 	sleep 0.5
 done
 
+compose up --detach --wait --wait-timeout 60 github-sim
+releases_port=$(compose port github-sim 8080 | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+[ -n "$releases_port" ] || fail "can't read the port Docker published for the GitHub simulator"
+releases="http://127.0.0.1:$releases_port"
+tries=0
+until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$releases/__proctor/routes" 2>/dev/null; do
+	tries=$((tries + 1))
+	if [ "$tries" -ge 30 ]; then
+		compose logs --no-color github-sim >&2 || true
+		fail "the GitHub simulator didn't answer on $releases within 15 s"
+	fi
+	sleep 0.5
+done
+
 compose up --detach --wait --wait-timeout 60 zest
 cid=$(compose ps -q zest)
 [ -n "$cid" ] || fail "the zest container didn't start"
@@ -84,8 +98,9 @@ environment: $(q "$name")
 drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
-    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: anthropic-sim }
+    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: anthropic-sim, ZEST_RELEASES_URL: "http://github-sim:8080/repos/bezmoradi/zest/releases/latest" }
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$home/ca/ca.pem") }
+  github: { endpoint: $(q "$releases") }
   files:
     roots: { project: $(q "$run/project"), state: $(q "$run/zest-home"), hostile: $(q "$run/hostile") }
 image: { built_digest: $(q "$built"), running_digest: $(q "$running") }

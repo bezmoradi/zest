@@ -1,0 +1,52 @@
+scenarios:
+  - id: rel-06-off-in-config
+    name: with updates.check = false in config.toml, an interactive session never asks the release source, prints no notice and leaves no stamp
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: release-file, args: ["r06-${run.id}", config-off] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: release-ui, args: ["r06-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: silent
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["is available"] }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: no-stamp
+        do: files.read
+        with: { root: state, path: "release/r06-${run.id}/release-check" }
+        expect:
+          equal: { $.exists: false }

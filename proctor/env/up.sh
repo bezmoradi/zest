@@ -49,13 +49,28 @@ until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$endpoint/__proctor/rou
 	fi
 	sleep 0.5
 done
+releases_port=$((port + 1))
+proctor-sim http --file "$here/../environments/sims/github.yaml" --addr "127.0.0.1:$releases_port" \
+	</dev/null >"$home/github-sim.log" 2>&1 &
+echo $! >"$home/github-sim.pid"
+releases="http://127.0.0.1:$releases_port"
+tries=0
+until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$releases/__proctor/routes" 2>/dev/null; do
+	tries=$((tries + 1))
+	if [ "$tries" -ge 30 ]; then
+		tail -n 20 "$home/github-sim.log" >&2
+		fail "the GitHub simulator didn't answer on $releases within 15 s"
+	fi
+	sleep 0.5
+done
 
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), HTTPS_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1 }
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), HTTPS_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
   anthropic: { endpoint: $(q "$endpoint") }
+  github: { endpoint: $(q "$releases") }
   files:
     roots: { project: $(q "$home/run/project"), state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile") }
 programs:
@@ -64,3 +79,4 @@ programs:
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"
+echo "up: the GitHub simulator at $releases"

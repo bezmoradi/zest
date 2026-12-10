@@ -15,6 +15,18 @@ services:
     security_opt: ["no-new-privileges:true"]
     ports: ["127.0.0.1::8443"]
     networks: [published, isolated]
+  github-sim:
+    image: gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+    user: "${SIM_USER:?set SIM_USER to the runner's user and group ids}"
+    command: [/opt/proctor/proctor-sim, http, --file, /routes/github.yaml, --addr, "0.0.0.0:8080"]
+    volumes:
+      - ${SIMS_DIR:?set SIMS_DIR to the folder proctor sims download prints}/proctor-sim:/opt/proctor/proctor-sim:ro
+      - ./sims:/routes:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1::8080"]
+    networks: [published, isolated]
   zest:
     image: ${ZEST_IMAGE:?set ZEST_IMAGE to the image under test}
     pull_policy: never

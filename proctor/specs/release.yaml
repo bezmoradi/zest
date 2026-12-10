@@ -1,0 +1,455 @@
+scenarios:
+  - id: rel-01-once-a-day
+    name: an interactive session asks the release source once, with no identifiers, and prints one line naming the newer release when it ends; a second session the same day asks nothing and prints nothing
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, name: "Zest 999.0.0", draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: first
+        with: { command: release-ui, args: ["r01-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: first
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: quit
+        do: zest.stdin
+        on: first
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: notice
+        do: zest.output
+        on: first
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*zest: Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0\r?\n.*' }
+      - id: asked-once
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            $.entries[0].method: GET
+            $.entries[0].path: /repos/bezmoradi/zest/releases/latest
+            $.entries[0].body_bytes: 0
+            $.entries[0].query: {}
+            "$.entries[0].headers.user-agent": [zest]
+            "$.entries[0].headers.accept": [application/vnd.github+json]
+          absent:
+            - "$.entries[0].headers.authorization"
+            - "$.entries[0].headers.cookie"
+            - "$.entries[0].headers.x-api-key"
+      - id: stamp
+        do: files.read
+        with: { root: state, path: "release/r01-${run.id}/release-check" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          matches: { $.text: '[0-9]{10,}\n' }
+      - id: again
+        do: zest.start
+        as: second
+        with: { command: release-ui, args: ["r01-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: again-ready
+        do: zest.output
+        on: second
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: again-quit
+        do: zest.stdin
+        on: second
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: again-silent
+        do: zest.output
+        on: second
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["is available"] }
+      - id: still-once
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: rel-02-next-day
+    name: a stamp less than a day old stops the check; one more than a day old, or one dated in the future, lets the next session ask again and print the notice
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: fresh-stamp
+        do: zest.run
+        with: { command: release-file, args: ["r02-${run.id}", stamp, "${time.now-23h:epoch}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fresh-start
+        do: zest.start
+        as: fresh
+        with: { command: release-ui, args: ["r02-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: fresh-ready
+        do: zest.output
+        on: fresh
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: fresh-quit
+        do: zest.stdin
+        on: fresh
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: fresh-silent
+        do: zest.output
+        on: fresh
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["is available"] }
+      - id: fresh-not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: fresh-stamp-kept
+        do: files.read
+        with: { root: state, path: "release/r02-${run.id}/release-check" }
+        expect:
+          equal: { $.text: "${time.now-23h:epoch}\n" }
+      - id: stale-stamp
+        do: zest.run
+        with: { command: release-file, args: ["r02-${run.id}", stamp, "${time.now-25h:epoch}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stale-start
+        do: zest.start
+        as: stale
+        with: { command: release-ui, args: ["r02-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: stale-ready
+        do: zest.output
+        on: stale
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: stale-quit
+        do: zest.stdin
+        on: stale
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: stale-notice
+        do: zest.output
+        on: stale
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: Zest v999.0.0 is available" }
+      - id: stale-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: stale-stamp-moved
+        do: files.read
+        with: { root: state, path: "release/r02-${run.id}/release-check" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          excludes: { $.text: ["${time.now-25h:epoch}"] }
+      - id: future-stamp
+        do: zest.run
+        with: { command: release-file, args: ["r02-${run.id}", stamp, "${time.now+2d:epoch}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: future-start
+        do: zest.start
+        as: future
+        with: { command: release-ui, args: ["r02-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: future-ready
+        do: zest.output
+        on: future
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: future-quit
+        do: zest.stdin
+        on: future
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: future-notice
+        do: zest.output
+        on: future
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: Zest v999.0.0 is available" }
+      - id: future-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: rel-03-never-in-print
+    name: zest --print and --print --output jsonl never ask the release source, print no notice and leave no stamp, so the next interactive session still asks
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: release-print, args: ["r03-${run.id}", "Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: Hello from the Anthropic simulator. }
+          excludes: { $.stdout_text: ["is available"], $.stderr_text: ["is available"] }
+      - id: jsonl
+        do: zest.run
+        with: { command: release-print, args: ["r03-${run.id}", --output, jsonl, "Say hello again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: '"type":"run_end"' }
+          excludes: { $.stdout_text: ["is available"], $.stderr_text: ["is available"] }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: no-stamp
+        do: files.read
+        with: { root: state, path: "release/r03-${run.id}/release-check" }
+        expect:
+          equal: { $.exists: false }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: release-ui, args: ["r03-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: notice
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: Zest v999.0.0 is available" }
+      - id: asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+tables:
+  - id: rel-04-off-in-ci
+    name: with CI or GITHUB_ACTIONS set to any text, an interactive session never asks the release source, prints no notice and leaves no stamp; the same session without them asks
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: off
+        with: { command: release-ui, args: ["${row.home}-${run.id}"], env: { CI: "${row.ci}", GITHUB_ACTIONS: "${row.gha}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: off
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: quit
+        do: zest.stdin
+        on: off
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: silent
+        do: zest.output
+        on: off
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["is available"] }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: no-stamp
+        do: files.read
+        with: { root: state, path: "release/${row.home}-${run.id}/release-check" }
+        expect:
+          equal: { $.exists: false }
+      - id: on-start
+        do: zest.start
+        as: on
+        with: { command: release-ui, args: ["${row.home}-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: on-ready
+        do: zest.output
+        on: on
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: on-quit
+        do: zest.stdin
+        on: on
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: on-notice
+        do: zest.output
+        on: on
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: Zest v999.0.0 is available" }
+      - id: on-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+    columns: [case, home, ci, gha]
+    rows:
+      - [rel-04-ci, r04-ci, "true", ""]
+      - [rel-04-ci-false, r04-ci-false, "false", ""]
+      - [rel-04-github-actions, r04-gha, "", "true"]
+
+  - id: rel-05-failures-are-silent
+    name: an error answer, a slow answer, a redirect, or a release that isn't a plain newer version prints nothing on the screen, ends the session normally, logs the failure, and still counts as the day's check
+    steps:
+      - id: answer
+        do: github.respond
+        as: answer
+        with: { route: latest, answers: ["${row.answer}"], then: keep }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: first
+        with: { command: release-ui, args: ["${row.home}-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: first
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: quit
+        do: zest.stdin
+        on: first
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: silent
+        do: zest.output
+        on: first
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["is available", "pwned", "release check"] }
+      - id: asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: logged
+        do: files.read
+        with: { root: state, path: "release/${row.home}-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          contains: { $.text: "release check failed" }
+          excludes: { $.text: ["pwned"] }
+      - id: again
+        do: zest.start
+        as: second
+        with: { command: release-ui, args: ["${row.home}-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: again-ready
+        do: zest.output
+        on: second
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: again-quit
+        do: zest.stdin
+        on: second
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: again-exited
+        do: zest.output
+        on: second
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: not-asked-again
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+    columns: [case, home, answer]
+    rows:
+      - [rel-05-server-error, r05-500, { status: 500, json: { message: Server Error } }]
+      - [rel-05-not-json, r05-text, { text: "this is not JSON" }]
+      - [rel-05-slow, r05-slow, { json: { tag_name: v999.0.0, draft: false, prerelease: false }, delay: 6s }]
+      - [rel-05-redirect, r05-redirect, { status: 301, headers: { Location: /repos/bezmoradi/zest/releases/latest }, json: { message: Moved Permanently } }]
+      - [rel-05-draft, r05-draft, { json: { tag_name: v999.0.0, draft: true, prerelease: false } }]
+      - [rel-05-prerelease, r05-prerelease, { json: { tag_name: v999.0.0, draft: false, prerelease: true } }]
+      - [rel-05-not-a-version, r05-nightly, { json: { tag_name: nightly, draft: false, prerelease: false } }]
+      - [rel-05-version-suffix, r05-suffix, { json: { tag_name: v999.0.0-rc.1, draft: false, prerelease: false } }]
+      - [rel-05-escape-in-tag, r05-escape, { json: { tag_name: "v999.0.0\e]0;pwned\a", draft: false, prerelease: false } }]
