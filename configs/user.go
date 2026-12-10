@@ -16,14 +16,16 @@ import (
 )
 
 const (
-	UserFileName      = "config.toml"
-	UserSchemaVersion = 1
-	maxUserFileBytes  = 1 << 20
-	newUserFileMode   = 0o600
+	UserFileName       = "config.toml"
+	UserSchemaVersion  = 1
+	maxUserFileBytes   = 1 << 20
+	newUserFileMode    = 0o600
+	maxCompactAtTokens = 100_000_000
 )
 
 type User struct {
-	Allow []permission.Entry
+	Allow           []permission.Entry
+	CompactAtTokens int
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -103,8 +105,8 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if len(doc) == 0 {
 		return User{}, nil
 	}
-	if key, ok := unknownKey(doc, "schema_version", "permissions"); ok {
-		return User{}, userError(path, "unknown key %q; this version of Zest accepts only schema_version and [permissions] allow", key)
+	if key, ok := unknownKey(doc, "schema_version", "context", "permissions"); ok {
+		return User{}, userError(path, "unknown key %q; this version of Zest accepts only schema_version, [context] compact_at_tokens and [permissions] allow", key)
 	}
 	version, ok := doc["schema_version"]
 	if !ok {
@@ -113,9 +115,13 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be %d, got %v", UserSchemaVersion, version)
 	}
+	compactAt, err := decodeContext(path, doc)
+	if err != nil {
+		return User{}, err
+	}
 	raw, ok := doc["permissions"]
 	if !ok {
-		return User{}, nil
+		return User{CompactAtTokens: compactAt}, nil
 	}
 	perms, ok := raw.(map[string]any)
 	if !ok {
@@ -126,13 +132,13 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	}
 	rawAllow, ok := perms["allow"]
 	if !ok {
-		return User{}, nil
+		return User{CompactAtTokens: compactAt}, nil
 	}
 	list, ok := rawAllow.([]any)
 	if !ok {
 		return User{}, userError(path, "permissions.allow must be an array of entries")
 	}
-	user := User{Allow: make([]permission.Entry, 0, len(list))}
+	user := User{Allow: make([]permission.Entry, 0, len(list)), CompactAtTokens: compactAt}
 	for i, item := range list {
 		entry, err := decodeEntry(item)
 		if err != nil {
@@ -141,6 +147,29 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		user.Allow = append(user.Allow, entry)
 	}
 	return user, nil
+}
+
+func decodeContext(path string, doc map[string]any) (int, error) {
+	raw, ok := doc["context"]
+	if !ok {
+		return 0, nil
+	}
+	table, ok := raw.(map[string]any)
+	if !ok {
+		return 0, userError(path, "context must be a table")
+	}
+	if key, ok := unknownKey(table, "compact_at_tokens"); ok {
+		return 0, userError(path, "unknown key %q in [context]; only compact_at_tokens is accepted", key)
+	}
+	value, ok := table["compact_at_tokens"]
+	if !ok {
+		return 0, nil
+	}
+	n, isInt := value.(int64)
+	if !isInt || n < MinCompactAtTokens || n > maxCompactAtTokens {
+		return 0, userError(path, "context.compact_at_tokens must be a whole number of tokens from %d to %d, got %v", MinCompactAtTokens, maxCompactAtTokens, value)
+	}
+	return int(n), nil
 }
 
 func unknownKey(table map[string]any, allowed ...string) (string, bool) {

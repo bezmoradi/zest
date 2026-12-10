@@ -142,6 +142,7 @@ func configSnapshot(cfg configs.Config, yes bool) session.Entry {
 		{Name: "shell_timeout", Value: cfg.ShellTimeout.String()},
 		{Name: "max_output_bytes", Value: strconv.Itoa(cfg.MaxOutputBytes)},
 		{Name: "retention_days", Value: strconv.Itoa(cfg.RetentionDays)},
+		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
 		{Name: "yes", Value: strconv.FormatBool(yes)},
 	}
 	return session.Entry{Type: session.RecordConfigSnapshot, Config: settings}

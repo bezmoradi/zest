@@ -25,7 +25,7 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 
 func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
 	registry := providers.NewRegistry()
-	adapter, err := anthropic.New(anthropic.Config{BaseURL: cfg.BaseURL, Keys: keys, Logger: logger})
+	adapter, err := anthropic.New(anthropic.Config{BaseURL: cfg.BaseURL, Keys: keys, Logger: logger, CompactAt: cfg.CompactAtTokens})
 	if err != nil {
 		return nil, err
 	}

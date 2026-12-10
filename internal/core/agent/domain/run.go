@@ -18,6 +18,7 @@ const (
 	EndUnexpectedStop
 	EndError
 	EndCancelled
+	EndCompactionFailed
 )
 
 type LimitKind string
@@ -57,6 +58,7 @@ var endReasonNames = map[EndReason]string{
 	EndUnexpectedStop:      "unexpected_stop",
 	EndError:               "error",
 	EndCancelled:           "cancelled",
+	EndCompactionFailed:    "compaction_failed",
 }
 
 func (r EndReason) String() string {

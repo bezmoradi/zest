@@ -93,6 +93,7 @@ type wireUsage struct {
 	CostMicroUSD       int64 `json:"cost_micro_usd,omitzero"`
 	PriceAssumed       bool  `json:"price_assumed,omitzero"`
 	Estimated          bool  `json:"estimated,omitzero"`
+	Compactions        int64 `json:"compactions,omitzero"`
 }
 
 type wireAction struct {

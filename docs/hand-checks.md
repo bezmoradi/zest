@@ -128,6 +128,20 @@ The self-test's simulator answers `count_tokens` with fixed numbers, so it shows
 - Steps: `make eval-build`; then, with `ZEST_EVAL_ANTHROPIC_API_KEY` set, run `PYTHONPATH=evals "$ZEST_EVAL_VENV/bin/python" -m zest_harbor.probe --zest evals/build/zest-host --model claude-opus-5-5 --out /tmp/probe-on.json --count-tokens`, and the same with `--eval-off edit --out /tmp/probe-off.json`.
 - Expected: both exit 0 and print a positive token count for the system prompt and for the tools; the system prompt's count is the same in both, the tools' count is smaller with `--eval-off edit`, and `tool_names` in `probe-off.json` is `["bash"]`. The first real `make eval` does the same, and its report shows the counts.
 
+## Compaction checks
+
+These cover what `proctor/specs/compaction.yaml` can't: the specs answer with hand-written event streams built from Anthropic's documentation, so only the real API shows that the requests are accepted and that the answers look as the specs assume. Both need the maintainer's own key, so they are never run by an agent.
+
+### HC-21: Automatic compaction against the real API (CTX-03)
+
+- Steps: with `[context] compact_at_tokens = 50000` in the config file, start `zest` in a project with a large file and ask the model to read the file in pieces with `cat` until the conversation passes 50,000 input tokens; then ask one more question. Resume the session with `zest --continue` and ask another.
+- Expected: no request fails; the reply after the trigger carries a `compaction` block, which the journal holds as an opaque block of a kept `assistant_message` (`"type":"compaction"` in its `raw`), and the JSONL `usage` record of that reply (from the same steps with `--print --output jsonl`) has `compactions: 1`; the next requests, before and after resume, are accepted with the block in place. Record whether the stream sent the summary as one `compaction_delta` with `content`, as the specs assume.
+
+### HC-22: `/compact` against the real API, before and after an automatic compaction (CTX-03)
+
+- Steps: in an interactive session with a few turns, run `/compact`, then ask a question. Then, in the session from HC-21 (which holds an automatic compaction block), run `/compact` and ask a question.
+- Expected: each `/compact` says the conversation was compacted, and the next request is accepted: it starts with the signed block alone, carries the `compact-2026-09-04` beta header and no `context_management` edit. Two things the documentation doesn't settle are checked here: that the API accepts an on-demand compaction request whose first message holds an automatic compaction block (Zest starts that request's view at the newest compaction block of either kind), and that leaving the automatic edit off requests that carry a signed block is right (the documentation says threshold compaction "can't run" on them; Zest doesn't send it). If either is rejected, note the error and its `error_code`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

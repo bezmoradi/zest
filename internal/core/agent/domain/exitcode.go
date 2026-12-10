@@ -4,7 +4,7 @@ func ExitCodeFor(end RunEnd) int {
 	switch end.Reason {
 	case EndCancelled:
 		return ExitInterrupted
-	case EndRefused, EndContextLimit:
+	case EndRefused, EndContextLimit, EndCompactionFailed:
 		return ExitCannotGoOn
 	case EndLimit:
 		return ExitLimit

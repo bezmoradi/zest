@@ -134,6 +134,7 @@ Tokens and cost of one model reply.
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
+| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction, CTX-03): how many times. The token counts and cost include the compaction's own tokens |
 
 Costs are Zest's estimate from list prices, not the bill.
 
@@ -201,7 +202,7 @@ These are the values version 1 writes. Expect new ones.
 | `limit` | 4 | a limit stopped the run; `limit` names it |
 | `output_limit` | 1 | the reply hit the output token limit; it was discarded and none of its actions ran |
 | `refused` | 5 | the model refused |
-| `context_limit` | 5 | the conversation no longer fits the model's context window |
+| `context_limit` | 5 | the conversation no longer fits the model's context window, or the provider's automatic compaction came back without a summary (the reply was discarded, none of its actions ran, and `message` says which) |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
 | `error` | 1 | any other failure; `message` says what |

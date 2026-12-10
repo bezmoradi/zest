@@ -16,43 +16,85 @@ import (
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
 type attemptResult struct {
-	resp  domain.Response
-	err   *domain.ProviderError
-	retry bool
-	wait  time.Duration
+	resp      domain.Response
+	err       *domain.ProviderError
+	errorCode string
+	retry     bool
+	wait      time.Duration
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
-	body, err := buildBody(req, a.effort)
+	auto := !a.compactionOff.Load()
+	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto), a.streamBetas(req, auto), onText)
+	var pe *domain.ProviderError
+	if err != nil && auto && !carriesOnDemandBlock(req.Messages) && errors.As(err, &pe) && compactionRejected(pe, code) {
+		a.compactionOff.Store(true)
+		a.logger.Warn(ctx, "the API endpoint rejected compaction; sending the request again without it", "status", pe.Status, "request_id", pe.RequestID)
+		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false), a.streamBetas(req, false), onText)
+	}
 	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
+		return domain.Response{}, err
+	}
+	if failedCompaction(resp.Message) {
+		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: resp.Stop.Detail}
+	}
+	if resp.Stop.Kind == domain.StopContextLimit && a.compactionOff.Load() {
+		resp.Stop.Detail = rejectedDetail
+	}
+	return resp, nil
+}
+
+func (a *Adapter) streamOptions(req domain.Request, auto bool) bodyOptions {
+	return bodyOptions{effort: a.effort, compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
+}
+
+func (a *Adapter) streamBetas(req domain.Request, auto bool) string {
+	var features []string
+	if a.streamOptions(req, auto).autoEdit {
+		features = append(features, betaCompactAuto)
+	}
+	if carriesOnDemandBlock(req.Messages) {
+		features = append(features, betaCompactNow)
+	}
+	return betaHeader(features...)
+}
+
+func (a *Adapter) send(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, error) {
+	resp, _, err := a.sendCode(ctx, req, opts, betas, onText)
+	return resp, err
+}
+
+func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
+	body, err := buildBody(req, opts)
+	if err != nil {
+		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
+			return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
 		}
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
+		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
 	}
 	reqCtx, cancel := context.WithTimeoutCause(ctx, a.requestTimeout, errRequestTimeout)
 	defer cancel()
 	for attempt := 0; ; attempt++ {
-		r := a.attempt(ctx, reqCtx, body, key.Reveal(), req.Model, onText)
+		r := a.attempt(ctx, reqCtx, body, betas, key.Reveal(), req.Model, onText)
 		if r.err == nil {
-			return r.resp, nil
+			return r.resp, "", nil
 		}
 		if !r.retry || attempt >= maxRetries {
-			return domain.Response{}, r.err
+			return domain.Response{}, r.errorCode, r.err
 		}
 		wait := backoff(attempt, r.wait)
 		a.logger.Warn(ctx, "retrying the model request", "kind", r.err.Kind.String(), "status", r.err.Status, "request_id", r.err.RequestID, "wait", wait.String())
 		if err := sleep(reqCtx, wait); err != nil {
-			return domain.Response{}, waitError(ctx)
+			return domain.Response{}, "", waitError(ctx)
 		}
 	}
 }
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, key, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, model string, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
@@ -68,7 +110,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, key, model s
 	}
 	httpReq.Header.Set("x-api-key", key)
 	httpReq.Header.Set("anthropic-version", apiVersion)
-	httpReq.Header.Set("anthropic-beta", betaFeatures)
+	httpReq.Header.Set("anthropic-beta", betas)
 	httpReq.Header.Set("content-type", "application/json")
 	httpReq.Header.Set("accept", "text/event-stream")
 

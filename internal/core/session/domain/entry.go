@@ -25,6 +25,7 @@ const (
 	RecordRecovery         RecordType = "recovery"
 	RecordConfigSnapshot   RecordType = "config_snapshot"
 	RecordEditModeChanged  RecordType = "edit_mode_changed"
+	RecordCompaction       RecordType = "compaction"
 )
 
 const (
@@ -72,6 +73,7 @@ const (
 	DiscardContextLimit   DiscardReason = "context_limit"
 	DiscardUnexpectedStop DiscardReason = "unexpected_stop"
 	DiscardRepeatedCallID DiscardReason = "repeated_call_id"
+	DiscardCompaction     DiscardReason = "compaction_failed"
 )
 
 type Action struct {

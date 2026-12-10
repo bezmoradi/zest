@@ -22,6 +22,8 @@ const (
 	DefaultShell           = "bash"
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
+	DefaultCompactAtTokens = 150_000
+	MinCompactAtTokens     = 50_000
 	microUSDPerUSD         = 1_000_000
 	RetentionDaysEnv       = "ZEST_SESSIONS_RETENTION_DAYS"
 	maxRetentionDays       = 100_000
@@ -40,6 +42,7 @@ type Config struct {
 	ShellTimeout       time.Duration
 	MaxOutputBytes     int
 	RetentionDays      int
+	CompactAtTokens    int
 	Paths              Paths
 	User               User
 }
@@ -70,6 +73,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Shell:              DefaultShell,
 		ShellTimeout:       DefaultShellTimeout,
 		MaxOutputBytes:     DefaultMaxOutputBytes,
+		CompactAtTokens:    DefaultCompactAtTokens,
 		Paths:              paths,
 	}
 	if base := getenv("ANTHROPIC_BASE_URL"); base != "" {
@@ -85,6 +89,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.User = user
+	if user.CompactAtTokens != 0 {
+		cfg.CompactAtTokens = user.CompactAtTokens
+	}
 	return cfg, nil
 }
 

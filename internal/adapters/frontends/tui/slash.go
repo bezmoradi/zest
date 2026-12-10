@@ -28,6 +28,10 @@ func (m *model) slash(line string) tea.Cmd {
 		m.commitStatus()
 	case "/model":
 		m.modelCommand(args)
+	case "/compact":
+		return m.compactCommand(args)
+	case "/retry":
+		return m.retryCommand(args)
 	case "/accept-edits":
 		m.acceptEditsCommand(args)
 	case "/allowlist-defaults":
@@ -53,6 +57,8 @@ func (m *model) commitHelp() {
 			row("/resume <id>", "switch to a saved session", 23),
 			row("/model <id>", "choose the model for the next /new", 23),
 			row("/status", "session, model, tokens and cost", 23),
+			row("/compact", "summarize the conversation so far to free context", 23),
+			row("/retry", "send the request whose answer was discarded again", 23),
 			row("/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", 23),
 			row("/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", 23),
 			row("/exit", "quit", 23),

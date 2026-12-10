@@ -247,6 +247,10 @@
         },
         "price_assumed": {
           "type": "boolean"
+        },
+        "compactions": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [

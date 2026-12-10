@@ -7,6 +7,9 @@ Until M5 completes the config (CFG-02), Zest accepts exactly these keys and refu
 ```toml
 schema_version = 1
 
+[context]
+compact_at_tokens = 150000
+
 [permissions]
 allow = [
   ["git", "status", "--porcelain"],
@@ -17,6 +20,7 @@ allow = [
 | Key | Meaning |
 |---|---|
 | `schema_version` | Required, must be `1`. |
+| `context.compact_at_tokens` | The input size, in tokens, at which the provider compacts the conversation automatically (CTX-03). A whole number from 50000 to 100000000. Default: 150000, the Anthropic API's own default. |
 | `permissions.allow` | The allowlist. Default: empty. |
 
 A bad file, a bad entry or a TOML syntax error stops Zest before any request with exit code 2 and one line on stderr: `zest: config <path>: <problem>`. Approval settings such as `--yes` and `--accept-edits` are never read from the config.
@@ -43,3 +47,9 @@ An allowlisted command runs with your permissions and no review. Known traps (PR
 - With the session root at your home folder or above it, accepted edits cover every unprotected file under it, such as `~/.gitconfig`, `~/.ssh/config` and shell startup files. Start Zest in the project folder.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.
+
+## Compaction
+
+Every request asks the Anthropic API to compact the conversation once its input reaches `context.compact_at_tokens`: the API replaces the older turns with a summary it writes, and Zest keeps the summary block in the journal and sends it back unchanged. In the interactive session, `/compact` asks for a summary at once. A compaction that comes back without a summary changes nothing: an automatic one stops the run as `context_limit` (exit code 5), says that the compaction failed and offers a new session.
+
+Both are beta features of the API. When an endpoint, such as a gateway behind `ANTHROPIC_BASE_URL`, answers HTTP 400 because it doesn't accept the compaction request, Zest sends that request once more without it, stops asking for compaction for the rest of the process, and says so when the conversation reaches the context limit.

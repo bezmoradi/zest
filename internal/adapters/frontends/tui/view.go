@@ -121,7 +121,7 @@ func (m *model) activityLine() string {
 	if m.run.stopping {
 		return spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})
 	}
-	label := "working"
+	label := m.run.label
 	if m.approval != nil {
 		frame = frames[0]
 		label = "waiting for your answer"

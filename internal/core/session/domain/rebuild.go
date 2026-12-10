@@ -21,6 +21,7 @@ type Resumed struct {
 	Pending     []PendingCall
 	Unknown     []Action
 	AcceptEdits bool
+	LastEnd     string
 }
 
 type turn struct {
@@ -82,6 +83,17 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			r.History = append(r.History, conversation.UserText(e.Text))
+			r.LastEnd = ""
+		case RecordCompaction:
+			if err := closeTurn(e); err != nil {
+				return Resumed{}, err
+			}
+			if e.Assistant.Kept {
+				r.History = append(r.History, e.Assistant.Message)
+				r.LastEnd = ""
+			}
+		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
+			r.LastEnd = e.End.Reason
 		case RecordAssistantMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err

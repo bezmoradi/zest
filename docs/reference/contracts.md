@@ -24,7 +24,7 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 
 - The provider passes **raw** text: `onText` deltas and `Block.Text` are exactly what the model sent. They are not sanitized, because the same text is replayed to the API.
 - The adapter sends a `TextDelta{Discard: true}` only when it throws away a response itself: the stream broke after text was shown. It never sends one for a complete response.
-- The agent service forwards every delta as an `EventTextDelta`, and emits one `EventTextDelta` with `Discard: true` itself when it discards a complete response: output limit, refusal, context limit, an unexpected stop reason and a repeated tool call ID. A discarded response is never added to the conversation. So for each discarded response, exactly one discard event follows its text.
+- The agent service forwards every delta as an `EventTextDelta`, and emits one `EventTextDelta` with `Discard: true` itself when it discards a complete response: output limit, refusal, context limit, a failed automatic compaction, an unexpected stop reason and a repeated tool call ID. A discarded response is never added to the conversation. So for each discarded response, exactly one discard event follows its text.
 - `EventAssistantText` carries the text of a **kept** response only, once, after the response is complete.
 
 ## Who sanitizes

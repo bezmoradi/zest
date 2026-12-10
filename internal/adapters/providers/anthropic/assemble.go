@@ -40,12 +40,21 @@ type apiCacheCreation struct {
 	Ephemeral1h *int64 `json:"ephemeral_1h_input_tokens"`
 }
 
+type apiIteration struct {
+	Type                     string `json:"type"`
+	InputTokens              int64  `json:"input_tokens"`
+	OutputTokens             int64  `json:"output_tokens"`
+	CacheReadInputTokens     int64  `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64  `json:"cache_creation_input_tokens"`
+}
+
 type apiUsage struct {
 	InputTokens              *int64            `json:"input_tokens"`
 	OutputTokens             *int64            `json:"output_tokens"`
 	CacheReadInputTokens     *int64            `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens *int64            `json:"cache_creation_input_tokens"`
 	CacheCreation            *apiCacheCreation `json:"cache_creation"`
+	Iterations               *[]apiIteration   `json:"iterations"`
 }
 
 type messageStartEvent struct {
@@ -119,6 +128,8 @@ type usageState struct {
 	input, output, cacheRead, cacheCreation int64
 	write5m, write1h                        int64
 	breakdown                               bool
+	compaction                              apiIteration
+	compactions                             int64
 }
 
 func (u *usageState) merge(a *apiUsage) {
@@ -133,6 +144,19 @@ func (u *usageState) merge(a *apiUsage) {
 		u.breakdown = true
 		setIf(&u.write5m, c.Ephemeral5m)
 		setIf(&u.write1h, c.Ephemeral1h)
+	}
+	if a.Iterations != nil {
+		u.compaction, u.compactions = apiIteration{}, 0
+		for _, it := range *a.Iterations {
+			if it.Type != "compaction" {
+				continue
+			}
+			u.compactions++
+			u.compaction.InputTokens += max(it.InputTokens, 0)
+			u.compaction.OutputTokens += max(it.OutputTokens, 0)
+			u.compaction.CacheReadInputTokens += max(it.CacheReadInputTokens, 0)
+			u.compaction.CacheCreationInputTokens += max(it.CacheCreationInputTokens, 0)
+		}
 	}
 }
 
@@ -154,6 +178,11 @@ func (u *usageState) usage() domain.Usage {
 	} else {
 		out.CacheWrite5mTokens = u.cacheCreation
 	}
+	out.InputTokens += u.compaction.InputTokens
+	out.OutputTokens += u.compaction.OutputTokens
+	out.CacheReadTokens += u.compaction.CacheReadInputTokens
+	out.CacheWrite5mTokens += u.compaction.CacheCreationInputTokens
+	out.Compactions = u.compactions
 	return out
 }
 
@@ -165,6 +194,7 @@ type blockState struct {
 	signature  *string
 	input      bytes.Buffer
 	citations  []jsontext.Value
+	fields     object
 	gotDeltas  bool
 	stopped    bool
 	finalBlock domain.Block
@@ -306,6 +336,7 @@ func (a *assembler) applyDelta(b *blockState, deltaType string, raw jsontext.Val
 		"input_json_delta": "tool_use",
 		"thinking_delta":   "thinking",
 		"signature_delta":  "thinking",
+		"compaction_delta": "compaction",
 	}
 	blockType, known := want[deltaType]
 	if !known {
@@ -355,6 +386,17 @@ func (a *assembler) applyDelta(b *blockState, deltaType string, raw jsontext.Val
 			return err
 		}
 		b.signature = &d.Signature
+	case "compaction_delta":
+		obj, err := decodeObject(raw)
+		if err != nil {
+			return err
+		}
+		for _, m := range obj {
+			if m.name != "type" {
+				b.fields = b.fields.set(m.name, m.value)
+				a.deltaBytes += int64(len(m.value))
+			}
+		}
 	}
 	return nil
 }
@@ -428,6 +470,10 @@ func (b *blockState) finish() (domain.Block, error) {
 				return out, err
 			}
 			obj = obj.set("signature", sig)
+		}
+	case "compaction":
+		for _, m := range b.fields {
+			obj = obj.set(m.name, m.value)
 		}
 	case "tool_use":
 		call, raw, err := b.toolCall(obj)

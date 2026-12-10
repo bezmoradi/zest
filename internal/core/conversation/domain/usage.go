@@ -9,6 +9,7 @@ type Usage struct {
 	CostMicroUSD       int64
 	PriceAssumed       bool
 	Estimated          bool
+	Compactions        int64
 }
 
 func (u Usage) Add(o Usage) Usage {
@@ -21,5 +22,6 @@ func (u Usage) Add(o Usage) Usage {
 		CostMicroUSD:       u.CostMicroUSD + o.CostMicroUSD,
 		PriceAssumed:       u.PriceAssumed || o.PriceAssumed,
 		Estimated:          u.Estimated || o.Estimated,
+		Compactions:        u.Compactions + o.Compactions,
 	}
 }

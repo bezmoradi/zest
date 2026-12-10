@@ -9,6 +9,8 @@ const (
 	StopContextLimit
 	StopRefused
 	StopUnexpected
+	StopCompacted
+	StopCompactionFailed
 )
 
 type StopReason struct {

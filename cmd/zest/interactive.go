@@ -70,6 +70,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, stdin io.R
 		if err != nil {
 			return code, err
 		}
+		if err := evalSessionRefused(old.header, sanitizer); err != nil {
+			_ = old.journal.Close()
+			return agentdomain.ExitUsage, err
+		}
 		sessions.first = &old
 		root, keep = old.header.Root, old.header.SessionID
 		cfg.Model = old.header.Model
@@ -270,6 +274,9 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 	if h.Provider != s.cfg.Provider {
 		return tui.Session{}, fmt.Errorf("session %s uses the provider %s, which this session of Zest isn't set up for", id, s.sanitizer.Reveal(h.Provider))
 	}
+	if err := evalSessionRefused(h, s.sanitizer); err != nil {
+		return tui.Session{}, err
+	}
 	var notices []string
 	if h.Root != s.cwd {
 		notices = append(notices, fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
@@ -340,14 +347,14 @@ func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports
 			MaxToolCalls:       s.cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: s.cfg.MaxRunCostMicroUSD,
 		},
-		SessionRoot:           h.Root,
-		ResendInterruptedOnce: true,
-		Tools:                 h.Tools,
-		History:               state.History,
-		AskAgain:              state.Unknown,
-		AcceptEdits:           state.AcceptEdits,
-		AcceptEditsFlag:       s.accept,
-		Instructions:          projectInstructions(s.ctx, h.Root, len(state.History) == 0, s.sink),
+		SessionRoot:     h.Root,
+		Tools:           h.Tools,
+		History:         state.History,
+		AskAgain:        state.Unknown,
+		AcceptEdits:     state.AcceptEdits,
+		AcceptEditsFlag: s.accept,
+		LastEnd:         state.LastEnd,
+		Instructions:    projectInstructions(s.ctx, h.Root, len(state.History) == 0, s.sink),
 	})
 	editMode, _ := any(runner).(agentports.EditModeSwitch)
 	return loggedRunner{runner: runner, logger: s.logger, session: h.SessionID}, editMode
@@ -361,7 +368,28 @@ type loggedRunner struct {
 
 func (r loggedRunner) Run(ctx context.Context, prompt string) agentdomain.RunEnd {
 	r.logger.Info(ctx, "run started", "session", r.session)
-	end := r.runner.Run(ctx, prompt)
-	r.logger.Info(ctx, "run ended", "session", r.session, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
+	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
+}
+
+func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {
+	r.logger.Info(ctx, "retry started", "session", r.session)
+	return r.ended(ctx, "retry ended", r.runner.Retry(ctx))
+}
+
+func (r loggedRunner) Compact(ctx context.Context) agentdomain.RunEnd {
+	r.logger.Info(ctx, "compaction started", "session", r.session)
+	return r.ended(ctx, "compaction ended", r.runner.Compact(ctx))
+}
+
+func (r loggedRunner) CanRetry() error {
+	return r.runner.CanRetry()
+}
+
+func (r loggedRunner) CanCompact() error {
+	return r.runner.CanCompact()
+}
+
+func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
+	r.logger.Info(ctx, what, "session", r.session, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
 	return end
 }

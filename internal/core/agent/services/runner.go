@@ -40,6 +40,7 @@ type Config struct {
 	Instructions          string
 	AcceptEdits           bool
 	AcceptEditsFlag       bool
+	LastEnd               string
 }
 
 type Runner struct {
@@ -53,6 +54,7 @@ type Runner struct {
 	acceptEdits bool
 	acceptFlag  bool
 	activeRun   string
+	lastEnd     string
 }
 
 var (
@@ -75,6 +77,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		messages:    append([]conversation.Message(nil), cfg.History...),
 		acceptEdits: cfg.AcceptEdits,
 		acceptFlag:  cfg.AcceptEditsFlag,
+		lastEnd:     cfg.LastEnd,
 	}
 }
 
@@ -87,10 +90,22 @@ type run struct {
 }
 
 func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
+	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
+}
+
+func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
+	if err := r.CanRetry(); err != nil {
+		return refusedEnd(err)
+	}
+	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.turns() })
+}
+
+func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) domain.RunEnd {
 	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.cfg.Limits)}
 	r.setActiveRun(rn.id)
 	defer r.setActiveRun("")
-	end := rn.loop(prompt)
+	end := body(rn)
+	r.setLastEnd(end.Reason.String())
 	end.NoChannelDenials = rn.noChannel
 	end.ExitCode = domain.ExitCodeFor(end)
 	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
@@ -121,6 +136,10 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 		return outputError(err)
 	}
 	rn.messages = append(rn.messages, conversation.UserText(sent))
+	return rn.turns()
+}
+
+func (rn *run) turns() domain.RunEnd {
 	for {
 		resp, end, ok := rn.request()
 		if !ok {
@@ -150,7 +169,9 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 		case conversation.StopRefused:
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
-			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: "the conversation no longer fits the model's context window; no tool ran"})
+			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(resp.Stop.Detail)})
+		case conversation.StopCompactionFailed:
+			return rn.discard(resp, session.DiscardCompaction, domain.RunEnd{Reason: domain.EndContextLimit, Message: autoCompactionMessage(resp.Stop)})
 		default:
 			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}
@@ -209,6 +230,11 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
+			}
+			if resp.Usage.Compactions > 0 && resp.Stop.Kind != conversation.StopCompactionFailed {
+				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
+					return conversation.Response{}, outputError(err), false
+				}
 			}
 			return resp, domain.RunEnd{}, true
 		}

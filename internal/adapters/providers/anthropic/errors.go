@@ -100,7 +100,7 @@ func statusFailure(res *http.Response, requestID string) attemptResult {
 		pe.Kind = domain.ErrorSpendLimit
 		retry = false
 	}
-	return attemptResult{err: pe, retry: retry, wait: retryAfter(res.Header)}
+	return attemptResult{err: pe, errorCode: body.Error.Details.ErrorCode, retry: retry, wait: retryAfter(res.Header)}
 }
 
 func isSpendLimit(body apiErrorBody) bool {

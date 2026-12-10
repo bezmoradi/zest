@@ -31,8 +31,9 @@ const (
 )
 
 type (
-	runDoneMsg struct{ end agentdomain.RunEnd }
-	sessionMsg struct {
+	runDoneMsg     struct{ end agentdomain.RunEnd }
+	compactDoneMsg struct{ end agentdomain.RunEnd }
+	sessionMsg     struct {
 		open    *openingSession
 		session Session
 		err     error
@@ -52,6 +53,7 @@ type activeRun struct {
 	done     chan struct{}
 	started  time.Time
 	stopping bool
+	label    string
 }
 
 type promptKind int
@@ -293,7 +295,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case editModeMsg:
 		return m.onEditMode(msg)
 	case runDoneMsg:
-		return m.onRunDone()
+		cmd := m.onRunDone()
+		m.retryHint(msg.end)
+		return cmd
+	case compactDoneMsg:
+		return m.onCompactDone(msg.end)
 	case sessionMsg:
 		return m.onSession(msg)
 	case printedMsg:
@@ -396,16 +402,22 @@ func (m *model) quit(code int) tea.Cmd {
 
 func (m *model) startRun(prompt string) tea.Cmd {
 	m.commitUser(prompt)
+	runner := m.session.Runner
+	return m.startWork("working", func(ctx context.Context) tea.Msg {
+		return runDoneMsg{end: runner.Run(ctx, prompt)}
+	})
+}
+
+func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.parent)
 	done := make(chan struct{})
-	m.run = &activeRun{cancel: cancel, done: done, started: time.Now()}
+	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label}
 	m.frameGen++
-	runner := m.session.Runner
 	run := func() tea.Msg {
 		defer close(done)
-		end := runner.Run(ctx, prompt)
+		msg := work(ctx)
 		cancel()
-		return runDoneMsg{end: end}
+		return msg
 	}
 	return tea.Batch(run, m.nextFrame())
 }

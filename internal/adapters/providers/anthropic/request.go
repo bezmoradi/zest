@@ -47,16 +47,46 @@ type apiMessage struct {
 	Content []jsontext.Value `json:"content"`
 }
 
+type compactTrigger struct {
+	Type  string `json:"type"`
+	Value int    `json:"value"`
+}
+
+type compactEdit struct {
+	Type                 string         `json:"type"`
+	Trigger              compactTrigger `json:"trigger"`
+	PauseAfterCompaction bool           `json:"pause_after_compaction"`
+	Instructions         string         `json:"instructions"`
+}
+
+type contextManagement struct {
+	Edits []compactEdit `json:"edits"`
+}
+
+type compactionParam struct {
+	Type         string `json:"type"`
+	Instructions string `json:"instructions"`
+}
+
 type apiRequest struct {
-	Model        string         `json:"model"`
-	MaxTokens    int            `json:"max_tokens"`
-	Stream       bool           `json:"stream"`
-	CacheControl cacheControl   `json:"cache_control"`
-	System       []systemBlock  `json:"system,omitzero"`
-	Tools        []apiTool      `json:"tools,omitzero"`
-	Thinking     thinkingConfig `json:"thinking"`
-	OutputConfig *outputConfig  `json:"output_config,omitzero"`
-	Messages     []apiMessage   `json:"messages"`
+	Model             string             `json:"model"`
+	MaxTokens         int                `json:"max_tokens"`
+	Stream            bool               `json:"stream"`
+	CacheControl      cacheControl       `json:"cache_control"`
+	System            []systemBlock      `json:"system,omitzero"`
+	Tools             []apiTool          `json:"tools,omitzero"`
+	Thinking          thinkingConfig     `json:"thinking"`
+	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
+	ContextManagement *contextManagement `json:"context_management,omitzero"`
+	Compaction        *compactionParam   `json:"compaction,omitzero"`
+	Messages          []apiMessage       `json:"messages"`
+}
+
+type bodyOptions struct {
+	effort    string
+	compactAt int
+	autoEdit  bool
+	summarize bool
 }
 
 type textBlock struct {
@@ -80,7 +110,7 @@ type toolResultBlock struct {
 
 var wireOptions = json.JoinOptions(jsontext.PreserveRawStrings(true))
 
-func buildBody(req domain.Request, effort string) ([]byte, error) {
+func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
@@ -100,8 +130,18 @@ func buildBody(req domain.Request, effort string) ([]byte, error) {
 	if req.System != "" {
 		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: ephemeral}}
 	}
-	if effort != "" {
-		body.OutputConfig = &outputConfig{Effort: effort}
+	if opts.effort != "" {
+		body.OutputConfig = &outputConfig{Effort: opts.effort}
+	}
+	switch {
+	case opts.summarize:
+		body.Compaction = &compactionParam{Type: "summarize", Instructions: compactInstructions}
+	case opts.autoEdit:
+		body.ContextManagement = &contextManagement{Edits: []compactEdit{{
+			Type:         "compact_20260112",
+			Trigger:      compactTrigger{Type: "input_tokens", Value: opts.compactAt},
+			Instructions: compactInstructions,
+		}}}
 	}
 	for _, spec := range req.Tools {
 		schema := jsontext.Value(spec.InputSchema)
@@ -110,7 +150,7 @@ func buildBody(req domain.Request, effort string) ([]byte, error) {
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
 	}
-	for i, m := range req.Messages {
+	for i, m := range view(req.Messages, opts.summarize) {
 		msg, err := wireMessage(m)
 		if err != nil {
 			return nil, fmt.Errorf("message %d: %w", i, err)

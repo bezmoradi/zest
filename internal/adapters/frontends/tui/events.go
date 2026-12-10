@@ -21,6 +21,7 @@ var endReasons = map[agentdomain.EndReason]string{
 	agentdomain.EndUnexpectedStop:      "unexpected_stop",
 	agentdomain.EndError:               "error",
 	agentdomain.EndCancelled:           "cancelled",
+	agentdomain.EndCompactionFailed:    "compaction_failed",
 }
 
 func endReason(r agentdomain.EndReason) string {

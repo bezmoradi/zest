@@ -20,12 +20,14 @@ const (
 )
 
 var stopKinds = map[conversation.StopKind]string{
-	conversation.StopFinished:     "finished",
-	conversation.StopToolUse:      "tool_use",
-	conversation.StopOutputLimit:  "output_limit",
-	conversation.StopContextLimit: "context_limit",
-	conversation.StopRefused:      "refused",
-	conversation.StopUnexpected:   "unexpected",
+	conversation.StopFinished:         "finished",
+	conversation.StopToolUse:          "tool_use",
+	conversation.StopOutputLimit:      "output_limit",
+	conversation.StopContextLimit:     "context_limit",
+	conversation.StopRefused:          "refused",
+	conversation.StopUnexpected:       "unexpected",
+	conversation.StopCompacted:        "compacted",
+	conversation.StopCompactionFailed: "compaction_failed",
 }
 
 var blockKinds = map[conversation.BlockKind]string{
@@ -46,7 +48,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
-	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true,
+	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
 }
 
 var callStates = map[domain.CallState]bool{
@@ -209,7 +211,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordUserMessage:
 		text := e.Text
 		w.Text = &text
-	case domain.RecordAssistantMessage:
+	case domain.RecordAssistantMessage, domain.RecordCompaction:
 		if err := encodeAssistant(&w, e.Assistant); err != nil {
 			return nil, err
 		}
@@ -302,7 +304,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	w.Usage = &wireUsage{
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
 	}
 	w.Disposition = dispositionKept
 	if !a.Kept {
@@ -359,7 +361,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
 		e.Text = *w.Text
-	case domain.RecordAssistantMessage:
+	case domain.RecordAssistantMessage, domain.RecordCompaction:
 		a, err := decodeAssistant(w)
 		if err != nil {
 			return domain.Entry{}, err
@@ -451,7 +453,7 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		a.Usage = conversation.Usage{
 			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 			CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated,
+			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
 		}
 	}
 	a.Message.Role = conversation.RoleAssistant

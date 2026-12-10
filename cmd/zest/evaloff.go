@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -78,4 +79,12 @@ func startedWith(recorded evalOff) string {
 		parts = append(parts, "--eval-off "+name)
 	}
 	return "with " + strings.Join(parts, " ")
+}
+
+func evalSessionRefused(h session.Header, sanitizer contracts.Sanitizer) error {
+	if len(h.EvalOff) == 0 {
+		return nil
+	}
+	id := sanitizer.Reveal(h.SessionID)
+	return usageError{fmt.Sprintf("session %s was started with --eval-off for an eval, which only zest --print keeps; resume it with zest --print --resume %s", id, id)}
 }

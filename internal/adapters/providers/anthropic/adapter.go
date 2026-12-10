@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
-	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"github.com/bezmoradi/zest/internal/core/conversation/ports"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
@@ -35,6 +35,7 @@ type Config struct {
 	Logger         contracts.Logger
 	IdleTimeout    time.Duration
 	RequestTimeout time.Duration
+	CompactAt      int
 }
 
 type Adapter struct {
@@ -45,6 +46,8 @@ type Adapter struct {
 	logger         contracts.Logger
 	idleTimeout    time.Duration
 	requestTimeout time.Duration
+	compactAt      int
+	compactionOff  atomic.Bool
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -67,6 +70,12 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.IdleTimeout < 0 || cfg.RequestTimeout < 0 {
 		return nil, errors.New("anthropic provider: timeouts can't be negative")
 	}
+	if cfg.CompactAt == 0 {
+		cfg.CompactAt = DefaultCompactAtTokens
+	}
+	if cfg.CompactAt < MinCompactAtTokens {
+		return nil, fmt.Errorf("anthropic provider: the compaction trigger must be at least %d tokens, got %d", MinCompactAtTokens, cfg.CompactAt)
+	}
 	a := &Adapter{
 		endpoint:       endpoint,
 		keys:           cfg.Keys,
@@ -75,6 +84,7 @@ func New(cfg Config) (*Adapter, error) {
 		logger:         cfg.Logger,
 		idleTimeout:    cfg.IdleTimeout,
 		requestTimeout: cfg.RequestTimeout,
+		compactAt:      cfg.CompactAt,
 	}
 	if a.idleTimeout == 0 {
 		a.idleTimeout = DefaultIdleTimeout
@@ -129,10 +139,6 @@ func noRedirects(c *http.Client) *http.Client {
 
 func (a *Adapter) Name() string {
 	return providerName
-}
-
-func (a *Adapter) Compact(context.Context, domain.Request) (domain.Response, error) {
-	return domain.Response{}, domain.ErrUnsupported
 }
 
 type nopLogger struct{}

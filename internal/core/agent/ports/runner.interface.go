@@ -8,4 +8,8 @@ import (
 
 type Runner interface {
 	Run(ctx context.Context, prompt string) domain.RunEnd
+	Retry(ctx context.Context) domain.RunEnd
+	Compact(ctx context.Context) domain.RunEnd
+	CanRetry() error
+	CanCompact() error
 }
