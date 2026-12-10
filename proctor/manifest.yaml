@@ -51,3 +51,7 @@ specifications:
     path: specs/compaction.yaml
   - id: retry
     path: specs/retry.yaml
+  - id: themes
+    path: specs/themes.yaml
+  - id: reload
+    path: specs/reload.yaml
