@@ -17,6 +17,7 @@ const (
 
 type EditChange struct {
 	Path     string
+	Target   string
 	Location Location
 	Create   bool
 	Diff     string

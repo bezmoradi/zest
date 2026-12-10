@@ -20,8 +20,7 @@ const (
 
 type bodyLine struct {
 	lead  span
-	text  string
-	style lipgloss.Style
+	parts []span
 }
 
 func (a *pendingApproval) isEdit() bool {
@@ -30,7 +29,7 @@ func (a *pendingApproval) isEdit() bool {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.isEdit() && a.req.Shell.Simple && len(a.req.Shell.Words) > 0 && m.cfg.Allowlist != nil
+	return a.kind == promptApproval && !a.isEdit() && a.req.Shell.Simple && a.req.Shell.PathTrap == "" && len(a.req.Shell.Words) > 0 && m.cfg.Allowlist != nil
 }
 
 func (m *model) offersAcceptEdits() bool {
@@ -58,13 +57,15 @@ func (m *model) approvalBody() []bodyLine {
 	inner := m.width - 2
 	var out []bodyLine
 	add := func(lead span, text string, style lipgloss.Style) {
-		indent := span{strings.Repeat(" ", ansi.StringWidth(lead.text)), th.plain}
-		for i, line := range wrapLines(text, inner-ansi.StringWidth(lead.text)) {
+		leadWidth := ansi.StringWidth(lead.text)
+		wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), th.muted}
+		rows := exactRows(expandTabs(text), inner-leadWidth, inner-ansi.StringWidth(wrap.text))
+		for i, row := range rows {
 			l := lead
 			if i > 0 {
-				l = indent
+				l = wrap
 			}
-			out = append(out, bodyLine{lead: l, text: line, style: style})
+			out = append(out, bodyLine{lead: l, parts: breakSpaces(row, i > 0, i < len(rows)-1, style, th.muted)})
 		}
 	}
 	a := m.approval
@@ -83,6 +84,9 @@ func (m *model) approvalBody() []bodyLine {
 		m.addEdit(add, a.req.Action.Edit)
 	default:
 		m.addCommand(add, a.req.Action.Command)
+		if trap := a.req.Shell.PathTrap; trap != "" {
+			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
+		}
 	}
 	return out
 }
@@ -109,6 +113,9 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 	} else {
 		add(lead, path, th.plain)
 		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
+	}
+	if change.Target != "" {
+		add(span{"  ", th.plain}, "leads to "+m.reveal(change.Target), th.warning)
 	}
 	none := span{"", th.plain}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
@@ -241,7 +248,7 @@ func (m *model) approvalLines(room int) []string {
 			lines = append(lines, bar)
 			continue
 		}
-		lines = append(lines, bar+spans(l.lead, span{l.text, l.style}))
+		lines = append(lines, bar+spans(append([]span{l.lead}, l.parts...)...))
 	}
 	if visible < total {
 		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", a.scroll+1, a.scroll+visible, total, separator)

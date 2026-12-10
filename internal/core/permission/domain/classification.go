@@ -10,7 +10,8 @@ const (
 )
 
 type Classification struct {
-	Simple bool
-	Words  []string
-	Hints  []Hint
+	Simple   bool
+	Words    []string
+	Hints    []Hint
+	PathTrap string
 }

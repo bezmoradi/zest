@@ -90,6 +90,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	call := domain.PreparedCall{CallID: callID, Tool: name, Edit: execution.EditPlan{Location: loc}}
 	if !loc.Inside {
 		change.Location = permission.LocationOutside
+		change.Target = linkTarget(loc.Path)
 		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
 		return call, nil
 	}
@@ -225,4 +226,22 @@ func (t *Tool) failed(text string) string {
 
 func (t *Tool) failure(text string) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusFailed, Content: t.failed(text), IsError: true}
+}
+
+func linkTarget(path string) string {
+	dir, rest := filepath.Dir(path), filepath.Base(path)
+	for {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			if target := filepath.Join(real, rest); target != path {
+				return target
+			}
+			return ""
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
+	}
 }

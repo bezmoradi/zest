@@ -1,6 +1,7 @@
 package shellparse
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,6 +31,7 @@ func (Classifier) Classify(command, sessionRoot string) domain.Classification {
 	if words, ok := simpleWords(command, file); ok {
 		c.Simple = true
 		c.Words = words
+		c.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot)
 	}
 	return c
 }

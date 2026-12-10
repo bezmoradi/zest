@@ -143,6 +143,9 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 		}
 		fmt.Fprintf(&b, "  note:    %s\n", strings.Join(hints, " · "))
 	}
+	if req.Shell.PathTrap != "" {
+		fmt.Fprintf(&b, "  PATH:    %s\n", p.exact(req.Shell.PathTrap))
+	}
 	return b.String()
 }
 
@@ -151,6 +154,9 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 	var b strings.Builder
 	b.WriteString("\nZest needs your approval to apply an edit.\n")
 	fmt.Fprintf(&b, "  file:    %s\n", p.exact(change.Path))
+	if change.Target != "" {
+		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(change.Target))
+	}
 	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
 	if change.Location == domain.LocationOutside || change.Diff == "" {
 		b.WriteString("  old text:\n")

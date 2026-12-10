@@ -2,6 +2,8 @@ package configs
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 )
 
@@ -80,5 +82,46 @@ func Lint(cfg Config) []string {
 		}
 		warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: %s %s, so this entry can run code the project or the model controls without asking", i+1, entry.String(), first, reason))
 	}
+	if len(cfg.User.Allow) > 0 {
+		warnings = append(warnings, pathWarnings(os.Getenv("PATH"))...)
+	}
 	return warnings
+}
+
+const pathStandIn = "so a program there can stand in for an allowlisted command; Zest asks instead of using the allowlist for a command PATH looks for there first"
+
+func pathWarnings(pathList string) []string {
+	if pathList == "" {
+		return []string{"PATH is empty, so bash may look for commands in the folder they run in; Zest asks instead of using the allowlist"}
+	}
+	here, err := os.Getwd()
+	var hereInfo fs.FileInfo
+	if err == nil {
+		hereInfo, err = os.Stat(here)
+	}
+	var warnings []string
+	for _, dir := range filepath.SplitList(pathList) {
+		switch {
+		case dir == "":
+			warnings = append(warnings, "PATH has an empty entry, which means the folder a command runs in, "+pathStandIn)
+		case !filepath.IsAbs(dir):
+			warnings = append(warnings, fmt.Sprintf("PATH lists %q, a relative folder, %s", dir, pathStandIn))
+		case err == nil && within(dir, hereInfo):
+			warnings = append(warnings, fmt.Sprintf("PATH lists %q, inside the current folder %s, %s", dir, here, pathStandIn))
+		}
+	}
+	return warnings
+}
+
+func within(dir string, root fs.FileInfo) bool {
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }

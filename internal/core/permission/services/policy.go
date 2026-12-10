@@ -52,7 +52,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 func (p *Policy) automatic(req domain.ApprovalRequest) (domain.Decision, bool) {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if !req.Shell.Simple || p.cfg.Allowlist == nil {
+		if !req.Shell.Simple || req.Shell.PathTrap != "" || p.cfg.Allowlist == nil {
 			return domain.Decision{}, false
 		}
 		entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words)

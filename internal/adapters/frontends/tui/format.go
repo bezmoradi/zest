@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -11,7 +12,11 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const tabSpaces = "    "
+const (
+	tabSpaces  = "    "
+	glyphWrap  = "↪"
+	glyphSpace = "·"
+)
 
 func expandTabs(s string) string {
 	return strings.ReplaceAll(s, "\t", tabSpaces)
@@ -24,6 +29,37 @@ func wrapLines(text string, width int) []string {
 		out = append(out, strings.Split(ansi.Wrap(line, width, ""), "\n")...)
 	}
 	return out
+}
+
+func exactRows(text string, first, rest int) []string {
+	width := max(first, 1)
+	var rows []string
+	for ansi.StringWidth(text) > width {
+		head := ansi.Truncate(text, width, "")
+		if head == "" || !strings.HasPrefix(text, head) {
+			_, size := utf8.DecodeRuneInString(text)
+			head = text[:size]
+		}
+		rows = append(rows, head)
+		text = text[len(head):]
+		width = max(rest, 1)
+	}
+	return append(rows, text)
+}
+
+func breakSpaces(row string, continued, broken bool, style, mark lipgloss.Style) []span {
+	lead, tail := 0, 0
+	if continued {
+		lead = len(row) - len(strings.TrimLeft(row, " "))
+	}
+	if broken {
+		tail = len(row[lead:]) - len(strings.TrimRight(row[lead:], " "))
+	}
+	return []span{
+		{strings.Repeat(glyphSpace, lead), mark},
+		{row[lead : len(row)-tail], style},
+		{strings.Repeat(glyphSpace, tail), mark},
+	}
 }
 
 func fit(text string, width int) string {
