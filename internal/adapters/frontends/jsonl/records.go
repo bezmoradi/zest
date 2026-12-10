@@ -1,0 +1,75 @@
+package jsonl
+
+const schemaVersion = 1
+
+type header struct {
+	SchemaVersion int    `json:"schema_version"`
+	Type          string `json:"type"`
+}
+
+type sessionRecord struct {
+	header
+	SessionID    string `json:"session_id"`
+	Model        string `json:"model"`
+	Provider     string `json:"provider"`
+	Root         string `json:"root"`
+	ZestVersion  string `json:"zest_version"`
+	ShellPath    string `json:"shell_path,omitempty"`
+	ShellVersion string `json:"shell_version,omitempty"`
+}
+
+type textRecord struct {
+	header
+	Text string `json:"text"`
+}
+
+type action struct {
+	Kind    string `json:"kind"`
+	Command string `json:"command"`
+}
+
+type actionRequestedRecord struct {
+	header
+	ActionID string `json:"action_id"`
+	Tool     string `json:"tool"`
+	Action   action `json:"action"`
+}
+
+type decisionRecord struct {
+	header
+	ActionID string `json:"action_id"`
+	Allowed  bool   `json:"allowed"`
+	Source   string `json:"source"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+type actionResultRecord struct {
+	header
+	ActionID     string `json:"action_id"`
+	Status       string `json:"status"`
+	NotRunReason string `json:"not_run_reason,omitempty"`
+	ExitCode     *int   `json:"exit_code,omitempty"`
+	Truncated    bool   `json:"truncated"`
+	Output       string `json:"output"`
+}
+
+type usageRecord struct {
+	header
+	InputTokens        int64   `json:"input_tokens"`
+	OutputTokens       int64   `json:"output_tokens"`
+	CacheReadTokens    int64   `json:"cache_read_tokens"`
+	CacheWrite5mTokens int64   `json:"cache_write_5m_tokens"`
+	CacheWrite1hTokens int64   `json:"cache_write_1h_tokens"`
+	CostUSD            float64 `json:"cost_usd"`
+	RunCostUSD         float64 `json:"run_cost_usd"`
+	Estimated          bool    `json:"estimated"`
+	PriceAssumed       bool    `json:"price_assumed"`
+}
+
+type runEndRecord struct {
+	header
+	Reason   string `json:"reason"`
+	Limit    string `json:"limit,omitempty"`
+	ExitCode int    `json:"exit_code"`
+	Message  string `json:"message,omitempty"`
+}

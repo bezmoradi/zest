@@ -1,0 +1,209 @@
+# JSONL output
+
+`zest --print --output jsonl "<prompt>"` writes the run to stdout as JSON Lines: one JSON object per line, nothing else. Use it from scripts and CI. Prompts, warnings and notices go to stderr or the terminal, never to stdout. The machine-readable schema is [jsonl.schema.json](jsonl.schema.json).
+
+The stream describes outcomes, not mechanisms: what the model said, which action it asked for, who decided and how, what happened when the action ran, what it cost, and how the run ended. The session journal is a separate, private format ([journal.md](journal.md)); don't read it from scripts.
+
+## Stability
+
+Every record has `schema_version` (`1`) and `type`. Within version 1, Zest only adds:
+
+- new record types,
+- new optional fields,
+- new values of string fields, such as a new `source` or `reason`.
+
+So a consumer must ignore record types and fields it doesn't know, and must accept string values it doesn't know. Any other change, such as removing or renaming a field or changing its type, needs `schema_version: 2`. After version 2 appears, Zest keeps writing version 1 for a whole major release, selected with `--output-version 1`.
+
+## Reading the stream
+
+- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
+- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`.
+- A `usage` record follows each model reply.
+- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`.
+
+Every string is sanitized before it's written, so no record carries a terminal escape sequence:
+
+- In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed.
+- In every string, other control characters (except tab and newline), DEL, C1 controls, bidirectional controls such as U+202E and zero-width characters such as U+200B appear as visible text: a backslash, `u` and four lowercase hex digits, for example `‮`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
+- In `command`, IDs and paths nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran.
+- Invalid UTF-8 is replaced with U+FFFD.
+
+## Records
+
+### `session`
+
+The session this run belongs to.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session_id` | string | the session's ID |
+| `model` | string | the model the run uses |
+| `provider` | string | the model provider, such as `anthropic` |
+| `root` | string | the canonical session root, where commands start |
+| `zest_version` | string | the version of Zest that wrote the stream |
+| `shell_path` | string, optional | the absolute path of the shell commands run in |
+| `shell_version` | string, optional | that shell's version |
+
+```json
+{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.1.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release"}
+```
+
+### `user_message`
+
+The prompt the user sent. `text` is the prompt.
+
+```json
+{"schema_version":1,"type":"user_message","text":"list the files"}
+```
+
+### `assistant_text`
+
+The text of one kept model reply. `text` is the reply's text; the last one in the run is usually the final answer.
+
+```json
+{"schema_version":1,"type":"assistant_text","text":"The files are a and b."}
+```
+
+### `action_requested`
+
+The model asked for an action.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | identifies the action in later records |
+| `tool` | string | the tool that would carry it out, such as `bash` |
+| `action.kind` | string | what kind of action: `command` |
+| `action.command` | string | for `command`, the exact command, in full |
+
+```json
+{"schema_version":1,"type":"action_requested","action_id":"toolu_01","tool":"bash","action":{"kind":"command","command":"ls -la"}}
+```
+
+### `decision`
+
+Whether the action may run, and who decided.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | the action decided on |
+| `allowed` | boolean | `true` if the action may run |
+| `source` | string | who or what decided (values below) |
+| `detail` | string, optional | a short explanation, mostly for denials |
+
+```json
+{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on and no --yes"}
+```
+
+### `action_result`
+
+What happened to the action. Every action the model asked for gets exactly one.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | the action |
+| `status` | string | what happened (values below) |
+| `not_run_reason` | string, optional | with status `not_run`, why it didn't run (values below) |
+| `exit_code` | integer, optional | the command's exit code, when it has one |
+| `truncated` | boolean | `true` if the output was cut to the output cap, keeping its start and end |
+| `output` | string | what the model was given: the command's output, or an error message |
+
+A command that exits nonzero still has status `completed`; check `exit_code`.
+
+```json
+{"schema_version":1,"type":"action_result","action_id":"toolu_01","status":"completed","exit_code":0,"truncated":false,"output":"a\nb\n"}
+```
+
+### `usage`
+
+Tokens and cost of one model reply.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `input_tokens` | integer | input tokens not read from or written to the cache |
+| `output_tokens` | integer | output tokens |
+| `cache_read_tokens` | integer | input tokens read from the prompt cache |
+| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache |
+| `cache_write_1h_tokens` | integer | input tokens written to the 1-hour cache |
+| `cost_usd` | number | this reply's cost in US dollars |
+| `run_cost_usd` | number | the run's cost so far, this reply included |
+| `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
+| `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
+
+Costs are Zest's estimate from list prices, not the bill.
+
+```json
+{"schema_version":1,"type":"usage","input_tokens":1200,"output_tokens":40,"cache_read_tokens":0,"cache_write_5m_tokens":0,"cache_write_1h_tokens":0,"cost_usd":0.0056,"run_cost_usd":0.0056,"estimated":false,"price_assumed":false}
+```
+
+### `run_end`
+
+How the run ended. Always the last record.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `reason` | string | why the run ended (values below) |
+| `limit` | string, optional | with reason `limit`, which limit stopped it (values below) |
+| `exit_code` | integer | Zest's exit code |
+| `message` | string, optional | a human-readable explanation, such as a provider error |
+
+```json
+{"schema_version":1,"type":"run_end","reason":"limit","limit":"max_turns","exit_code":4,"message":"stopped after 2 turns"}
+```
+
+## Known values
+
+These are the values version 1 writes. Expect new ones.
+
+`decision.source`:
+
+| Value | Meaning |
+|---|---|
+| `user` | the user answered the approval prompt |
+| `allowlist` | an allowlist entry in the user's config matched |
+| `accept-edits` | accepted edits were on and the edit was inside the project |
+| `yes-flag` | the run was started with `--yes` |
+| `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
+| `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
+
+`action_result.status`:
+
+| Value | Meaning |
+|---|---|
+| `completed` | the command ran to the end; see `exit_code` |
+| `rejected` | the model's input was invalid or named an unknown tool; nothing ran |
+| `failed` | the command couldn't be started |
+| `timed_out` | the command ran past its timeout and was stopped |
+| `cancelled` | the command was stopped because the run was cancelled |
+| `not_run` | the action never started; see `not_run_reason` |
+
+`action_result.not_run_reason`:
+
+| Value | Meaning |
+|---|---|
+| `limit` | a turn, action or cost limit was reached first |
+| `cancelled` | the run was cancelled first |
+| `denied` | the action was denied |
+| `no-approval-channel` | nobody could be asked for approval |
+| `interrupted` | the session ended before the action was decided or started |
+
+`run_end.reason`, with the exit code each gives:
+
+| Value | Exit code | Meaning |
+|---|---|---|
+| `finished` | 0, or 3 if an action was denied because nobody could approve it | the model gave its final answer |
+| `limit` | 4 | a limit stopped the run; `limit` names it |
+| `output_limit` | 1 | the reply hit the output token limit; it was discarded and none of its actions ran |
+| `refused` | 5 | the model refused |
+| `context_limit` | 5 | the conversation no longer fits the model's context window |
+| `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
+| `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
+| `error` | 1 | any other failure; `message` says what |
+| `cancelled` | 130 | the run was interrupted, for example with Ctrl+C |
+
+`run_end.limit`:
+
+| Value | Meaning |
+|---|---|
+| `max_turns` | the run reached its maximum number of model replies |
+| `max_tool_calls` | the run reached its maximum number of actions |
+| `max_run_cost_usd` | the run's cost reached its budget |

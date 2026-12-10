@@ -29,7 +29,7 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 
 ## Who sanitizes
 
-- **Front ends and the prompter** sanitize everything they show (`contracts.Sanitizer`): assistant text, commands, paths, diffs, output, error and provider messages. JSONL output is sanitized the same way before encoding, so it carries no escape sequence.
+- **Front ends and the prompter** sanitize everything they show (`contracts.Sanitizer`). Prose and output (assistant text, command output, error and provider messages) go through `Sanitize`, which removes escape sequences. **What the user approves or what runs** (commands, paths, diffs, IDs) goes through `Reveal`, which removes nothing and shows every control, bidirectional and zero-width character as a visible escape: removing an escape sequence from a command would hide text that bash still runs (`\x1b]0;;rm -rf ~\x07echo hi` would show as `echo hi`), against PRM-01. JSONL output is cleaned the same way before encoding, so it carries no escape sequence.
 - **Tools** sanitize the model-facing output they put in `Outcome.Content` (SHL-06), because that text also goes to the model and the journal.
 - **Providers and the agent service** sanitize nothing.
 
