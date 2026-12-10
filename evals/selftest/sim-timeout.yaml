@@ -1,0 +1,15 @@
+version: 1
+routes:
+  - id: first
+    match: { method: POST, path: /v1/messages, anthropic: { turn: first } }
+    respond:
+      anthropic:
+        text: Starting the long command.
+        tool_use: { name: bash, input: { command: "setsid sh -c 'while :; do date +%s >>/app/leftover.txt; sleep 1; done' >/dev/null 2>&1 </dev/null & sleep 600" } }
+        usage: { input_tokens: 2100, output_tokens: 60 }
+  - id: followup
+    match: { method: POST, path: /v1/messages, anthropic: { turn: followup } }
+    respond:
+      anthropic:
+        text: Done.
+        usage: { input_tokens: 2300, output_tokens: 12 }
