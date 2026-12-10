@@ -28,9 +28,11 @@ for program in zest zest-jsonl-check; do
 done
 
 printf 'loopback\n' >"$home/topology"
-mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas"
+mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/bin"
 cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$home/bin/"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
+cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
+"$here/fixtures.sh" "$home/run/zest-home/sessions" "$(cd "$home/run/project" && pwd -P)"
 
 port=$((38400 + (index - 1) * 10))
 proctor-sim http --file "$here/../environments/sims/anthropic.yaml" --addr "127.0.0.1:$port" \

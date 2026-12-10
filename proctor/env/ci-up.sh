@@ -44,8 +44,10 @@ esac
 
 printf 'container\n' >"$home/topology"
 run="$home/run"
-mkdir -p "$home/ca" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas"
+mkdir -p "$home/ca" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
+cp "$here/zest-tty.sh" "$run/bin/zest-tty"
+"$here/fixtures.sh" "$run/zest-home/sessions" "$run/project"
 printf 'ANTHROPIC_BASE_URL=https://anthropic-sim:8443/decoy\n' >"$run/hostile/.env"
 SIMS_DIR=$(proctor sims download --platform "linux/$(docker version --format '{{.Server.Arch}}')") || fail "proctor sims download found no Linux simulator"
 SIM_USER="$(id -u):$(id -g)"

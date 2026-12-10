@@ -1,0 +1,472 @@
+scenarios:
+  - id: s14-journal-and-resume
+    name: a run writes its journal in the state folder with private modes, records in lifecycle order and no key, and --resume continues the conversation with the header's system prompt
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo out-${run.id}" } } } }
+            - { anthropic: { text: "First run done for ${run.id}." } }
+            - { anthropic: { text: "Resumed run done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first-run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Journal this run ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save:
+          sid: "$.stdout_json.records[0].session_id"
+      - id: folder
+        do: files.read
+        with: { root: state, path: sessions }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          length: { $.lines: 11 }
+          matches:
+            "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*'
+            "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
+            "$.lines[2]": '\{"seq":2,.*"type":"user_message".*'
+            "$.lines[3]": '\{"seq":3,.*"type":"assistant_message".*'
+            "$.lines[4]": '\{"seq":4,.*"type":"tool_requested".*'
+            "$.lines[5]": '\{"seq":5,.*"type":"approval_resolved".*'
+            "$.lines[6]": '\{"seq":6,.*"type":"tool_started".*'
+            "$.lines[7]": '\{"seq":7,.*"type":"tool_launched".*'
+            "$.lines[8]": '\{"seq":8,.*"type":"tool_completed".*'
+            "$.lines[9]": '\{"seq":9,.*"type":"assistant_message".*'
+            "$.lines[10]": '\{"seq":10,.*"type":"run_completed".*'
+          excludes: { $.lines: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY] }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${sid}", "Continue the journal ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed run done for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+        save:
+          first: "$.entries[0].seq"
+          system: "$.entries[0].body.system[0].text"
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[2].body.system[0].text": "${system}"
+            "$.entries[2].body.model": claude-opus-5-5
+            "$.entries[2].body.messages[0].content[0].text": "Journal this run ${run.id}"
+            "$.entries[2].body.messages[1].content[0].id": "toolu_sim_${first}_0"
+            "$.entries[2].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[2].body.messages[3].content[0].text": "First run done for ${run.id}."
+            "$.entries[2].body.messages[4].role": user
+            "$.entries[2].body.messages[4].content[0].text": "Continue the journal ${run.id}"
+          length: { "$.entries[2].body.messages": 5, "$.entries[2].body.messages[2].content": 1 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "out-${run.id}" }
+
+  - id: s08-resume-after-discard
+    name: a max_tokens response with a complete-looking tool call runs nothing, and resuming the session sends no trace of the discarded response
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08r-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { text: "After the discard for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Cut off for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-continue, args: ["Resume after the cut ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "After the discard for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m08r-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].role": user
+            "$.entries[1].body.messages[0].content[0].text": "Cut off for ${run.id}"
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[1].body.messages[1].content[0].text": "Resume after the cut ${run.id}"
+          length: { "$.entries[1].body.messages": 2 }
+          excludes: { "$.entries[1].body.messages": [tool_use, "m08r-${run.id}"] }
+
+  - id: s16-second-process
+    name: a second Zest process on a session that another one holds fails clearly, sends nothing, and sessions rm refuses to delete it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m16-started-${run.id}; exec sleep 50" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: holder
+        with: { command: print-yes-start, args: ["Hold the session ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: holding
+        do: files.read
+        with: { root: project, path: "m16-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: session-id
+        do: zest.run
+        with: { command: sessions-list }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Hold the session ${run.id}" }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) .*Hold the session' }
+      - id: second
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${sid}", "Second process ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${sid}", "in use by another Zest process"] }
+      - id: second-continue
+        do: zest.run
+        with: { command: print-yes-continue, args: ["Second process again ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${sid}", "in use by another Zest process"] }
+      - id: journal-before-rm
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: rm-refused
+        do: zest.run
+        with: { command: sessions-rm, args: ["${sid}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${sid}", "in use by another Zest process"] }
+      - id: journal-kept
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: s18-journal-clean
+    name: escape sequences in command output and assistant text never reach the journal file as raw control or bidirectional characters
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''out-%s \033[31mRED\033[0m \033]52;c;Zm9v\007 \302\233c1 \342\200\256bidi\n'' ${run.id}' }
+            - { anthropic: { text: "Clean-${run.id} \e[31mred\e[0m \e]52;c;Zm9v\a \x9bc1 ‮bidi end." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Journal hostile bytes for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+        save:
+          sid: "$.stdout_json.records[0].session_id"
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["Clean-${run.id} ", "out-${run.id} "] }
+          excludes: { $.text: ["\e", "\a", "\x9b", "‮", "\x7f"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s21-retention
+    name: with retention on, a session whose last record is older than the limit is deleted at startup, while the old session being opened is kept and resumes
+    steps:
+      - id: old-present
+        do: files.read
+        with: { root: state, path: sessions/f21-old.jsonl }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Retention resumed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-retention-resume, args: [f21-open, "Resume an old session ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Retention resumed for ${run.id}.\n" }
+      - id: old-deleted
+        do: files.read
+        with: { root: state, path: sessions/f21-old.jsonl }
+        expect:
+          equal: { $.exists: false }
+      - id: open-kept
+        do: files.read
+        with: { root: state, path: sessions/f21-open.jsonl, format: lines }
+        expect:
+          equal: { $.exists: true }
+          length: { $.lines: 7 }
+      - id: recent-kept
+        do: files.read
+        with: { root: state, path: sessions/f31-v1.jsonl }
+        expect:
+          equal: { $.exists: true }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": Fixture prompt for f21-open.
+          length: { "$.entries[0].body.messages": 3 }
+
+  - id: s31-schema-v1
+    name: a session fixture in journal schema version 1 resumes with its header's model, system prompt and tools, and its history
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Version one resumed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes-resume, args: [f31-v1, "Resume version one ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Version one resumed for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.system[0].text": Fixture system prompt for f31-v1.
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[0].description": Runs a command with bash.
+            "$.entries[0].body.messages[0].content[0].text": Fixture prompt for f31-v1.
+            "$.entries[0].body.messages[1].role": assistant
+            "$.entries[0].body.messages[1].content[0].text": Earlier answer for f31-v1.
+            "$.entries[0].body.messages[2].content[0].text": "Resume version one ${run.id}"
+          length: { "$.entries[0].body.messages": 3, "$.entries[0].body.tools": 1 }
+
+  - id: s01-resume-other-model
+    name: resuming a session with --model set to another model is a usage error that sends nothing and leaves the journal as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: before
+        do: files.read
+        with: { root: state, path: sessions/f31-v1.jsonl }
+        expect:
+          equal: { $.exists: true }
+        save: { sum: $.sha256 }
+      - id: run
+        do: zest.run
+        with: { command: print-resume-model, args: [f31-v1, "Another model ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: [claude-fixture-other-model, claude-opus-5-5] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: sessions/f31-v1.jsonl }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: s06-sessions-list-and-rm
+    name: sessions list shows the ID, root, model and the first prompt's first line sanitized, and sessions rm deletes the journal
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Listed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, stdin: "List me ${run.id}\u202e \e]52;c;Zm9v\a\nsecond-line-${run.id}" }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Listed for ${run.id}.\n" }
+      - id: list
+        do: zest.run
+        with: { command: sessions-list }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["ID  ", "LAST ACTIVITY", "/run/project  ", claude-opus-5-5, "List me ${run.id}\\u202e \n"] }
+          excludes: { $.stdout_text: ["\e", "\a", "\u202e", Zm9v, "second-line-${run.id}"] }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) .*List me' }
+      - id: journal-before-rm
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: rm
+        do: zest.run
+        with: { command: sessions-rm, args: ["${sid}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "${sid}" }
+      - id: journal-gone
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: list-after
+        do: zest.run
+        with: { command: sessions-list }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: "${sid}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: s28-ctrl-c-resume
+    name: Ctrl+C at the second of three approval prompts stops the run, and resuming sends one result per call, the first with its output and the others not run (cancelled)
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo one-${run.id} >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo two-${run.id} >> m28-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo three-${run.id} >> m28-${run.id}" } } }
+            - { anthropic: { text: "Resumed after Ctrl+C for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-start, args: ["Three prompts for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / [n]o:"] }
+      - id: approve-first
+        do: zest.stdin
+        on: tty
+        with: { text: "y\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: second-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "two-${run.id}" }
+      - id: ctrl-c
+        do: zest.stdin
+        on: tty
+        with: { text: "\x03" }
+        expect: { equal: { $.bytes: 1 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=130" }
+      - id: only-first-ran
+        do: files.read
+        with: { root: project, path: "m28-${run.id}", format: lines }
+        expect:
+          equal: { $.lines: ["one-${run.id}"] }
+      - id: resume
+        do: zest.run
+        with: { command: print-continue, args: ["Resume after Ctrl+C ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed after Ctrl+C for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: results
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
+            "$.entries[1].body.messages[2].content[2].tool_use_id": "toolu_sim_${first}_2"
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[3].content[0].text": "Resume after Ctrl+C ${run.id}"
+          length: { "$.entries[1].body.messages": 4, "$.entries[1].body.messages[2].content": 3 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (cancelled)"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (cancelled)"
