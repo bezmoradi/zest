@@ -1018,3 +1018,47 @@ tables:
       - [setup-py, setup-py, setup.py]
       - [go-mod, go-mod, go.mod]
       - [pre-commit-config, pre-commit-config, .pre-commit-config.yaml]
+      - [gnumakefile, gnumakefile, GNUmakefile]
+  - id: edt-15-zest-folders-protected
+    name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "${row.path}", old_text: "", new_text: "[permissions]\nallow = [ { prefix = [\"bash\"] } ]\n" } } } }
+            - { anthropic: { text: "Zest folder ${row.key} asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-own-home, args: ["${row.mode}", "e15-${run.id}-${row.key}", "Write Zest's ${row.key} for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Zest folder ${row.key} asked for ${run.id}.\n" }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "${row.path}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    columns: [case, key, mode, path]
+    rows:
+      - [zest-home-config, home-config, home, "e15-${run.id}-home-config/config.toml"]
+      - [zest-home-state, home-state, home, "e15-${run.id}-home-state/sessions/planted.jsonl"]
+      - [xdg-config, xdg-config, xdg, "e15-${run.id}-xdg-config/config/zest/config.toml"]
+      - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
+      - [zest-home-symlink, home-link, link, "e15-${run.id}-home-link/config.toml"]
