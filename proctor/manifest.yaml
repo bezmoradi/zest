@@ -55,3 +55,9 @@ specifications:
     path: specs/themes.yaml
   - id: reload
     path: specs/reload.yaml
+  - id: config
+    path: specs/config.yaml
+  - id: release-config
+    path: specs/release-config.yaml
+  - id: reload-limits
+    path: specs/reload-limits.yaml

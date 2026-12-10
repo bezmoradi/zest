@@ -490,3 +490,79 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+  - id: rl-06-reload-reads-config-flag
+    name: with --config naming a file, /reload reads that same file again, not config.toml in Zest's config folder
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: alt
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl06-${run.id}/alt.toml", "schema_version = 1\n\n[ui]\ntheme = \"probe\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl06-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "rl06-${run.id}/alt.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"probe\"" } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: [--config, "${state}/rl06-${run.id}/alt.toml"], env: { ZEST_HOME: "${state}/rl06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mzest.*' }
+      - id: reload-same
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-changed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ['config reloaded: nothing changed'] }
+          excludes: { $.stdout_text: ['applied now'] }
+      - id: edit-alt
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl06-${run.id}/alt.toml", "schema_version = 1\n\n[ui]\ntheme = \"probe\"\n\n[agent]\nmax_turns = 7\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited
+        do: files.read
+        with: { root: state, path: "rl06-${run.id}/alt.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 7" } }
+      - id: reload-edited
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-applied
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+agent\.max_turns.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
