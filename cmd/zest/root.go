@@ -32,7 +32,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
 		Short:         "A small coding agent for the terminal",
-		Long:          "Zest sends your request to Claude, which works in the current folder through a bash tool.\nEvery command is shown and needs your approval before it runs, unless you pass --yes.",
+		Long:          "Zest sends your request to Claude, which works in the current folder through two tools: bash runs commands and edit changes files.\nZest shows each call and asks before it runs, unless the allowlist, --accept-edits, --isolate or --yes lets it run without asking.",
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
