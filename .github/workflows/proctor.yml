@@ -310,7 +310,6 @@ jobs:
         run: |
           guard="$RUNNER_TEMP/runner-docker-guard.sh"
           cat > "$guard" <<'EOF'
-          #!/bin/sh
           set -u
           own=unix:///var/run/docker.sock
           ids=$(docker -H "$own" ps -aq --no-trunc) || { echo "::error::Couldn't read the runner's own Docker, so this job can't show that it runs nothing."; exit 1; }
