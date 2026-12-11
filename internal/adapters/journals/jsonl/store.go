@@ -310,7 +310,7 @@ func (s *Store) summarize(id string) domain.Summary {
 			return sum
 		}
 		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
-			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlocks(e.Text), firstPromptRune)
+			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
 		}
 	}
 	last, err := lastCompleteLine(f, info.Size(), headerEnd)
@@ -420,7 +420,7 @@ func inspect(path, id string) domain.Summary {
 	for _, e := range loaded.Entries {
 		sum.LastActivity = e.Time
 		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
-			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlocks(e.Text), firstPromptRune)
+			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
 		}
 	}
 	return sum
@@ -503,8 +503,8 @@ func (s *Store) Prompts(root string) ([]string, error) {
 			continue
 		}
 		for _, e := range loaded.Entries {
-			if e.Type == domain.RecordUserMessage && strings.TrimSpace(e.Text) != "" {
-				all = append(all, prompt{at: e.Time, text: e.Text})
+			if e.Type == domain.RecordUserMessage && strings.TrimSpace(shownPrompt(e)) != "" {
+				all = append(all, prompt{at: e.Time, text: shownPrompt(e)})
 			}
 		}
 	}
@@ -541,4 +541,9 @@ func (s *Store) readStripped(path string) (domain.Loaded, error) {
 		}
 	}
 	return loaded, nil
+}
+
+func shownPrompt(e domain.Entry) string {
+	e.Text = instructionsdomain.StripBlocks(e.Text)
+	return e.Prompt()
 }

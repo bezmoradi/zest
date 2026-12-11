@@ -17,8 +17,9 @@ var (
 )
 
 type Frontmatter struct {
-	Name        string
-	Description string
+	Name                   string
+	Description            string
+	DisableModelInvocation string
 }
 
 type yamlLine struct {
@@ -84,15 +85,18 @@ func parseFrontmatter(lines []yamlLine) (Frontmatter, error) {
 			}
 		}
 		switch key {
-		case "name", "description":
+		case "name", "description", disableModelInvocation:
 			value, err := text(l, strings.TrimLeft(rest, " \t"), cont)
 			if err != nil {
 				return Frontmatter{}, err
 			}
-			if key == "name" {
+			switch key {
+			case "name":
 				fm.Name = strings.TrimSpace(value)
-			} else {
+			case "description":
 				fm.Description = value
+			default:
+				fm.DisableModelInvocation = strings.TrimSpace(value)
 			}
 		}
 		i = j

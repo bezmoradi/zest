@@ -50,7 +50,7 @@ The session this run belongs to.
 
 ### `user_message`
 
-The prompt the user sent. `text` is the prompt.
+The prompt the user sent. `text` is the prompt; for a [skill command](skills.md#starting-a-skill-yourself), the line as typed, such as `/write-docs the README`, while the model gets the skill's instructions.
 
 ```json
 {"schema_version":1,"type":"user_message","text":"list the files"}

@@ -45,13 +45,14 @@ type SessionSettings struct {
 }
 
 type Session struct {
-	Header    session.Header
-	Info      domain.SessionInfo
-	Skills    domain.Skills
-	Journal   sessionports.Journal
-	State     session.Resumed
-	Recovery  session.RecoveryReport
-	workspace ports.Workspace
+	Header        session.Header
+	Info          domain.SessionInfo
+	Skills        domain.Skills
+	SkillCommands ports.SkillCommands
+	Journal       sessionports.Journal
+	State         session.Resumed
+	Recovery      session.RecoveryReport
+	workspace     ports.Workspace
 }
 
 type Sessions struct {
@@ -151,6 +152,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
 		LastEnd:               sess.State.LastEnd,
 		StopRepeats:           settings.StopRepeats,
+		ContextUsed:           sess.State.Context,
+		ContextFrom:           sess.State.ContextFrom,
 	}), nil
 }
 
@@ -166,10 +169,11 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 			ShellPath:    ws.ShellPath,
 			ShellVersion: ws.ShellVersion,
 		},
-		Skills:    ws.Skills,
-		Journal:   journal,
-		State:     state,
-		workspace: ws,
+		Skills:        ws.Skills,
+		SkillCommands: ws.SkillCommands,
+		Journal:       journal,
+		State:         state,
+		workspace:     ws,
 	}
 }
 

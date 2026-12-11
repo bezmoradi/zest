@@ -24,6 +24,17 @@ type Resumed struct {
 	LastEnd                      string
 	Usage                        conversation.Usage
 	NoUserMessageSinceCompaction bool
+	Typed                        map[int]string
+	Context                      int64
+	ContextFrom                  int
+}
+
+func (r *Resumed) measure(a Assistant) {
+	used, measured := a.Usage.ContextAfter(a.Kept)
+	if !measured && a.Kept {
+		r.ContextFrom = len(r.History)
+	}
+	r.Context = used
 }
 
 type turn struct {
@@ -84,6 +95,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			if e.Typed != "" {
+				if r.Typed == nil {
+					r.Typed = map[int]string{}
+				}
+				r.Typed[len(r.History)] = e.Typed
+			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
 			r.LastEnd = ""
 			r.NoUserMessageSinceCompaction = false
@@ -93,6 +110,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
+				r.ContextFrom, r.Context = len(r.History), 0
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
 				r.NoUserMessageSinceCompaction = true
@@ -104,6 +122,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
+			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
 				continue
 			}

@@ -249,7 +249,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n▸ /accept-edits \[on\|off\] +apply edits inside the project without asking, or ask again\n  /allowlist-defaults +offer ls, pwd and git status --porcelain for the allowlist\n  /compact +summarize the conversation so far to free context\n  /effort \[<level>\] +[^\n]+\n  /exit +quit\n  /export \[<file>\] +[^\n]+\n  /help +show this list\n  /model <id> +switch the model from the next request\n  /model save +[^\n]+\n  /new +start a new session\n  /reload +[^\n]+\n  /resume <id> +switch to a saved session\n  /retry +[^\n]+\n  /sessions +[^\n]+\n  /skills +[^\n]+\n  /status +[^\n]+\n  /theme \[<name>\] +[^\n]+\n  /update +[^\n]+\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /accept-edits \[on\|off\] +apply edits inside the project without asking, or ask again\n  /allowlist-defaults +offer ls, pwd and git status --porcelain for the allowlist\n  /compact +summarize the conversation so far to free context\n  /context +[^\n]+\n  /effort \[<level>\] +[^\n]+\n  /exit +quit\n  /export \[<file>\] +[^\n]+\n  /help +show this list\n  /model <id> +switch the model from the next request\n  /model save +[^\n]+\n  /new +start a new session\n  /reload +[^\n]+\n  /resume <id> +switch to a saved session\n  /retry +[^\n]+\n  /sessions +[^\n]+\n  /skills +[^\n]+\n  /status +[^\n]+\n  /theme \[<name>\] +[^\n]+\n  /update +[^\n]+\n─+\n.*' }
       - id: filter
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", re] }
@@ -406,7 +406,7 @@ scenarios:
           excludes: { $.stdout_text: [/theme, /status] }
       - id: down
         do: zest.run
-        with: { command: tmux, args: [repeat, "s-${run.id}", "16", Down] }
+        with: { command: tmux, args: [repeat, "s-${run.id}", "17", Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: bottom
         do: zest.run

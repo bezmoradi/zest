@@ -27,6 +27,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.resumeCommand(args)
 	case "/status":
 		m.commitStatus()
+	case "/context":
+		m.contextCommand(args)
 	case "/skills":
 		m.skillsCommand(args)
 	case "/model":
@@ -79,6 +81,7 @@ var slashCommands = []slashCommand{
 	{"/model save", "make this session's model the default for new sessions", "/model save"},
 	{"/effort [<level>]", "show the effort level, or change it from the next request", "/effort"},
 	{"/status", "session, model, tokens and cost", "/status"},
+	{"/context", "how full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "the skills this session found, and any problem with them", "/skills"},
 	{"/compact", "summarize the conversation so far to free context", "/compact"},
 	{"/retry", "send the request whose answer was discarded again", "/retry"},

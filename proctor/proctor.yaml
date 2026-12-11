@@ -2197,6 +2197,33 @@ drivers:
           timeout: 170s
           grace: 5s
           start: true
+        skc-fixture:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              kind=$1; d=$2;
+              u="$d/home/.agents/skills"; p="$d/proj/.agents/skills";
+              mkdir -p "$u" "$p" "$d/proj/.git";
+              sk() { mkdir -p "$1"; printf '%b' "$2" >"$1/SKILL.md"; };
+              case $kind in
+              basic)
+              sk "$u/write-docs" "---\nname: write-docs\ndescription: Writes docs for $d.\n---\nWrite docs about \$ARGUMENTS for $d.\nKeep \$ARGUMENTS short.\n";
+              mkdir -p "$u/write-docs/references";
+              printf 'Style for %s.\n' "$d" >"$u/write-docs/references/style.md";
+              sk "$p/lint-rules" "---\nname: lint-rules\ndescription: Lints for $d.\n---\nLint body for $d.\n";
+              sk "$u/deploy" "---\nname: deploy\ndescription: Deploys for $d.\ndisable-model-invocation: true\n---\nDeploy body for $d to \$ARGUMENTS.\n";
+              sk "$u/help" "---\nname: help\ndescription: Helps for $d.\n---\nHelp skill body for $d.\n";;
+              *) echo "unknown fixture $kind" >&2; exit 2;;
+              esac;
+              echo "skill commands fixture: $kind $d"
+            - skc-fixture
+          kind: act
+          targets: [skills]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 30s
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

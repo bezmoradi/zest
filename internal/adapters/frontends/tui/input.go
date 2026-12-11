@@ -45,7 +45,7 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	var items []slashCommand
-	for _, c := range listedCommands {
+	for _, c := range m.slashItems() {
 		if c.matches(typed) {
 			items = append(items, c)
 		}

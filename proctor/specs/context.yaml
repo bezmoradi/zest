@@ -1,0 +1,167 @@
+scenarios:
+  - id: ctx-01-measured
+    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the status line shows the percentage, and a model Zest has no window for shows the total without one
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Context answer for ${run.id}", usage: { input_tokens: 250000, output_tokens: 1000 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "160", "50"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: empty-context
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /context] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: empty-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: estimated
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  context  ~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\), estimated: no response yet in this conversation\n  system prompt +~[1-9][0-9,]*\n  tool definitions +~[1-9][0-9,]*\n  AGENTS\.md +~[0-9,]+\n  skills list +~[0-9,]+\n  loaded skills +~0\n  messages +~0\n  free space +~[1-9][0-9,]*\n  ~ marks an estimate, at about 4 characters a token\n.*' }
+          excludes: { $.stdout_text: "% context" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Fill the context for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Context answer for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─+\n claude-opus-5-5 · [^\n]*· 251k tok · 25% context · \$[0-9.]+\n.*' }
+      - id: context
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /context] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: context-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: measured
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  context  251,000 of 1,000,000 tokens \(25%\), measured from the last response\n  system prompt +~[1-9][0-9,]*\n  tool definitions +~[1-9][0-9,]*\n  AGENTS\.md +~[0-9,]+\n  skills list +~[0-9,]+\n  loaded skills +~0\n  messages +~2[0-9][0-9],[0-9]{3}\n  free space +749,000\n  ~ marks an estimate, at about 4 characters a token; messages are what the measured total leaves after the other parts\n.*' }
+      - id: switch
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/model claude-fixture-unknown-window"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switch-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n claude-fixture-unknown-window · [^\n]*· 251k tok · \$[0-9.]+\n.*' }
+          excludes: { $.stdout_text: "% context ·" }
+      - id: unknown
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /context] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-window
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  context  251,000 tokens, measured from the last response; Zest doesn''t know the context window of claude-fixture-unknown-window\n  system prompt +~[1-9][0-9,]*\n.*\n  messages +~2[0-9][0-9],[0-9]{3}\n  ~ marks an estimate.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Fill the context for ${run.id}" }
+
+  - id: ctx-02-resumed
+    name: a resumed session measures its context from the last response in its journal, so the status line and /context show it before anything is sent
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Before resuming for ${run.id}", usage: { input_tokens: 100000, output_tokens: 2000 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print, args: ["Start the context session for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Before resuming for ${run.id}\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "160", "50", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Before resuming for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n claude-opus-5-5 · [^\n]*· 102k tok · 10% context · \$[0-9.]+\n.*' }
+      - id: context
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /context] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: context-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: measured
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  context  102,000 of 1,000,000 tokens \(10%\), measured from the last response\n.*\n  free space +898,000\n.*' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

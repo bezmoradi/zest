@@ -8,8 +8,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -96,10 +94,6 @@ func gutter(lead span, indent string, lines []string, textStyle lipgloss.Style) 
 		out = append(out, spans(first, span{line, textStyle}))
 	}
 	return out
-}
-
-func totalTokens(u conversation.Usage) int64 {
-	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens
 }
 
 func shortCount(n int64) string {

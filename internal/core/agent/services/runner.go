@@ -46,6 +46,8 @@ type Config struct {
 	AcceptEditsFlag       bool
 	LastEnd               string
 	StopRepeats           bool
+	ContextUsed           int64
+	ContextFrom           int
 }
 
 type Runner struct {
@@ -65,12 +67,15 @@ type Runner struct {
 	maxOutputTokens int
 	limits          domain.Limits
 	recordedModel   string
+	contextUsed     int64
+	contextFrom     int
 }
 
 var (
 	_ ports.Runner         = (*Runner)(nil)
 	_ ports.EditModeSwitch = (*Runner)(nil)
 	_ ports.LimitsSwitch   = (*Runner)(nil)
+	_ ports.ContextView    = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -90,6 +95,8 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		maxOutputTokens: cfg.MaxOutputTokens,
 		limits:          cfg.Limits,
 		recordedModel:   cfg.Model,
+		contextUsed:     cfg.ContextUsed,
+		contextFrom:     cfg.ContextFrom,
 	}
 }
 
@@ -105,8 +112,8 @@ type run struct {
 	sentBack        int
 }
 
-func (r *Runner) Run(ctx context.Context, prompt string, images []conversation.Image) domain.RunEnd {
-	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt, images) })
+func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
+	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
 }
 
 func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
@@ -145,21 +152,21 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	return end
 }
 
-func (rn *run) loop(prompt string, images []conversation.Image) domain.RunEnd {
+func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
 	}
-	sent := prompt
+	sent := prompt.Text
 	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt)
+		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt.Text)
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Images: images}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: prompt.Typed, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
-	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt}); err != nil {
+	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(sent, images))
+	rn.messages = append(rn.messages, conversation.UserMessage(sent, prompt.Images))
 	rn.resendBlocks = false
 	return rn.turns()
 }
@@ -215,6 +222,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 	if err := rn.record(assistantRecord(resp, "")); err != nil {
 		return journalEnd(err), false
 	}
+	rn.measure(resp.Usage, true)
 	rn.messages = append(rn.messages, resp.Message)
 	if resp.Usage.Compactions > 0 {
 		rn.resendBlocks = true
@@ -238,6 +246,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
 	err := rn.record(assistantRecord(resp, reason))
+	rn.measure(resp.Usage, false)
 	rn.emitText(conversation.TextDelta{Discard: true})
 	if err != nil {
 		return journalEnd(err)

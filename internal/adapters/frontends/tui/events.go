@@ -21,6 +21,10 @@ func (m *model) reveal(text string) string {
 
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	switch ev.Kind {
+	case agentdomain.EventUserMessage:
+		if ev.Skill != "" {
+			m.commitSkillStarted(ev.Skill)
+		}
 	case agentdomain.EventTextDelta:
 		m.onDelta(ev)
 	case agentdomain.EventAssistantText:

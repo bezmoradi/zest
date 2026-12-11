@@ -271,12 +271,14 @@ type pastText struct {
 	text string
 }
 
-func resumedTexts(history []conversation.Message) ([]pastText, int) {
+func resumedTexts(history []conversation.Message, typed map[int]string) ([]pastText, int) {
 	var all []pastText
-	for _, msg := range history {
+	for i, msg := range history {
 		user := msg.Role == conversation.RoleUser
 		text := msg.Text()
-		if user {
+		if line, ok := typed[i]; ok {
+			text = line
+		} else if user {
 			text = instructions.StripBlocks(text)
 		}
 		text = strings.TrimSpace(text)
@@ -294,7 +296,7 @@ func resumedTexts(history []conversation.Message) ([]pastText, int) {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.reveal(s.Info.Model)
-	texts, earlier := resumedTexts(s.History)
+	texts, earlier := resumedTexts(s.History, s.Typed)
 	for i := range texts {
 		texts[i].text = m.sanitize(texts[i].text)
 	}

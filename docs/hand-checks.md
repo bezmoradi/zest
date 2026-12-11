@@ -322,6 +322,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: attach a JPEG photo from a phone, taken upright (EXIF orientation 6, about 4000x3000), with `@path` and with `--image`; then a 10 MB PNG screenshot; then a WebP larger than 2000 pixels a side. Run against the real API (owner only).
 - Expected: the photo is sent upright at 2000 pixels on its long side, the PNG at or under 2000 pixels and 3.75 MiB, and the API accepts both and describes them; the WebP is refused before anything is sent, saying to convert it.
+
 ## Desktop notification checks
 
 `proctor/specs/notify.yaml` checks the escape code Zest writes for each terminal, the bell, focus reports and `ui.notify`. Whether the terminal shows a notification is up to the terminal and the operating system, so it needs a look by hand. Start `zest` against the simulator with a route that asks for one command, then switch to another window before the approval prompt appears, and again before the run ends.
@@ -349,6 +350,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: in iTerm2, Terminal.app and one Linux terminal, each with a light and a dark background, start `zest` against the simulator and have it answer with a heading, **bold**, *italic*, inline code, a nested list, a block quote, a link, a horizontal rule and fenced code blocks in Go, Python and shell. Repeat once with `NO_COLOR=1` and once with a theme file.
 - Expected: the markup characters are gone, italics show as italics (or, where a terminal has no italics, as plain text that still reads), the code colors are readable on both backgrounds and change with the theme, and with `NO_COLOR=1` nothing is colored while inline code keeps its backticks.
+
 ## Git safety checks
 
 `proctor/specs/git-safety.yaml` checks the hardened settings, the repository config check and the git editors through `--print`, with and without a terminal. The interactive UI shows the same notice through the code every other approval notice uses, and a real partial clone's lazy fetch needs a remote, so both are checked by hand.
@@ -357,6 +359,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: in a scratch repository, run `git config core.pager cat`, add `["git", "status", "--porcelain"]` to the allowlist, start `zest` against the simulator and have the model call `git status --porcelain`; then answer `y`. Next, `git clone --filter=blob:none` any repository you can reach, allowlist `["git", "show", "HEAD~5:README.md"]` (any file in an older commit) and have the model call it.
 - Expected: before the prompt, a warning says the repository's git config sets `core.pager` and that the allowlisted git command asks first; the prompt offers yes and no but not always allow, and `y` runs the command. In the partial clone the command runs without asking and fails, since git may not fetch the missing blob, where the same command approved by hand fetches it and prints the file.
+
 ## MCP checks
 
 `proctor/specs/mcp.yaml` drives Zest against `proctor/tools/mcpfake`, a fake MCP server whose stdio and HTTP sides and OAuth flow are written for the specs. Real servers, a real browser, real OAuth providers and a working container are covered only here.
@@ -375,6 +378,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: with Docker running and an MCP server in the config file, run `zest --isolate` and `zest --print --isolate "say hi"` in a project.
 - Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash` and `edit` only.
+
 ## Compaction context checks
 
 The specs answer with hand-written event streams, so only the real API shows that it accepts what Zest sends after a compaction and that the summaries follow the instructions. Proctor also can't type or paste a control character into the session.
@@ -392,6 +396,15 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > tool-env.txt", "show"]` without inputs and a `turn_end` hook `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > hook-env.txt"]`, then run `AGENT=other ZEST=other zest --isolate --print "with bash, write the values of AGENT and ZEST to bash-env.txt, then call the show tool, then stop"`.
 - Expected: `bash-env.txt` shows `zest` and `1`, and `tool-env.txt` and `hook-env.txt` each hold `AGENT=[zest] ZEST=[1]`.
+
+## Context checks
+
+`proctor/specs/context.yaml` checks `/context`'s arithmetic against the simulator's usage. How close its estimates come to what the API counts, and how it behaves around a compaction, needs the real API.
+
+### HC-74: `/context` against the real API
+
+- Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes Claude load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
+- Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `AGENTS.md`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `AGENTS.md` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `AGENTS.md` and skills list estimates are unchanged.
 
 ## Results
 

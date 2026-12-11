@@ -65,15 +65,22 @@ func Block(files []File) string {
 }
 
 func StripBlocks(message string) string {
-	if strings.HasPrefix(message, blockOpen) {
-		if strings.HasSuffix(message, "\n"+blockClose) {
-			return ""
+	_, _, rest := SplitBlocks(message)
+	return rest
+}
+
+func SplitBlocks(message string) (agents, skills, rest string) {
+	rest = message
+	if strings.HasPrefix(rest, blockOpen) {
+		if strings.HasSuffix(rest, "\n"+blockClose) {
+			return rest, "", ""
 		}
-		if _, rest, ok := strings.CutLast(message, "\n"+blockClose+"\n\n"); ok {
-			message = rest
+		if block, after, ok := strings.CutLast(rest, "\n"+blockClose+"\n\n"); ok {
+			agents, rest = block+"\n"+blockClose, after
 		}
 	}
-	return stripSkillsBlock(message)
+	skills, rest = splitSkillsBlock(rest)
+	return agents, skills, rest
 }
 
 func blockIntro(files []File) string {

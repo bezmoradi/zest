@@ -7,8 +7,10 @@ import (
 )
 
 const (
-	skillsOpen  = "<skills>\n"
-	skillsClose = "</skills>"
+	skillsOpen    = "<skills>\n"
+	skillsClose   = "</skills>"
+	skillTextOpen = "<skill name="
+	skillFileOpen = "<skill-file skill="
 )
 
 func SkillsBlock(skills []Skill) string {
@@ -39,7 +41,7 @@ func ListedDescription(description string) (string, bool) {
 
 func SkillText(s Skill, body string, truncated bool, files FileList) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "<skill name=%q folder=%q>\n", s.Name, s.Folder)
+	fmt.Fprintf(&b, skillTextOpen+"%q folder=%q>\n", s.Name, s.Folder)
 	b.WriteString(body)
 	if !strings.HasSuffix(body, "\n") {
 		b.WriteString("\n")
@@ -49,7 +51,11 @@ func SkillText(s Skill, body string, truncated bool, files FileList) string {
 	}
 	b.WriteString("</skill>\n\n")
 	fmt.Fprintf(&b, "The skill's folder is %s, and the paths in the skill are relative to it. ", s.Folder)
-	b.WriteString("Read one of its files with the skill tool's file input; run its scripts with bash.\n")
+	if s.CommandOnly {
+		b.WriteString("Read its files and run its scripts with bash.\n")
+	} else {
+		b.WriteString("Read one of its files with the skill tool's file input; run its scripts with bash.\n")
+	}
 	if len(files.Files) == 0 {
 		b.WriteString("The folder holds no other files.")
 		return b.String()
@@ -64,7 +70,7 @@ func SkillText(s Skill, body string, truncated bool, files FileList) string {
 
 func SkillFileText(s Skill, file string, content Content) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "<skill-file skill=%q path=%q>\n", s.Name, file)
+	fmt.Fprintf(&b, skillFileOpen+"%q path=%q>\n", s.Name, file)
 	text := string(content.Data)
 	b.WriteString(text)
 	if text != "" && !strings.HasSuffix(text, "\n") {
@@ -89,15 +95,19 @@ func TextContent(c Content) (Content, error) {
 	return c, nil
 }
 
-func stripSkillsBlock(message string) string {
+func splitSkillsBlock(message string) (block, rest string) {
 	if !strings.HasPrefix(message, skillsOpen) {
-		return message
+		return "", message
 	}
 	if strings.HasSuffix(message, "\n"+skillsClose) {
-		return ""
+		return message, ""
 	}
-	if _, rest, ok := strings.Cut(message, "\n"+skillsClose+"\n\n"); ok {
-		return rest
+	if before, after, ok := strings.Cut(message, "\n"+skillsClose+"\n\n"); ok {
+		return before + "\n" + skillsClose, after
 	}
-	return message
+	return "", message
+}
+
+func IsSkillText(text string) bool {
+	return strings.HasPrefix(text, skillTextOpen) || strings.HasPrefix(text, skillFileOpen)
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/agentsmd"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/skills"
 	"github.com/bezmoradi/zest/internal/adapters/tools/skill"
@@ -30,33 +31,53 @@ func findSkills(ctx context.Context, root string) instructions.Skills {
 	return found
 }
 
-func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, error) {
+func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
 	found := findSkills(ctx, root)
 	for _, notice := range found.Notices {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
-			return agentdomain.Skills{}, fmt.Errorf("writing output: %w", err)
+			return agentdomain.Skills{}, nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
 	out := agentdomain.Skills{List: found.Block(), Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder}
-	if len(found.List) == 0 {
-		return out, nil
-	}
 	for _, s := range found.List {
-		out.Entries = append(out.Entries, agentdomain.SkillEntry{Name: s.Name, Scope: s.Scope.String(), Folder: s.Folder})
+		out.Entries = append(out.Entries, agentdomain.SkillEntry{
+			Name:        s.Name,
+			Scope:       s.Scope.String(),
+			Folder:      s.Folder,
+			Description: s.Description,
+			CommandOnly: s.CommandOnly,
+			Command:     s.Typable() && !tui.BuiltIn(s.Name),
+		})
 	}
 	src := skills.New()
+	commands := skillCommands{found: found, src: src}
+	names := found.Names()
+	if len(names) == 0 {
+		return out, commands, nil
+	}
 	tool, err := skill.New(skill.Config{
-		Names: found.Names(),
+		Names: names,
 		Load: func(ctx context.Context, name, file string) (string, error) {
 			return found.Load(ctx, src, name, file)
 		},
 		Sanitizer: sanitizer,
 	})
 	if err != nil {
-		return agentdomain.Skills{}, err
+		return agentdomain.Skills{}, nil, err
 	}
 	if err := registry.Register(tool); err != nil {
-		return agentdomain.Skills{}, err
+		return agentdomain.Skills{}, nil, err
 	}
-	return out, nil
+	return out, commands, nil
+}
+
+type skillCommands struct {
+	found instructions.Skills
+	src   skills.Source
+}
+
+var _ agentports.SkillCommands = skillCommands{}
+
+func (c skillCommands) Expand(ctx context.Context, name, arguments string) (string, error) {
+	return c.found.Command(ctx, c.src, name, arguments)
 }

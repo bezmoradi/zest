@@ -126,7 +126,7 @@ func (m *model) submit() tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
-	slash := strings.HasPrefix(trimmed, "/")
+	slash := strings.HasPrefix(trimmed, "/") && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash {
 			return m.setHint(hintRunActive, true)

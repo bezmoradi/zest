@@ -7,13 +7,14 @@ import (
 )
 
 type Workspace struct {
-	Tools        ToolRegistry
-	OS           string
-	ShellPath    string
-	ShellVersion string
-	Skills       domain.Skills
-	Hooks        []domain.Hook
-	HookRunner   HookRunner
+	Tools         ToolRegistry
+	OS            string
+	ShellPath     string
+	ShellVersion  string
+	Skills        domain.Skills
+	SkillCommands SkillCommands
+	Hooks         []domain.Hook
+	HookRunner    HookRunner
 }
 
 type Workspaces interface {

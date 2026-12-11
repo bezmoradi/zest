@@ -125,3 +125,7 @@ specifications:
     path: specs/compaction-context.yaml
   - id: personal-agents
     path: specs/personal-agents.yaml
+  - id: context
+    path: specs/context.yaml
+  - id: skill-commands
+    path: specs/skill-commands.yaml

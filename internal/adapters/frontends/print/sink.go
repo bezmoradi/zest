@@ -30,6 +30,10 @@ func New(cfg Config) *Sink {
 
 func (s *Sink) Emit(ev domain.Event) error {
 	switch ev.Kind {
+	case domain.EventUserMessage:
+		if ev.Skill != "" {
+			s.progress("» loaded skill " + s.exact(ev.Skill))
+		}
 	case domain.EventAssistantText:
 		s.final = ev.Text
 	case domain.EventActionRequested:

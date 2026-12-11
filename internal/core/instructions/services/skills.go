@@ -20,12 +20,17 @@ type Skills struct {
 }
 
 func (s Skills) Block() string {
-	return domain.SkillsBlock(s.List)
+	return domain.SkillsBlock(s.ForModel())
+}
+
+func (s Skills) ForModel() []domain.Skill {
+	return slices.DeleteFunc(slices.Clone(s.List), func(skill domain.Skill) bool { return skill.CommandOnly })
 }
 
 func (s Skills) Names() []string {
-	names := make([]string, 0, len(s.List))
-	for _, skill := range s.List {
+	listed := s.ForModel()
+	names := make([]string, 0, len(listed))
+	for _, skill := range listed {
 		names = append(names, skill.Name)
 	}
 	return names
@@ -132,33 +137,35 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 	if cut {
 		s.note("the skill in %s has a description longer than %d characters, so the list gives only the first %d", f.Found, domain.MaxDescription, domain.MaxDescription)
 	}
-	return domain.Skill{Name: fm.Name, Description: description, Scope: scope, Folder: f.Real, Found: f.Found}, true
+	commandOnly, err := domain.CommandOnly(fm.DisableModelInvocation)
+	if err != nil {
+		s.note("the skill in %s: %v", f.Found, err)
+	}
+	return domain.Skill{Name: fm.Name, Description: description, Scope: scope, Folder: f.Real, Found: f.Found, CommandOnly: commandOnly}, true
 }
 
 func (s *Skills) note(format string, args ...any) {
 	s.Notices = append(s.Notices, fmt.Sprintf(format, args...))
 }
 
-func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file string) (string, error) {
+func (s Skills) find(name string) (domain.Skill, error) {
 	i := slices.IndexFunc(s.List, func(skill domain.Skill) bool { return skill.Name == name })
 	if i < 0 {
-		return "", fmt.Errorf("no skill named %q is installed", name)
+		return domain.Skill{}, fmt.Errorf("no skill named %q is installed", name)
 	}
-	skill := s.List[i]
+	return s.List[i], nil
+}
+
+func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file string) (string, error) {
+	skill, err := s.find(name)
+	if err != nil {
+		return "", err
+	}
+	if skill.CommandOnly {
+		return "", fmt.Errorf("only the user can start the skill %s, as /%s", name, name)
+	}
 	if file == "" {
-		c, err := readText(ctx, src, skill, domain.SkillFileName)
-		if err != nil {
-			return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
-		}
-		_, body, err := domain.ParseSkill(string(c.Data))
-		if err != nil {
-			return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
-		}
-		files, err := src.Files(ctx, skill.Folder)
-		if err != nil {
-			return "", fmt.Errorf("couldn't list the skill's files: %w", err)
-		}
-		return domain.SkillText(skill, body, c.Truncated, files), nil
+		return instructionsText(ctx, src, skill, func(body string) string { return body })
 	}
 	rel, err := domain.SkillFile(file)
 	if err != nil {
@@ -180,4 +187,28 @@ func readText(ctx context.Context, src ports.SkillSource, skill domain.Skill, fi
 		return domain.Content{}, err
 	}
 	return domain.TextContent(c)
+}
+
+func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, arguments string) (string, error) {
+	skill, err := s.find(name)
+	if err != nil {
+		return "", err
+	}
+	return instructionsText(ctx, src, skill, func(body string) string { return domain.CommandBody(body, arguments) })
+}
+
+func instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
+	c, err := readText(ctx, src, skill, domain.SkillFileName)
+	if err != nil {
+		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
+	}
+	_, body, err := domain.ParseSkill(string(c.Data))
+	if err != nil {
+		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
+	}
+	files, err := src.Files(ctx, skill.Folder)
+	if err != nil {
+		return "", fmt.Errorf("couldn't list the skill's files: %w", err)
+	}
+	return domain.SkillText(skill, edit(body), c.Truncated, files), nil
 }

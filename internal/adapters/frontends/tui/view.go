@@ -153,14 +153,18 @@ func (m *model) statusLine() string {
 	if m.next != "" {
 		modelID += " → " + m.reveal(m.next)
 	}
-	tokens := shortCount(totalTokens(m.usage)) + " tok"
+	tokens := shortCount(m.usage.Tokens()) + " tok"
 	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
 	edits := "edits " + m.editsLabel()
 	editsStyle := th.muted
 	if m.editsOn {
 		editsStyle = th.warning
 	}
-	fixed := ansi.StringWidth(modelID) + ansi.StringWidth(mode) + ansi.StringWidth(edits) + ansi.StringWidth(tokens) + ansi.StringWidth(cost) + 5*ansi.StringWidth(separator) + 1
+	fill, fillSep := m.contextLabel(), span{}
+	if fill != "" {
+		fillSep = span{separator, th.rule}
+	}
+	fixed := ansi.StringWidth(modelID) + ansi.StringWidth(mode) + ansi.StringWidth(edits) + ansi.StringWidth(tokens) + ansi.StringWidth(fillSep.text+fill) + ansi.StringWidth(cost) + 5*ansi.StringWidth(separator) + 1
 	root := shortPath(m.reveal(info.Root), m.home)
 	if room := m.width - fixed; ansi.StringWidth(root) > room {
 		root = ansi.TruncateLeft(root, ansi.StringWidth(root)-max(room-1, 1), ellipsis)
@@ -173,6 +177,7 @@ func (m *model) statusLine() string {
 		sep, span{mode, modeStyle},
 		sep, span{edits, editsStyle},
 		sep, span{tokens, th.muted},
+		fillSep, span{fill, th.muted},
 		sep, span{cost, th.muted},
 	)
 	return ansi.Truncate(line, max(m.width, 1), ellipsis)

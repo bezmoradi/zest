@@ -162,6 +162,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		return journalEnd(err)
 	}
 	rn.mu.Lock()
+	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
 	rn.messages = append(rn.messages, resp.Message)
 	rn.lastEnd = ""
 	rn.mu.Unlock()
@@ -201,6 +202,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.mu.Lock()
+	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
 	rn.messages = append(rn.messages, resp.Message)
 	rn.mu.Unlock()
 	rn.resendBlocks = true

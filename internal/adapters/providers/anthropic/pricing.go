@@ -3,7 +3,6 @@ package anthropic
 import (
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -61,16 +60,24 @@ func (m modelPrice) forPrompt(tokens int64) price {
 }
 
 func modelPriceFor(model string) (modelPrice, bool) {
-	if p, ok := priceTable[model]; ok {
+	if p, ok := forModel(priceTable, model); ok {
 		return p, true
 	}
-	for id, p := range priceTable {
+	return flat(highestPrice()), false
+}
+
+func forModel[T any](table map[string]T, model string) (T, bool) {
+	if v, ok := table[model]; ok {
+		return v, true
+	}
+	for id, v := range table {
 		suffix, ok := strings.CutPrefix(model, id+"-")
 		if ok && suffix != "" && strings.Trim(suffix, "0123456789") == "" {
-			return p, true
+			return v, true
 		}
 	}
-	return flat(highestPrice()), false
+	var unknown T
+	return unknown, false
 }
 
 func highestPrice() price {
@@ -104,7 +111,7 @@ func ModelChoices() []ModelChoice {
 		m := priceTable[c.ID]
 		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(m.standard.input), dollars(m.standard.output))
 		if m.longOver > 0 {
-			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", dollars(m.longPrompt.input), dollars(m.longPrompt.output), grouped(m.longOver))
+			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", dollars(m.longPrompt.input), dollars(m.longPrompt.output), domain.GroupDigits(m.longOver))
 		}
 	}
 	return choices
@@ -120,14 +127,6 @@ func dollars(perMillionMicroUSD int64) string {
 		digits += "0"
 	}
 	return fmt.Sprintf("$%d.%s", whole, digits)
-}
-
-func grouped(n int64) string {
-	s := strconv.FormatInt(n, 10)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }
 
 func priced(model string, u domain.Usage) domain.Usage {

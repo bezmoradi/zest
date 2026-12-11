@@ -19,7 +19,6 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
@@ -272,7 +271,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 		return agentports.Workspace{}, err
 	}
 	ws := withHooks(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
-	if ws.Skills, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
+	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if err := s.mcp.register(s.ctx, root, registry, s.sink); err != nil {
@@ -412,17 +411,20 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.policy = policy
 	s.mu.Unlock()
 	return tui.Session{
-		Info:     started.Info,
-		Skills:   started.Skills,
-		Runner:   loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
-		EditMode: policy,
-		Limits:   runner,
-		Model:    runner,
-		Resumed:  resumed,
-		History:  started.State.History,
-		Usage:    started.State.Usage,
-		Notices:  notices,
-		Close:    started.Journal.Close,
+		Info:          started.Info,
+		Skills:        started.Skills,
+		SkillCommands: started.SkillCommands,
+		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
+		EditMode:      policy,
+		Limits:        runner,
+		Model:         runner,
+		Context:       runner,
+		Resumed:       resumed,
+		History:       started.State.History,
+		Typed:         started.State.Typed,
+		Usage:         started.State.Usage,
+		Notices:       notices,
+		Close:         started.Journal.Close,
 	}, nil
 }
 
@@ -432,9 +434,9 @@ type loggedRunner struct {
 	session string
 }
 
-func (r loggedRunner) Run(ctx context.Context, prompt string, images []conversation.Image) agentdomain.RunEnd {
-	r.logger.Info(ctx, "run started", "session", r.session, "images", len(images))
-	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt, images))
+func (r loggedRunner) Run(ctx context.Context, prompt agentdomain.Prompt) agentdomain.RunEnd {
+	r.logger.Info(ctx, "run started", "session", r.session, "images", len(prompt.Images))
+	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
 }
 
 func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {

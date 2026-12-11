@@ -10,7 +10,6 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -118,7 +117,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if off.keeps(switchSkills) {
-		if workspace.Skills, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -194,15 +193,18 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	images := make([]conversation.Image, 0, len(attached))
+	run, err := sentPrompt(ctx, started, prompt.text)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
 	for _, p := range attached {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: "attached image " + p.Describe()}); err != nil {
 			return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 		}
-		images = append(images, p.Image)
+		run.Images = append(run.Images, p.Image)
 	}
-	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(images))
-	end := runner.Run(ctx, prompt.text, images)
+	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
+	end := runner.Run(ctx, run)
 	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
 	return end.ExitCode, nil
 }
@@ -217,4 +219,16 @@ func sessionRoot() (string, error) {
 		return "", fmt.Errorf("resolving the current folder: %w", err)
 	}
 	return root, nil
+}
+
+func sentPrompt(ctx context.Context, started agentservices.Session, line string) (agentdomain.Prompt, error) {
+	name, arguments, ok := started.Skills.Command(line)
+	if !ok {
+		return agentdomain.Prompt{Text: line}, nil
+	}
+	text, err := started.SkillCommands.Expand(ctx, name, arguments)
+	if err != nil {
+		return agentdomain.Prompt{}, fmt.Errorf("couldn't start the skill %s: %w", name, err)
+	}
+	return agentdomain.Prompt{Text: text, Typed: line, Skill: name}, nil
 }

@@ -232,7 +232,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text = &text
+		w.Text, w.Typed = &text, e.Typed
 		images, err := encodeImages(e.Images)
 		if err != nil {
 			return nil, err
@@ -435,7 +435,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
-		e.Text = *w.Text
+		e.Text, e.Typed = *w.Text, w.Typed
 		images, err := decodeImages(w.Images)
 		if err != nil {
 			return domain.Entry{}, err

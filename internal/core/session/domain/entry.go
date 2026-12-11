@@ -47,6 +47,7 @@ type Entry struct {
 	Type     RecordType
 
 	Text      string
+	Typed     string
 	Images    []conversation.Image
 	Assistant Assistant
 	CallID    string
@@ -227,4 +228,11 @@ func (e Entry) ResultRecord() bool {
 
 func (r Result) ToolResult(callID string) conversation.ToolResult {
 	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError}
+}
+
+func (e Entry) Prompt() string {
+	if e.Typed != "" {
+		return e.Typed
+	}
+	return e.Text
 }

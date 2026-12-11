@@ -10,6 +10,8 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
+const commandOnlyMark = "command only"
+
 func (m *model) commitSkillRead(o agentdomain.Outcome, read permission.SkillRead) {
 	name := m.reveal(read.Name)
 	if read.File != "" {
@@ -32,21 +34,31 @@ func (m *model) skillsCommand(args []string) {
 	if len(skills.Entries) == 0 {
 		m.commitInfo(m.skillsHint(skills)...)
 	} else {
-		nameWidth, scopeWidth := 0, 0
+		nameWidth, scopeWidth, markWidth := 0, 0, 0
 		for _, e := range skills.Entries {
 			nameWidth = max(nameWidth, ansi.StringWidth(m.reveal(e.Name)))
 			scopeWidth = max(scopeWidth, ansi.StringWidth(e.Scope))
+			if e.CommandOnly {
+				markWidth = len(commandOnlyMark)
+			}
 		}
 		pad := func(s string, width int) string { return s + strings.Repeat(" ", width-ansi.StringWidth(s)+2) }
 		rows := [][]span{{{"skills", m.th.strong}, {fmt.Sprintf(" (%d)", len(skills.Entries)), m.th.muted}}}
 		for _, e := range skills.Entries {
-			rows = append(rows, []span{
+			mark := ""
+			if e.CommandOnly {
+				mark = commandOnlyMark
+			}
+			row := []span{
 				{pad(m.reveal(e.Name), nameWidth), m.th.accent},
 				{pad(e.Scope, scopeWidth), m.th.muted},
-				{m.reveal(e.Folder), m.th.plain},
-			})
+			}
+			if markWidth > 0 {
+				row = append(row, span{pad(mark, markWidth), m.th.muted})
+			}
+			rows = append(rows, append(row, span{m.reveal(e.Folder), m.th.plain}))
 		}
-		m.commitInfo(rows...)
+		m.commitInfo(append(rows, m.skillProblems()...)...)
 	}
 	for _, notice := range skills.Notices {
 		m.commitWarning(m.sanitize(notice))

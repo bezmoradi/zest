@@ -44,4 +44,5 @@ type Event struct {
 	RunCostMicroUSD int64
 	End             RunEnd
 	Hook            HookRun
+	Skill           string
 }

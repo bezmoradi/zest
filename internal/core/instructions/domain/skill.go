@@ -20,6 +20,9 @@ const (
 	MaxListedFiles   = 50
 	skillsFolderName = "skills"
 	agentsFolderName = ".agents"
+
+	disableModelInvocation = "disable-model-invocation"
+	argumentsPlaceholder   = "$ARGUMENTS"
 )
 
 var (
@@ -54,6 +57,11 @@ type Skill struct {
 	Scope       SkillScope
 	Folder      string
 	Found       string
+	CommandOnly bool
+}
+
+func (s Skill) Typable() bool {
+	return NameProblem(s.Name) == ""
 }
 
 type SkillFolder struct {
@@ -118,4 +126,24 @@ func SkillFile(file string) (string, error) {
 func Inside(path, root string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+func CommandOnly(value string) (bool, error) {
+	switch value {
+	case "", "false", "False", "FALSE":
+		return false, nil
+	case "true", "True", "TRUE":
+		return true, nil
+	}
+	return true, fmt.Errorf("%s is %q, not true or false, so Zest takes it as true: only you can start the skill", disableModelInvocation, value)
+}
+
+func CommandBody(body, arguments string) string {
+	if strings.Contains(body, argumentsPlaceholder) {
+		return strings.ReplaceAll(body, argumentsPlaceholder, arguments)
+	}
+	if arguments == "" {
+		return body
+	}
+	return strings.TrimRight(body, "\n") + "\n\nARGUMENTS: " + arguments
 }

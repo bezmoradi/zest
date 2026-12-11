@@ -29,10 +29,11 @@ description: Writes and reviews engineering documents. Use when asked for a READ
 Start with the reader's question, then answer it in as few words as that takes.
 ```
 
-Zest uses two fields:
+Zest uses three fields:
 
 - `name`: 1 to 64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen, matching the folder's name.
 - `description`: what the skill does and when to use it, 1 to 1,024 characters. The model picks skills by this text alone.
+- `disable-model-invocation`: `true` makes the skill a command only, which only you can start ([below](#starting-a-skill-yourself)); `false`, the default, lets the model load it too. Any other value counts as `true`, with a notice.
 
 The other fields the format defines (`license`, `compatibility`, `metadata`, `allowed-tools`) are accepted and not used. `allowed-tools` grants nothing: every `bash` call still asks as usual.
 
@@ -53,7 +54,7 @@ When `~/.agents/skills` and the project both hold a skill with the same name, **
 
 ## What the model sees
 
-The first message of a new session, and the first message after each [compaction](config.md#compaction), holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed there is no block and no skill tool.
+The first message of a new session, and the first message after each [compaction](config.md#compaction), holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed, or only skills that are a command only, there is no block and no skill tool.
 
 The model loads a skill with the `skill` tool:
 
@@ -63,6 +64,23 @@ The model loads a skill with the `skill` tool:
 The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses a path with `..`, an absolute path, and a file whose path, symbolic links followed, leads outside the skill's folder. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
 
 Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
+
+## Starting a skill yourself
+
+Type `/<name>` with any arguments after it to start a skill yourself, in the session or with `--print`: `/write-docs the README`, or `zest --print "/write-docs the README"`. Zest reads the skill's `SKILL.md` then and sends its instructions, in the form the skill tool gives them, as your message, so Claude follows them without a tool call:
+
+- `$ARGUMENTS` in the instructions is replaced by the arguments, everywhere it appears.
+- Without `$ARGUMENTS`, a line `ARGUMENTS: <arguments>` is added at the end; with no arguments, nothing is.
+
+An [image](images.md) attached to the line, as a chip or a path among the arguments, is sent with the skill's instructions, as it would be with a prompt.
+
+The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends Claude the same text again.
+
+Typing `/` lists the skill commands after Zest's own commands, each with `skill:` and its description. During a run, a skill command waits in the queue like a prompt.
+
+A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` sends the text as typed, `/skills` says why, and the model can still load the skill. Neither can a skill whose name breaks the naming rule. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
+
+A skill with `disable-model-invocation: true` is a command only: Zest leaves it out of the list the model sees and of the skill tool, so only you can start it, and its instructions tell Claude to read its files and run its scripts with `bash`, which asks as usual. `/skills` marks it `command only`.
 
 ## Symbolic links
 

@@ -332,6 +332,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.retryHint(msg.end)
 		next := m.afterRun(msg.end.Reason == agentdomain.EndFinished)
 		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
+	case skillFailedMsg:
+		return m.onSkillFailed(msg)
 	case tea.FocusMsg:
 		m.onFocus(true)
 		return nil
@@ -450,10 +452,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.remember(prompt)
-	runner := m.session.Runner
-	return m.startWork("working", func(ctx context.Context) tea.Msg {
-		return runDoneMsg{end: runner.Run(ctx, prompt, att.images)}
-	})
+	return m.startWork("working", m.runPrompt(prompt, att.images))
 }
 
 func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {
