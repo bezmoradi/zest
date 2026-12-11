@@ -224,24 +224,30 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 	}
 	rn.measure(resp.Usage, true)
 	rn.messages = append(rn.messages, resp.Message)
-	if resp.Usage.Compactions > 0 {
-		rn.resendBlocks = true
-	}
-	text := resp.Message.Text()
-	if text == "" {
-		return domain.RunEnd{}, true
-	}
-	err := rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
+	err := rn.emitKept(resp)
 	if err == nil {
 		return domain.RunEnd{}, true
 	}
 	if calls := resp.Message.ToolCalls(); len(calls) > 0 {
 		for _, c := range calls {
-			_ = rn.recordResult(c.ID, notRun(domain.NotRunInterrupted))
+			err = errors.Join(err, rn.recordResult(c.ID, notRun(domain.NotRunInterrupted)))
 		}
 		rn.messages = append(rn.messages, conversation.ToolResults(notRunResults(calls, domain.NotRunInterrupted)))
 	}
 	return outputError(err), false
+}
+
+func (rn *run) emitKept(resp conversation.Response) error {
+	if resp.Usage.Compactions > 0 {
+		rn.resendBlocks = true
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
+			return err
+		}
+	}
+	if text := resp.Message.Text(); text != "" {
+		return rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
+	}
+	return nil
 }
 
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
@@ -276,11 +282,6 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
-			}
-			if resp.Usage.Compactions > 0 && resp.Stop.Kind != conversation.StopCompactionFailed {
-				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
-					return conversation.Response{}, outputError(err), false
-				}
 			}
 			return resp, domain.RunEnd{}, true
 		}
