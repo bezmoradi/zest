@@ -1,0 +1,45 @@
+package domain
+
+import (
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+type EventKind int
+
+const (
+	EventSessionStarted EventKind = iota + 1
+	EventUserMessage
+	EventTextDelta
+	EventAssistantText
+	EventActionRequested
+	EventDecision
+	EventActionResult
+	EventUsage
+	EventNotice
+	EventRunEnd
+)
+
+type SessionInfo struct {
+	ID           string
+	Model        string
+	Provider     string
+	Root         string
+	ZestVersion  string
+	ShellPath    string
+	ShellVersion string
+}
+
+type Event struct {
+	Kind            EventKind
+	Session         SessionInfo
+	Text            string
+	Discard         bool
+	CallID          string
+	Action          permission.Action
+	Decision        permission.Decision
+	Outcome         Outcome
+	Usage           conversation.Usage
+	RunCostMicroUSD int64
+	End             RunEnd
+}

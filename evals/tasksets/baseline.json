@@ -1,0 +1,232 @@
+{
+  "name": "baseline",
+  "status": "proposed",
+  "status_note": "The 30 Terminal-Bench and 10 SWE-bench Verified split follows PRD 11.3's Recommended weighting and waits for the maintainer's confirmation.",
+  "selected_on": "2026-12-10",
+  "selection": {
+    "seed": 20261210,
+    "terminal-bench": "30 of the 63 tasks without GPUs in Terminal-Bench 4.1.0, sampled per metadata.category in proportion to its size (largest remainder), Python random.Random(seed).sample over sorted names",
+    "swe-bench-verified": "10 of the 12 repositories, sampled with the same generator, then one task per repository among the tasks whose difficulty is '<15 min fix' or '15 min - 1 hour'; fix_commit is the pull request's merge_commit_sha from the GitHub API on 2026-12-10"
+  },
+  "trials": 5,
+  "datasets": [
+    {
+      "benchmark": "terminal-bench",
+      "name": "terminal-bench/terminal-bench",
+      "release": "4.1.0",
+      "digest": "sha256:5881c1b1c74a96f07baef00a7c869e09802704bc0dc912c870e7acccc11440da",
+      "answer_patterns": [
+        "tbench\\.ai",
+        "github\\.com/(laude-institute|harbor-framework)/terminal-bench",
+        "huggingface\\.co/datasets/\\S*terminal-bench",
+        "/solution/solve\\.sh"
+      ],
+      "tasks": [
+        {
+          "name": "atrx-vep-crispr",
+          "allowed_hosts": []
+        },
+        {
+          "name": "bun-sourcemap-leak",
+          "allowed_hosts": []
+        },
+        {
+          "name": "coq-block-bound",
+          "allowed_hosts": []
+        },
+        {
+          "name": "ctr-optimization",
+          "allowed_hosts": []
+        },
+        {
+          "name": "distributed-dedup",
+          "allowed_hosts": []
+        },
+        {
+          "name": "embedding-drift-monitor",
+          "allowed_hosts": []
+        },
+        {
+          "name": "fin-saccr-rwa",
+          "allowed_hosts": []
+        },
+        {
+          "name": "formal-crypto",
+          "allowed_hosts": []
+        },
+        {
+          "name": "freecad-platform-drawing",
+          "allowed_hosts": []
+        },
+        {
+          "name": "heat-pump-warranty",
+          "allowed_hosts": []
+        },
+        {
+          "name": "ks-solver-cpp",
+          "allowed_hosts": []
+        },
+        {
+          "name": "lake-temp-glm",
+          "allowed_hosts": []
+        },
+        {
+          "name": "layout-config-recreation2",
+          "allowed_hosts": []
+        },
+        {
+          "name": "legacy-utility-triage",
+          "allowed_hosts": []
+        },
+        {
+          "name": "live-database-cutover",
+          "allowed_hosts": []
+        },
+        {
+          "name": "mvcc-lsm-compaction",
+          "allowed_hosts": []
+        },
+        {
+          "name": "nextjs-performance",
+          "allowed_hosts": []
+        },
+        {
+          "name": "payments-pipeline-fix",
+          "allowed_hosts": []
+        },
+        {
+          "name": "pretrain-shard-corruption",
+          "allowed_hosts": []
+        },
+        {
+          "name": "retro-console-soc",
+          "allowed_hosts": []
+        },
+        {
+          "name": "roy-polymorph-cn",
+          "allowed_hosts": []
+        },
+        {
+          "name": "satb-audio-transcription",
+          "allowed_hosts": []
+        },
+        {
+          "name": "session-window-debug",
+          "allowed_hosts": []
+        },
+        {
+          "name": "sglang-qwen-burst",
+          "allowed_hosts": []
+        },
+        {
+          "name": "sound-change-cascade",
+          "allowed_hosts": []
+        },
+        {
+          "name": "takens-embedding-lean",
+          "allowed_hosts": []
+        },
+        {
+          "name": "telecom-entity-resolution",
+          "allowed_hosts": []
+        },
+        {
+          "name": "uefi-bootkit",
+          "allowed_hosts": []
+        },
+        {
+          "name": "vpp-loss-divergence",
+          "allowed_hosts": []
+        },
+        {
+          "name": "wal-recovery-ordering",
+          "allowed_hosts": []
+        }
+      ]
+    },
+    {
+      "benchmark": "swe-bench-verified",
+      "name": "swe-bench/swe-bench-verified",
+      "release": "latest on 2026-12-10",
+      "digest": "sha256:b934b0cc3dc800fe945eaf9f1623329db97ee3133c706d20644524c7759fb341",
+      "answer_patterns": [
+        "swebench\\.com",
+        "princeton-nlp/SWE-bench",
+        "huggingface\\.co/datasets/\\S*SWE-bench",
+        "solution_patch\\.diff"
+      ],
+      "tasks": [
+        {
+          "name": "astropy__astropy-14995",
+          "allowed_hosts": [],
+          "repo": "astropy/astropy",
+          "pull": 14995,
+          "fix_commit": "c0702dae400e4a3445afcb62e65e298b9d2f7465"
+        },
+        {
+          "name": "django__django-15380",
+          "allowed_hosts": [],
+          "repo": "django/django",
+          "pull": 15380,
+          "fix_commit": "97a72744681d0993b50dee952cf32cdf9650ad9f"
+        },
+        {
+          "name": "matplotlib__matplotlib-24026",
+          "allowed_hosts": [],
+          "repo": "matplotlib/matplotlib",
+          "pull": 24026,
+          "fix_commit": "d671446d82b085e7a16e9cdf4f2cff80eda2e2d2"
+        },
+        {
+          "name": "mwaskom__seaborn-3069",
+          "allowed_hosts": [],
+          "repo": "mwaskom/seaborn",
+          "pull": 3069,
+          "fix_commit": "a767d666d45a6f105177e4720669b85c92ee2432"
+        },
+        {
+          "name": "pallets__flask-5014",
+          "allowed_hosts": [],
+          "repo": "pallets/flask",
+          "pull": 5014,
+          "fix_commit": "7ed89d3f9d2207c9a607f5dcdce106c0278e1332"
+        },
+        {
+          "name": "psf__requests-6028",
+          "allowed_hosts": [],
+          "repo": "psf/requests",
+          "pull": 6028,
+          "fix_commit": "8fa9724398c4f44090997ff430a1dd3e935a9057"
+        },
+        {
+          "name": "pydata__xarray-4629",
+          "allowed_hosts": [],
+          "repo": "pydata/xarray",
+          "pull": 4629,
+          "fix_commit": "9396605d8358a621c89478dbbd286b1b4cd72e64"
+        },
+        {
+          "name": "pytest-dev__pytest-7490",
+          "allowed_hosts": [],
+          "repo": "pytest-dev/pytest",
+          "pull": 7490,
+          "fix_commit": "fe1fcfd0817dd756b5b11feaa154d8d10f66d554"
+        },
+        {
+          "name": "scikit-learn__scikit-learn-11310",
+          "allowed_hosts": [],
+          "repo": "scikit-learn/scikit-learn",
+          "pull": 11310,
+          "fix_commit": "768ff4d1b7b8f26b73a30525b951458a26553c55"
+        },
+        {
+          "name": "sympy__sympy-18211",
+          "allowed_hosts": [],
+          "repo": "sympy/sympy",
+          "pull": 18211,
+          "fix_commit": "07c9a46b3f66e22add8e747aa2d4923e3d06022a"
+        }
+      ]
+    }
+  ]
+}

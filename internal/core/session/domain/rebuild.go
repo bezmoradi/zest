@@ -1,0 +1,173 @@
+package domain
+
+import (
+	"fmt"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+type PendingCall struct {
+	Call      conversation.ToolCall
+	State     CallState
+	Action    Action
+	HasAction bool
+	Launch    Launch
+	Hashes    EditHashes
+	Last      *Recovery
+}
+
+type Resumed struct {
+	History     []conversation.Message
+	Pending     []PendingCall
+	Unknown     []Action
+	AcceptEdits bool
+	LastEnd     string
+	Usage       conversation.Usage
+}
+
+type turn struct {
+	calls   []conversation.ToolCall
+	results map[string]Result
+	state   map[string]*PendingCall
+}
+
+func newTurn(calls []conversation.ToolCall) *turn {
+	t := &turn{calls: calls, results: map[string]Result{}, state: map[string]*PendingCall{}}
+	for _, c := range calls {
+		t.state[c.ID] = &PendingCall{Call: c, State: StateNone}
+	}
+	return t
+}
+
+func (t *turn) complete() bool {
+	return len(t.results) == len(t.calls)
+}
+
+func (t *turn) message() conversation.Message {
+	results := make([]conversation.ToolResult, 0, len(t.calls))
+	for _, c := range t.calls {
+		results = append(results, t.results[c.ID].ToolResult(c.ID))
+	}
+	return conversation.ToolResults(results)
+}
+
+func (t *turn) pending() []PendingCall {
+	var out []PendingCall
+	for _, c := range t.calls {
+		if _, done := t.results[c.ID]; !done {
+			out = append(out, *t.state[c.ID])
+		}
+	}
+	return out
+}
+
+func Rebuild(entries []Entry) (Resumed, error) {
+	var r Resumed
+	var open *turn
+	actions := map[string]Action{}
+	closeTurn := func(e Entry) error {
+		if open == nil {
+			return nil
+		}
+		if !open.complete() {
+			missing := open.pending()[0].Call.ID
+			return fmt.Errorf("%w: record %d comes before call %s has a result", ErrDamaged, e.Seq, missing)
+		}
+		r.History = append(r.History, open.message())
+		open = nil
+		return nil
+	}
+	for _, e := range entries {
+		switch e.Type {
+		case RecordUserMessage:
+			if err := closeTurn(e); err != nil {
+				return Resumed{}, err
+			}
+			r.History = append(r.History, conversation.UserText(e.Text))
+			r.LastEnd = ""
+		case RecordCompaction:
+			if err := closeTurn(e); err != nil {
+				return Resumed{}, err
+			}
+			r.Usage = r.Usage.Add(e.Assistant.Usage)
+			if e.Assistant.Kept {
+				r.History = append(r.History, e.Assistant.Message)
+				r.LastEnd = ""
+			}
+		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
+			r.LastEnd = e.End.Reason
+		case RecordAssistantMessage:
+			if err := closeTurn(e); err != nil {
+				return Resumed{}, err
+			}
+			r.Usage = r.Usage.Add(e.Assistant.Usage)
+			if !e.Assistant.Kept {
+				continue
+			}
+			r.History = append(r.History, e.Assistant.Message)
+			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
+				open = newTurn(calls)
+			}
+		case RecordEditModeChanged:
+			r.AcceptEdits = e.AcceptEdits
+		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched, RecordEditWriting,
+			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
+			if err := applyCall(open, e, actions); err != nil {
+				return Resumed{}, err
+			}
+			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
+				if a, ok := actions[e.CallID]; ok {
+					r.Unknown = append(r.Unknown, a)
+				}
+			}
+		}
+	}
+	if open != nil {
+		if open.complete() {
+			r.History = append(r.History, open.message())
+		} else {
+			r.Pending = open.pending()
+		}
+	}
+	return r, nil
+}
+
+func applyCall(open *turn, e Entry, actions map[string]Action) error {
+	if open == nil {
+		return fmt.Errorf("%w: record %d (%s) names call %s outside a turn with tool calls", ErrDamaged, e.Seq, e.Type, e.CallID)
+	}
+	p, ok := open.state[e.CallID]
+	if !ok {
+		return fmt.Errorf("%w: record %d (%s) names call %s, which the last assistant turn doesn't hold", ErrDamaged, e.Seq, e.Type, e.CallID)
+	}
+	if _, done := open.results[e.CallID]; done {
+		return fmt.Errorf("%w: record %d (%s) comes after call %s already has a result", ErrDamaged, e.Seq, e.Type, e.CallID)
+	}
+	switch e.Type {
+	case RecordToolRequested:
+		p.State = StateToolRequested
+		p.Action = e.Action
+		p.HasAction = true
+		actions[e.CallID] = e.Action
+	case RecordApprovalResolved:
+		p.State = StateApprovalResolved
+	case RecordToolStarted:
+		p.State = StateToolStarted
+	case RecordToolLaunched:
+		p.State = StateToolLaunched
+		p.Launch = e.Launch
+	case RecordEditWriting:
+		p.State = StateEditWriting
+		p.Hashes = e.Hashes
+	case RecordRecovery:
+		if e.Recovery.Pending {
+			last := e.Recovery
+			p.Last = &last
+			return nil
+		}
+		open.results[e.CallID] = e.Recovery.Result
+	default:
+		open.results[e.CallID] = e.Result
+	}
+	return nil
+}

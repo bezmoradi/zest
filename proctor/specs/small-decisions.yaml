@@ -1,0 +1,497 @@
+scenarios:
+  - id: sd-01-agentsmd-hard-link
+    name: an AGENTS.md with more than one hard link is read like any other file and goes into the first user message, with nothing reported about it
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: sd-fixture, args: [hardlink, "sd01-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "links 2\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Hard link read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["sd01-${run.id}", "Follow the hard-linked guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hard link read for ${run.id}.\n" }
+          excludes: { $.stderr_text: [AGENTS.md, hard link] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+          length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/sd01-${run.id}/AGENTS\.md">\nHard-linked guidance sd01-${run.id}\.\n</file>\n</project-instructions>\n\nFollow the hard-linked guidance for ${run.id}'
+
+  - id: sd-02-resumed-totals
+    name: a resumed UI session's status line and /status show the whole session's tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sd02-${run.id}/config.toml"
+            - "schema_version = 1\n\n[context]\ncompact_at_tokens = 100000000\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "First answer sd02 for ${run.id}"
+                usage: { input_tokens: 3000000, output_tokens: 2000 }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_sd02","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary sd02 for ${run.id}.","signature":"sig-sd02-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":1000000,"output_tokens":5000}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch sd02-${run.id}-marker" } }
+                usage: { input_tokens: 1500000, output_tokens: 1000 }
+            - anthropic:
+                text: "After resume sd02 for ${run.id}"
+                usage: { input_tokens: 1000, output_tokens: 100 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/sd02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question sd02 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer sd02 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: before-resume
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+      - id: resume
+        do: zest.start
+        as: resumed
+        with: { command: ui-home, args: [--continue, --yes], env: { ZEST_HOME: "${state}/sd02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: resumed-shown
+        do: zest.output
+        on: resumed
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["resumed session", "4.0M tok", "$16.14"] }
+      - id: status
+        do: zest.stdin
+        on: resumed
+        wait: 1s
+        with: { text: "/status\r" }
+        expect: { equal: { $.closed: false } }
+      - id: status-shown
+        do: zest.output
+        on: resumed
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches:
+            $.stdout_text: '(?s).*input(?:\x1b\[[0-9;:]*m|[ ])+4000000 tok.*output(?:\x1b\[[0-9;:]*m|[ ])+7000 tok.*cost(?:\x1b\[[0-9;:]*m|[ ])+\$16\.14.*'
+      - id: prompt
+        do: zest.stdin
+        on: resumed
+        wait: 1s
+        with: { text: "Spend more sd02 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: after-answer
+        do: zest.output
+        on: resumed
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*After resume sd02 for ${run.id}.*' }
+          excludes: { $.stdout_text: "stopped at a limit" }
+      - id: marker
+        do: files.read
+        with: { root: project, path: "sd02-${run.id}-marker" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: status-again
+        do: zest.stdin
+        on: resumed
+        wait: 1s
+        with: { text: "/status\r" }
+        expect: { equal: { $.closed: false } }
+      - id: status-again-shown
+        do: zest.output
+        on: resumed
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches:
+            $.stdout_text: '(?s).*input(?:\x1b\[[0-9;:]*m|[ ])+5501000 tok.*output(?:\x1b\[[0-9;:]*m|[ ])+8100 tok.*cost(?:\x1b\[[0-9;:]*m|[ ])+\$22\.17.*'
+      - id: resumed-exit
+        do: zest.stdin
+        on: resumed
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: resumed-exited
+        do: zest.output
+        on: resumed
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary sd02 for ${run.id}.", signature: "sig-sd02-${run.id}" }]
+            "$.entries[2].body.messages[1].content[0].text": "Spend more sd02 for ${run.id}"
+            "$.entries[3].body.messages[3].content[0].type": tool_result
+          absent: ["$.entries[3].body.messages[3].content[0].is_error"]
+
+  - id: sd-03-allowlist-lock-waits
+    name: an always-allow entry waits while another writer holds the config file's lock, then is added to what that writer wrote, so neither entry is lost
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sd03-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-before
+        do: files.read
+        with: { root: state, path: "sd03-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n" }
+      - id: writer
+        do: zest.start
+        as: writer
+        with:
+          command: sd-lock-writer
+          args: ["zest-home/sd03-${run.id}/config.toml", "[\"touch\", \"sd03-${run.id}-other\"]", "zest-home/sd03-${run.id}.release"]
+        expect: { equal: { $.started: true } }
+      - id: writer-holds
+        do: zest.output
+        on: writer
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false, $.stdout_text: "lock held\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sd03-${run.id}-marker" } } } }
+            - { anthropic: { text: "Allowed after the lock for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/sd03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the locked marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "touch sd03-${run.id}-marker"] }
+      - id: always
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: entry-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Always allow this command?", "[\"touch\", \"sd03-${run.id}-marker\"]"] }
+      - id: add
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: waits-for-lock
+        do: files.read
+        with: { root: state, path: "sd03-${run.id}/config.toml" }
+        consistently: { for: 2s, every: 100ms }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n" }
+      - id: not-run-while-waiting
+        do: files.read
+        with: { root: project, path: "sd03-${run.id}-marker" }
+        expect: { equal: { $.exists: false } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sd03-${run.id}.release", go] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: writer-done
+        do: zest.output
+        on: writer
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "lock held\nwritten\n" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "sd03-${run.id}-marker" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: added-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sd03-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Allowed after the lock for ${run.id}.*' }
+          excludes: { $.stdout_text: "couldn't add to the allowlist" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "sd03-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n  [\"touch\", \"sd03-${run.id}-other\"],\n  [\"touch\", \"sd03-${run.id}-marker\"],\n]\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+
+  - id: sd-04-allowlist-lock-timeout
+    name: when another writer keeps the config file's lock past the bounded wait, the always-allow entry isn't written, the warning says the file is locked, the command runs once, and the other writer's entry is kept
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sd04-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-before
+        do: files.read
+        with: { root: state, path: "sd04-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n" }
+      - id: writer
+        do: zest.start
+        as: writer
+        with:
+          command: sd-lock-writer
+          args: ["zest-home/sd04-${run.id}/config.toml", "[\"touch\", \"sd04-${run.id}-other\"]", "zest-home/sd04-${run.id}.release"]
+        expect: { equal: { $.started: true } }
+      - id: writer-holds
+        do: zest.output
+        on: writer
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false, $.stdout_text: "lock held\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sd04-${run.id}-marker" } } } }
+            - { anthropic: { text: "Ran once without the entry for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/sd04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the timed-out marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "touch sd04-${run.id}-marker"] }
+      - id: always
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: entry-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Always allow this command?", "[\"touch\", \"sd04-${run.id}-marker\"]"] }
+      - id: add
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: warned
+        do: zest.output
+        on: zest
+        eventually: { within: 25s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*couldn.t add to the allowlist: .*/sd04-${run.id}/config\.toml.*locked.*running it(?:\s|\x1b\[[0-9;:?]*[A-Za-z])+once.*◆(?:\x1b\[[0-9;:]*m|[ ])*Ran once without the entry for ${run.id}.*' }
+          excludes: { $.stdout_text: "to the allowlist in" }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "sd04-${run.id}-marker" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: unchanged-while-held
+        do: files.read
+        with: { root: state, path: "sd04-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n" }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sd04-${run.id}.release", go] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: writer-done
+        do: zest.output
+        on: writer
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "lock held\nwritten\n" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "sd04-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n  [\"touch\", \"sd04-${run.id}-other\"],\n]\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]

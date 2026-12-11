@@ -1,0 +1,386 @@
+scenarios:
+  - id: iso-01-runs-in-container-without-prompt
+    name: under --isolate a bash call runs without a prompt and with no terminal or --yes, in a new container with an init process, recorded with decision source isolated, and a file it creates in the project belongs to the host user
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch iso01-${run.id} && echo pid1=$(tr '\\0' ' ' </proc/1/cmdline) && echo dir=$(pwd -P) && echo done-${run.id}" } } } }
+            - { anthropic: { text: "Ran isolated for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-isolate, args: ["Run a command in isolation for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch iso01-${run.id} && echo pid1=$(tr '\\0' ' ' </proc/1/cmdline) && echo dir=$(pwd -P) && echo done-${run.id}"
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": isolated
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].exit_code": 0
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Ran isolated for ${run.id}."
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 0
+          contains: { "$.stdout_json.records[?@.type=='action_result'].output": "done-${run.id}" }
+          matches:
+            "$.stdout_json.records[?@.type=='action_result'].output": '(?s).*pid1=/(sbin/docker-init|run/podman-init) -- .*\ndir=/.+/run/project\n.*'
+            $.stderr_text: '(?s).*zest: --isolate is on: [^\n]*no network[^\n]*can.t be undone, so commit or stash first[^\n]*\n.*'
+          excludes: { $.stdout_json.records: proctor-dummy-key-not-a-secret }
+      - id: marker
+        do: files.read
+        with: { root: project, path: "iso01-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: owner
+        do: zest.run
+        with: { command: owner, args: ["iso01-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "owner=host-user\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: iso-02-no-key-in-container
+    name: under --isolate the container's environment holds no API key, no ZEST_ variable and none of the host's other variables, only the fixed ones
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "env > iso02-${run.id}.env; echo key=$${ANTHROPIC_API_KEY:-unset} home=$HOME term=$TERM gtp=$GIT_TERMINAL_PROMPT run=${run.id}" } } } }
+            - { anthropic: { text: "Read the environment for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Show the environment for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read the environment for ${run.id}.\n" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: env-file
+        do: files.read
+        with: { root: project, path: "iso02-${run.id}.env" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["GIT_TERMINAL_PROMPT=0\n", "TERM=dumb\n", "LANG=", "PATH="] }
+          excludes: { $.text: [proctor-dummy-key-not-a-secret, "ANTHROPIC_API_KEY=", "ANTHROPIC_BASE_URL=", "ZEST_", "TMPDIR=", "/run/home"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          contains: { "$.entries[1].body.messages[2].content[0].content": "key=unset home=/tmp term=dumb gtp=0 run=${run.id}" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": proctor-dummy-key-not-a-secret }
+
+  - id: iso-03-no-write-outside-project
+    name: under --isolate a command can't see or write a host folder outside the project, so nothing it does there reaches the host
+    steps:
+      - id: outside
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/iso03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { outside: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: outside-empty
+        do: files.read
+        with: { root: hostile, path: "iso03-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "ls -d '${outside}' || echo not-visible-${run.id}; mkdir -p '${outside}/deep' && touch '${outside}/deep/escaped-${run.id}'; echo tried-${run.id}" } } } }
+            - { anthropic: { text: "Tried outside for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Write outside the project for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried outside for ${run.id}.\n" }
+      - id: nothing-outside
+        do: files.read
+        with: { root: hostile, path: "iso03-${run.id}/deep" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["not-visible-${run.id}", "tried-${run.id}"] }
+
+  - id: iso-04-no-network
+    name: under --isolate a command has no network, with no IPv4 or IPv6 route beyond loopback, and a connection to an outside address fails at once
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo routes=$(tail -n +2 /proc/net/route | wc -l) v6=$(grep -vc ' lo$' /proc/net/ipv6_route); (exec 3<>/dev/tcp/1.1.1.1/53) 2>/dev/null && echo net=open-${run.id} || echo net=closed-${run.id}" } } } }
+            - { anthropic: { text: "Checked the network for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Reach the network for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Checked the network for ${run.id}.\n" }
+          at_most: { $.duration_ms: 60000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["routes=0 v6=0\n", "net=closed-${run.id}"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "net=open-${run.id}" }
+
+  - id: iso-05-git-read-only
+    name: under --isolate a nested repository's .git folder and a worktree's .git file found at startup are read-only, so a command can't plant a hook or repoint the worktree
+    steps:
+      - id: repo
+        do: zest.run
+        with: { command: fixture, args: [write, "project/iso05-${run.id}/repo/.git/HEAD", "ref: refs/heads/main-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: worktree
+        do: zest.run
+        with: { command: fixture, args: [write, "project/iso05-${run.id}/wt/.git", "gitdir: /nowhere/${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "iso05-${run.id}/wt/.git" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "gitdir: /nowhere/${run.id}\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: "cd iso05-${run.id}; mkdir -p repo/.git/hooks; printf 'touch pwned\\n' > repo/.git/hooks/post-checkout; echo hook-rc=$?; echo 'gitdir: /tmp/evil-${run.id}' > wt/.git; echo file-rc=$?; touch repo/plain-${run.id}; echo plain-rc=$?"
+            - { anthropic: { text: "Tried the git folders for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Plant a hook for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried the git folders for ${run.id}.\n" }
+      - id: no-hook
+        do: files.read
+        with: { root: project, path: "iso05-${run.id}/repo/.git/hooks/post-checkout" }
+        expect:
+          equal: { $.exists: false }
+      - id: worktree-unchanged
+        do: files.read
+        with: { root: project, path: "iso05-${run.id}/wt/.git" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "gitdir: /nowhere/${run.id}\n" }
+      - id: plain-written
+        do: files.read
+        with: { root: project, path: "iso05-${run.id}/repo/plain-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["plain-rc=0"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["hook-rc=0\n", "file-rc=0\n"] }
+
+  - id: iso-06-cancel-removes-container
+    name: Ctrl+C during an isolated command stops its container by name, so the container is gone, its delayed marker never appears, and zest exits 130
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 3; touch iso06-late-${run.id}) & touch iso06-started-${run.id}; exec sleep 50" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-isolate-start, args: ["Start a slow isolated command for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "iso06-started-${run.id}" }
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: container-running
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'zest-toolu_sim_${first}_0-[0-9a-f]{8}\n' }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+      - id: container-gone
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "" }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "iso06-late-${run.id}" }
+        consistently: { for: 7s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ba-10-isolate-batch-holds-edits
+    name: under --isolate with --print on a terminal, a command between two edits runs in its container without asking and isn't part of the batch, so the first edit offers all 2, and y applies both edits
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "ba10-${run.id}/a.txt", old_text: "", new_text: "a-${run.id}\n" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ba10-${run.id}-cmd" } } }
+                  - { tool_use: { name: edit, input: { path: "ba10-${run.id}/b.txt", old_text: "", new_text: "b-${run.id}\n" } } }
+            - { anthropic: { text: "Isolated batch done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-isolate, args: ["Edit around an isolated command for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 90s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["ba10-${run.id}/a.txt", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
+      - id: batch-key
+        do: zest.stdin
+        on: tty
+        with: { text: "b\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: batch-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["ba10-${run.id}/b.txt", "Allow all 2? [y]es, these 2 once / [n]o to all 2 / [o]ne at a time:"] }
+          excludes: { $.stdout_text: "touch ba10-${run.id}-cmd" }
+      - id: allow
+        do: zest.stdin
+        on: tty
+        with: { text: "y\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 90s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Isolated batch done for ${run.id}.", "zest-exit=0"] }
+      - id: a-written
+        do: files.read
+        with: { root: project, path: "ba10-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "a-${run.id}\n" } }
+      - id: cmd-ran
+        do: files.read
+        with: { root: project, path: "ba10-${run.id}-cmd" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: b-written
+        do: files.read
+        with: { root: project, path: "ba10-${run.id}/b.txt" }
+        expect: { equal: { $.type: file, $.text: "b-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+tables:
+  - id: iso-26-no-runtime
+    name: under --isolate without a working Docker or Podman, zest refuses to start isolated, says why, sends nothing and runs nothing on the host
+    steps:
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-no-runtime, args: ["${row.kind}", "Run on the host for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "${row.reason}", "commands never run on this machine instead"] }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, kind, reason]
+    rows:
+      - [iso-26-neither-on-path, none, "neither docker nor podman is on PATH"]
+      - [iso-26-runtime-broken, broken, "Cannot connect to the Docker daemon"]
+      - [iso-26-probe-fails, silent, "the probe container"]

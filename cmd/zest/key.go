@@ -1,0 +1,212 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
+	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
+)
+
+const (
+	keyPrompt    = "API key (input is hidden): "
+	maxKeyLength = 4096
+)
+
+var errKeyInterrupted = errors.New("interrupted; nothing was stored")
+
+func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "key",
+		Short: "Store, check or remove the API key",
+		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's config folder, if that file exists, else from $ANTHROPIC_API_KEY; key_source in the config file makes it use only the source it names.\nAny program running as you can read the key file, including a command you approve or one that --yes lets through.",
+		Args:  noKeyArgs("zest key takes set, status or rm"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "set",
+		Short: "Store the API key in Zest's key file, reading it from the terminal without echo",
+		Args:  noKeyArgs("zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return setKey(cmd.Context(), stdout, exitCode, load)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "status",
+		Short: "Say where the API key comes from",
+		Args:  noKeyArgs("zest key status takes no arguments"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return keyStatus(cmd.Context(), stdout, exitCode, load)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "rm",
+		Short: "Delete Zest's key file",
+		Args:  noKeyArgs("zest key rm takes no arguments"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return removeKey(cmd.Context(), stdout, exitCode, load)
+		},
+	})
+	return cmd
+}
+
+func noKeyArgs(msg string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return usageError{msg}
+		}
+		return nil
+	}
+}
+
+func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+	cfg, err := load()
+	if err != nil {
+		return err
+	}
+	sources := newKeySources(cfg)
+	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	if err != nil {
+		return usageError{err.Error()}
+	}
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
+	}
+	defer func() { _ = tty.Close() }()
+	value, err := readHidden(ctx, tty)
+	if errors.Is(err, errKeyInterrupted) {
+		*exitCode = agentdomain.ExitInterrupted
+		return err
+	}
+	if err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("reading the key: %w; nothing was stored", err)
+	}
+	if value == "" {
+		return usageError{"no key was entered, so nothing was stored"}
+	}
+	key, err := keydomain.NewKey(value)
+	if err != nil {
+		return usageError{err.Error() + ", so nothing was stored"}
+	}
+	if err := writer.Save(ctx, key); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Stored the API key in %s.\n", writer.Describe())
+	return err
+}
+
+type keyLine struct {
+	text string
+	err  error
+}
+
+func readHidden(ctx context.Context, tty *os.File) (string, error) {
+	fd := int(tty.Fd())
+	saved, err := unix.IoctlGetTermios(fd, getTermios)
+	if err != nil {
+		return "", fmt.Errorf("reading the terminal's settings: %w", err)
+	}
+	hidden := *saved
+	hidden.Lflag &^= unix.ECHO
+	hidden.Lflag |= unix.ICANON | unix.ISIG
+	if err := unix.IoctlSetTermios(fd, setTermiosFlush, &hidden); err != nil {
+		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
+	}
+	defer func() { _ = unix.IoctlSetTermios(fd, setTermios, saved) }()
+	if _, err := io.WriteString(tty, keyPrompt); err != nil {
+		return "", err
+	}
+	lines := make(chan keyLine, 1)
+	go func() {
+		text, err := bufio.NewReaderSize(tty, maxKeyLength).ReadString('\n')
+		if errors.Is(err, io.EOF) {
+			err = nil
+		}
+		lines <- keyLine{text: text, err: err}
+	}()
+	select {
+	case <-ctx.Done():
+		_, _ = io.WriteString(tty, "\n")
+		return "", errKeyInterrupted
+	case line := <-lines:
+		_, _ = io.WriteString(tty, "\n")
+		if line.err != nil {
+			return "", line.err
+		}
+		if len(line.text) > maxKeyLength {
+			return "", fmt.Errorf("the key is longer than %d bytes", maxKeyLength)
+		}
+		return strings.TrimSpace(line.text), nil
+	}
+}
+
+func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+	cfg, err := load()
+	if err != nil {
+		return err
+	}
+	store, err := newKeySources(cfg).selectStore(ctx, cfg)
+	if err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "The API key comes from %s.\n", store.Describe())
+	return err
+}
+
+func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+	cfg, err := load()
+	if err != nil {
+		return err
+	}
+	sources := newKeySources(cfg)
+	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	if err != nil {
+		return usageError{err.Error()}
+	}
+	err = writer.Remove(ctx)
+	msg := fmt.Sprintf("Removed %s.\n", writer.Describe())
+	switch {
+	case errors.Is(err, keydomain.ErrKeyMissing):
+		msg = fmt.Sprintf("Nothing to remove: %v.\n", err)
+	case err != nil:
+		*exitCode = agentdomain.ExitError
+		return err
+	}
+	if _, err := io.WriteString(stdout, msg); err != nil {
+		return err
+	}
+	return removeKeyLeftovers(stdout, exitCode, sources)
+}
+
+func removeKeyLeftovers(stdout io.Writer, exitCode *int, sources keySources) error {
+	n, err := sources.file.RemoveLeftovers()
+	if n > 0 {
+		copies := "copy"
+		if n > 1 {
+			copies = "copies"
+		}
+		if _, werr := fmt.Fprintf(stdout, "Removed %d leftover %s of the key that an interrupted zest key set left in %s.\n", n, copies, sources.file.Folder()); werr != nil && err == nil {
+			err = werr
+		}
+	}
+	if err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
+	return nil
+}

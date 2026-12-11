@@ -1,0 +1,317 @@
+package tui
+
+import (
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+const (
+	hintRunActive = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintQuit      = "press Ctrl+C again to quit"
+	hintStarting  = "a session is opening: wait for it, or press Ctrl+C to stop it"
+)
+
+func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
+	if m.quitting {
+		return nil
+	}
+	if m.approval != nil {
+		return m.approvalKey(k)
+	}
+	stroke := k.Keystroke()
+	if stroke != "ctrl+c" {
+		m.quitArm = time.Time{}
+	}
+	switch stroke {
+	case "ctrl+c":
+		return m.interrupt()
+	case "ctrl+d":
+		if m.run == nil && m.opening == nil && m.input.Value() == "" {
+			return m.quit(agentdomain.ExitSuccess)
+		}
+	case "enter":
+		return m.submit()
+	}
+	if m.hint == hintQuit {
+		m.clearHint()
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(k)
+	return cmd
+}
+
+func (m *model) interrupt() tea.Cmd {
+	if m.opening != nil {
+		if m.opening.stopping {
+			return m.quit(agentdomain.ExitInterrupted)
+		}
+		m.clearHint()
+		m.stopOpening()
+		return nil
+	}
+	if m.run != nil {
+		if m.run.stopping {
+			m.cfg.Kill()
+			m.run.cancel()
+			m.commitInterrupted()
+			m.commitEnd(agentdomain.RunEnd{Reason: agentdomain.EndCancelled})
+			return m.quit(agentdomain.ExitInterrupted)
+		}
+		m.clearHint()
+		m.stopRun()
+		return nil
+	}
+	if m.input.Value() != "" {
+		m.input.Reset()
+		m.quitArm = time.Time{}
+		m.clearHint()
+		return nil
+	}
+	if !m.quitArm.IsZero() && time.Since(m.quitArm) <= quitWindow {
+		return m.quit(agentdomain.ExitSuccess)
+	}
+	m.quitArm = time.Now()
+	m.hint = hintQuit
+	m.hintWarn = true
+	m.hintGen++
+	gen := m.hintGen
+	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
+}
+
+func (m *model) submit() tea.Cmd {
+	text := m.input.Value()
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil
+	}
+	if m.run != nil {
+		return m.setHint(hintRunActive, true)
+	}
+	if m.opening != nil {
+		return m.setHint(hintStarting, true)
+	}
+	if !m.ready {
+		return nil
+	}
+	m.input.Reset()
+	m.clearHint()
+	if strings.HasPrefix(trimmed, "/") {
+		return m.slash(trimmed)
+	}
+	return m.startRun(text)
+}
+
+func (m *model) onApproval(msg approvalMsg) tea.Cmd {
+	if m.approval != nil {
+		m.answer(permission.ChoiceDeny)
+	}
+	if m.run == nil || m.quitting || m.quitAfterRun {
+		msg.reply <- permission.Answer{Choice: permission.ChoiceDeny}
+		return nil
+	}
+	if msg.req.Notice != "" {
+		m.commitWarning(m.sanitize(msg.req.Notice))
+	}
+	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
+	m.markApprovalSeen()
+	m.input.Blur()
+	id := msg.id
+	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+}
+
+func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
+	stroke := k.Keystroke()
+	if stroke == "ctrl+c" {
+		switch m.approval.kind {
+		case promptRecovery:
+			m.answer(permission.ChoiceDeny)
+			m.stopOpening()
+		case promptDefaults:
+			m.answerDefaults(false)
+		default:
+			m.stopRun()
+			m.closeApproval()
+		}
+		return nil
+	}
+	if !m.approval.armed && time.Since(m.approval.shown) < approvalGuard {
+		return nil
+	}
+	m.approval.armed = true
+	if m.scrollKey(stroke) {
+		return nil
+	}
+	switch m.approval.kind {
+	case promptRecovery:
+		if choice, ok := recoveryKeys[stroke]; ok && m.mayApprove() && (choice != session.ChoiceTerminate || m.approval.call.Identity == execSame) {
+			m.chooseRecovery(choice)
+		}
+		return nil
+	case promptDefaults:
+		switch stroke {
+		case "y", "shift+y", "enter":
+			if m.mayApprove() {
+				m.answerDefaults(true)
+			}
+		case "n", "shift+n", "esc":
+			m.answerDefaults(false)
+		}
+		return nil
+	}
+	if m.approval.always != nil {
+		return m.alwaysKey(stroke)
+	}
+	if m.approval.batch {
+		return m.batchKey(stroke)
+	}
+	if m.approval.isEdit() {
+		return m.editKey(stroke)
+	}
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if m.mayApprove() {
+			m.answer(permission.ChoiceAllowOnce)
+		}
+	case "a", "shift+a":
+		if m.mayApprove() && m.offersAlways() {
+			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
+			return m.resetApprovalView()
+		}
+	case "b", "shift+b":
+		return m.openBatch()
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+func (m *model) editKey(stroke string) tea.Cmd {
+	approvable := m.mayApprove() && m.approval.req.Action.Edit.Path != ""
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if approvable {
+			m.answer(permission.ChoiceAllowOnce)
+		}
+	case "e", "shift+e":
+		if approvable && m.offersAcceptEdits() {
+			m.answer(permission.ChoiceAcceptEdits)
+		}
+	case "b", "shift+b":
+		return m.openBatch()
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+func (m *model) openBatch() tea.Cmd {
+	if !m.offersBatch() {
+		return nil
+	}
+	m.approval.batch = true
+	return m.resetApprovalView()
+}
+
+func (m *model) batchKey(stroke string) tea.Cmd {
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if m.mayApprove() && m.batchPathsKnown() {
+			m.answer(permission.ChoiceAllowBatch)
+		}
+	case "o", "shift+o":
+		m.approval.batch = false
+		return m.resetApprovalView()
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDenyBatch)
+	}
+	return nil
+}
+
+func (m *model) alwaysKey(stroke string) tea.Cmd {
+	a := m.approval
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if m.mayApprove() {
+			m.answerAlways()
+		}
+	case "p", "shift+p":
+		a.always.index = (a.always.index + 1) % len(a.always.choices)
+		return m.resetApprovalView()
+	case "n", "shift+n", "esc":
+		a.always = nil
+		return m.resetApprovalView()
+	}
+	return nil
+}
+
+var recoveryKeys = map[string]session.RecoveryChoice{
+	"w":       session.ChoiceWait,
+	"shift+w": session.ChoiceWait,
+	"t":       session.ChoiceTerminate,
+	"shift+t": session.ChoiceTerminate,
+	"c":       session.ChoiceCarryOn,
+	"shift+c": session.ChoiceCarryOn,
+}
+
+func (m *model) scrollKey(stroke string) bool {
+	switch stroke {
+	case "up", "k":
+		m.scrollApproval(-1)
+	case "down", "j":
+		m.scrollApproval(1)
+	case "pgup":
+		m.scrollApproval(-max(m.height/2, 1))
+	case "pgdown", "space":
+		m.scrollApproval(max(m.height/2, 1))
+	case "home":
+		m.scrollApproval(-1 << 30)
+	case "end":
+		m.scrollApproval(1 << 30)
+	default:
+		return false
+	}
+	return true
+}
+
+func (m *model) answer(choice permission.Choice) {
+	if m.approval == nil {
+		return
+	}
+	switch m.approval.kind {
+	case promptRecovery:
+		select {
+		case m.approval.choose <- session.ChoiceNone:
+		default:
+		}
+		m.closeApproval()
+		return
+	case promptDefaults:
+		m.answerDefaults(false)
+		return
+	}
+	m.reply(permission.Answer{Choice: choice})
+}
+
+func (m *model) reply(answer permission.Answer) {
+	select {
+	case m.approval.reply <- answer:
+	default:
+	}
+	m.closeApproval()
+}
+
+func (m *model) closeApproval() {
+	if m.approval == nil {
+		return
+	}
+	m.approval = nil
+	if !m.quitting {
+		m.input.Focus()
+	}
+}

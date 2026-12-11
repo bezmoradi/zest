@@ -1,0 +1,210 @@
+package jsonl
+
+import (
+	"encoding/json/v2"
+	"fmt"
+	"io"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+type Config struct {
+	Stdout    io.Writer
+	Stderr    io.Writer
+	Sanitizer contracts.Sanitizer
+}
+
+type Sink struct {
+	cfg Config
+}
+
+var _ ports.EventSink = (*Sink)(nil)
+
+var statuses = map[domain.OutcomeStatus]string{
+	domain.StatusCompleted: "completed",
+	domain.StatusRejected:  "rejected",
+	domain.StatusFailed:    "failed",
+	domain.StatusTimedOut:  "timed_out",
+	domain.StatusCancelled: "cancelled",
+	domain.StatusNotRun:    "not_run",
+}
+
+var endReasons = map[domain.EndReason]string{
+	domain.EndFinished:            "finished",
+	domain.EndLimit:               "limit",
+	domain.EndOutputLimit:         "output_limit",
+	domain.EndRefused:             "refused",
+	domain.EndContextLimit:        "context_limit",
+	domain.EndResponseInterrupted: "response_interrupted",
+	domain.EndUnexpectedStop:      "unexpected_stop",
+	domain.EndError:               "error",
+	domain.EndCancelled:           "cancelled",
+	domain.EndCompactionFailed:    "compaction_failed",
+}
+
+func New(cfg Config) *Sink {
+	return &Sink{cfg: cfg}
+}
+
+func (s *Sink) Emit(ev domain.Event) error {
+	switch ev.Kind {
+	case domain.EventSessionStarted:
+		return s.write(s.session(ev.Session))
+	case domain.EventUserMessage:
+		return s.write(textRecord{header: head("user_message"), Text: s.clean(ev.Text)})
+	case domain.EventAssistantText:
+		return s.write(textRecord{header: head("assistant_text"), Text: s.clean(ev.Text)})
+	case domain.EventActionRequested:
+		return s.actionRequested(ev)
+	case domain.EventDecision:
+		return s.write(decisionRecord{
+			header:   head("decision"),
+			ActionID: s.exact(ev.CallID),
+			Allowed:  ev.Decision.Allowed,
+			Source:   s.clean(string(ev.Decision.Source)),
+			Detail:   s.clean(ev.Decision.Detail),
+		})
+	case domain.EventActionResult:
+		return s.actionResult(ev)
+	case domain.EventUsage:
+		return s.write(s.usage(ev))
+	case domain.EventRunEnd:
+		return s.runEnd(ev.End)
+	case domain.EventNotice:
+		_, _ = io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n")
+	}
+	return nil
+}
+
+func head(recordType string) header {
+	return header{SchemaVersion: schemaVersion, Type: recordType}
+}
+
+func (s *Sink) session(info domain.SessionInfo) sessionRecord {
+	return sessionRecord{
+		header:       head("session"),
+		SessionID:    s.exact(info.ID),
+		Model:        s.exact(info.Model),
+		Provider:     s.exact(info.Provider),
+		Root:         s.exact(info.Root),
+		ZestVersion:  s.exact(info.ZestVersion),
+		ShellPath:    s.exact(info.ShellPath),
+		ShellVersion: s.clean(info.ShellVersion),
+	}
+}
+
+var locations = map[permission.Location]string{
+	permission.LocationInside:    "inside",
+	permission.LocationOutside:   "outside",
+	permission.LocationProtected: "protected",
+}
+
+func (s *Sink) actionRequested(ev domain.Event) error {
+	rec := actionRequestedRecord{
+		header:   head("action_requested"),
+		ActionID: s.exact(ev.CallID),
+		Tool:     s.exact(ev.Action.Tool),
+	}
+	switch ev.Action.Kind {
+	case permission.ActionCommand:
+		rec.Action = action{Kind: "command", Command: s.exact(ev.Action.Command)}
+	case permission.ActionEdit:
+		e := ev.Action.Edit
+		location, ok := locations[e.Location]
+		if !ok {
+			return fmt.Errorf("jsonl: edit %s has unknown location %d", ev.CallID, e.Location)
+		}
+		rec.Action = editAction{
+			Kind:     "edit",
+			Path:     s.exact(e.Path),
+			Location: location,
+			Create:   e.Create,
+			OldText:  s.exact(e.OldText),
+			NewText:  s.exact(e.NewText),
+			Diff:     s.exact(e.Diff),
+		}
+	default:
+		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
+	}
+	return s.write(rec)
+}
+
+func (s *Sink) actionResult(ev domain.Event) error {
+	o := ev.Outcome
+	status, ok := statuses[o.Status]
+	if !ok {
+		return fmt.Errorf("jsonl: action %s has unknown status %d", ev.CallID, o.Status)
+	}
+	rec := actionResultRecord{
+		header:    head("action_result"),
+		ActionID:  s.exact(ev.CallID),
+		Status:    status,
+		Truncated: o.Truncated,
+		Output:    s.clean(o.Content),
+	}
+	if o.Status == domain.StatusNotRun {
+		rec.NotRunReason = s.clean(string(o.NotRun))
+	}
+	if o.HasExitCode {
+		code := o.ExitCode
+		rec.ExitCode = &code
+	}
+	return s.write(rec)
+}
+
+func (s *Sink) usage(ev domain.Event) usageRecord {
+	u := ev.Usage
+	return usageRecord{
+		header:             head("usage"),
+		InputTokens:        u.InputTokens,
+		OutputTokens:       u.OutputTokens,
+		CacheReadTokens:    u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens,
+		CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostUSD:            usd(u.CostMicroUSD),
+		RunCostUSD:         usd(ev.RunCostMicroUSD),
+		Estimated:          u.Estimated,
+		PriceAssumed:       u.PriceAssumed,
+		Compactions:        u.Compactions,
+	}
+}
+
+func usd(micro int64) float64 {
+	return float64(micro) / 1e6
+}
+
+func (s *Sink) runEnd(end domain.RunEnd) error {
+	reason, ok := endReasons[end.Reason]
+	if !ok {
+		return fmt.Errorf("jsonl: unknown end reason %d", end.Reason)
+	}
+	return s.write(runEndRecord{
+		header:   head("run_end"),
+		Reason:   reason,
+		Limit:    s.clean(string(end.Limit)),
+		ExitCode: end.ExitCode,
+		Message:  s.clean(end.Message),
+	})
+}
+
+func (s *Sink) write(record any) error {
+	line, err := json.Marshal(record)
+	if err != nil {
+		return fmt.Errorf("jsonl: encode record: %w", err)
+	}
+	if _, err := s.cfg.Stdout.Write(append(line, '\n')); err != nil {
+		return fmt.Errorf("jsonl: write record to stdout: %w", err)
+	}
+	return nil
+}
+
+func (s *Sink) clean(text string) string {
+	return s.cfg.Sanitizer.Sanitize(text)
+}
+
+func (s *Sink) exact(text string) string {
+	return s.cfg.Sanitizer.Reveal(text)
+}

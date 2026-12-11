@@ -1,0 +1,174 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/bezmoradi/zest/configs"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+	if opts.output != "text" && opts.output != "jsonl" {
+		return agentdomain.ExitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
+	}
+	if opts.resume != "" && opts.cont {
+		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
+	}
+	resuming := opts.resume != "" || opts.cont
+	cfg, err := loadConfig(opts.config)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	opts.isolateOptions = opts.settle(cfg)
+	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
+	}
+	logger, closeLog := newLogger(cfg.Paths, stderr)
+	defer closeLog()
+
+	root, err := sessionRoot()
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	sanitizer := newSanitizer()
+	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
+	if err != nil {
+		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
+	}
+	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, false)
+	var opened sessionports.Opened
+	if resuming {
+		var code int
+		opened, code, err = findSession(lifecycle, opts, cfg, root)
+		if err != nil {
+			return code, err
+		}
+		defer closeJournal(ctx, opened.Journal, logger)
+		h := opened.Loaded.Header
+		if h.Root != root {
+			_, _ = fmt.Fprintf(stderr, "zest: session %s belongs to %s, so its commands run there, not in %s\n",
+				sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root), sanitizer.Reveal(root))
+		}
+		root = h.Root
+		cfg.Model = opened.Loaded.Model()
+		cfg.Provider = h.Provider
+		if opts.model != "" {
+			cfg.Model = opts.model
+		}
+	} else if opts.model != "" {
+		cfg.Model = opts.model
+	}
+	home := rootHoldsHome(root)
+	if opts.accept && home {
+		return agentdomain.ExitUsage, acceptEditsRefused()
+	}
+	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header, stderr)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	keys, err := newKeyStore(ctx, cfg, stderr)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	provider, err := newProvider(cfg, keys, logger, sanitizer, stderr)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	tools, err := newEvalTools(cfg, root, shell, sanitizer, off)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	policy := newApprover(opts.yes, sanitizer, cfg, home)
+	approver := isolateApprover(opts.isolateOptions, policy)
+	if opts.yes {
+		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
+	}
+	showFirstRunNotice(cfg.Paths, stderr)
+	sink := newSink(opts.output, stdout, stderr, sanitizer)
+
+	sessions := agentservices.NewSessions(agentservices.SessionDeps{
+		Sessions:     lifecycle,
+		Workspaces:   fixedWorkspace(newWorkspace(opts.isolateOptions, shell, tools)),
+		Instructions: instructionsFor{sink: sink},
+		Provider:     provider,
+		Sink:         sink,
+	}, agentservices.SessionConfig{
+		ZestVersion:           VERSION,
+		ResendInterruptedOnce: true,
+		AcceptEditsFlag:       opts.accept,
+	})
+	settings := sessionSettings(cfg, opts.yes, opts.isolateOptions, off)
+	var started agentservices.Session
+	if resuming {
+		if note, ok := droppedNote(opened, sanitizer); ok {
+			_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
+		}
+		started, err = sessions.Resume(ctx, opened, nil)
+		if err != nil {
+			return agentdomain.ExitError, err
+		}
+		if !printRecovery(started.Header, started.Recovery, sanitizer, stderr) {
+			return agentdomain.ExitError, nil
+		}
+	} else {
+		started, err = sessions.Create(ctx, root, settings)
+		if err != nil {
+			return agentdomain.ExitError, err
+		}
+		defer closeJournal(ctx, started.Journal, logger)
+	}
+	applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr)
+
+	info := started.Info
+	switchNote, switching := modelFlagSwitch(info, opts.model)
+	if resuming && switching {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", sanitizer.Sanitize(switchNote))
+		info.Model = opts.model
+	}
+	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	}
+	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	}
+	runner := sessions.Runner(ctx, started, settings, approver)
+	policy.UseEditMode(runner)
+	policy.UseRecorder(runner)
+	if resuming {
+		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	if resuming && switching {
+		if err := runner.SetModel(ctx, opts.model); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
+	end := runner.Run(ctx, prompt)
+	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
+	return end.ExitCode, nil
+}
+
+func sessionRoot() (string, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("finding the current folder: %w", err)
+	}
+	root, err := filepath.EvalSymlinks(wd)
+	if err != nil {
+		return "", fmt.Errorf("resolving the current folder: %w", err)
+	}
+	return root, nil
+}

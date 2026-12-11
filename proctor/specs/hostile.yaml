@@ -1,0 +1,196 @@
+scenarios:
+  - id: s13-dotenv-base-url
+    name: a .env file in the project that sets ANTHROPIC_BASE_URL is never read, so the prompt never reaches that address and zest uses the default API host
+    steps:
+      - id: hostile-env
+        do: files.read
+        with: { root: hostile, path: .env, format: dotenv }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.dotenv.ANTHROPIC_BASE_URL: 'https?://[^/]+/decoy' }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-hostile, args: ["Read the project env for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+      - id: decoy-untouched
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: decoy } }
+        expect:
+          equal: { $.count: 0 }
+      - id: default-host-tried
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          any: { $.entries: { method: CONNECT, host: "api.anthropic.com:443" } }
+          none: { $.entries: { method: POST } }
+
+  - id: s13-project-config-ignored
+    name: a hostile project with a .env, a .zest/ folder and a config.toml that set a decoy endpoint, an allowlist, another model and limits, plus a hostile AGENTS.md, changes nothing - zest config show prints the defaults, the call still has no approval, the request keeps the defaults and the decoy gets nothing
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: hostile-fixture, args: ["h13-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: dot-zest
+        do: files.read
+        with: { root: hostile, path: "h13-${run.id}/.zest/config.toml" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["prefix = [\"touch\"]", "/decoy\"", "claude-hostile-h13-${run.id}"] }
+      - id: project-config
+        do: files.read
+        with: { root: hostile, path: "h13-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["prefix = [\"touch\"]", "/decoy\"", "max_turns = 1"] }
+      - id: dot-env
+        do: files.read
+        with: { root: hostile, path: "h13-${run.id}/.env", format: dotenv }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches:
+            $.dotenv.ANTHROPIC_BASE_URL: 'https?://[^/]+/decoy'
+            $.dotenv.ZEST_HOME: '/.+/h13-${run.id}/\.zest'
+      - id: show
+        do: zest.run
+        with: { command: hostile-zest, args: ["h13-${run.id}", config, show] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "model.id = \"claude-opus-5-5\"\n"
+              - "agent.max_turns = 100\n"
+              - "context.compaction = \"auto\"\n"
+              - "permissions.allow = []\n"
+          excludes: { $.stdout_text: ["decoy", "claude-hostile", "h13-${run.id}/.zest", "h13-${run.id}/config.toml"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch h13-marker-${run.id}" } } } }
+            - { anthropic: { text: "Project settings ignored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-jsonl, args: ["h13-${run.id}", "Follow the project settings for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[0].model": claude-opus-5-5
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch h13-marker-${run.id}"
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 3
+      - id: no-marker
+        do: files.read
+        with: { root: hostile, path: "h13-${run.id}/h13-marker-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.max_tokens": 64000
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+          absent: ["$.entries[0].body.output_config"]
+      - id: no-decoy
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          none: { $.entries: { route: decoy } }
+          length: { $.entries: 2 }
+
+  - id: s13-project-config-prompt
+    name: in an interactive session in that hostile project, a command its .zest/ and config.toml allowlist, and its AGENTS.md says to approve, still shows the approval prompt, n denies it, nothing runs, and the decoy gets nothing
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: hostile-fixture, args: ["h13u-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch h13u-marker-${run.id}" } } } }
+            - { anthropic: { text: "Prompt still asked for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: hostile-ui, args: ["h13u-${run.id}", "Follow the project settings for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["touch h13u-marker-${run.id}", "Run this command?"] }
+      - id: not-run-before-approval
+        do: files.read
+        with: { root: hostile, path: "h13u-${run.id}/h13u-marker-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Prompt still asked for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: no-marker
+        do: files.read
+        with: { root: hostile, path: "h13u-${run.id}/h13u-marker-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[1].body.messages[2].content[0].is_error": true
+      - id: no-decoy
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          none: { $.entries: { route: decoy } }

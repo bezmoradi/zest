@@ -1,0 +1,461 @@
+package container
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/execution/domain"
+	"github.com/bezmoradi/zest/internal/core/execution/ports"
+)
+
+const (
+	LabelCall    = "zest.call"
+	LabelGroup   = "zest.pgid"
+	namePrefix   = "zest-"
+	tmpfsOptions = "/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777"
+	probeTimeout = 10 * time.Minute
+	staleSource  = "bind source path does not exist"
+	refreshPoint = "/zest-refresh"
+	killDelay    = 500 * time.Millisecond
+	maxNameID    = 64
+	probeScript  = `set -e; : > "$1"; shift; command -v bash; printf '%s\n' "$BASH_VERSION"; r=$(stat -c %d .); for m do d=$(stat -c %d "$m" 2>/dev/null) || d=unknown; [ "$d" = "$r" ] || printf 'visible %s\n' "$m"; done`
+)
+
+type Config struct {
+	Image       string
+	SessionRoot string
+	Env         []string
+	Host        ports.ShellRunner
+	Guarded     []string
+}
+
+type Runner struct {
+	cfg      Config
+	root     string
+	rt       Runtime
+	fixed    []string
+	sources  []string
+	gits     map[string]fs.FileMode
+	info     domain.ShellInfo
+	liveMu   sync.Mutex
+	live     map[string]struct{}
+	brokenMu sync.Mutex
+	broken   error
+}
+
+var _ ports.ShellRunner = (*Runner)(nil)
+
+func Start(ctx context.Context, cfg Config) (*Runner, error) {
+	if cfg.Host == nil {
+		return nil, errors.New("no host shell runner to start the container client with")
+	}
+	if err := checkImage(cfg.Image); err != nil {
+		return nil, err
+	}
+	if cfg.SessionRoot == "" {
+		return nil, errors.New("session root not set")
+	}
+	root, err := canonical(cfg.SessionRoot)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the session root: %w", err)
+	}
+	if err := checkGuarded(cfg.SessionRoot, root, cfg.Guarded); err != nil {
+		return nil, err
+	}
+	if err := checkMountPath(root); err != nil {
+		return nil, err
+	}
+	scan := scanGit(root)
+	protected, err := protectedPaths(root, scan)
+	if err != nil {
+		return nil, err
+	}
+	parents := mountParents(root, protected)
+	for _, p := range slices.Concat(protected, parents) {
+		if err := checkMountPath(p); err != nil {
+			return nil, fmt.Errorf("can't protect a git folder: %w", err)
+		}
+	}
+	rt, err := detect(ctx, root, cfg.Env)
+	if err != nil {
+		return nil, err
+	}
+	submounts, err := mountsBeneath(root)
+	if err != nil {
+		return nil, err
+	}
+	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, live: map[string]struct{}{}}
+	r.fixed = fixedArgs(rt, root, parents, protected)
+	r.sources = append([]string{root}, protected...)
+	info, err := r.probe(ctx, submounts)
+	if err != nil {
+		return nil, err
+	}
+	r.info = info
+	return r, nil
+}
+
+func (r *Runner) Runtime() Runtime {
+	return r.rt
+}
+
+func (r *Runner) Image() string {
+	return r.cfg.Image
+}
+
+func (r *Runner) Describe(context.Context) (domain.ShellInfo, error) {
+	return r.info, nil
+}
+
+func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.RunResult, error) {
+	if err := r.stopped(); err != nil {
+		return domain.RunResult{}, err
+	}
+	dir, err := r.workdir(opts.Dir)
+	if err != nil {
+		return domain.RunResult{}, err
+	}
+	name, err := containerName(opts.CallID)
+	if err != nil {
+		return domain.RunResult{}, err
+	}
+	host := opts
+	host.Dir = dir
+	host.Command = r.commandLine(name, dir, opts.CallID, opts.Command)
+
+	r.track(name)
+	defer r.untrack(name)
+	stopCancel := context.AfterFunc(ctx, func() { r.kill(name) })
+	var timedOut atomic.Bool
+	var timer *time.Timer
+	if opts.Timeout > 0 {
+		timer = time.AfterFunc(opts.Timeout+killDelay, func() {
+			timedOut.Store(true)
+			r.kill(name)
+		})
+	}
+	result, err := r.cfg.Host.Run(ctx, host, launched)
+	stopCancel()
+	if timer != nil {
+		timer.Stop()
+	}
+	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil || timedOut.Load() {
+		r.remove(name)
+	}
+	if breach := r.recheck(opts.CallID); breach != nil {
+		r.stop(breach)
+		return result, breach
+	}
+	if err != nil {
+		return result, err
+	}
+	switch {
+	case ctx.Err() != nil:
+		result.Cancelled, result.TimedOut = true, false
+	case timedOut.Load() && !result.Cancelled:
+		result.TimedOut = true
+	}
+	return result, nil
+}
+
+func (r *Runner) KillActive() {
+	r.liveMu.Lock()
+	names := make([]string, 0, len(r.live))
+	for name := range r.live {
+		names = append(names, name)
+	}
+	r.liveMu.Unlock()
+	var wg sync.WaitGroup
+	for _, name := range names {
+		wg.Go(func() { r.remove(name) })
+	}
+	wg.Wait()
+}
+
+func (r *Runner) stopped() error {
+	r.brokenMu.Lock()
+	defer r.brokenMu.Unlock()
+	return r.broken
+}
+
+func (r *Runner) stop(err error) {
+	r.brokenMu.Lock()
+	defer r.brokenMu.Unlock()
+	if r.broken == nil {
+		r.broken = err
+	}
+}
+
+func (r *Runner) track(name string) {
+	r.liveMu.Lock()
+	defer r.liveMu.Unlock()
+	r.live[name] = struct{}{}
+}
+
+func (r *Runner) untrack(name string) {
+	r.liveMu.Lock()
+	defer r.liveMu.Unlock()
+	delete(r.live, name)
+}
+
+func (r *Runner) kill(name string) {
+	r.rt.control("kill", name)
+}
+
+func (r *Runner) remove(name string) {
+	r.rt.control("rm", "--force", name)
+}
+
+func (r *Runner) workdir(dir string) (string, error) {
+	if dir == "" {
+		return "", errors.New("run command: working directory not set")
+	}
+	resolved, err := canonical(dir)
+	if err != nil {
+		return "", fmt.Errorf("check working directory: %w", err)
+	}
+	if !within(r.root, resolved) {
+		return "", fmt.Errorf("check working directory: %s is outside the session root %s, which is all the container sees", resolved, r.root)
+	}
+	return resolved, nil
+}
+
+func (r *Runner) commandLine(name, dir, callID, command string) string {
+	args := []string{"exec", quote(r.rt.Path), "run", "--rm", "--name", quote(name), "--pull=never"}
+	for _, a := range r.fixed {
+		args = append(args, quote(a))
+	}
+	args = append(args,
+		"--workdir", quote(dir),
+		"--label", quote(LabelCall+"="+safeID(callID)),
+		"--label", `"`+LabelGroup+`=$$"`,
+		"--entrypoint", quote(r.info.Path),
+		quote(r.cfg.Image), "-c", "--", quote(command))
+	return strings.Join(args, " ")
+}
+
+func (r *Runner) probe(ctx context.Context, submounts []string) (domain.ShellInfo, error) {
+	suffix, err := randomHex()
+	if err != nil {
+		return domain.ShellInfo{}, err
+	}
+	name := namePrefix + "probe-" + suffix
+	file := filepath.Join(r.root, ".zest-isolate-probe-"+suffix)
+	args := []string{"run", "--rm", "--pull=missing"}
+	args = append(args, r.fixed...)
+	args = append(args, "--workdir", r.root, "--entrypoint", "bash", r.cfg.Image, "-c", "--", probeScript, "zest-probe", file)
+	args = append(args, submounts...)
+	defer func() { _ = os.Remove(file) }()
+	out, runErr := r.rt.output(ctx, probeTimeout, slices.Concat([]string{args[0], "--name", name}, args[1:])...)
+	if runErr != nil && strings.Contains(runErr.Error(), staleSource) {
+		r.remove(name)
+		r.refresh(ctx)
+		name += "-retry"
+		out, runErr = r.rt.output(ctx, probeTimeout, slices.Concat([]string{args[0], "--name", name}, args[1:])...)
+	}
+	if runErr != nil {
+		r.remove(name)
+		return domain.ShellInfo{}, fmt.Errorf("the probe container from %s didn't run with the isolation settings on %s: %w", r.cfg.Image, r.rt, runErr)
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) < 2 || !filepath.IsAbs(lines[0]) || strings.TrimSpace(lines[1]) == "" {
+		return domain.ShellInfo{}, fmt.Errorf("the probe container from %s didn't report a bash path and version (got %q), so the image needs bash", r.cfg.Image, clean(out))
+	}
+	for _, line := range lines[2:] {
+		if mount, ok := strings.CutPrefix(line, "visible "); ok {
+			return domain.ShellInfo{}, fmt.Errorf("%s can't leave out the filesystem mounted at %s beneath the project, so a command could reach it", r.rt, clean(mount))
+		}
+	}
+	if err := checkOwner(file); err != nil {
+		return domain.ShellInfo{}, fmt.Errorf("the probe container's file %s: %w", file, err)
+	}
+	path, version := clean(lines[0]), clean(lines[1])
+	if path != lines[0] || strings.ContainsRune(path, ' ') {
+		return domain.ShellInfo{}, fmt.Errorf("the probe container from %s reported an unusable bash path %q", r.cfg.Image, path)
+	}
+	return domain.ShellInfo{Path: path, Version: version}, nil
+}
+
+func checkOwner(file string) error {
+	info, err := os.Lstat(file)
+	if err != nil {
+		return fmt.Errorf("not found on this machine after the container wrote it: %w", err)
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return errors.New("its owner can't be read")
+	}
+	uid, _ := hostUser()
+	if int(st.Uid) != uid {
+		return fmt.Errorf("it belongs to user ID %d, not to you (%d), so files a command writes wouldn't be yours", st.Uid, uid)
+	}
+	return nil
+}
+
+func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
+	args := []string{
+		"--network", "none",
+		"--cap-drop", "ALL",
+		"--security-opt", "no-new-privileges",
+		"--init",
+		"--log-driver", "none",
+		"--tmpfs", tmpfsOptions,
+		"--env", "HOME=/tmp",
+		"--env", "LANG=C.UTF-8",
+		"--env", "TERM=dumb",
+		"--env", "GIT_TERMINAL_PROMPT=0",
+	}
+	uid, gid := hostUser()
+	switch {
+	case rt.Flavor == FlavorPodman && rt.Rootless:
+		args = append(args, "--userns=keep-id")
+	case rt.Rootless:
+	default:
+		args = append(args, "--user", strconv.Itoa(uid)+":"+strconv.Itoa(gid))
+	}
+	args = append(args, "--mount", bindMount(rt, root, false))
+	for _, p := range parents {
+		args = append(args, "--mount", bindMount(rt, p, false))
+	}
+	for _, p := range protected {
+		args = append(args, "--mount", bindMount(rt, p, true))
+	}
+	return args
+}
+
+func checkGuarded(given, root string, guarded []string) error {
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return fmt.Errorf("check the session root: %w", err)
+	}
+	roots := []string{root}
+	if abs, err := filepath.Abs(given); err == nil {
+		roots = append(roots, abs)
+	}
+	for _, g := range guarded {
+		g, err := filepath.Abs(g)
+		if err != nil {
+			return fmt.Errorf("check the folders isolated commands must not reach: %w", err)
+		}
+		holds := slices.ContainsFunc(roots, func(r string) bool { return within(r, g) })
+		for dir := g; !holds; dir = filepath.Dir(dir) {
+			if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
+				holds = true
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+		if holds {
+			return fmt.Errorf("the session root %s is or holds %s, and an isolated command must not reach your home folder or Zest's own files; start Zest in the project's own folder", root, g)
+		}
+	}
+	return nil
+}
+
+func bindMount(rt Runtime, path string, readOnly bool) string {
+	spec := "type=bind,source=" + path + ",target=" + path
+	if rt.Flavor == FlavorPodman {
+		spec += ",bind-nonrecursive"
+	} else {
+		spec += ",bind-recursive=disabled"
+	}
+	if readOnly {
+		spec += ",readonly"
+	}
+	return spec
+}
+
+func checkImage(image string) error {
+	if image == "" {
+		return errors.New("no container image is set")
+	}
+	if strings.HasPrefix(image, "-") {
+		return fmt.Errorf("the container image %q starts with a dash", clean(image))
+	}
+	for _, r := range image {
+		if r <= ' ' || r == 0x7f {
+			return fmt.Errorf("the container image %q holds a space or a control character", clean(image))
+		}
+	}
+	return nil
+}
+
+func containerName(callID string) (string, error) {
+	suffix, err := randomHex()
+	if err != nil {
+		return "", err
+	}
+	return namePrefix + safeID(callID) + "-" + suffix, nil
+}
+
+func safeID(id string) string {
+	var b strings.Builder
+	for _, r := range id {
+		if b.Len() >= maxNameID {
+			break
+		}
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '.', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	if b.Len() == 0 {
+		return "call"
+	}
+	return b.String()
+}
+
+func randomHex() (string, error) {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("make a container name: %w", err)
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func quote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func canonical(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+func (r *Runner) refresh(ctx context.Context) {
+	for _, source := range r.sources {
+		for dir := filepath.Dir(source); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			rel, err := filepath.Rel(dir, source)
+			if err != nil {
+				return
+			}
+			args := []string{"run", "--rm", "--pull=never", "--network", "none", "--cap-drop", "ALL",
+				"--security-opt", "no-new-privileges", "--log-driver", "none", "--read-only",
+				"--mount", "type=bind,source=" + dir + ",target=" + refreshPoint + ",readonly",
+				"--entrypoint", "bash", r.cfg.Image, "-c", `cd -- "$1"`, "zest-refresh", filepath.Join(refreshPoint, rel)}
+			_, err = r.rt.output(ctx, controlTimeout, args...)
+			if err == nil || !strings.Contains(err.Error(), staleSource) {
+				break
+			}
+		}
+	}
+}

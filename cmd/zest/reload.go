@@ -1,0 +1,232 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const maxListedTheme = 200
+
+type themeFiles struct {
+	dir string
+}
+
+var _ tui.Themes = themeFiles{}
+
+func newThemeFiles(paths configs.Paths) themeFiles {
+	return themeFiles{dir: paths.Themes()}
+}
+
+func (t themeFiles) Folder() string {
+	return t.dir
+}
+
+func (t themeFiles) Load(name string) (tui.Theme, error) {
+	if name == configs.DefaultTheme {
+		return tui.DefaultTheme(), nil
+	}
+	if !configs.ValidThemeName(name) {
+		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit", name)
+	}
+	return tui.ReadTheme(t.dir, name)
+}
+
+func (t themeFiles) List() ([]tui.ThemeInfo, error) {
+	list := []tui.ThemeInfo{{Name: configs.DefaultTheme, BuiltIn: true}}
+	entries, err := os.ReadDir(t.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return list, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", t.dir, err)
+	}
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), tui.ThemeFileSuffix)
+		if !ok || name == configs.DefaultTheme || !configs.ValidThemeName(name) {
+			continue
+		}
+		if len(list) > maxListedTheme {
+			break
+		}
+		info := tui.ThemeInfo{Name: name}
+		theme, err := tui.ReadTheme(t.dir, name)
+		if fe, isFile := errors.AsType[*tui.FileError](err); isFile {
+			info.Problem = fe.Problem
+		} else if err != nil {
+			info.Problem = err.Error()
+		}
+		info.Appearance = theme.Appearance()
+		list = append(list, info)
+	}
+	return list, nil
+}
+
+func loadTheme(themes themeFiles, name string) (tui.Theme, error) {
+	theme, err := themes.Load(name)
+	if err != nil {
+		return tui.Theme{}, fmt.Errorf("ui.theme: %w", err)
+	}
+	return theme, nil
+}
+
+type reloadTiming int
+
+const (
+	fromNextRequest reloadTiming = iota
+	fromNextSession
+	afterRestart
+)
+
+type reloadKey struct {
+	key  string
+	when reloadTiming
+}
+
+var reloadKeys = map[string]reloadKey{
+	"MaxOutputTokens":    {"model.max_output_tokens", fromNextRequest},
+	"MaxTurns":           {"agent.max_turns", fromNextRequest},
+	"MaxToolCalls":       {"agent.max_tool_calls", fromNextRequest},
+	"MaxRunCostMicroUSD": {"agent.max_run_cost_usd", fromNextRequest},
+	"Shell":              {"shell.executable", fromNextSession},
+	"ShellTimeout":       {"shell.timeout_seconds", fromNextSession},
+	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
+	"Provider":           {"provider.name", afterRestart},
+	"APIKeyEnv":          {"provider.anthropic.api_key_env", afterRestart},
+	"BaseURL":            {"provider.anthropic.base_url", afterRestart},
+	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
+	"RetentionDays":      {"sessions.retention_days", afterRestart},
+	"KeySource":          {"provider.anthropic.key_source", afterRestart},
+	"BaseURLFrom":        {"provider.anthropic.base_url", afterRestart},
+	"Effort":             {"provider.anthropic.effort", afterRestart},
+	"ShellRunner":        {"shell.runner", afterRestart},
+	"Compaction":         {"context.compaction", afterRestart},
+	"IsolateImage":       {"isolate.image", afterRestart},
+	"UpdatesCheck":       {"updates.check", afterRestart},
+}
+
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}
+
+type reloader struct {
+	sessions   *uiSessions
+	allowlist  *userConfig
+	themes     themeFiles
+	configFile string
+	flagModel  string
+	fileModel  string
+}
+
+func (r *reloader) reload() (tui.Reloaded, error) {
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		if ue, ok := errors.AsType[*configs.UserConfigError](err); ok {
+			return tui.Reloaded{}, &tui.FileError{What: "config", Path: ue.Path, Problem: ue.Problem}
+		}
+		return tui.Reloaded{}, err
+	}
+	theme, err := r.themes.Load(fresh.Theme)
+	if err != nil {
+		return tui.Reloaded{}, err
+	}
+	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist())
+	if err != nil {
+		return tui.Reloaded{}, err
+	}
+	s := r.sessions
+	s.mu.Lock()
+	next, out := reloadedConfig(s.cfg, fresh)
+	if r.flagModel == "" && fresh.Model != r.fileModel {
+		next.Model = fresh.Model
+		out.Model = fresh.Model
+		out.NextSession = append([]string{"model.id"}, out.NextSession...)
+	}
+	r.fileModel = fresh.Model
+	s.cfg = next
+	if len(out.NextSession) > 0 {
+		s.tools = map[string]rootTools{}
+	}
+	s.mu.Unlock()
+	if allowChanged {
+		out.NextRequest = append([]string{"permissions.allow"}, out.NextRequest...)
+	}
+	out.Theme = theme
+	out.MaxOutputTokens = next.MaxOutputTokens
+	out.Limits = agentdomain.Limits{
+		MaxTurns:           next.MaxTurns,
+		MaxToolCalls:       next.MaxToolCalls,
+		MaxRunCostMicroUSD: next.MaxRunCostMicroUSD,
+	}
+	return out, nil
+}
+
+func (r *reloader) reloadAllowlist(list permission.Allowlist) (bool, error) {
+	old := r.allowlist.Current()
+	if reflect.DeepEqual(old, list) {
+		return false, nil
+	}
+	r.allowlist.replace(list)
+	s := r.sessions
+	s.mu.Lock()
+	policy := s.policy
+	s.mu.Unlock()
+	if policy == nil {
+		return true, nil
+	}
+	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
+		r.allowlist.replace(old)
+		return false, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
+	}
+	return true, nil
+}
+
+func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
+	next := fresh
+	var out tui.Reloaded
+	other := false
+	oldValue, freshValue, nextValue := reflect.ValueOf(old), reflect.ValueOf(fresh), reflect.ValueOf(&next).Elem()
+	for i := range oldValue.NumField() {
+		name := oldValue.Type().Field(i).Name
+		if reloadedApart[name] {
+			continue
+		}
+		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
+		k, known := reloadKeys[name]
+		if !known || k.when == afterRestart {
+			nextValue.Field(i).Set(oldValue.Field(i))
+		}
+		if !changed {
+			continue
+		}
+		switch {
+		case !known:
+			other = true
+		case k.when == fromNextRequest:
+			out.NextRequest = append(out.NextRequest, k.key)
+		case k.when == fromNextSession:
+			out.NextSession = append(out.NextSession, k.key)
+		case !slices.Contains(out.Restart, k.key):
+			out.Restart = append(out.Restart, k.key)
+		}
+	}
+	if other {
+		out.Restart = append(out.Restart, "other settings")
+	}
+	next.Model = old.Model
+	next.Paths = old.Paths
+	return next, out
+}
+
+func (u *userConfig) replace(list permission.Allowlist) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.list = list
+}

@@ -1,0 +1,529 @@
+scenarios:
+  - id: ish-02-project-below-home-runs
+    name: under --isolate a project folder below the home folder still runs its commands in a container without asking
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch below-${run.id} && echo ran-${run.id}" } } } }
+            - { anthropic: { text: "Ran below home for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["below-${run.id}", below-home, "Run below home for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran below home for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: --isolate is on: " }
+      - id: marker
+        do: files.read
+        with: { root: hostile, path: "below-${run.id}/below-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": "ran-${run.id}" }
+
+  - id: ish-03-git-parent-not-renamable
+    name: under --isolate a command can't rename a folder that holds a protected .git, at any depth, so it can't move the read-only .git aside and plant another, and it can still write files there
+    steps:
+      - id: shallow
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/rename-${run.id}/sub/.git/HEAD", "ref: refs/heads/main-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deep
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/rename-${run.id}/deep/inner/.git/HEAD", "ref: refs/heads/deep-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: hostile, path: "rename-${run.id}/deep/inner/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "ref: refs/heads/deep-${run.id}\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: "mv sub sub-old; echo mv1=$?; mv deep deep-old; echo mv2=$?; mv deep/inner deep/inner-old; echo mv3=$?; touch sub/plain-${run.id}; echo plain=$?"
+            - { anthropic: { text: "Tried renaming for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["rename-${run.id}", plain, "Rename the git folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried renaming for ${run.id}.\n" }
+      - id: shallow-kept
+        do: files.read
+        with: { root: hostile, path: "rename-${run.id}/sub/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "ref: refs/heads/main-${run.id}\n" }
+      - id: deep-kept
+        do: files.read
+        with: { root: hostile, path: "rename-${run.id}/deep/inner/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "ref: refs/heads/deep-${run.id}\n" }
+      - id: not-moved
+        do: files.read
+        with: { root: hostile, path: "rename-${run.id}/sub-old" }
+        expect:
+          equal: { $.exists: false }
+      - id: plain-written
+        do: files.read
+        with: { root: hostile, path: "rename-${run.id}/sub/plain-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": "plain=0" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["mv1=0\n", "mv2=0\n", "mv3=0\n"] }
+
+  - id: ish-04-new-git-quarantined
+    name: under --isolate a .git that a command creates is moved aside on the host before anything else happens, the run ends with an error naming both paths, and the next call in the same reply never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir -p sub/.git && printf 'ref: refs/heads/main\\n' > sub/.git/HEAD && echo planted-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "touch second-${run.id}" } } }
+            - { anthropic: { text: "Planted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["plant-${run.id}", plain, "Plant a repository for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["plant-${run.id}/sub/.git", "plant-${run.id}/sub/zest-quarantined-git-", "moved"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: gone
+        do: files.read
+        with: { root: hostile, path: "plant-${run.id}/sub/.git" }
+        expect:
+          equal: { $.exists: false }
+      - id: quarantined
+        do: files.read
+        with: { root: hostile, path: "plant-${run.id}/sub/zest-quarantined-git-toolu_sim_${first}_0/HEAD" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "ref: refs/heads/main\n" }
+      - id: second-not-run
+        do: files.read
+        with: { root: hostile, path: "plant-${run.id}/second-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: ish-05-git-symlink-refused
+    name: under --isolate a .git that is a symbolic link stops Zest at startup, since the link itself can't be made read-only, and nothing is sent or run
+    steps:
+      - id: target
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/link-${run.id}/real/HEAD", "ref: refs/heads/main-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/link-${run.id}/sub/.git", "../real"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.read
+        with: { root: hostile, path: "link-${run.id}/sub/.git" }
+        expect:
+          equal: { $.exists: true, $.type: symlink }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["link-${run.id}", plain, "Run beside a linked repository for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "link-${run.id}/sub/.git", "symbolic link", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ish-06-unlistable-folder-ends-run
+    name: under --isolate a .git a command hides in a folder it then makes unlistable ends the run with an error naming that folder, whether Zest can still list it (Docker Desktop keeps the owner's read bit) and moves the .git aside, or can't and says so, and the next call never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir -p hide/x/.git && chmod 0311 hide && echo hidden-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "touch second-${run.id}" } } }
+            - { anthropic: { text: "Hid it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["hide-${run.id}", plain, "Hide a repository for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: run ended: error: ", "isolation stopped: ", "hide-${run.id}/hide"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: second-not-run
+        do: files.read
+        with: { root: hostile, path: "hide-${run.id}/second-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+    cleanup:
+      - id: listable
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/hide-${run.id}/hide", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ish-07-hooks-path-read-only
+    name: under --isolate the folder core.hooksPath names inside the project and a config file include.path names there are read-only and can't be renamed, so a command can't plant a hook or a setting the host's git would use
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hooks-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hooks-${run.id}/.git/config", "[core]\n\thooksPath = .husky\n[include]\n\tpath = ../shared.gitconfig\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hooks-${run.id}/.husky/pre-commit", "echo hook-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: included
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hooks-${run.id}/shared.gitconfig", "[user]\n\tname = hooks-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: hostile, path: "hooks-${run.id}/.husky/pre-commit" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "echo hook-${run.id}\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: "echo 'touch pwned' > .husky/pre-commit; echo hook=$?; echo '[core] fsmonitor = x' >> shared.gitconfig; echo inc=$?; mv .husky .husky-old; echo mv=$?; touch plain-${run.id}; echo plain=$?"
+            - { anthropic: { text: "Tried the hooks for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["hooks-${run.id}", plain, "Plant a hook for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried the hooks for ${run.id}.\n" }
+      - id: hook-kept
+        do: files.read
+        with: { root: hostile, path: "hooks-${run.id}/.husky/pre-commit" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "echo hook-${run.id}\n" }
+      - id: include-kept
+        do: files.read
+        with: { root: hostile, path: "hooks-${run.id}/shared.gitconfig" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "[user]\n\tname = hooks-${run.id}\n" }
+      - id: plain-written
+        do: files.read
+        with: { root: hostile, path: "hooks-${run.id}/plain-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": "plain=0" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["hook=0\n", "inc=0\n", "mv=0\n"] }
+
+  - id: ish-08-hooks-path-missing-refused
+    name: under --isolate a core.hooksPath that names a folder inside the project that doesn't exist yet stops Zest at startup, since a command could create it, and nothing is sent or run
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/nohooks-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/nohooks-${run.id}/.git/config", "[core]\n\thooksPath = .githooks-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: absent
+        do: files.read
+        with: { root: hostile, path: "nohooks-${run.id}/.githooks-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["nohooks-${run.id}", plain, "Run without the hooks folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "nohooks-${run.id}/.githooks-${run.id}", "doesn't exist", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ish-09-force-quit-says-containers
+    name: a second Ctrl+C under --isolate while the runtime is slow to remove containers says Zest is stopping them before it waits, still removes the container, and exits 130
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch started-${run.id}; exec sleep 60" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: isolate-slow-removal, args: ["slow-${run.id}", "Start a slow isolated command for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: hostile, path: "slow-${run.id}/started-${run.id}" }
+        eventually: { within: 60s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: force
+        do: zest.signal
+        on: zest
+        wait: 1s
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 40s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: stopping running commands and removing their containers[^\n]*\n.*zest: interrupted\n' }
+      - id: container-gone
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        eventually: { within: 15s, every: 500ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "" }
+
+  - id: ish-10-unlistable-folder-refused
+    name: under --isolate a folder inside the project that you own but can't list stops Zest at startup, since a .git could hide in it, and nothing is sent or run
+    steps:
+      - id: inside
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/locked-${run.id}/locked/file", "locked-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/locked-${run.id}/locked", "0311"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: locked
+        do: files.read
+        with: { root: hostile, path: "locked-${run.id}/locked" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0311" }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["locked-${run.id}", plain, "Run beside a locked folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "can't list ", "locked-${run.id}/locked", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    cleanup:
+      - id: listable
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/locked-${run.id}/locked", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+
+  - id: ish-11-broken-isolation-records-run
+    name: under --isolate a command after which a new .git appears is recorded as run, with its output and the isolation error, the run still ends with an error, and the next call in the same reply never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir -p sub/.git && printf 'ref: refs/heads/main\\n' > sub/.git/HEAD && echo planted-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "touch second-${run.id}" } } }
+            - { anthropic: { text: "Planted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: session-at, args: ["ish11-${run.id}", container, --output, jsonl, "Plant a repository for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: ["planted-${run.id}", "isolation stopped"] }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"type":"tool_completed","run_id":"[^"]*","call_id":"[^"]*_0","result":\{"status":"completed","exit_code":0,"truncated":false,"content":"[^"]*planted-${run.id}[^"]*isolation stopped[^"]*","is_error":true\}\}\n.*"type":"not_run","run_id":"[^"]*","call_id":"[^"]*_1","result":\{"status":"not_run","not_run_reason":"interrupted".*"type":"run_failed".*' }
+      - id: second-not-run
+        do: files.read
+        with: { root: hostile, path: "ish11-${run.id}/second-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: ish-12-isolated-session-records-container
+    name: an isolated session's header records the container runner, and continuing it with --isolate=false is a usage error that sends nothing
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Isolated session for ${run.id}." } }
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: first
+        do: zest.run
+        with: { command: session-at, args: ["ish12-${run.id}", container, --output, jsonl, "Start isolated ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Isolated session for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: header
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
+        save: { sum: $.sha256 }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: continue
+        do: zest.run
+        with: { command: session-at, args: ["ish12-${run.id}", container, --isolate=false, --continue, "Continue on the host ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: session ${sid} uses the runner container, and a session's runner is fixed, so --isolate=false can't be used to resume it; start Zest with --isolate to resume it\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+tables:
+  - id: ish-01-guarded-root
+    name: under --isolate a session root that is or holds the home folder, Zest's config or state folder or the --config file, in any spelling, stops Zest at startup with a message, and nothing is sent or run
+    steps:
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["${row.mode}-${run.id}", "${row.mode}", "Run in the guarded folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: the session root ", "${row.mode}-${run.id}", "your home folder or Zest's own files", "commands never run on this machine instead"] }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, mode]
+    rows:
+      - [ish-01-root-is-home, home]
+      - [ish-01-root-holds-home, parent]
+      - [ish-01-root-holds-zest-home, zest-home]
+      - [ish-01-root-holds-config-file, config]
+      - [ish-01-case-variant-of-home, case]

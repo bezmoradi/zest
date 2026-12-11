@@ -12,5 +12,13 @@ if [ -f "$home/anthropic-sim.pid" ]; then
 	*) kill "$pid" 2>/dev/null || true ;;
 	esac
 fi
+if [ -f "$home/github-sim.pid" ]; then
+	pid=$(cat "$home/github-sim.pid")
+	case $pid in
+	'' | *[!0-9]*) ;;
+	*) kill "$pid" 2>/dev/null || true ;;
+	esac
+fi
+rm -f "${home:?}/github-sim.pid"
 rm -rf "${home:?}/bin" "${home:?}/run" "${home:?}/anthropic-sim.pid" "${home:?}/binding.yaml" "${home:?}/topology"
 echo "down: stopped the Anthropic simulator and removed what up.sh made in $home"

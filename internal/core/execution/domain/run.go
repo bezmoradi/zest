@@ -1,0 +1,47 @@
+package domain
+
+import (
+	"errors"
+	"time"
+)
+
+var ErrIsolationBroken = errors.New("isolation stopped")
+
+type RunOptions struct {
+	CallID         string
+	Command        string
+	Dir            string
+	Env            []string
+	Timeout        time.Duration
+	MaxOutputBytes int
+}
+
+type Launch struct {
+	PGID      int
+	StartTime time.Time
+}
+
+type Captured struct {
+	Head  []byte
+	Tail  []byte
+	Total int64
+}
+
+func (c Captured) Truncated() bool {
+	return c.Total > int64(len(c.Head)+len(c.Tail))
+}
+
+type RunResult struct {
+	ExitCode  int
+	Signal    string
+	Stdout    Captured
+	Stderr    Captured
+	TimedOut  bool
+	Cancelled bool
+	Duration  time.Duration
+}
+
+type ShellInfo struct {
+	Path    string
+	Version string
+}

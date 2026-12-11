@@ -1,19 +1,33 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
@@ -23,5 +37,19 @@ jobs:
         run: go build ./...
       - name: Format, vet, lint, comments, tags and architecture
         run: make check
-      - name: Known vulnerabilities
+      - name: Build and vet for every release target
+        run: make cross-build
+      - name: Known vulnerabilities in every module
         run: make vuln
+      - name: Files, workflows, shell scripts, links and secrets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make audit
+      - name: The checks leave the tree as it was
+        run: |
+          changed=$(git status --porcelain --untracked-files=all)
+          if [ -n "$changed" ]; then
+            printf '%s\n' "$changed"
+            echo "::error::The build or a check changed or added files in the checkout."
+            exit 1
+          fi

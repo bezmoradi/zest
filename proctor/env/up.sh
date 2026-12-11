@@ -23,17 +23,23 @@ for tool in curl proctor-sim; do
 	command -v "$tool" >/dev/null || missing="$missing $tool"
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
-[ -x "$shared/bin/zest" ] || fail "$shared/bin has no zest build; prepare.sh builds it"
+for program in zest zest-jsonl-check; do
+	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
+done
 
 printf 'loopback\n' >"$home/topology"
-mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home"
-cp "$shared/bin/zest" "$home/bin/zest"
+mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/bin"
+cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$home/bin/"
+cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
+cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
+"$here/fixtures.sh" "$home/run/zest-home/sessions" "$(cd "$home/run/project" && pwd -P)"
 
 port=$((38400 + (index - 1) * 10))
 proctor-sim http --file "$here/../environments/sims/anthropic.yaml" --addr "127.0.0.1:$port" \
 	</dev/null >"$home/anthropic-sim.log" 2>&1 &
 echo $! >"$home/anthropic-sim.pid"
 endpoint="http://127.0.0.1:$port"
+printf 'ANTHROPIC_BASE_URL=%s/decoy\n' "$endpoint" >"$home/run/hostile/.env"
 tries=0
 until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$endpoint/__proctor/routes" 2>/dev/null; do
 	tries=$((tries + 1))
@@ -43,15 +49,34 @@ until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$endpoint/__proctor/rou
 	fi
 	sleep 0.5
 done
+releases_port=$((port + 1))
+proctor-sim http --file "$here/../environments/sims/github.yaml" --addr "127.0.0.1:$releases_port" \
+	</dev/null >"$home/github-sim.log" 2>&1 &
+echo $! >"$home/github-sim.pid"
+releases="http://127.0.0.1:$releases_port"
+tries=0
+until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$releases/__proctor/routes" 2>/dev/null; do
+	tries=$((tries + 1))
+	if [ "$tries" -ge 30 ]; then
+		tail -n 20 "$home/github-sim.log" >&2
+		fail "the GitHub simulator didn't answer on $releases within 15 s"
+	fi
+	sleep 0.5
+done
 
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint") }
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), HTTPS_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
   anthropic: { endpoint: $(q "$endpoint") }
+  github: { endpoint: $(q "$releases") }
+  files:
+    roots: { project: $(q "$home/run/project"), state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile") }
 programs:
   zest: { path: $(q "$home/bin/zest") }
+  zest-jsonl-check: { path: $(q "$home/bin/zest-jsonl-check") }
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"
+echo "up: the GitHub simulator at $releases"

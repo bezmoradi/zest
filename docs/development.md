@@ -1,15 +1,20 @@
-# Developing Zest
+# Development
+
+This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rules every change follows, for people and coding agents alike.
 
 ## Setup
 
 - Go at the version in `go.mod` (1.27.5). With `GOTOOLCHAIN=auto`, an older Go downloads it on first build.
-- git, and for the specs, Proctor 0.15 (`proctor version`) and Docker.
+- git, and for the specs, Proctor 0.15.1 or a later 0.15 release (`proctor version`) and Docker.
 
 ```text
 make build        build ./zest
-make check        everything CI checks except govulncheck and the specs
-make vuln         govulncheck
-make proctor      build, then run the Proctor specs on this machine
+make check        gofmt, go vet, golangci-lint, the comment check, the tag check and go-arch-lint
+make cross-build  build and vet for every release target (linux and darwin, amd64 and arm64)
+make vuln         govulncheck on every Go module
+make audit        file hygiene, workflow lint, shellcheck, offline links and the secret scan; needs Docker
+make proctor      build, then run the main Proctor suite on this machine
+make proctor-docker  run the Docker suite in containers
 ```
 
 ## Why the build is set up this way
@@ -23,6 +28,16 @@ These reasons used to live in comments, which the project doesn't allow.
 - **The comment check** (`tools/repocheck comments`) reads Go files with Go's own scanner, so `//` inside a string isn't a comment. For YAML and TOML it treats `#` after whitespace and outside quotes as a comment; for the Makefile, shell scripts, `.gitignore` and Dockerfiles, `#` after whitespace or at the start of a line, apart from a `#!` first line. `go.mod` is skipped, because Go writes `// indirect` itself.
 - **The tag check** (`tools/repocheck tags`) fails on any struct tag under `internal/core`, not only `json`, because the core has no reason for tags at all.
 - **CI checks out with `persist-credentials: false`**, so the token isn't left in `.git/config` for later steps, and its workflow token is read-only.
+- **CI's `verify` job runs every gate** in this order: `make check`, `make cross-build`, `make vuln`, `make audit`, then a step that fails if any of them changed or added a file in the checkout. It runs on every pull request, every push to `main`, every Monday (so new advisories and lint rules reach code nobody touched) and by hand. All its steps are in one job, so the `main` ruleset's required `verify` check covers them.
+- **`make cross-build`** builds and vets for each release target, so code that compiles only on the developer's platform, such as `golang.org/x/sys` calls in the shell, journal and prompter adapters, fails in CI and not at release.
+- **`make vuln`** checks every Go module: Zest, `tools/repocheck` and `proctor/tools/jsonlcheck`, each with `GOWORK=off`.
+- **`make audit`** runs each tool from an image pinned by digest, with no network, apart from zizmor, which gets a read-only token in CI to look up action advisories and runs offline without `GH_TOKEN`:
+  - `scripts/check-files.sh`: no file over 512 KiB, no CRLF line endings, no merge-conflict markers, no two paths differing only by case, and no Go test file or `testdata` folder;
+  - actionlint and zizmor on `.github/`;
+  - shellcheck (warnings and errors) on every tracked `*.sh`;
+  - lychee, offline, on every tracked `*.md`, checking that each relative link and `#anchor` resolves;
+  - gitleaks on the whole history with `.gitleaks.toml`, which adds a rule for Claude OAuth tokens and allows only the specs' dummy key, `proctor-dummy-key-not-a-secret`.
+- **CODEOWNERS covers the gates themselves**: `Makefile`, `.golangci.yml`, `.go-arch-lint.yml`, `.gitleaks.toml`, `tools/` and `scripts/`, as well as `proctor/`, `proctor-docker/` and `.github/`, so a change that weakens a gate needs the owner's review.
 - **`setup-go` reads `go-version-file: go.mod` with `check-latest: true`**, so CI builds with exactly the version in `go.mod`, which is raised with each Go security patch.
 
 ## Pinned versions
@@ -32,7 +47,12 @@ These reasons used to live in comments, which the project doesn't allow.
 | golangci-lint | v2.15.0 | `Makefile` |
 | go-arch-lint | v1.19.3 | `Makefile` |
 | govulncheck | v1.10.0 | `Makefile` |
-| Proctor | 0.15 | `proctor/proctor.yaml`, `.github/workflows/proctor.yml` |
+| actionlint | 1.7.12 | `Makefile` (image below) |
+| zizmor | 1.32.0 | `Makefile` (image below) |
+| shellcheck | v0.11.0 | `Makefile` (image below) |
+| lychee | 0.24.2 | `Makefile` (image below) |
+| gitleaks | v8.30.1 | `Makefile` (image below) |
+| Proctor | 0.15.1 (CI installs the newest 0.15 release) | `proctor/proctor.yaml`, `.github/workflows/proctor.yml` |
 
 Workflow actions are pinned by commit SHA:
 
@@ -43,6 +63,7 @@ Workflow actions are pinned by commit SHA:
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
 | `actions/download-artifact` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | v8.0.2 |
 | `bezmoradi/proctor/actions/setup-proctor` | `a5a6e051a477c5affd93fedb296d3d02114267a7` | v0.15.0 (the commit the `v0.15.0` tag points to) |
+| `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 (release workflow only) |
 
 Update a SHA and its row here together.
 
@@ -52,9 +73,60 @@ Container images are pinned by digest:
 |---|---|---|
 | `alpine:3.25` | `sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc` | `proctor/environments/image/Dockerfile` (the test image; `util-linux-misc` gives `script`) |
 | `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab` | `proctor/environments/compose.yaml` (the simulator) |
+| `docker.io/rhysd/actionlint:1.7.12` | `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | `Makefile` (`make workflows`) |
+| `ghcr.io/zizmorcore/zizmor:1.32.0` | `sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d` | `Makefile` (`make workflows`) |
+| `docker.io/koalaman/shellcheck:v0.11.0` | `sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d` | `Makefile` (`make shell`) |
+| `docker.io/lycheeverse/lychee:0.24.2` | `sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d` | `Makefile` (`make links`) |
+| `ghcr.io/gitleaks/gitleaks:v8.30.1` | `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` | `Makefile` (`make secrets`) |
+| `docker.io/library/buildpack-deps:trixie` | `sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb` | `configs/configs.go` (`DefaultIsolateImage`, the default `--isolate` image every user gets; a multi-platform index with `linux/amd64` and `linux/arm64`, checked 2026-12-10) |
+
+## How a change is built
+
+Write the Proctor specs first, and run each new scenario against the build from before the change: it must fail for the reason it targets, which shows it tests something. Then write the code until the specs pass. Specs cover only the cases someone thought of, so each milestone ends with an adversarial review of what it built. The evidence behind this practice, from milestones M1 to M6: nearly every spec written first failed first, packages built this way had far fewer review findings than the one built code-first, and the review's most serious findings were in areas whose specs all passed.
 
 ## Running the specs
 
-`make proctor` builds Zest and runs the specs on this machine, with the simulator on loopback over http. `ZEST_PROCTOR_TOPOLOGY=container proctor run` runs them the way CI does: Zest in a long-lived container of the test image, the simulator over https with its own CA, which Zest trusts through `SSL_CERT_FILE`. In CI, the workflow builds the image once, passes it to the verify job by digest, and runs `proctor run --authoritative`; the environment scripts then refuse to build anything, so the tested commit's code never builds on the verify host.
+Zest has two Proctor suites:
 
-Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`), a `review-override` label, and branch protection requiring the `Proctor verdict` check.
+- **The main suite** (`proctor/`) holds every spec except the isolation family. `make proctor` builds Zest and runs it on this machine, with the simulator on loopback over http. `ZEST_PROCTOR_TOPOLOGY=container proctor run --config proctor/proctor.yaml` runs it the way CI does: Zest in a long-lived container of the test image, the simulator over https with its own CA, which Zest trusts through `SSL_CERT_FILE`. In CI, the workflow builds the image once, passes it to the verify job by digest, and runs `proctor run --authoritative`; the environment scripts then refuse to build anything, so the tested commit's code never builds on the verify host. Both simulators speak https there, each with its own CA, since Zest refuses plain http to a release source that isn't loopback. This run is the `Proctor verdict` check.
+- **The Docker suite** (`proctor-docker/`) holds the isolation specs (`isolation`, `isolation-hardening`), which need Docker, so its zest container gets the daemon's socket (`/var/run/docker.sock`, added by `proctor/environments/compose.docker.yaml`) and the test image has the Docker CLI. `make proctor-docker` runs it locally in the container topology. Its environment scripts set `ZEST_DOCKER_SOCKET=1` and run the main suite's scripts, so both suites start the same containers; only this suite's zest container can reach Docker.
+
+Why two suites: whoever controls Docker is root on the machine Docker runs on, so a program that can reach a Docker socket could rewrite the files and simulators Proctor reads its results from. Proctor therefore refuses an authoritative run whose cli container mounts a Docker socket (MODE-06), and an authoritative run runs every listed spec. The main suite stays authoritative and tamper-proof; the Docker suite runs in its own CI job, `Proctor Docker suite (VM, not authoritative)`, which is a required check but not part of the verdict: it shows the isolation specs pass, not that the pull request's code couldn't change the result.
+
+That job keeps Docker away from the runner: it boots a throwaway VM on the runner (QEMU with KVM, an Ubuntu cloud image and a static Docker, each pinned by SHA-256 in `.github/workflows/proctor.yml`), and every container of the run, the zest container and the simulators included, runs in the VM's Docker. The job has only read access to the repository and no token that can write.
+
+- The VM has no network of its own (QEMU's `restrict=on`); only its SSH port and the two simulator ports are forwarded from the runner. The images it needs are pulled on the runner before any of the tested commit's code runs and loaded into it, the simulators' base image under a local tag, since `docker load` drops the digest a pinned reference looks for.
+- One folder, `$RUNNER_TEMP/vm-share`, is shared with the VM over 9p at the same path, and never Proctor's own `TMPDIR`, which holds the environment scripts Proctor runs. `ci-up.sh` puts the instance's files there when `ZEST_VM_SHARE` is set, and links the instance's folder to it inside the VM, so `${instance.dir}` paths and the bind mounts Zest asks for under `--isolate` resolve in the VM to the same files the runner reads. The fs driver never follows a symbolic link, so a link written into the share can't make Proctor read the runner's files.
+- A step before and after the run checks that the runner's own Docker runs no container and holds no test image.
+
+The macOS job runs the main suite on loopback; macOS runners have no Docker. On a Mac, `make proctor-docker` runs the Docker suite with Docker Desktop, whose file sharing shows a folder a container set to `0311` as `0711`, so `ish-10` fails there; it passes where the modes are real.
+
+Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. The no-`--yes` specs expect no approval channel: Proctor 0.15.1 and later start every command without a controlling terminal, also in a run started from one, which is why `proctor/proctor.yaml` requires 0.15.1. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
+
+Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`) and a `review-override` label. The `main` ruleset requires the `verify`, `Proctor verdict`, `Proctor Docker suite (VM, not authoritative)` and `Proctor on macOS (loopback, not authoritative)` checks.
+
+## Releasing
+
+Only the owner (`bezmoradi`) can release. `.github/workflows/release.yml` refuses a tag pushed by anyone else, one that isn't `vMAJOR.MINOR.PATCH` (or `-PRERELEASE`), one not on `main`, one that doesn't equal `VERSION` in `cmd/zest/version.go`, and a commit whose authoritative Proctor run on `main` (its `Proctor verdict` job) didn't pass.
+
+1. Run the release checklist first:
+   - Every hand check in `docs/hand-checks.md` is recorded for the commit on macOS, Linux and WSL 2.
+   - The eval gate passes, and the baseline report goes with the release ([evals.md](evals.md)).
+   - **Mechanism register review (MEC-05).** Go through each row of the [mechanism register](mechanisms.md), even when the default model hasn't changed: an API version, an OS release or a container runtime can change a *world* row. Check that every mechanism in the code has a row and every row still matches the code, and update the "Last reviewed" line.
+   - **Journal format (SES-09).** Compare the journal's encoder and decoder (`internal/adapters/journals/jsonl/codec.go`, `wire.go`) with the last release's. If anything written changed, check that `SchemaVersion` in `internal/core/session/domain/header.go` was raised and that [journal.md](reference/journal.md) describes the new version; an older Zest must refuse the new files as newer, not report them as damaged.
+   - **Default isolation image.** Refresh `DefaultIsolateImage` in `configs/configs.go` to the current `buildpack-deps:trixie` digest (`docker buildx imagetools inspect docker.io/library/buildpack-deps:trixie`), confirm with the same command on the pinned reference that it is a multi-platform index listing `linux/amd64` and `linux/arm64`, then update its row in the pin table, `docs/reference/isolation.md` and the digest in HC-26, and run HC-26.
+   - **API changes (PRV-12).** Read Anthropic's API release notes and the Go SDK's changelog (`github.com/anthropics/anthropic-sdk-go`, `CHANGELOG.md`) since the last release. Write down every new stream event, delta, content block or stop reason. For each one Zest handles, add a Proctor spec; for each one it doesn't, check that Zest still fails safely on it (an unknown stop reason ends the run as `unexpected_stop`). Check the price table in `internal/adapters/providers/anthropic` against the published prices and update its date. Put the list in the release notes.
+2. Set `VERSION` in `cmd/zest/version.go` to the new version (`vX.Y.Z`) and merge that to `main`. Wait for the Proctor run of that push to pass.
+3. Tag `main` and push the tag:
+
+   ```sh
+   git fetch origin && git tag -a vX.Y.Z -m "Zest X.Y.Z" origin/main && git push origin vX.Y.Z
+   ```
+
+4. The workflow waits for the Proctor verdict, builds the four archives, the notices file, `install.sh` and `SHA256SUMS` with `scripts/release.sh`, attests them, and creates a draft release. A second job checks the draft: exactly the built files, unchanged, their checksums, the tag still on the tagged commit, and each file's attestation.
+5. The `publish` job runs in the `release` environment. Configure that environment with the owner as required reviewer, so the workflow waits for your approval: look at the draft (`gh release view vX.Y.Z`), then approve the job. It publishes the draft, and the `verify` job downloads the published files and verifies each attestation again.
+
+Never move or delete a pushed tag: a failed release is fixed with a new patch version. The workflow refuses a tag that already has a release.
+
+`scripts/release.sh VERSION OUTDIR` builds the same files locally from a clean checkout; it refuses a dirty working tree and a `VERSION` that differs from `cmd/zest/version.go`. `scripts/install.sh` is a template: `scripts/release-install.sh` writes the version and the four archives' SHA-256 sums into it, and the release attaches the result.
+

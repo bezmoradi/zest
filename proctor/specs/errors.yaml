@@ -1,0 +1,123 @@
+scenarios:
+  - id: s11-rate-limit-then-success
+    name: a 429 before the stream starts is retried after its retry-after, and the second request's answer finishes the run
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 429
+              headers: { retry-after: "1", request-id: "req-ratelimit-${run.id}" }
+              json: { type: error, error: { type: rate_limit_error, message: Number of requests has exceeded your rate limit. } }
+            - { anthropic: { text: "Answered after ratelimit for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Retry after ratelimit for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after ratelimit for ${run.id}.\n" }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].status": 429
+            "$.entries[1].status": 200
+            "$.entries[1].body.messages[0].content[0].text": "Retry after ratelimit for ${run.id}"
+          length: { "$.entries[1].body.messages": 1 }
+
+  - id: s11-overloaded-then-success
+    name: a 529 before the stream starts is retried after its retry-after, and the second request's answer finishes the run
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 529
+              headers: { retry-after: "1", request-id: "req-overloaded-${run.id}" }
+              json: { type: error, error: { type: overloaded_error, message: Overloaded } }
+            - { anthropic: { text: "Answered after overloaded for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Retry after overloaded for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after overloaded for ${run.id}.\n" }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].status": 529
+            "$.entries[1].status": 200
+            "$.entries[1].body.messages[0].content[0].text": "Retry after overloaded for ${run.id}"
+          length: { "$.entries[1].body.messages": 1 }
+
+  - id: s11-spend-limit
+    name: the spend-limit 429 is never retried, so one request is sent, zest names the error and its request ID and exits 1
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 429
+              headers: { retry-after: "1", request-id: "req-spend-${run.id}" }
+              json: { type: error, error: { type: rate_limit_error, message: "enforced_spend_limit_reached: this organization has reached its spend limit." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Hit the spend limit for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: [spend limit, "req-spend-${run.id}"] }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 429 }
+
+  - id: s12-unauthorized
+    name: a 401 is not retried, zest says the key was refused with the request ID, exits 1, and the key appears in no output and no log
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 401
+              headers: { request-id: "req-401-${run.id}" }
+              json: { type: error, error: { type: authentication_error, message: invalid x-api-key } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Use a refused key for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: [authentication, "req-401-${run.id}"] }
+          excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, x-api-key:, X-Api-Key:] }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 401, "$.entries[0].headers.x-api-key": ["[redacted]"] }
+      - id: log
+        do: files.read
+        with: { root: state, path: logs/zest.log }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          excludes: { $.text: [proctor-dummy-key-not-a-secret, "Use a refused key for ${run.id}"] }

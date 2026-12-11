@@ -1,0 +1,273 @@
+scenarios:
+  - id: mec02-edit-off
+    name: --eval-off edit offers only bash, so an edit call is an unknown tool that writes nothing; the journal header records the switch, a resumed session keeps it, and a resume that names other switches is refused before any request; ZEST_EVAL_OFF in the environment switches nothing off
+    steps:
+      - id: plain-dir
+        do: zest.run
+        with: { command: fixture, args: [path, "project/eo-${run.id}-plain/.git", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: edit-dir
+        do: zest.run
+        with: { command: fixture, args: [path, "project/eo-${run.id}-edit/.git", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Both tools for ${run.id}." } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "made-${run.id}.txt", old_text: "", new_text: "made by edit ${run.id}\n" } } } }
+            - { anthropic: { text: "Bash only for ${run.id}." } }
+            - { anthropic: { text: "Resumed bash only for ${run.id}." } }
+            - { anthropic: { text: "Same switches for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: plain-run
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-plain", "Use every tool for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          excludes: { $.stderr_text: "eval switches" }
+        save:
+          plain_sid: "$.stdout_json.records[0].session_id"
+      - id: edit-off-run
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-edit", --eval-off, edit, "Use bash only for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": rejected
+            "$.stdout_json.records[-1].reason": finished
+          contains: { $.stderr_text: "eval switches off for this session: edit", $.stdout_text: "unknown tool" }
+          excludes: { $.stdout_text: action_requested }
+        save:
+          edit_sid: "$.stdout_json.records[0].session_id"
+      - id: nothing-written
+        do: files.read
+        with: { root: project, path: "eo-${run.id}-edit/made-${run.id}.txt" }
+        expect:
+          equal: { $.exists: false }
+      - id: plain-header
+        do: files.read
+        with: { root: state, path: "sessions/${plain_sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${plain_sid}",.*' }
+          excludes: { "$.lines[0]": eval_off }
+      - id: edit-header
+        do: files.read
+        with: { root: state, path: "sessions/${edit_sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${edit_sid}",.*"eval_off":\["edit"\].*\}' }
+      - id: ui-resume-start
+        do: zest.start
+        as: ui
+        with: { command: ui-resume, args: ["${edit_sid}"] }
+        expect: { equal: { $.started: true } }
+      - id: ui-resume-refused
+        do: zest.output
+        on: ui
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["${edit_sid}", "--eval-off", "zest --print --resume"] }
+      - id: resume
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-edit", --continue, "Carry on with bash only for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[0].session_id": "${edit_sid}", "$.stdout_json.records[-1].reason": finished }
+          contains: { $.stderr_text: "eval switches off for this session: edit" }
+      - id: resume-other
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-edit", --continue, --eval-off, agents-md, "Switch something else off for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: ["${edit_sid}", "--eval-off edit", "keeps"] }
+      - id: resume-added
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-plain", --continue, --eval-off, edit, "Switch edit off later for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: ["${plain_sid}", "keeps"] }
+      - id: resume-same
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-edit", --continue, --eval-off, edit, "Same switches again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[0].session_id": "${edit_sid}", "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[1].body.tools[0].name": bash
+            "$.entries[2].body.tools[0].name": bash
+            "$.entries[2].body.messages[2].content[0].type": tool_result
+            "$.entries[2].body.messages[2].content[0].is_error": true
+            "$.entries[3].body.tools[0].name": bash
+            "$.entries[3].body.messages[4].content[0].text": "Carry on with bash only for ${run.id}"
+            "$.entries[4].body.tools[0].name": bash
+            "$.entries[4].body.messages[6].content[0].text": "Same switches again for ${run.id}"
+          length:
+            "$.entries[0].body.tools": 2
+            "$.entries[1].body.tools": 1
+            "$.entries[2].body.tools": 1
+            "$.entries[3].body.tools": 1
+            "$.entries[4].body.tools": 1
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": unknown tool "edit"
+          excludes:
+            "$.entries[1].body.tools": '"edit"'
+            "$.entries[3].body.tools": '"edit"'
+
+  - id: mec02-agents-md-off
+    name: --eval-off agents-md sends the prompt alone in the first message although AGENTS.md exists, without reading or reporting the file; both switches together give a bash-only request without the block, and the header lists the switches once each, sorted
+    steps:
+      - id: on-git
+        do: zest.run
+        with: { command: fixture, args: [path, "project/eo-${run.id}-agm-on/.git", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: on-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/eo-${run.id}-agm-on/AGENTS.md", "Guidance for eo-${run.id}.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: off-git
+        do: zest.run
+        with: { command: fixture, args: [path, "project/eo-${run.id}-agm-off/.git", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: off-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/eo-${run.id}-agm-off/AGENTS.md", "Guidance for eo-${run.id}.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: both-git
+        do: zest.run
+        with: { command: fixture, args: [path, "project/eo-${run.id}-both/.git", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: both-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/eo-${run.id}-both/AGENTS.md", "Guidance for eo-${run.id}.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Guided for ${run.id}." } }
+            - { anthropic: { text: "Unguided for ${run.id}." } }
+            - { anthropic: { text: "Neither for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: on-run
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-agm-on", "Follow the guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: off-run
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-agm-off", --eval-off, agents-md, "Work without the guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains: { $.stderr_text: "eval switches off for this session: agents-md" }
+          excludes: { $.stderr_text: AGENTS.md }
+        save:
+          off_sid: "$.stdout_json.records[0].session_id"
+      - id: both-run
+        do: zest.run
+        with: { command: eval-off, args: ["eo-${run.id}-both", --eval-off, edit, --eval-off, agents-md, --eval-off, edit, "Work with neither for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains: { $.stderr_text: "eval switches off for this session: agents-md, edit" }
+        save:
+          both_sid: "$.stdout_json.records[0].session_id"
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Work without the guidance for ${run.id}"
+            "$.entries[1].body.tools[1].name": edit
+            "$.entries[2].body.messages[0].content[0].text": "Work with neither for ${run.id}"
+            "$.entries[2].body.tools[0].name": bash
+          length:
+            "$.entries[1].body.messages[0].content": 1
+            "$.entries[1].body.tools": 2
+            "$.entries[2].body.messages[0].content": 1
+            "$.entries[2].body.tools": 1
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Guidance for eo-${run.id}.", "Follow the guidance for ${run.id}"]
+          excludes:
+            "$.entries[1].body": ["project-instructions", "Guidance for eo-${run.id}"]
+            "$.entries[2].body": ["project-instructions", "Guidance for eo-${run.id}"]
+      - id: off-header
+        do: files.read
+        with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${off_sid}",.*"eval_off":\["agents-md"\].*\}' }
+      - id: both-header
+        do: files.read
+        with: { root: state, path: "sessions/${both_sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${both_sid}",.*"eval_off":\["agents-md","edit"\].*\}' }
+
+  - id: mec02-refused-and-hidden
+    name: an unknown name, a world mechanism, an empty name and --eval-off without --print are usage errors (exit 2) that send no request, and --help doesn't mention the flag
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: unknown
+        do: zest.run
+        with: { command: eval-off-zest, args: [--print, --eval-off, "nope-${run.id}", "Unknown switch for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["nope-${run.id}", "agents-md, edit"] }
+      - id: world
+        do: zest.run
+        with: { command: eval-off-zest, args: [--print, --eval-off, approval, "World switch for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["approval", "only model mechanisms", "agents-md, edit"] }
+      - id: empty
+        do: zest.run
+        with: { command: eval-off-zest, args: [--print, --eval-off, "", "Empty switch for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "agents-md, edit" }
+      - id: interactive
+        do: zest.run
+        with: { command: eval-off-zest, args: [--eval-off, edit, "Interactive switch for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "--eval-off works only with --print" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: help
+        do: zest.run
+        with: { command: help }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["--accept-edits", "--resume", "--continue"] }
+          excludes: { $.stdout_text: eval, $.stderr_text: eval }

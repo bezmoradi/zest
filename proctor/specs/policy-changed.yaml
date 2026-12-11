@@ -1,0 +1,749 @@
+scenarios:
+  - id: pc-01-resume
+    name: each resume of a session appends one policy_changed record with trigger resume, the whole allowlist from the config file, whether accepted edits are on and whether --yes is on for that invocation, and a journal holding it resumes again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc01-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc01-${run.id}\"], { prefix = [\"ls\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Started pc01 for ${run.id}." } }
+            - { anthropic: { text: "Resumed with yes for ${run.id}." } }
+            - { anthropic: { text: "Resumed with accepted edits for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print-home, args: [--output, jsonl, "Start pc01 ${run.id}"], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Started pc01 for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: first-journal
+        do: files.read
+        with: { root: state, path: "pc01-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          length: { $.lines: 5 }
+          excludes: { $.lines: [policy_changed] }
+      - id: resume-yes
+        do: zest.run
+        with: { command: print-home, args: [--yes, "--resume=${sid}", "Resume with yes ${run.id}"], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed with yes for ${run.id}.\n" }
+      - id: resume-accept
+        do: zest.run
+        with: { command: print-home, args: [--accept-edits, "--resume=${sid}", "Resume with accepted edits ${run.id}"], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed with accepted edits for ${run.id}.\n" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pc01-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 13 }
+          matches:
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"accept_edits":false,"yes":true\}'
+            "$.lines[6]": '\{"seq":6,.*"type":"user_message",.*"text":"Resume with yes ${run.id}".*'
+            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"accept_edits":true,"yes":false\}'
+            "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Resume with accepted edits ${run.id}".*'
+            "$.lines[12]": '\{"seq":12,.*"type":"run_completed".*'
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[0].text": "Resume with yes ${run.id}"
+            "$.entries[2].body.messages[4].content[0].text": "Resume with accepted edits ${run.id}"
+          length: { "$.entries[2].body.messages": 5 }
+
+  - id: pc-02-reload
+    name: /reload that changes permissions.allow appends one policy_changed record with trigger reload and the new allowlist; one before the first prompt waits for the session's first record, and a /reload that changes nothing writes none
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc02-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered pc02 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/pc02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: reload-same
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-changed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: 'config reloaded: nothing changed' }
+      - id: config-early
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc02-${run.id}\"], [\"pwd\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-early
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded-early
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Ask pc02 ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answered pc02 for ${run.id}\..*' }
+      - id: config-late
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"pwd\"], { prefix = [\"touch\", \"pc02-${run.id}\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-late
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded-late
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*applies from the next request:.*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: session-id
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ask pc02 ${run.id}" }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pc02-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 7 }
+          matches:
+            "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
+            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["true","pc02-${run.id}"\]\},\{"words":\["pwd"\]\}\],"accept_edits":false,"yes":false\}'
+            "$.lines[3]": '\{"seq":3,.*"type":"user_message",.*"text":"Ask pc02 ${run.id}".*'
+            "$.lines[5]": '\{"seq":5,.*"type":"run_completed".*'
+            "$.lines[6]": '\{"seq":6,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["pwd"\]\},\{"words":\["touch","pc02-${run.id}"\],"prefix":true\}\],"accept_edits":false,"yes":false\}'
+
+  - id: pc-03-always-allow
+    name: always allow at a --print line prompt appends one policy_changed record inside the run, with trigger always_allow, the entry added and the whole allowlist after it, between the call's tool_requested and approval_resolved
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc03-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc03-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pc03-${run.id}-marker" } } } }
+            - { anthropic: { text: "Always allowed pc03 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Make the pc03 marker for ${run.id}"], env: { ZEST_HOME: "${state}/pc03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["touch pc03-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: entry-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back:" }
+      - id: add
+        do: zest.stdin
+        on: tty
+        with: { text: "y\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Always allowed pc03 for ${run.id}.", "zest-exit=0"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: session-id
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Make the pc03 marker for ${run.id}" }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pc03-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 12 }
+          matches:
+            "$.lines[4]": '\{"seq":4,.*"type":"tool_requested",.*'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"always_allow","allow":\[\{"words":\["true","pc03-${run.id}"\]\},\{"words":\["touch","pc03-${run.id}-marker"\]\}\],"added":\{"words":\["touch","pc03-${run.id}-marker"\]\},"accept_edits":false,"yes":false\}'
+            "$.lines[6]": '\{"seq":6,.*"type":"approval_resolved",.*"allowed":true,"source":"user".*'
+            "$.lines[11]": '\{"seq":11,.*"type":"run_completed".*'
+
+  - id: pc-04-accept-edits-at-prompt
+    name: e at a --print edit prompt appends one policy_changed record with trigger accept_edits and accepted edits on, followed by edit_mode_changed, and the next edit accepted without asking writes none
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "pc04-${run.id}/one.txt", old_text: "", new_text: "one-${run.id}\n" } } }
+                  - { tool_use: { name: edit, input: { path: "pc04-${run.id}/two.txt", old_text: "", new_text: "two-${run.id}\n" } } }
+            - { anthropic: { text: "Both pc04 edits done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Write two pc04 files for ${run.id}"], env: { ZEST_HOME: "${state}/pc04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["pc04-${run.id}/one.txt", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
+      - id: accept
+        do: zest.stdin
+        on: tty
+        with: { text: "e\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["accept edits: on", "Both pc04 edits done for ${run.id}.", "zest-exit=0"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: session-id
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Write two pc04 files for ${run.id}" }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pc04-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 18 }
+          matches:
+            "$.lines[4]": '\{"seq":4,.*"type":"tool_requested",.*'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"accept_edits","allow":\[\],"accept_edits":true,"yes":false\}'
+            "$.lines[6]": '\{"seq":6,.*"type":"edit_mode_changed","run_id":"[0-9a-f]{16}","accept_edits":true\}'
+            "$.lines[7]": '\{"seq":7,.*"type":"approval_resolved",.*"allowed":true,"source":"user".*'
+            "$.lines[12]": '\{"seq":12,.*"type":"approval_resolved",.*"allowed":true,"source":"accept-edits".*'
+            "$.lines[17]": '\{"seq":17,.*"type":"run_completed".*'
+
+  - id: pc-05-ui-accept-edits-and-resume
+    name: /accept-edits on in the UI appends policy_changed then edit_mode_changed, turning it on again or off writes no policy_changed, and resuming that session in the UI appends policy_changed with trigger resume and the mode the journal restored
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/pc05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: mode-on
+        do: zest.stdin
+        on: zest
+        with: { text: "/accept-edits on\r" }
+        expect: { equal: { $.closed: false } }
+      - id: mode-on-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+      - id: mode-on-again
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/accept-edits on\r" }
+        expect: { equal: { $.closed: false } }
+      - id: mode-off
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/accept-edits off\r" }
+        expect: { equal: { $.closed: false } }
+      - id: mode-off-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+      - id: mode-on-last
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/accept-edits on\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: session-id
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)ID\s+LAST ACTIVITY.*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pc05-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 7 }
+          matches:
+            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"accept_edits","allow":\[\],"accept_edits":true,"yes":false\}'
+            "$.lines[3]": '\{"seq":3,.*"type":"edit_mode_changed","accept_edits":true\}'
+            "$.lines[4]": '\{"seq":4,.*"type":"edit_mode_changed","accept_edits":false\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"accept_edits","allow":\[\],"accept_edits":true,"yes":false\}'
+            "$.lines[6]": '\{"seq":6,.*"type":"edit_mode_changed","accept_edits":true\}'
+      - id: resume
+        do: zest.start
+        as: resumed
+        with: { command: ui-home, args: [--continue], env: { ZEST_HOME: "${state}/pc05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: announced
+        do: zest.output
+        on: resumed
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "accept edits is on for this session" }
+      - id: resumed-exit
+        do: zest.stdin
+        on: resumed
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: resumed-exited
+        do: zest.output
+        on: resumed
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resumed-journal
+        do: files.read
+        with: { root: state, path: "pc05-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 8 }
+          matches:
+            "$.lines[7]": '\{"seq":7,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\],"accept_edits":true,"yes":false\}'
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: pc-06-no-change-no-record
+    name: a UI session whose approval context never changes after it starts, with a /reload that changes nothing and /accept-edits off while already off, has no policy_changed line, and a /reload that changes the allowlist before any prompt leaves no session behind
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc06-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Unchanged pc06 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/pc06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Ask pc06 ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Unchanged pc06 for ${run.id}\..*' }
+      - id: reload-same
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-changed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: 'config reloaded: nothing changed' }
+      - id: mode-off
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/accept-edits off\r" }
+        expect: { equal: { $.closed: false } }
+      - id: mode-off-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: session-id
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ask pc06 ${run.id}" }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pc06-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          length: { $.lines: 5 }
+          excludes: { $.lines: [policy_changed] }
+      - id: config-two
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc06b-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc06b-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-two-written
+        do: files.read
+        with: { root: state, path: "pc06b-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "pc06b-${run.id}" } }
+      - id: start-two
+        do: zest.start
+        as: second
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/pc06b-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready-two
+        do: zest.output
+        on: second
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: config-two-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pc06b-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"pwd\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-two-changed-written
+        do: files.read
+        with: { root: state, path: "pc06b-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "[\"pwd\"]" }, excludes: { $.text: "pc06b-${run.id}" } }
+      - id: reload-two
+        do: zest.stdin
+        on: second
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded-two
+        do: zest.output
+        on: second
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+      - id: exit-two
+        do: zest.stdin
+        on: second
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited-two
+        do: zest.output
+        on: second
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: no-session
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc06b-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No saved sessions.\n" }
+
+  - id: pc-07-journal-policy-not-trusted
+    name: a journal holding policy_changed records of every trigger still resumes, and resume takes the allowlist, --yes and accepted edits from the config and flags, never from those records
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: journal
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sessions/pc07-${run.id}.jsonl"
+            - "{\"schema_version\":1,\"type\":\"header\",\"session_id\":\"pc07-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for pc07.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"config_snapshot\",\"config\":[{\"name\":\"yes\",\"value\":\"true\"},{\"name\":\"accept_edits\",\"value\":\"true\"}]}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"resume\",\"allow\":[],\"accept_edits\":true,\"yes\":true}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for pc07.\"}\n{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for pc07.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":5,\"id\":\"e5\",\"parent_id\":\"e4\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"run_id\":\"r1\",\"trigger\":\"always_allow\",\"allow\":[{\"words\":[\"touch\",\"pc07-${run.id}-marker\"]}],\"added\":{\"words\":[\"touch\",\"pc07-${run.id}-marker\"]},\"accept_edits\":true,\"yes\":true}\n{\"seq\":6,\"id\":\"e6\",\"parent_id\":\"e5\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n{\"seq\":7,\"id\":\"e7\",\"parent_id\":\"e6\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"reload\",\"allow\":[{\"words\":[\"touch\"],\"prefix\":true}],\"accept_edits\":true,\"yes\":true}\n{\"seq\":8,\"id\":\"e8\",\"parent_id\":\"e7\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"accept_edits\",\"allow\":[{\"words\":[\"touch\"],\"prefix\":true}],\"accept_edits\":true,\"yes\":true}\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/pc07-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch pc07-${run.id}-marker" } } }
+                  - { tool_use: { name: edit, input: { path: "pc07-${run.id}.txt", old_text: "", new_text: "pc07-${run.id}\n" } } }
+            - { anthropic: { text: "Asked after the pc07 resume for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: print, args: ["--resume=pc07-${run.id}", "Resume pc07 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Asked after the pc07 resume for ${run.id}.\n" }
+          excludes: { $.stderr_text: [accept edits is on, "--yes is on"] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "pc07-${run.id}-marker" }
+        expect: { equal: { $.exists: false } }
+      - id: no-edit
+        do: files.read
+        with: { root: project, path: "pc07-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": Fixture prompt for pc07.
+            "$.entries[0].body.messages[1].content[0].text": Fixture answer for pc07.
+            "$.entries[0].body.messages[2].content[0].text": "Resume pc07 ${run.id}"
+          contains:
+            "$.entries[1].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[-1].content[1].content": "Not run (no-approval-channel)"
+      - id: resumed-journal
+        do: files.read
+        with: { root: state, path: "sessions/pc07-${run.id}.jsonl", format: lines }
+        expect:
+          matches:
+            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"e8","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[.*\],"accept_edits":false,"yes":false\}'
+            "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Resume pc07 ${run.id}".*'
+          excludes: { "$.lines[9]": "pc07-${run.id}-marker" }
+
+  - id: pc-08-config-snapshot-accept-edits
+    name: a new session's config_snapshot says whether --accept-edits was given for that invocation, next to whether --yes was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Flagged pc08 for ${run.id}." } }
+            - { anthropic: { text: "Plain pc08 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: flagged
+        do: zest.run
+        with: { command: print-home, args: [--accept-edits, --output=jsonl, "Flagged pc08 ${run.id}"], env: { ZEST_HOME: "${state}/pc08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Flagged pc08 for ${run.id}." }
+        save:
+          flagged: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: plain
+        do: zest.run
+        with: { command: print-home, args: [--output, jsonl, "Plain pc08 ${run.id}"], env: { ZEST_HOME: "${state}/pc08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Plain pc08 for ${run.id}." }
+        save:
+          plain: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: flagged-snapshot
+        do: files.read
+        with: { root: state, path: "pc08-${run.id}/sessions/${flagged}.jsonl", format: lines }
+        expect:
+          matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"yes","value":"false"\},\{"name":"accept_edits","value":"true"\}\]\}' }
+      - id: plain-snapshot
+        do: files.read
+        with: { root: state, path: "pc08-${run.id}/sessions/${plain}.jsonl", format: lines }
+        expect:
+          matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"yes","value":"false"\},\{"name":"accept_edits","value":"false"\}\]\}' }

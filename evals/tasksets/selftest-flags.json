@@ -1,0 +1,21 @@
+{
+  "name": "selftest-flags",
+  "status": "harness self-test against Proctor's simulator; never a measurement",
+  "trials": 1,
+  "datasets": [
+    {
+      "benchmark": "selftest",
+      "path": "selftest/tasks",
+      "answer_patterns": [
+        "selftest-answer-marker"
+      ],
+      "tasks": [
+        {
+          "name": "flags",
+          "repo": "zest-selftest/flags",
+          "allowed_hosts": []
+        }
+      ]
+    }
+  ]
+}

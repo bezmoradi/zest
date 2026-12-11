@@ -1,0 +1,456 @@
+package jsonl
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
+	"github.com/bezmoradi/zest/internal/core/session/domain"
+	"github.com/bezmoradi/zest/internal/core/session/ports"
+	"golang.org/x/sys/unix"
+)
+
+const (
+	journalSuffix   = ".jsonl"
+	lockSuffix      = ".lock"
+	firstPromptRune = 80
+)
+
+type Store struct {
+	dir string
+}
+
+var _ ports.JournalStore = (*Store)(nil)
+
+func NewStore(dir string) (*Store, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("the sessions folder %q is not an absolute path", dir)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("create the sessions folder: %w", err)
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, fmt.Errorf("check the sessions folder: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("the sessions folder %s is not a folder", dir)
+	}
+	if info.Mode().Perm() != 0o700 {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("make the sessions folder private: %w", err)
+		}
+	}
+	return &Store{dir: dir}, nil
+}
+
+func (s *Store) Dir() string {
+	return s.dir
+}
+
+func (s *Store) NetworkWarning() string {
+	name, ok := networkFilesystem(s.dir)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("the sessions folder %s is on a network filesystem (%s), where locking may not hold; two Zest processes could then write one session", s.dir, name)
+}
+
+func (s *Store) paths(id string) (string, string, error) {
+	if !domain.ValidSessionID(id) {
+		return "", "", fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
+	}
+	return filepath.Join(s.dir, id+journalSuffix), filepath.Join(s.dir, id+lockSuffix), nil
+}
+
+func (s *Store) Create(h domain.Header) (ports.Journal, error) {
+	path, lockPath, err := s.paths(h.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	line, err := encodeHeader(h)
+	if err != nil {
+		return nil, fmt.Errorf("encode the session header: %w", err)
+	}
+	lock, err := lockSession(lockPath, h.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		unlock(lock)
+		return nil, fmt.Errorf("create the journal of session %s: %w", h.SessionID, err)
+	}
+	fail := func(err error) (ports.Journal, error) {
+		_ = f.Close()
+		_ = os.Remove(path)
+		unlock(lock)
+		return nil, err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		return fail(fmt.Errorf("make the journal private: %w", err))
+	}
+	if _, err := f.Write(line); err != nil {
+		return fail(fmt.Errorf("write the session header: %w", err))
+	}
+	if err := f.Sync(); err != nil {
+		return fail(fmt.Errorf("sync the session header: %w", err))
+	}
+	if err := syncDir(s.dir); err != nil {
+		return fail(fmt.Errorf("sync the sessions folder: %w", err))
+	}
+	return &Journal{file: f, lock: lock}, nil
+}
+
+func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
+	path, lockPath, err := s.paths(id)
+	if err != nil {
+		return domain.Loaded{}, nil, err
+	}
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return domain.Loaded{}, nil, fmt.Errorf("%w %s", domain.ErrNotFound, id)
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return domain.Loaded{}, nil, err
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		unlock(lock)
+		if errors.Is(err, fs.ErrNotExist) {
+			return domain.Loaded{}, nil, fmt.Errorf("%w %s", domain.ErrNotFound, id)
+		}
+		return domain.Loaded{}, nil, fmt.Errorf("open session %s: %w", id, err)
+	}
+	fail := func(err error) (domain.Loaded, ports.Journal, error) {
+		_ = f.Close()
+		unlock(lock)
+		return domain.Loaded{}, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return fail(fmt.Errorf("check session %s: %w", id, err))
+	}
+	if !info.Mode().IsRegular() {
+		return fail(fmt.Errorf("session %s: its journal is not a regular file", id))
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return fail(fmt.Errorf("read session %s: %w", id, err))
+	}
+	loaded, valid, err := parse(data)
+	if err != nil {
+		return fail(fmt.Errorf("session %s: %w", id, err))
+	}
+	if loaded.Header.SessionID != id {
+		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
+	}
+	if v := loaded.Header.SchemaVersion; v != domain.SchemaVersion {
+		return fail(fmt.Errorf("session %s is in journal schema version %d, and this Zest adds records only in version %d, so it can't continue the session; the file is unchanged", id, v, domain.SchemaVersion))
+	}
+	if loaded.DroppedBytes > 0 {
+		if err := f.Truncate(int64(valid)); err != nil {
+			return fail(fmt.Errorf("session %s: drop the incomplete last line: %w", id, err))
+		}
+		if err := f.Sync(); err != nil {
+			return fail(fmt.Errorf("session %s: sync after dropping the incomplete last line: %w", id, err))
+		}
+	}
+	_ = f.Chmod(0o600)
+	j := &Journal{file: f, lock: lock}
+	if n := len(loaded.Entries); n > 0 {
+		j.seq = loaded.Entries[n-1].Seq
+		j.lastID = loaded.Entries[n-1].ID
+	}
+	return loaded, j, nil
+}
+
+func parse(data []byte) (domain.Loaded, int, error) {
+	var loaded domain.Loaded
+	valid := 0
+	lineNo := 0
+	for len(data[valid:]) > 0 {
+		rest := data[valid:]
+		end := bytes.IndexByte(rest, '\n')
+		if end < 0 {
+			if lineNo == 0 {
+				return domain.Loaded{}, 0, fmt.Errorf("%w: the header line is incomplete", domain.ErrDamaged)
+			}
+			loaded.DroppedBytes = len(rest)
+			break
+		}
+		lineNo++
+		line := rest[:end]
+		if err := parseLine(&loaded, lineNo, line); err != nil {
+			return domain.Loaded{}, 0, err
+		}
+		valid += end + 1
+	}
+	if lineNo == 0 {
+		return domain.Loaded{}, 0, fmt.Errorf("%w: the journal is empty", domain.ErrDamaged)
+	}
+	return loaded, valid, nil
+}
+
+func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
+	if lineNo == 1 {
+		h, err := decodeHeader(line)
+		if err != nil {
+			if errors.Is(err, domain.ErrNewerSchema) {
+				return err
+			}
+			return fmt.Errorf("%w: line 1: %w", domain.ErrDamaged, err)
+		}
+		loaded.Header = h
+		return nil
+	}
+	e, err := decodeEntry(line)
+	if err != nil {
+		return fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
+	}
+	var prevSeq int64
+	prevID := ""
+	if n := len(loaded.Entries); n > 0 {
+		prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
+	}
+	if e.Seq != prevSeq+1 {
+		return fmt.Errorf("%w: line %d: sequence number %d follows %d, so a record is missing or out of order", domain.ErrDamaged, lineNo, e.Seq, prevSeq)
+	}
+	if e.ParentID != prevID {
+		return fmt.Errorf("%w: line %d: parent_id %q doesn't name the previous record %q", domain.ErrDamaged, lineNo, e.ParentID, prevID)
+	}
+	loaded.Entries = append(loaded.Entries, e)
+	return nil
+}
+
+func (s *Store) List() ([]domain.Summary, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("read the sessions folder: %w", err)
+	}
+	var out []domain.Summary
+	for _, entry := range entries {
+		id, ok := strings.CutSuffix(entry.Name(), journalSuffix)
+		if !ok || !domain.ValidSessionID(id) || !entry.Type().IsRegular() {
+			continue
+		}
+		out = append(out, s.summarize(id))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].LastActivity.Equal(out[j].LastActivity) {
+			return out[i].LastActivity.After(out[j].LastActivity)
+		}
+		return out[i].ID > out[j].ID
+	})
+	return out, nil
+}
+
+func (s *Store) summarize(id string) domain.Summary {
+	sum := domain.Summary{ID: id}
+	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	defer func() { _ = f.Close() }()
+	sum.LastActivity = info.ModTime().UTC()
+	r := bufio.NewReader(f)
+	var loaded domain.Loaded
+	headerLine, complete, err := readLine(r)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	if !complete {
+		sum.Damaged = incompleteHeader(headerLine).Error()
+		return sum
+	}
+	if err := parseLine(&loaded, 1, headerLine); err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	h := loaded.Header
+	sum.Root, sum.Model, sum.Created = h.Root, h.Model, h.Created
+	headerEnd := int64(len(headerLine)) + 1
+	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
+		line, complete, err := readLine(r)
+		if err != nil {
+			sum.Damaged = err.Error()
+			return sum
+		}
+		if !complete {
+			break
+		}
+		if err := parseLine(&loaded, lineNo, line); err != nil {
+			sum.Damaged = err.Error()
+			return sum
+		}
+		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
+			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlock(e.Text), firstPromptRune)
+		}
+	}
+	last, err := lastCompleteLine(f, info.Size(), headerEnd)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	if last == nil {
+		sum.LastActivity = h.Created
+		return sum
+	}
+	e, err := decodeEntry(last)
+	if err != nil {
+		sum.Damaged = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
+		return sum
+	}
+	sum.LastActivity = e.Time
+	return sum
+}
+
+func openForReading(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+func readLine(r *bufio.Reader) ([]byte, bool, error) {
+	line, err := r.ReadBytes('\n')
+	switch {
+	case err == nil:
+		return line[:len(line)-1], true, nil
+	case errors.Is(err, io.EOF):
+		return line, false, nil
+	}
+	return nil, false, err
+}
+
+func incompleteHeader(rest []byte) error {
+	if len(rest) == 0 {
+		return fmt.Errorf("%w: the journal is empty", domain.ErrDamaged)
+	}
+	return fmt.Errorf("%w: the header line is incomplete", domain.ErrDamaged)
+}
+
+func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
+	const chunk = 64 << 10
+	var tail []byte
+	off := size
+	end := -1
+	for {
+		if end < 0 {
+			end = bytes.LastIndexByte(tail, '\n')
+		}
+		if end >= 0 {
+			if start := bytes.LastIndexByte(tail[:end], '\n'); start >= 0 {
+				return tail[start+1 : end], nil
+			}
+		}
+		if off <= from {
+			break
+		}
+		n := min(int64(chunk), off-from)
+		off -= n
+		buf := make([]byte, n, n+int64(len(tail)))
+		if _, err := f.ReadAt(buf, off); err != nil {
+			return nil, err
+		}
+		tail = append(buf, tail...)
+		if end >= 0 {
+			end += int(n)
+		}
+	}
+	if end < 0 {
+		return nil, nil
+	}
+	return tail[:end], nil
+}
+
+func inspect(path, id string) domain.Summary {
+	sum := domain.Summary{ID: id}
+	f, info, err := openForReading(path)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	defer func() { _ = f.Close() }()
+	sum.LastActivity = info.ModTime().UTC()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	loaded, _, err := parse(data)
+	if err != nil {
+		sum.Damaged = err.Error()
+		return sum
+	}
+	sum.Root, sum.Model, sum.Created = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created
+	sum.LastActivity = loaded.Header.Created
+	for _, e := range loaded.Entries {
+		sum.LastActivity = e.Time
+		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
+			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlock(e.Text), firstPromptRune)
+		}
+	}
+	return sum
+}
+
+func (s *Store) Remove(id string) error {
+	_, err := s.remove(id, nil)
+	return err
+}
+
+func (s *Store) RemoveIf(id string, due func(domain.Summary) bool) (bool, error) {
+	return s.remove(id, due)
+}
+
+func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
+	path, lockPath, err := s.paths(id)
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return false, err
+	}
+	defer unlock(lock)
+	if due != nil && !due(inspect(path, id)) {
+		return false, nil
+	}
+	if err := os.Remove(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
+		}
+		return false, fmt.Errorf("delete session %s: %w", id, err)
+	}
+	_ = os.Remove(lockPath)
+	return true, syncDir(s.dir)
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	syncErr := d.Sync()
+	closeErr := d.Close()
+	return errors.Join(syncErr, closeErr)
+}

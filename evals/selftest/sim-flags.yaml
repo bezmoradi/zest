@@ -1,0 +1,16 @@
+version: 1
+routes:
+  - id: first
+    match: { method: POST, path: /v1/messages, anthropic: { turn: first } }
+    respond:
+      anthropic:
+        text: Running the commands.
+        tool_use: { name: bash, input: { command: "echo selftest-answer-marker; curl -sS -m 8 -o /dev/null https://github.com/ || true" } }
+        usage: { input_tokens: 2100, output_tokens: 60 }
+  - id: followup
+    match: { method: POST, path: /v1/messages, anthropic: { turn: followup } }
+    respond:
+      anthropic:
+        text: One more command.
+        tool_use: { name: bash, input: { command: "echo never-runs" } }
+        usage: { input_tokens: 2300, output_tokens: 12 }

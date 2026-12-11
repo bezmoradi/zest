@@ -1,0 +1,196 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+const shutdownGrace = 5 * time.Second
+
+var errClosed = errors.New("the terminal UI has closed")
+
+type Session struct {
+	Info     agentdomain.SessionInfo
+	Runner   agentports.Runner
+	EditMode agentports.EditModeSwitch
+	Resumed  bool
+	History  []conversation.Message
+	Usage    conversation.Usage
+	Notices  []string
+	Close    func() error
+	Limits   agentports.LimitsSwitch
+	Model    agentports.ModelSwitch
+}
+
+type Sessions interface {
+	Open(ctx context.Context) (Session, error)
+	New(ctx context.Context, model string) (Session, error)
+	Resume(ctx context.Context, id string) (Session, error)
+	List() ([]session.Summary, error)
+}
+
+type Config struct {
+	In        *os.File
+	Out       *os.File
+	Sanitizer contracts.Sanitizer
+	Version   string
+	Model     string
+	Root      string
+	Yes       bool
+	Notices   []string
+	Prompt    string
+	Kill      func()
+	Allowlist permissionports.AllowlistStore
+	Theme     Theme
+	Themes    Themes
+	Reload    func() (Reloaded, error)
+}
+
+type UI struct {
+	cfg       Config
+	mu        sync.Mutex
+	program   *tea.Program
+	done      chan struct{}
+	approvals atomic.Uint64
+	forced    atomic.Bool
+}
+
+func New(cfg Config) *UI {
+	if cfg.Kill == nil {
+		cfg.Kill = func() {}
+	}
+	return &UI{cfg: cfg, done: make(chan struct{})}
+}
+
+func (u *UI) Sink() agentports.EventSink {
+	return sink{ui: u}
+}
+
+func (u *UI) Prompter() permissionports.Prompter {
+	return &prompter{ui: u}
+}
+
+func (u *UI) Chooser() sessionports.RecoveryChooser {
+	return &chooser{ui: u}
+}
+
+func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
+	if sessions == nil {
+		return agentdomain.ExitError, errors.New("tui: no sessions")
+	}
+	if u.cfg.Sanitizer == nil {
+		return agentdomain.ExitError, errors.New("tui: no sanitizer")
+	}
+	m := newModel(ctx, u.cfg, sessions)
+	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}
+	if u.cfg.In != nil {
+		opts = append(opts, tea.WithInput(u.cfg.In))
+	}
+	if u.cfg.Out != nil {
+		opts = append(opts, tea.WithOutput(u.cfg.Out))
+	}
+	p := tea.NewProgram(m, opts...)
+	u.mu.Lock()
+	u.program = p
+	u.mu.Unlock()
+
+	watchDone := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			p.Send(contextDoneMsg{})
+		case <-watchDone:
+		}
+	}()
+	final, runErr := p.Run()
+	close(watchDone)
+	close(u.done)
+
+	if fm, ok := final.(*model); ok {
+		m = fm
+	}
+	code := m.exitCode
+	if m.run != nil {
+		m.run.cancel()
+		code = agentdomain.ExitInterrupted
+		if !waitFor(m.run.done, shutdownGrace) {
+			u.cfg.Kill()
+			waitFor(m.run.done, shutdownGrace)
+		}
+	}
+	if o := m.opening; o != nil {
+		o.cancel()
+		if waitFor(o.done, shutdownGrace) && o.result != nil {
+			closeSession(*o.result)
+		}
+	}
+	closeSession(m.session)
+	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
+		return agentdomain.ExitInterrupted, nil
+	}
+	if runErr != nil {
+		if code == agentdomain.ExitSuccess {
+			code = agentdomain.ExitError
+		}
+		return code, fmt.Errorf("terminal UI: %w", runErr)
+	}
+	return code, nil
+}
+
+func (u *UI) ForceQuit() {
+	u.mu.Lock()
+	p := u.program
+	u.mu.Unlock()
+	u.forced.Store(true)
+	if p != nil {
+		p.Kill()
+	}
+}
+
+func (u *UI) send(msg tea.Msg) error {
+	u.mu.Lock()
+	p := u.program
+	u.mu.Unlock()
+	if p == nil {
+		return errClosed
+	}
+	select {
+	case <-u.done:
+		return errClosed
+	default:
+	}
+	p.Send(msg)
+	return nil
+}
+
+func waitFor(done <-chan struct{}, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-done:
+		return true
+	case <-t.C:
+		return false
+	}
+}
+
+func closeSession(s Session) {
+	if s.Close != nil {
+		_ = s.Close()
+	}
+}

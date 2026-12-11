@@ -1,0 +1,113 @@
+package configs
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type Setting struct {
+	Key   string
+	Value string
+	Note  string
+}
+
+func (c Config) Settings() []Setting {
+	provider := "provider." + c.Provider + "."
+	settings := []Setting{
+		{Key: "model.id", Value: Quote(c.Model)},
+		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
+		{Key: "provider.name", Value: Quote(c.Provider)},
+		{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)},
+		keySourceSetting(provider, c),
+		baseURLSetting(provider, c),
+		effortSetting(provider, c),
+		{Key: "agent.max_turns", Value: strconv.Itoa(c.MaxTurns)},
+		{Key: "agent.max_tool_calls", Value: strconv.Itoa(c.MaxToolCalls)},
+		costSetting(c),
+		{Key: "shell.executable", Value: Quote(c.Shell)},
+		{Key: "shell.runner", Value: Quote(c.ShellRunner)},
+		{Key: "shell.timeout_seconds", Value: strconv.FormatInt(int64(c.ShellTimeout.Seconds()), 10)},
+		{Key: "shell.max_output_bytes", Value: strconv.Itoa(c.MaxOutputBytes)},
+		{Key: "context.compaction", Value: Quote(c.Compaction)},
+		{Key: "context.compact_at_tokens", Value: strconv.Itoa(c.CompactAtTokens)},
+		retentionSetting(c),
+		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
+		{Key: "permissions.allow", Value: allowValue(c)},
+		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
+		{Key: "ui.theme", Value: Quote(c.Theme)},
+	}
+	return settings
+}
+
+func keySourceSetting(provider string, c Config) Setting {
+	if c.KeySource == "" {
+		return Setting{Key: provider + "key_source", Note: "unset: the key file if it exists, else $" + c.APIKeyEnv}
+	}
+	return Setting{Key: provider + "key_source", Value: Quote(c.KeySource)}
+}
+
+func baseURLSetting(provider string, c Config) Setting {
+	s := Setting{Key: provider + "base_url", Value: Quote(c.BaseURL)}
+	if c.BaseURLFrom != "" {
+		s.Note = "from " + c.BaseURLFrom + ", not the default"
+	}
+	return s
+}
+
+func effortSetting(provider string, c Config) Setting {
+	if c.Effort == "" {
+		return Setting{Key: provider + "effort", Note: "unset: the model's own default"}
+	}
+	return Setting{Key: provider + "effort", Value: Quote(c.Effort)}
+}
+
+func costSetting(c Config) Setting {
+	s := Setting{Key: "agent.max_run_cost_usd", Value: FormatUSD(c.MaxRunCostMicroUSD)}
+	if c.MaxRunCostMicroUSD == 0 {
+		s.Note = "off: no spending limit per run"
+	}
+	return s
+}
+
+func retentionSetting(c Config) Setting {
+	if c.RetentionDays == 0 {
+		return Setting{Key: "sessions.retention_days", Note: "unset: sessions are kept until you delete them"}
+	}
+	return Setting{Key: "sessions.retention_days", Value: strconv.Itoa(c.RetentionDays)}
+}
+
+func allowValue(c Config) string {
+	entries := make([]string, len(c.User.Allow))
+	for i, e := range c.User.Allow {
+		entries[i] = e.String()
+	}
+	return "[" + strings.Join(entries, ", ") + "]"
+}
+
+func FormatUSD(micro int64) string {
+	whole := micro / microUSDPerUSD
+	frac := micro % microUSDPerUSD
+	if frac == 0 {
+		return strconv.FormatInt(whole, 10)
+	}
+	return strings.TrimRight(fmt.Sprintf("%d.%06d", whole, frac), "0")
+}
+
+func Quote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&b, `\u%04X`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}

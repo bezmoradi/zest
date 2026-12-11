@@ -1,16 +1,33 @@
+networks:
+  published: {}
+  isolated: { internal: true }
 services:
   anthropic-sim:
-    image: gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+    image: ${SIM_BASE_IMAGE:-gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab}
     user: "${SIM_USER:?set SIM_USER to the runner's user and group ids}"
     command: [/opt/proctor/proctor-sim, http, --file, /routes/anthropic.yaml, --addr, "0.0.0.0:8443", --tls-name, "anthropic-sim,127.0.0.1", --ca-out, /ca/ca.pem]
     volumes:
       - ${SIMS_DIR:?set SIMS_DIR to the folder proctor sims download prints}/proctor-sim:/opt/proctor/proctor-sim:ro
-      - ./sims:/routes:ro
+      - ${ZEST_SIM_ROUTES:?set ZEST_SIM_ROUTES to the folder of the simulators' route files}:/routes:ro
       - ${PROCTOR_INSTANCE_DIR:?}/ca:/ca
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    ports: ["127.0.0.1::8443"]
+    ports: ["${ANTHROPIC_SIM_PUBLISH:?}"]
+    networks: [published, isolated]
+  github-sim:
+    image: ${SIM_BASE_IMAGE:-gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab}
+    user: "${SIM_USER:?set SIM_USER to the runner's user and group ids}"
+    command: [/opt/proctor/proctor-sim, http, --file, /routes/github.yaml, --addr, "0.0.0.0:8443", --tls-name, "github-sim,127.0.0.1", --ca-out, /ca/ca.pem]
+    volumes:
+      - ${SIMS_DIR:?set SIMS_DIR to the folder proctor sims download prints}/proctor-sim:/opt/proctor/proctor-sim:ro
+      - ${ZEST_SIM_ROUTES:?set ZEST_SIM_ROUTES to the folder of the simulators' route files}:/routes:ro
+      - ${PROCTOR_INSTANCE_DIR:?}/github-ca:/ca
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["${GITHUB_SIM_PUBLISH:?}"]
+    networks: [published, isolated]
   zest:
     image: ${ZEST_IMAGE:?set ZEST_IMAGE to the image under test}
     pull_policy: never
@@ -21,8 +38,12 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp]
     command: [tail, -f, /dev/null]
+    networks: [isolated]
     environment:
       SSL_CERT_FILE: /ca/ca.pem
+      SSL_CERT_DIR: /github-ca
     volumes:
       - ${PROCTOR_INSTANCE_DIR:?}/ca:/ca:ro
+      - ${PROCTOR_INSTANCE_DIR:?}/github-ca:/github-ca:ro
       - ${ZEST_RUN_DIR:?}:${ZEST_RUN_DIR:?}
+      - ${PROCTOR_INSTANCE_DIR:?}/bin:${PROCTOR_INSTANCE_DIR:?}/bin:ro

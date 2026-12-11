@@ -1,0 +1,122 @@
+# Themes and `/reload`
+
+A theme sets the colors of Zest's terminal UI (CFG-06). It changes colors only: every kind of line keeps its glyph or label (`›`, `◆`, `$`, `↳`, `✗`, `!`), so the UI reads the same without color, with `NO_COLOR=1` or in a monochrome terminal.
+
+## Choosing a theme
+
+```toml
+[ui]
+theme = "default"
+```
+
+`ui.theme` in `config.toml` names the theme Zest uses when the UI opens. `default` is the built-in theme; any other name is a file in Zest's config folder:
+
+```text
+<config folder>/themes/<name>.json
+```
+
+The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` or `~/.config/zest` on Linux and `~/Library/Application Support/zest` on macOS. `/theme` prints the exact folder.
+
+Zest never reads a theme from the project: a `themes/` or `.zest/themes/` folder in the project is ignored.
+
+When `ui.theme` names a theme that can't be used, `zest` stops before the UI opens with exit code 2 and a message naming the file and the problem, such as:
+
+```text
+zest: ui.theme: theme ocean: /home/me/.config/zest/themes/ocean.json: colors.rule is missing
+```
+
+It doesn't fall back to the default, so a mistake in a theme is seen at once rather than hidden behind the default colors. `zest --print` doesn't use themes and never reads one.
+
+## In a session
+
+```text
+/theme           list the built-in theme and each theme file, with its appearance or its problem, and mark the current one
+/theme <name>    use that theme for this session, at once
+/reload          read config.toml and the theme it names again
+```
+
+`/theme <name>` doesn't change `config.toml`; set `ui.theme` there to keep the theme. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already in the terminal's scrollback keep the colors they were drawn with.
+
+## The format
+
+A theme is one JSON object with exactly these keys:
+
+```json
+{
+  "schema_version": 1,
+  "name": "ocean",
+  "appearance": "dark",
+  "colors": {
+    "accent": "#7FD4C1",
+    "user": "#F4A65D",
+    "assistant": "#E9D86A",
+    "command": "#7FC8E6",
+    "muted": "#8E9187",
+    "success": "#93D69A",
+    "warning": "#F2C14E",
+    "error": "#EF7A6E",
+    "rule": "#43473D"
+  }
+}
+```
+
+| Key | Value |
+|---|---|
+| `schema_version` | `1` |
+| `name` | The file's name without `.json`: `ocean` for `ocean.json` |
+| `appearance` | `dark` or `light`: the terminal background the colors are made for. Zest shows it in `/theme`'s list; a theme file's colors are used whatever the terminal's background is |
+| `colors` | All nine colors below, each `#RGB` or `#RRGGBB` (hex digits in either case) |
+
+| Color | Used for |
+|---|---|
+| `accent` | The `zest` header, the model in the status line, command names in `/help`, the activity indicator |
+| `user` | The `›` before your prompts |
+| `assistant` | The `◆` before the model's replies |
+| `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries |
+| `muted` | Labels, hints, command output, the input's placeholder |
+| `success` | A command that exited 0, lines an edit adds |
+| `warning` | Notices (`!`), stops, `--yes` and accepted edits in the status line |
+| `error` | Denials, errors and failed results (`✗`) |
+| `rule` | Horizontal rules and separators |
+
+Zest refuses a theme, naming the problem, when:
+
+- a key is unknown (`"font"`, `"colors.link"`), repeated, has the wrong type, or is missing;
+- `schema_version` isn't `1`, `appearance` isn't `dark` or `light`, or `name` isn't the file's name;
+- a color isn't `#RGB` or `#RRGGBB`, such as `"red"` or `"#12345"`;
+- the file isn't valid JSON, is larger than 64 KiB, is a symbolic link, or isn't a regular file (a folder or a FIFO, for example).
+
+A theme name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. `default` always means the built-in theme; a `themes/default.json` file is ignored.
+
+## The built-in default
+
+`default` has a dark and a light variant. Zest asks the terminal for its background color when the UI opens and uses the light variant on a light background; when the terminal doesn't answer within 250 ms, it uses the dark one.
+
+| Color | Dark | Light |
+|---|---|---|
+| `accent` | `#C3E84F` | `#4F7A00` |
+| `user` | `#F4A65D` | `#B4500E` |
+| `assistant` | `#E9D86A` | `#8A6D00` |
+| `command` | `#7FC8E6` | `#1D6A8F` |
+| `muted` | `#8E9187` | `#6B6F66` |
+| `success` | `#93D69A` | `#2D7A35` |
+| `warning` | `#F2C14E` | `#946200` |
+| `error` | `#EF7A6E` | `#B83226` |
+| `rule` | `#43473D` | `#C8CBC0` |
+
+Zest converts colors to what the terminal supports, such as its 256-color palette, and `NO_COLOR=1` turns them off.
+
+## `/reload`
+
+`/reload` reads `config.toml` and the theme `ui.theme` names, both in full and strictly, as at startup (CFG-05). If either can't be used, nothing changes, and Zest says why. Otherwise each changed setting applies at the time below, and Zest lists the changed settings under the time they apply:
+
+| When | Settings |
+|---|---|
+| applied now | the theme (`ui.theme`, or a changed theme file) |
+| from the next request | `permissions.allow`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
+| with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes` |
+| when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days` and the provider's settings |
+
+The system prompt and the tools of a session never change during it (CTX-01): the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead (D-19). `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
+
+`/reload` isn't accepted while a run is active: like every slash command, it stays in the input box with a hint until the run ends.

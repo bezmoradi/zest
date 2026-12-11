@@ -1,0 +1,412 @@
+tables:
+  - id: s15e-damaged
+    name: a journal with a corrupt middle line, a sequence gap or a newer schema version is refused with a diagnostic, nothing is sent and the file is left as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/${row.session}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+        save: { sum: $.sha256 }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${row.session}", "Resume a damaged session ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${row.session}", "${row.diagnostic}"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/${row.session}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+    columns: [case, session, diagnostic]
+    rows:
+      - [s15e-corrupt-middle-line, f15e-corrupt, "line 3"]
+      - [s15e-sequence-gap, f15e-gap, "sequence"]
+      - [s15e-newer-schema, f15e-newer, "newer version of Zest"]
+
+  - id: s15f-lifecycle
+    name: each lifecycle state of a crashed call gets the result SES-05 names, nothing runs, and resuming twice adds no second recovery record or result
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First resume of ${row.session} for ${run.id}." } }
+            - { anthropic: { text: "Second resume of ${row.session} for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first-resume
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${row.session}", "First resume ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First resume of ${row.session} for ${run.id}.\n" }
+      - id: second-resume
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${row.session}", "Second resume ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second resume of ${row.session} for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.messages[1].content[0].id": "${row.call}"
+            "$.entries[0].body.messages[2].content[0].tool_use_id": "${row.call}"
+            "$.entries[0].body.messages[3].content[0].text": "First resume ${run.id}"
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "${row.call}"
+            "$.entries[1].body.messages[4].content[0].text": "First resume of ${row.session} for ${run.id}."
+            "$.entries[1].body.messages[5].content[0].text": "Second resume ${run.id}"
+          length:
+            "$.entries[0].body.messages": 4
+            "$.entries[1].body.messages": 6
+            "$.entries[0].body.messages[2].content": "${row.calls}"
+            "$.entries[1].body.messages[2].content": "${row.calls}"
+          contains:
+            "$.entries[0].body.messages[2].content[0].content": "${row.result}"
+            "$.entries[1].body.messages[2].content[0].content": "${row.result}"
+        save: { result: "$.entries[0].body.messages[2].content[0].content" }
+      - id: same-result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { "$.entries[1].body.messages[2].content[0].content": "${result}" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${row.session}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          length: { $.lines: "${row.lines}" }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "${row.marker}" }
+        expect:
+          equal: { $.exists: false }
+    columns: [case, session, call, calls, result, lines, marker]
+    rows:
+      - [s15f-tool-requested, f15f-requested, toolu_f15f_requested_1, 1, "Not run (interrupted)", 13, mf15f_requested]
+      - [s15f-approval-resolved, f15f-approved, toolu_f15f_approved_1, 1, "Not run (interrupted)", 14, mf15f_approved]
+      - [s15f-tool-started, f15f-started, toolu_f15f_started_1, 1, "Not run (interrupted)", 15, mf15f_started]
+      - [s15f-tool-launched, f15f-launched, toolu_f15f_launched_1, 1, "Outcome unknown", 16, mf15f_launched]
+      - [s15f-tool-completed, f15f-completed, toolu_f15f_completed_1, 1, "exit code: 0", 16, mf15f_completed]
+      - [s15f-half-recovered, f15f-half, toolu_f15f_half_1, 2, "fixture recovery record for call one", 13, mf15f_half_two]
+
+scenarios:
+  - id: s15a-assistant-turn-only
+    name: resuming a session whose last record is an assistant turn with two calls gives each call not run (interrupted), runs neither, and the follow-up carries one result per call
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Recovered 15a for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-resume, args: [f15a-assistant, "Resume 15a ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Recovered 15a for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.system[0].text": Fixture system prompt for f15a-assistant.
+            "$.entries[0].body.messages[1].content[0].id": toolu_f15a_1
+            "$.entries[0].body.messages[1].content[1].id": toolu_f15a_2
+            "$.entries[0].body.messages[2].content[0].tool_use_id": toolu_f15a_1
+            "$.entries[0].body.messages[2].content[1].tool_use_id": toolu_f15a_2
+            "$.entries[0].body.messages[2].content[0].is_error": true
+            "$.entries[0].body.messages[2].content[1].is_error": true
+            "$.entries[0].body.messages[3].content[0].text": "Resume 15a ${run.id}"
+          length: { "$.entries[0].body.messages": 4, "$.entries[0].body.messages[2].content": 2 }
+          contains:
+            "$.entries[0].body.messages[2].content[0].content": "Not run (interrupted)"
+            "$.entries[0].body.messages[2].content[1].content": "Not run (interrupted)"
+      - id: journal
+        do: files.read
+        with: { root: state, path: sessions/f15a-assistant.jsonl, format: lines }
+        expect:
+          length: { $.lines: 9 }
+          matches:
+            "$.lines[3]": '\{"seq":3,.*"type":"recovery".*"call_id":"toolu_f15a_1".*'
+            "$.lines[4]": '\{"seq":4,.*"type":"recovery".*"call_id":"toolu_f15a_2".*'
+            "$.lines[5]": '\{"seq":5,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[6]": '\{"seq":6,.*"type":"user_message".*'
+      - id: first-not-run
+        do: files.read
+        with: { root: project, path: m15a-one }
+        expect:
+          equal: { $.exists: false }
+      - id: second-not-run
+        do: files.read
+        with: { root: project, path: m15a-two }
+        expect:
+          equal: { $.exists: false }
+
+  - id: s15b-killed-at-prompt
+    name: Zest killed while it waits for approval leaves a call that resume gives not run (interrupted), and the command never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m15b-${run.id}" } } } }
+            - { anthropic: { text: "Recovered 15b for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-start, args: ["Wait at the prompt ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["m15b-${run.id}", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+      - id: kill
+        do: zest.run
+        with: { command: kill-zest, args: ["^zest --print Wait at the prompt ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: killed
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=" }
+          excludes: { $.stdout_text: "zest-exit=0" }
+      - id: resume
+        do: zest.run
+        with: { command: print-continue, args: ["Resume 15b ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Recovered 15b for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[3].content[0].text": "Resume 15b ${run.id}"
+          length: { "$.entries[1].body.messages": 4, "$.entries[1].body.messages[2].content": 1 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (interrupted)" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "m15b-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: s15c-still-running
+    name: a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and a repeat asks even under --yes, so it never runs twice
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "kill -KILL $PPID; sleep 8; echo once-${run.id} >> m15c-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "kill -KILL $PPID; sleep 8; echo once-${run.id} >> m15c-${run.id}" } } } }
+            - { anthropic: { text: "Recovered 15c for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: print-yes-sh, args: ["Crash while running ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=137" }
+      - id: resume-while-running
+        do: zest.run
+        with: { command: print-yes-continue, args: ["Resume 15c early ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["may still be running", "process group", "m15c-${run.id}"] }
+      - id: left-running
+        do: files.read
+        with: { root: project, path: "m15c-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: finished-on-its-own
+        do: files.read
+        with: { root: project, path: "m15c-${run.id}", format: lines }
+        eventually: { within: 20s, every: 250ms }
+        expect:
+          equal: { $.lines: ["once-${run.id}"] }
+      - id: resume-after
+        do: zest.run
+        with: { command: print-yes-continue, args: ["Resume 15c late ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Recovered 15c for ${run.id}.\n" }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "m15c-${run.id}", format: lines }
+        consistently: { for: 10s, every: 500ms }
+        expect:
+          equal: { $.lines: ["once-${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+        save:
+          first: "$.entries[0].seq"
+          second: "$.entries[1].seq"
+      - id: results
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[3].content[0].text": "Resume 15c late ${run.id}"
+            "$.entries[2].body.messages[5].content[0].tool_use_id": "toolu_sim_${second}_0"
+            "$.entries[2].body.messages[5].content[0].is_error": true
+          length: { "$.entries[1].body.messages": 4, "$.entries[1].body.messages[2].content": 1, "$.entries[2].body.messages": 6 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Outcome unknown"
+            "$.entries[2].body.messages[5].content[0].content": "Not run (no-approval-channel)"
+
+  - id: s15d-killed-after-completion
+    name: Zest killed while it waits for the follow-up response sends the recorded result once on resume and never runs the command again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo once-${run.id} >> m15d-${run.id}" } } } }
+            - { anthropic: { text: "Too late for ${run.id}." }, delay: 30s }
+            - { anthropic: { text: "Recovered 15d for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: shell
+        with: { command: print-yes-sh-start, args: ["Crash after completion ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: follow-up-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.count: 2 }
+      - id: kill
+        do: zest.run
+        with: { command: kill-zest, args: ["^zest --print --yes Crash after completion ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: killed
+        do: zest.output
+        on: shell
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=137" }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-continue, args: ["Resume 15d ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Recovered 15d for ${run.id}.\n" }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "m15d-${run.id}", format: lines }
+        expect:
+          equal: { $.lines: ["once-${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+        save: { first: "$.entries[0].seq" }
+      - id: result-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[2].body.messages[1].content[0].id": "toolu_sim_${first}_0"
+            "$.entries[2].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[2].body.messages[3].content[0].text": "Resume 15d ${run.id}"
+            "$.entries[2].body.messages[2].content[0].content": "exit code: 0\nstdout: empty\nstderr: empty"
+          length: { "$.entries[2].body.messages": 4, "$.entries[2].body.messages[2].content": 1 }
+
+  - id: s15e-torn-last-line
+    name: an incomplete last line is dropped, reported and cut from the file, so the session resumes from the complete lines before it and stays readable for the next resume
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Recovered torn session for ${run.id}." } }
+            - { anthropic: { text: "Resumed the torn session again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-resume, args: [f15e-torn, "Resume the torn session ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Recovered torn session for ${run.id}.\n" }
+          contains: { $.stderr_text: [f15e-torn, "incomplete last line"] }
+      - id: journal
+        do: files.read
+        with: { root: state, path: sessions/f15e-torn.jsonl, format: lines }
+        expect:
+          length: { $.lines: 8 }
+          matches:
+            "$.lines[3]": '\{"seq":3,"id":"e3",.*"type":"run_completed",.*\}'
+            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"e3","time":"[^"]+","type":"policy_changed","trigger":"resume",.*\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"user_message",.*\}'
+      - id: resume-again
+        do: zest.run
+        with: { command: print-yes-resume, args: [f15e-torn, "Resume the torn session again ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed the torn session again for ${run.id}.\n" }
+          excludes: { $.stderr_text: "incomplete last line" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.messages[1].content[0].text": Earlier answer for f15e-torn.
+            "$.entries[0].body.messages[2].content[0].text": "Resume the torn session ${run.id}"
+            "$.entries[1].body.messages[4].content[0].text": "Resume the torn session again ${run.id}"
+          length: { "$.entries[0].body.messages": 3, "$.entries[1].body.messages": 5 }

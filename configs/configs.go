@@ -1,0 +1,311 @@
+package configs
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultModel           = "claude-opus-5-5"
+	DefaultProvider        = "anthropic"
+	DefaultMaxOutputTokens = 64000
+	DefaultMaxTurns        = 100
+	DefaultMaxToolCalls    = 100
+	DefaultMaxRunCostUSD   = 20
+	DefaultShell           = "bash"
+	DefaultShellTimeout    = 120 * time.Second
+	DefaultMaxOutputBytes  = 65536
+	DefaultCompactAtTokens = 150_000
+	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
+	DefaultTheme           = "default"
+	MinCompactAtTokens     = 50_000
+	RunnerLocal            = "local"
+	RunnerContainer        = "container"
+	CompactionAuto         = "auto"
+	CompactionOff          = "off"
+	microUSDPerUSD         = 1_000_000
+)
+
+type Config struct {
+	Model              string
+	Provider           string
+	APIKeyEnv          string
+	KeySource          string
+	BaseURL            string
+	BaseURLFrom        string
+	Effort             string
+	MaxOutputTokens    int
+	MaxTurns           int
+	MaxToolCalls       int
+	MaxRunCostMicroUSD int64
+	Shell              string
+	ShellRunner        string
+	ShellTimeout       time.Duration
+	MaxOutputBytes     int
+	RetentionDays      int
+	Compaction         string
+	CompactAtTokens    int
+	IsolateImage       string
+	UpdatesCheck       bool
+	Theme              string
+	Paths              Paths
+	User               User
+}
+
+func (c Config) AutoCompaction() bool { return c.Compaction != CompactionOff }
+
+type Paths struct {
+	Config string
+	State  string
+	File   string
+}
+
+func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
+
+func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
+
+func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
+
+type ProviderFacts struct {
+	APIKeyEnv   string
+	KeySource   string
+	BaseURL     string
+	BaseURLFrom string
+	Effort      string
+}
+
+type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
+
+type Sources struct {
+	Getenv     func(string) string
+	File       string
+	Providers  map[string]ProviderDecoder
+	KeySources []string
+}
+
+func Locate(src Sources) (Paths, error) {
+	paths, err := resolvePaths(src.getenv(), runtime.GOOS)
+	if err != nil {
+		return Paths{}, err
+	}
+	if src.File != "" {
+		file, err := filepath.Abs(src.File)
+		if err != nil {
+			return Paths{}, fmt.Errorf("--config %q: %w", src.File, err)
+		}
+		paths.File = file
+	}
+	return paths, nil
+}
+
+func (src Sources) getenv() func(string) string {
+	if src.Getenv == nil {
+		return os.Getenv
+	}
+	return src.Getenv
+}
+
+func Load(src Sources) (Config, error) {
+	paths, err := Locate(src)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg := Defaults(paths)
+	user, err := loadUserFile(paths.UserConfig(), src.File != "")
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.User = user
+	cfg.apply(user)
+	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func Defaults(paths Paths) Config {
+	return Config{
+		Model:              DefaultModel,
+		Provider:           DefaultProvider,
+		MaxOutputTokens:    DefaultMaxOutputTokens,
+		MaxTurns:           DefaultMaxTurns,
+		MaxToolCalls:       DefaultMaxToolCalls,
+		MaxRunCostMicroUSD: DefaultMaxRunCostUSD * microUSDPerUSD,
+		Shell:              DefaultShell,
+		ShellRunner:        RunnerLocal,
+		ShellTimeout:       DefaultShellTimeout,
+		MaxOutputBytes:     DefaultMaxOutputBytes,
+		Compaction:         CompactionAuto,
+		CompactAtTokens:    DefaultCompactAtTokens,
+		IsolateImage:       DefaultIsolateImage,
+		UpdatesCheck:       true,
+		Theme:              DefaultTheme,
+		Paths:              paths,
+	}
+}
+
+func (c *Config) apply(u User) {
+	setString(&c.Model, u.Model)
+	setInt(&c.MaxOutputTokens, u.MaxOutputTokens)
+	setString(&c.Provider, u.Provider)
+	setInt(&c.MaxTurns, u.MaxTurns)
+	setInt(&c.MaxToolCalls, u.MaxToolCalls)
+	if u.MaxRunCostMicroUSD != nil {
+		c.MaxRunCostMicroUSD = *u.MaxRunCostMicroUSD
+	}
+	setString(&c.Shell, u.Shell)
+	setString(&c.ShellRunner, u.ShellRunner)
+	if u.ShellTimeout != 0 {
+		c.ShellTimeout = u.ShellTimeout
+	}
+	setInt(&c.MaxOutputBytes, u.MaxOutputBytes)
+	setString(&c.Compaction, u.Compaction)
+	setInt(&c.CompactAtTokens, u.CompactAtTokens)
+	setInt(&c.RetentionDays, u.RetentionDays)
+	setString(&c.IsolateImage, u.IsolateImage)
+	if u.UpdatesCheck != nil {
+		c.UpdatesCheck = *u.UpdatesCheck
+	}
+	setString(&c.Theme, u.Theme)
+}
+
+func (c *Config) applyProvider(path string, u User, src Sources) error {
+	names := make([]string, 0, len(src.Providers))
+	for name := range src.Providers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range sortedKeys(u.Providers) {
+		if _, ok := src.Providers[name]; !ok {
+			return userError(path, "unknown table [provider.%s]: this Zest has no provider named %q%s", name, name, knownList(name, names))
+		}
+	}
+	decode, ok := src.Providers[c.Provider]
+	if !ok {
+		return userError(path, "provider.name %q is not a provider this Zest has%s", c.Provider, knownList(c.Provider, names))
+	}
+	for _, name := range sortedKeys(u.Providers) {
+		if name == c.Provider {
+			continue
+		}
+		if _, err := src.Providers[name](u.Providers[name], src.getenv()); err != nil {
+			return userError(path, "%v", err)
+		}
+	}
+	facts, err := decode(u.Providers[c.Provider], src.getenv())
+	if err != nil {
+		return userError(path, "%v", err)
+	}
+	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
+		return userError(path, "provider.%s.key_source must be one of %s, got %q", c.Provider, quotedList(src.KeySources), facts.KeySource)
+	}
+	c.APIKeyEnv = facts.APIKeyEnv
+	c.KeySource = facts.KeySource
+	c.BaseURL = facts.BaseURL
+	c.BaseURLFrom = facts.BaseURLFrom
+	c.Effort = facts.Effort
+	return nil
+}
+
+func knownList(name string, names []string) string {
+	for _, n := range names {
+		if strings.EqualFold(n, name) {
+			return fmt.Sprintf("; names are case-sensitive: did you mean %q?", n)
+		}
+	}
+	return "; it has " + quotedList(names)
+}
+
+func quotedList(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = fmt.Sprintf("%q", s)
+	}
+	switch len(quoted) {
+	case 0:
+		return "none"
+	case 1:
+		return quoted[0]
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + " and " + quoted[len(quoted)-1]
+}
+
+func setString(dst *string, v string) {
+	if v != "" {
+		*dst = v
+	}
+}
+
+func setInt(dst *int, v int) {
+	if v != 0 {
+		*dst = v
+	}
+}
+
+func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
+	if home := getenv("ZEST_HOME"); home != "" {
+		if !filepath.IsAbs(home) {
+			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
+		}
+		return Paths{Config: home, State: home}, nil
+	}
+	userHome := getenv("HOME")
+	if userHome == "" {
+		return Paths{}, errors.New("HOME is not set, and neither is ZEST_HOME")
+	}
+	configDir := xdgDir(getenv, "XDG_CONFIG_HOME")
+	stateDir := xdgDir(getenv, "XDG_STATE_HOME")
+	if goos == "darwin" {
+		macDir := filepath.Join(userHome, "Library", "Application Support", "zest")
+		if configDir == "" {
+			configDir = macDir
+		}
+		if stateDir == "" {
+			stateDir = macDir
+		}
+		return Paths{Config: configDir, State: stateDir}, nil
+	}
+	if configDir == "" {
+		configDir = filepath.Join(userHome, ".config", "zest")
+	}
+	if stateDir == "" {
+		stateDir = filepath.Join(userHome, ".local", "state", "zest")
+	}
+	return Paths{Config: configDir, State: stateDir}, nil
+}
+
+func xdgDir(getenv func(string) string, name string) string {
+	value := getenv(name)
+	if value == "" || !filepath.IsAbs(value) {
+		return ""
+	}
+	return filepath.Join(value, "zest")
+}
+
+func EnsureDir(path string) error {
+	if info, err := os.Stat(path); err == nil {
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a folder", path)
+		}
+		return nil
+	}
+	parent := filepath.Dir(path)
+	if parent != path {
+		if err := EnsureDir(parent); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil
+		}
+		return err
+	}
+	return os.Chmod(path, 0o700)
+}

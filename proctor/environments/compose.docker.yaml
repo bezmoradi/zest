@@ -1,0 +1,5 @@
+services:
+  zest:
+    group_add: ["${ZEST_DOCKER_GID:?set ZEST_DOCKER_GID to the group of the daemon's Docker socket}"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

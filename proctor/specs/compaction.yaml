@@ -1,0 +1,648 @@
+scenarios:
+  - id: c19-01-edit-on-every-request
+    name: every request carries the compact_20260112 edit with the default trigger of 150000 input tokens, pause_after_compaction off, instructions that forbid tool calls, and the compact-2026-01-12 beta header
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo c01-${run.id}" } } } }
+            - { anthropic: { text: "Edit answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Carry the edit for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edit answer for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.context_management.edits[0].type": compact_20260112
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[0].body.context_management.edits[0].pause_after_compaction": false
+            "$.entries[1].body.context_management.edits[0].type": compact_20260112
+            "$.entries[1].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[1].body.context_management.edits[0].pause_after_compaction": false
+          length: { "$.entries[0].body.context_management.edits": 1, "$.entries[1].body.context_management.edits": 1 }
+          contains:
+            "$.entries[0].body.context_management.edits[0].instructions": "Do not call any tools"
+            "$.entries[0].headers.anthropic-beta[0]": [thinking-binding-controls-2026-08-01, compact-2026-01-12]
+            "$.entries[1].headers.anthropic-beta[0]": [thinking-binding-controls-2026-08-01, compact-2026-01-12]
+          absent: ["$.entries[0].body.compaction", "$.entries[1].body.compaction"]
+
+  - id: c19-02-trigger-from-config
+    name: context.compact_at_tokens in the user config sets the edit's trigger
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/c02-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = 60000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "c02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "compact_at_tokens = 60000" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Configured trigger for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Use the configured trigger for ${run.id}"], env: { ZEST_HOME: "${state}/c02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Configured trigger for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.context_management.edits[0].type": compact_20260112
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 60000 }
+
+  - id: c19-04-automatic-block-sent-back
+    name: an automatic compaction block is journaled as opaque provider data, counted in usage, and sent back unchanged on the next request, starting at the block, with the edit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_c04","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"Summary c04 for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted answer for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":7,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":7}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Answer after the block for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Grow past the trigger for ${run.id}"], env: { ZEST_HOME: "${state}/c04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 160050, output_tokens: 907, compactions: 1 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "c04-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['\"type\":\"compaction\"', 'Summary c04 for ${run.id}.', '"disposition":"kept"'] }
+      - id: resume
+        do: zest.run
+        with: { command: print-home, args: [--continue, "After the block for ${run.id}"], env: { ZEST_HOME: "${state}/c04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answer after the block for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].role": assistant
+            "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary c04 for ${run.id}." }
+            "$.entries[1].body.messages[0].content[1]": { type: text, text: "Compacted answer for ${run.id}." }
+            "$.entries[1].body.messages[1].content[0].text": "After the block for ${run.id}"
+            "$.entries[1].body.context_management.edits[0].type": compact_20260112
+          length: { "$.entries[1].body.messages": 2, "$.entries[1].body.messages[0].content": 2 }
+          contains: { "$.entries[1].headers.anthropic-beta[0]": compact-2026-01-12 }
+
+  - id: c19-05-automatic-compaction-failed
+    name: a reply whose automatic compaction block has content null runs none of its tool calls, is journaled as discarded with compaction_failed, and stops the run as context_limit with exit code 5, naming the failed compaction and offering a new session
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_c05","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":40,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_hand_c05","name":"bash","input":{}}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"touch m19-failed-${run.id}\"}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":9,"iterations":[{"type":"compaction","input_tokens":155000,"output_tokens":30},{"type":"message","input_tokens":40,"output_tokens":9}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Fail the compaction for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 5
+            $.stdout_json.exit_code: 5
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": context_limit
+            "$.stdout_json.records[-1].exit_code": 5
+          contains: { "$.stdout_json.records[-1].message": ["automatic compaction failed", /new] }
+          none: { $.stdout_json.types: [action_requested, decision, action_result] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m19-failed-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: no-follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"disposition":"discarded"', '"reason":"compaction_failed"', "toolu_hand_c05"] }
+
+  - id: c05-context-limit-offer
+    name: a context-limit stop in the UI runs no tool and offers /compact or a new session
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "Words before the limit for ${run.id}." }
+                  - { tool_use: { name: bash, input: { command: "touch m05-limit-${run.id}" } } }
+                stop_reason: model_context_window_exceeded
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Hit the context limit for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: offer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["context_limit", "/compact", "/new"] }
+          excludes: { $.stdout_text: "Run this command?" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m05-limit-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: c19-06-compact-then-resume
+    name: /compact sends an on-demand compaction request, the next request starts with the returned block in place of the messages it summarized, and resuming the session sends the same view
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer c06 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_c06","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary c06 for ${run.id}.","signature":"sig-c06-${run.id}"}}
+
+                event: ping
+                data: {"type":"ping"}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer c06 for ${run.id}" } }
+            - { anthropic: { text: "Answer after resume c06 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/c06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question c06 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c06 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: compact-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+            "$.entries[1].body.messages[0].content[0].text": "First question c06 for ${run.id}"
+            "$.entries[1].body.messages[1].content[0].text": "First answer c06 for ${run.id}"
+            "$.entries[1].body.tools[0].name": bash
+          length: { "$.entries[1].body.messages": 2 }
+          contains:
+            "$.entries[1].body.compaction.instructions": "Do not call any tools"
+            "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
+          absent: ["$.entries[1].body.context_management"]
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second question c06 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c06 for ${run.id}.*' }
+      - id: after-compact-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[0].role": assistant
+            "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary c06 for ${run.id}.", signature: "sig-c06-${run.id}" }]
+            "$.entries[2].body.messages[1].role": user
+            "$.entries[2].body.messages[1].content[0].text": "Second question c06 for ${run.id}"
+          length: { "$.entries[2].body.messages": 2 }
+          contains: { "$.entries[2].headers.anthropic-beta[0]": compact-2026-09-04 }
+          excludes: { "$.entries[2].body.messages": ["First question c06", "First answer c06"] }
+          absent: ["$.entries[2].body.compaction"]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "After resuming c06 for ${run.id}"], env: { ZEST_HOME: "${state}/c06-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[3].body.messages[0].role": assistant
+            "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary c06 for ${run.id}.", signature: "sig-c06-${run.id}" }]
+            "$.entries[3].body.messages[1].content[0].text": "Second question c06 for ${run.id}"
+            "$.entries[3].body.messages[2].role": assistant
+            "$.entries[3].body.messages[2].content[0].text": "Second answer c06 for ${run.id}"
+            "$.entries[3].body.messages[3].content[0].text": "After resuming c06 for ${run.id}"
+          length: { "$.entries[3].body.messages": 4 }
+          contains: { "$.entries[3].headers.anthropic-beta[0]": compact-2026-09-04 }
+          excludes: { "$.entries[3].body.messages": ["First question c06", "First answer c06"] }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "c06-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"type":"compaction"', "sig-c06-${run.id}", "First question c06 for ${run.id}"] }
+
+  - id: c19-07-compact-nothing-and-failed
+    name: /compact with nothing to compact sends nothing, and a /compact whose answer has no summary leaves the history unchanged and offers /new
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer c07 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_c07","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined c07 for ${run.id}"}},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":0}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer c07 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: compact-empty
+        do: zest.stdin
+        on: zest
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to compact" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "First question c07 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c07 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["compaction_failed", "declined c07 for ${run.id}", "/new"] }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second question c07 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c07 for ${run.id}.*' }
+      - id: unchanged-history
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+            "$.entries[2].body.messages[0].content[0].text": "First question c07 for ${run.id}"
+            "$.entries[2].body.messages[1].content[0].text": "First answer c07 for ${run.id}"
+            "$.entries[2].body.messages[2].content[0].text": "Second question c07 for ${run.id}"
+            "$.entries[2].body.context_management.edits[0].type": compact_20260112
+          length: { "$.entries[2].body.messages": 3 }
+          absent: ["$.entries[2].body.compaction"]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: c19-09-beta-rejected
+    name: when the endpoint rejects the compaction edit, Zest sends the request once more without it and later stops at the context limit saying that compaction was rejected
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "context_management: Extra inputs are not permitted" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m19-rejected-${run.id}" } } }
+                stop_reason: model_context_window_exceeded
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Use a gateway without compaction for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_text: "" }
+          contains: { $.stderr_text: [context_limit, "rejected compaction"] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m19-rejected-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.context_management.edits[0].type": compact_20260112
+            "$.entries[1].body.messages[0].content[0].text": "Use a gateway without compaction for ${run.id}"
+          length: { "$.entries[1].body.messages": 1 }
+          contains: { "$.entries[1].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01 }
+          excludes: { "$.entries[1].headers.anthropic-beta[0]": compact-2026 }
+          absent: ["$.entries[1].body.context_management"]
+
+tables:
+  - id: c19-03-bad-trigger
+    name: a context.compact_at_tokens below 50000 or that isn't a whole number stops zest with exit 2 naming the key and its minimum, before any request
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/c03-${run.id}-${row.key}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = ${row.value}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "c03-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: compact_at_tokens } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Never sent with trigger ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/c03-${run.id}-${row.key}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/c03-${run.id}-${row.key}/config\.toml: [^\n]*compact_at_tokens[^\n]*50000.*' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, key, value]
+    rows:
+      - [below-minimum, below, "49999"]
+      - [zero, zero, "0"]
+      - [text, text, "\"150000\""]
+      - [fraction, fraction, "60000.5"]

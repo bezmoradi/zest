@@ -1,0 +1,169 @@
+tables:
+  - id: s17-cancel
+    name: Ctrl+C during a command ends the run with exit code 130 and stops every process the command started, a child that ignores SIGTERM included, and nothing more is sent to the model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "${row.command}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-yes-start, args: ["Start a slow command for ${row.marker} ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "m17-${row.marker}-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m17-${row.marker}-${run.id}" }
+        consistently: { for: 7s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+    columns: [case, marker, command]
+    rows:
+      - [s17-cancel-stops-children, cancel, "(sleep 3; touch m17-cancel-${run.id}) & touch m17-cancel-started-${run.id}; exec sleep 50"]
+      - [s17-cancel-kills-term-ignoring-child, ignore, "(trap '' TERM; sleep 5; touch m17-ignore-${run.id}) & touch m17-ignore-started-${run.id}; exec sleep 50"]
+
+scenarios:
+  - id: s17-timeout
+    name: a command past the 120-second timeout is stopped with every process it started, and the model gets the call's result and finishes the run
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 126; touch m17-timeout-${run.id}) & exec sleep 300" } } } }
+            - { anthropic: { text: "Timed out for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes-slow, args: ["Run past the timeout for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Timed out for ${run.id}.\n" }
+          at_least: { $.duration_ms: 120000 }
+          at_most: { $.duration_ms: 140000 }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m17-timeout-${run.id}" }
+        consistently: { for: 8s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          length: { "$.entries[1].body.messages[2].content": 1 }
+
+  - id: s17-child-holds-stdout
+    name: a command whose background child keeps stdout open still returns, the child is stopped, and the model gets the output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 12; touch m17-held-${run.id}) & echo held-${run.id}" } } } }
+            - { anthropic: { text: "Held output returned for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Leave stdout open for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Held output returned for ${run.id}.\n" }
+          at_most: { $.duration_ms: 11000 }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m17-held-${run.id}" }
+        consistently: { for: 13s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          contains: { "$.entries[1].body.messages[2].content[0].content": "held-${run.id}" }
+
+  - id: s30-no-controlling-terminal
+    name: a command has no controlling terminal, so writing an escape sequence to /dev/tty and reading it both fail at once and nothing reaches any output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: "echo start-${run.id}; printf '\\033]52;c;Zm9v\\007' > /dev/tty; echo rc=$?; cat /dev/tty; echo cat=$?" }
+            - { anthropic: { text: "No terminal for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Write to the terminal for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No terminal for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["\e", "\a"] }
+          at_most: { $.duration_ms: 30000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s).*start-${run.id}\n.*rc=[1-9][0-9]*\n.*cat=[1-9][0-9]*\n.*' }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", Zm9v] }

@@ -2,3 +2,7 @@
 /CLAUDE.local.md
 /zest
 .env
+/_scratch/
+/evals/build/
+/evals/out/
+__pycache__/

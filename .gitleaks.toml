@@ -1,0 +1,16 @@
+title = "zest"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "anthropic-oauth-token"
+description = "Claude OAuth token from claude setup-token"
+regex = '''\b(sk-ant-oat01-[a-zA-Z0-9_\-]{93}AA)(?:[\x60'"\s;]|\\[nr]|$)'''
+keywords = ["sk-ant-oat01"]
+
+[[allowlists]]
+description = "the specs' dummy key, which names itself as not a secret"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''proctor-dummy-key-not-a-secret''']

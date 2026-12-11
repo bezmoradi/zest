@@ -1,0 +1,5 @@
+version: 1
+routes:
+  - id: latest
+    match: { method: GET, path: /repos/bezmoradi/zest/releases/latest }
+    respond: { status: 404, json: { message: Not Found, status: "404" } }

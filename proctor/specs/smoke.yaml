@@ -17,3 +17,69 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+  - id: smk-002-help-describes-zest
+    name: zest --help names both tools and every way a call can run without asking, lists the commands that exist and no undo, and sends nothing to the Anthropic API
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: help
+        do: zest.run
+        with: { command: help }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "through two tools: bash runs commands and edit changes files"
+              - "unless the allowlist, --accept-edits, --isolate or --yes lets it run without asking"
+              - "  config "
+              - "  key "
+              - "  sessions "
+              - "  version "
+          excludes: { $.stdout_text: [undo, eval-off] }
+      - id: no-model-call
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+  - id: smk-003-first-run-text
+    name: the first run in a new state folder prints CLI-06's security text, naming the allowlist and --yes as skipping review, and the second run doesn't print it again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer for ${run.id}." } }
+            - { anthropic: { text: "Second answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: first
+        do: zest.run
+        with: { command: print-home, args: ["First run for ${run.id}"], env: { ZEST_HOME: "${state}/s03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First answer for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox."
+              - "Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
+      - id: stamp
+        do: files.read
+        with: { root: state, path: "s03-${run.id}/first-run-notice-shown" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: second
+        do: zest.run
+        with: { command: print-home, args: ["Second run for ${run.id}"], env: { ZEST_HOME: "${state}/s03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second answer for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["not a sandbox"] }
+      - id: requests
+        do: anthropic.received
+        with: { where: { $.route: messages }, text_contains: "Second run for ${run.id}" }
+        expect: { equal: { $.count: 1 } }

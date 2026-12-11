@@ -5,15 +5,134 @@ allow:
   depOnAnyVendor: false
   deepScan: false
 
+vendors:
+  cobra:  { in: [github.com/spf13/cobra, github.com/spf13/cobra/**] }
+  ansi:   { in: [github.com/charmbracelet/x/ansi, github.com/charmbracelet/x/ansi/**] }
+  x-sys:  { in: golang.org/x/sys/** }
+  jsonschema: { in: [github.com/santhosh-tekuri/jsonschema/v6, github.com/santhosh-tekuri/jsonschema/v6/**] }
+  mvdan-sh:   { in: [mvdan.cc/sh/v3/syntax] }
+  go-toml:    { in: [github.com/pelletier/go-toml/v2, github.com/pelletier/go-toml/v2/**] }
+  udiff:      { in: github.com/aymanbagabas/go-udiff }
+  charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
+
 components:
-  contracts: { in: internal/core/contracts }
-  loggers:   { in: internal/adapters/loggers/** }
-  cmd:       { in: cmd/zest }
-  tools:     { in: tools/** }
+  contracts:             { in: internal/core/contracts }
+  conversation-domain:   { in: internal/core/conversation/domain }
+  conversation-ports:    { in: internal/core/conversation/ports }
+  execution-domain:      { in: internal/core/execution/domain }
+  execution-ports:       { in: internal/core/execution/ports }
+  permission-domain:     { in: internal/core/permission/domain }
+  permission-ports:      { in: internal/core/permission/ports }
+  permission-services:   { in: internal/core/permission/services/** }
+  agent-domain:          { in: internal/core/agent/domain }
+  agent-ports:           { in: internal/core/agent/ports }
+  agent-services:        { in: internal/core/agent/services/** }
+  keys-domain:           { in: internal/core/keys/domain }
+  keys-ports:            { in: internal/core/keys/ports }
+  keys-services:         { in: internal/core/keys/services/** }
+  session-domain:        { in: internal/core/session/domain }
+  session-ports:         { in: internal/core/session/ports }
+  session-services:      { in: internal/core/session/services/** }
+  releases-domain:       { in: internal/core/releases/domain }
+  releases-ports:        { in: internal/core/releases/ports }
+  releases-services:     { in: internal/core/releases/services/** }
+  instructions-domain:   { in: internal/core/instructions/domain }
+  instructions-ports:    { in: internal/core/instructions/ports }
+  instructions-services: { in: internal/core/instructions/services/** }
+  loggers:               { in: internal/adapters/loggers/** }
+  providers:             { in: internal/adapters/providers/** }
+  shells:                { in: internal/adapters/shells/** }
+  tools-adapters:        { in: internal/adapters/tools/** }
+  files:                 { in: internal/adapters/files/** }
+  sanitizers:            { in: internal/adapters/sanitizers/** }
+  keys:                  { in: internal/adapters/keys/** }
+  journals:              { in: internal/adapters/journals/** }
+  releases:              { in: internal/adapters/releases/** }
+  prompters:             { in: internal/adapters/prompters/** }
+  classifiers:           { in: internal/adapters/classifiers/** }
+  frontends:             { in: [internal/adapters/frontends/print/**, internal/adapters/frontends/jsonl/**] }
+  tui:                   { in: internal/adapters/frontends/tui/** }
+  instructions:          { in: internal/adapters/instructions/** }
+  configs:               { in: configs/** }
+  cmd:                   { in: cmd/zest }
+  proctor-tools:         { in: proctor/tools/** }
+  repo-tools:            { in: tools/** }
 
 deps:
+  conversation-ports:
+    mayDependOn: [conversation-domain]
+  execution-ports:
+    mayDependOn: [execution-domain]
+  permission-ports:
+    mayDependOn: [permission-domain]
+  permission-services:
+    mayDependOn: [permission-domain, permission-ports]
+  agent-domain:
+    mayDependOn: [conversation-domain, execution-domain, permission-domain]
+  agent-ports:
+    mayDependOn: [agent-domain, conversation-domain]
+  agent-services:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, conversation-ports, execution-domain, permission-domain, permission-ports, session-domain, session-ports]
+  keys-ports:
+    mayDependOn: [keys-domain]
+  keys-services:
+    mayDependOn: [keys-domain, keys-ports]
+  session-domain:
+    mayDependOn: [conversation-domain]
+  session-ports:
+    mayDependOn: [session-domain]
+  session-services:
+    mayDependOn: [session-domain, session-ports, execution-domain, execution-ports]
+  releases-ports:
+    mayDependOn: [releases-domain]
+  releases-services:
+    mayDependOn: [releases-domain, releases-ports]
+  instructions-ports:
+    mayDependOn: [instructions-domain]
+  instructions-services:
+    mayDependOn: [instructions-domain, instructions-ports]
+
   loggers:
     mayDependOn: [contracts]
+  providers:
+    mayDependOn: [conversation-domain, conversation-ports, keys-ports, contracts]
+  shells:
+    mayDependOn: [execution-domain, execution-ports, permission-domain, permission-ports]
+    canUse: [x-sys]
+  tools-adapters:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    canUse: [udiff]
+  files:
+    mayDependOn: [execution-domain, execution-ports]
+  sanitizers:
+    mayDependOn: [contracts]
+    canUse: [ansi]
+  keys:
+    mayDependOn: [keys-domain, keys-ports]
+  journals:
+    mayDependOn: [session-domain, session-ports, conversation-domain, instructions-domain]
+    canUse: [x-sys]
+  releases:
+    mayDependOn: [releases-domain, releases-ports]
+  prompters:
+    mayDependOn: [permission-domain, permission-ports, contracts]
+    canUse: [x-sys]
+  classifiers:
+    mayDependOn: [permission-domain, permission-ports]
+    canUse: [mvdan-sh]
+  configs:
+    mayDependOn: [permission-domain]
+    canUse: [go-toml]
+  frontends:
+    mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
+  tui:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, contracts]
+    canUse: [charm-ui, ansi]
+  instructions:
+    mayDependOn: [instructions-domain, instructions-ports]
+
   cmd:
-    mayDependOn: [contracts, loggers]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files]
     anyVendorDeps: true
+  proctor-tools:
+    canUse: [jsonschema]

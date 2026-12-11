@@ -1,0 +1,614 @@
+package jsonl
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	"github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+const (
+	typeHeader      = "header"
+	dispositionKept = "kept"
+	dispositionDrop = "discarded"
+)
+
+var stopKinds = map[conversation.StopKind]string{
+	conversation.StopFinished:         "finished",
+	conversation.StopToolUse:          "tool_use",
+	conversation.StopOutputLimit:      "output_limit",
+	conversation.StopContextLimit:     "context_limit",
+	conversation.StopRefused:          "refused",
+	conversation.StopUnexpected:       "unexpected",
+	conversation.StopCompacted:        "compacted",
+	conversation.StopCompactionFailed: "compaction_failed",
+}
+
+var blockKinds = map[conversation.BlockKind]string{
+	conversation.BlockText:       "text",
+	conversation.BlockToolCall:   "tool_call",
+	conversation.BlockToolResult: "tool_result",
+	conversation.BlockOpaque:     "opaque",
+}
+
+var nativeHints = map[conversation.NativeHint]string{
+	conversation.NativeShell:      "shell",
+	conversation.NativeTextEditor: "text_editor",
+}
+
+var recordTypes = map[domain.RecordType]bool{
+	domain.RecordUserMessage: true, domain.RecordAssistantMessage: true, domain.RecordToolRequested: true,
+	domain.RecordToolRejected: true, domain.RecordApprovalResolved: true, domain.RecordToolStarted: true,
+	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
+	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
+	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
+	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
+	domain.RecordPolicyChanged: true,
+	domain.RecordModelChanged:  true,
+}
+
+var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
+
+var callStates = map[domain.CallState]bool{
+	domain.StateNone: true, domain.StateToolRequested: true, domain.StateApprovalResolved: true,
+	domain.StateToolStarted: true, domain.StateToolLaunched: true, domain.StateEditWriting: true,
+}
+
+var resultStatuses = map[domain.ResultStatus]bool{
+	domain.ResultCompleted: true, domain.ResultRejected: true, domain.ResultFailed: true, domain.ResultTimedOut: true,
+	domain.ResultCancelled: true, domain.ResultNotRun: true, domain.ResultOutcomeUnknown: true,
+}
+
+func reverse[K comparable](m map[K]string) map[string]K {
+	out := make(map[string]K, len(m))
+	for k, v := range m {
+		out[v] = k
+	}
+	return out
+}
+
+var (
+	stopKindsByName  = reverse(stopKinds)
+	blockKindsByName = reverse(blockKinds)
+	nativeByName     = reverse(nativeHints)
+)
+
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+func parseTime(field, s string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%s %q is not an RFC 3339 time", field, s)
+	}
+	return t, nil
+}
+
+func encodeLine(v any) ([]byte, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return append(escapeNonASCII(data), '\n'), nil
+}
+
+func escapeNonASCII(data []byte) []byte {
+	var b strings.Builder
+	b.Grow(len(data))
+	const hex = "0123456789abcdef"
+	unit := func(u rune) {
+		b.WriteString(`\u`)
+		b.WriteByte(hex[(u>>12)&0xf])
+		b.WriteByte(hex[(u>>8)&0xf])
+		b.WriteByte(hex[(u>>4)&0xf])
+		b.WriteByte(hex[u&0xf])
+	}
+	for len(data) > 0 {
+		r, size := utf8.DecodeRune(data)
+		switch {
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0xffff):
+			unit(r)
+		case r > 0xffff:
+			r -= 0x10000
+			unit(0xd800 + (r>>10)&0x3ff)
+			unit(0xdc00 + r&0x3ff)
+		default:
+			b.WriteByte(data[0])
+		}
+		data = data[size:]
+	}
+	return []byte(b.String())
+}
+
+func decodeStrict(line []byte, v any) error {
+	return json.Unmarshal(line, v, json.RejectUnknownMembers(true))
+}
+
+func encodeHeader(h domain.Header) ([]byte, error) {
+	runner := h.ShellRunner
+	if runner == "" {
+		runner = domain.RunnerLocal
+	}
+	if !domain.ValidRunner(runner) {
+		return nil, fmt.Errorf("the header names an unknown shell runner %q", runner)
+	}
+	w := wireHeader{
+		SchemaVersion: domain.SchemaVersion,
+		Type:          typeHeader,
+		SessionID:     h.SessionID,
+		Created:       formatTime(h.Created),
+		Root:          h.Root,
+		Model:         h.Model,
+		Provider:      h.Provider,
+		ShellPath:     h.ShellPath,
+		ShellVersion:  h.ShellVersion,
+		ShellRunner:   runner,
+		ZestVersion:   h.ZestVersion,
+		System:        h.System,
+		Tools:         []wireTool{},
+	}
+	if len(h.EvalOff) > 0 {
+		w.EvalOff = h.EvalOff
+	}
+	for _, t := range h.Tools {
+		if !utf8.Valid(t.InputSchema) {
+			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
+		}
+		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native]})
+	}
+	return encodeLine(w)
+}
+
+func decodeHeader(line []byte) (domain.Header, error) {
+	var env wireEnvelope
+	if err := json.Unmarshal(line, &env); err != nil {
+		return domain.Header{}, fmt.Errorf("the header is not valid JSON: %w", err)
+	}
+	if env.Type != typeHeader {
+		return domain.Header{}, fmt.Errorf("the first line is a %q record, not the header", env.Type)
+	}
+	if env.SchemaVersion > domain.SchemaVersion {
+		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d)", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
+	}
+	if env.SchemaVersion < 1 {
+		return domain.Header{}, fmt.Errorf("the header has schema version %d", env.SchemaVersion)
+	}
+	var w wireHeader
+	if err := decodeStrict(line, &w); err != nil {
+		return domain.Header{}, fmt.Errorf("the header is not valid: %w", err)
+	}
+	created, err := parseTime("created", w.Created)
+	if err != nil {
+		return domain.Header{}, err
+	}
+	if w.SessionID == "" || w.Root == "" || w.Model == "" || w.Provider == "" {
+		return domain.Header{}, errors.New("the header lacks its session ID, root, model or provider")
+	}
+	runner := w.ShellRunner
+	if runner == "" {
+		runner = domain.RunnerLocal
+	}
+	if !domain.ValidRunner(runner) {
+		return domain.Header{}, fmt.Errorf("the header names an unknown shell runner %q", w.ShellRunner)
+	}
+	h := domain.Header{
+		SchemaVersion: w.SchemaVersion,
+		SessionID:     w.SessionID,
+		Created:       created,
+		Root:          w.Root,
+		Model:         w.Model,
+		Provider:      w.Provider,
+		ShellPath:     w.ShellPath,
+		ShellVersion:  w.ShellVersion,
+		ShellRunner:   runner,
+		ZestVersion:   w.ZestVersion,
+		System:        w.System,
+		EvalOff:       w.EvalOff,
+	}
+	for _, t := range w.Tools {
+		native, ok := nativeByName[t.Native]
+		if t.Native != "" && !ok {
+			return domain.Header{}, fmt.Errorf("tool %q has an unknown native hint %q", t.Name, t.Native)
+		}
+		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
+			return domain.Header{}, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
+		}
+		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native})
+	}
+	return h, nil
+}
+
+func encodeEntry(e domain.Entry) ([]byte, error) {
+	w := wireEntry{Seq: e.Seq, ID: e.ID, ParentID: e.ParentID, Time: formatTime(e.Time), Type: string(e.Type), RunID: e.RunID}
+	switch e.Type {
+	case domain.RecordUserMessage:
+		text := e.Text
+		w.Text = &text
+	case domain.RecordAssistantMessage, domain.RecordCompaction:
+		if err := encodeAssistant(&w, e.Assistant); err != nil {
+			return nil, err
+		}
+	case domain.RecordToolRequested:
+		w.CallID, w.Tool = e.CallID, e.Tool
+		w.Action = encodeAction(e.Action)
+	case domain.RecordApprovalResolved:
+		allowed := e.Approval.Allowed
+		w.CallID, w.Allowed, w.Source, w.Detail = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail
+	case domain.RecordToolStarted:
+		w.CallID = e.CallID
+	case domain.RecordToolLaunched:
+		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
+	case domain.RecordEditWriting:
+		before := e.Hashes.Before
+		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
+	case domain.RecordEditModeChanged:
+		on := e.AcceptEdits
+		w.AcceptEdits = &on
+	case domain.RecordModelChanged:
+		w.Model = e.Model
+	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
+		w.CallID, w.Result = e.CallID, encodeResult(e.Result)
+	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
+		code := e.End.ExitCode
+		w.Reason, w.Limit, w.ExitCode, w.Message = e.End.Reason, e.End.Limit, &code, e.End.Message
+	case domain.RecordRecovery:
+		encodeRecovery(&w, e)
+	case domain.RecordConfigSnapshot:
+		for _, s := range e.Config {
+			w.Config = append(w.Config, wireSetting{Name: s.Name, Value: s.Value})
+		}
+	case domain.RecordPolicyChanged:
+		encodePolicy(&w, e.Policy)
+	default:
+		return nil, fmt.Errorf("unknown record type %q", e.Type)
+	}
+	return encodeLine(w)
+}
+
+func encodeAction(a domain.Action) *wireAction {
+	w := &wireAction{Kind: a.Kind, Command: a.Command}
+	if a.Kind == domain.ActionEdit {
+		oldText, newText := a.OldText, a.NewText
+		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
+	}
+	return w
+}
+
+func decodeAction(w *wireAction, tool string) (domain.Action, error) {
+	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Path: w.Path, Location: w.Location, Create: w.Create}
+	if w.Kind != domain.ActionEdit {
+		return a, nil
+	}
+	if w.Path == "" || w.Location == "" || w.OldText == nil || w.NewText == nil {
+		return domain.Action{}, errors.New("an edit action without its path, location, old_text or new_text")
+	}
+	a.OldText, a.NewText = *w.OldText, *w.NewText
+	return a, nil
+}
+
+func encodeAssistant(w *wireEntry, a domain.Assistant) error {
+	w.Blocks = []wireBlock{}
+	for _, b := range a.Message.Blocks {
+		kind, ok := blockKinds[b.Kind]
+		if !ok {
+			return fmt.Errorf("unknown block kind %d", b.Kind)
+		}
+		wb := wireBlock{Kind: kind, Text: b.Text, Provider: b.Provider.Provider}
+		switch b.Kind {
+		case conversation.BlockToolCall:
+			wb.CallID, wb.Name = b.ToolCall.ID, b.ToolCall.Name
+			if utf8.Valid(b.ToolCall.Input) {
+				wb.Input = string(b.ToolCall.Input)
+			} else {
+				wb.InputBase64 = b.ToolCall.Input
+			}
+		case conversation.BlockToolResult:
+			wb.CallID, wb.CallResult, wb.IsError = b.ToolResult.CallID, b.ToolResult.Content, b.ToolResult.IsError
+		}
+		if utf8.Valid(b.Provider.Raw) {
+			wb.Raw = string(b.Provider.Raw)
+		} else {
+			wb.RawBase64 = b.Provider.Raw
+		}
+		w.Blocks = append(w.Blocks, wb)
+	}
+	kind, ok := stopKinds[a.Stop.Kind]
+	if !ok {
+		return fmt.Errorf("unknown stop kind %d", a.Stop.Kind)
+	}
+	w.Stop = &wireStop{Kind: kind, Raw: a.Stop.Raw, Detail: a.Stop.Detail}
+	u := a.Usage
+	w.Usage = &wireUsage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+	}
+	w.Disposition = dispositionKept
+	if !a.Kept {
+		w.Disposition, w.Reason = dispositionDrop, string(a.Discard)
+	}
+	return nil
+}
+
+func encodeResult(r domain.Result) *wireResult {
+	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError}
+	if r.HasExitCode {
+		code := r.ExitCode
+		w.ExitCode = &code
+	}
+	return w
+}
+
+func encodeRecovery(w *wireEntry, e domain.Entry) {
+	r := e.Recovery
+	pending := r.Pending
+	w.CallID, w.State, w.Pending = e.CallID, string(r.State), &pending
+	if r.Launch.PGID != 0 {
+		w.PGID, w.StartTime = r.Launch.PGID, formatTime(r.Launch.StartTime)
+	}
+	w.Identity, w.DecidedBy, w.Choice = r.Identity, r.DecidedBy, string(r.Choice)
+	if !r.Pending {
+		w.Result = encodeResult(r.Result)
+	}
+}
+
+func decodeEntry(line []byte) (domain.Entry, error) {
+	var w wireEntry
+	if err := decodeStrict(line, &w); err != nil {
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+	}
+	t, err := parseTime("time", w.Time)
+	if err != nil {
+		return domain.Entry{}, err
+	}
+	e := domain.Entry{Seq: w.Seq, ID: w.ID, ParentID: w.ParentID, Time: t, RunID: w.RunID, Type: domain.RecordType(w.Type)}
+	if !recordTypes[e.Type] {
+		return domain.Entry{}, fmt.Errorf("unknown record type %q", w.Type)
+	}
+	if e.ID == "" {
+		return domain.Entry{}, errors.New("the record has no id")
+	}
+	if needsCall(e.Type) && w.CallID == "" {
+		return domain.Entry{}, fmt.Errorf("a %s record without a call_id", e.Type)
+	}
+	e.CallID = w.CallID
+	switch e.Type {
+	case domain.RecordUserMessage:
+		if w.Text == nil {
+			return domain.Entry{}, errors.New("a user_message record without text")
+		}
+		e.Text = *w.Text
+	case domain.RecordAssistantMessage, domain.RecordCompaction:
+		a, err := decodeAssistant(w)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Assistant = a
+	case domain.RecordToolRequested:
+		if w.Action == nil || w.Action.Kind == "" || w.Tool == "" {
+			return domain.Entry{}, errors.New("a tool_requested record without its tool or action")
+		}
+		e.Tool = w.Tool
+		a, err := decodeAction(w.Action, w.Tool)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Action = a
+	case domain.RecordApprovalResolved:
+		if w.Allowed == nil || w.Source == "" {
+			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")
+		}
+		e.Approval = domain.Approval{Allowed: *w.Allowed, Source: w.Source, Detail: w.Detail}
+	case domain.RecordToolLaunched:
+		launch, err := decodeLaunch(w)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Launch = launch
+	case domain.RecordEditWriting:
+		if w.Before == nil || w.After == "" {
+			return domain.Entry{}, errors.New("an edit_writing record without its before_sha256 or after_sha256")
+		}
+		e.Hashes = domain.EditHashes{Before: *w.Before, After: w.After}
+	case domain.RecordEditModeChanged:
+		if w.AcceptEdits == nil {
+			return domain.Entry{}, errors.New("an edit_mode_changed record without accept_edits")
+		}
+		e.AcceptEdits = *w.AcceptEdits
+	case domain.RecordModelChanged:
+		if w.Model == "" {
+			return domain.Entry{}, errors.New("a model_changed record without model")
+		}
+		e.Model = w.Model
+	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
+		r, err := decodeResult(w.Result)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Result = r
+	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
+		if w.Reason == "" || w.ExitCode == nil {
+			return domain.Entry{}, fmt.Errorf("a %s record without its reason or exit code", e.Type)
+		}
+		e.End = domain.RunEnd{Reason: w.Reason, Limit: w.Limit, ExitCode: *w.ExitCode, Message: w.Message}
+	case domain.RecordRecovery:
+		r, err := decodeRecovery(w)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Recovery = r
+	case domain.RecordConfigSnapshot:
+		for _, s := range w.Config {
+			e.Config = append(e.Config, domain.Setting{Name: s.Name, Value: s.Value})
+		}
+	case domain.RecordPolicyChanged:
+		p, err := decodePolicy(w)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Policy = p
+	}
+	return e, nil
+}
+
+func encodePolicy(w *wireEntry, p domain.Policy) {
+	allow := make([]wireAllow, 0, len(p.Allowlist))
+	for _, a := range p.Allowlist {
+		allow = append(allow, wireAllow{Words: a.Words, Prefix: a.Prefix})
+	}
+	accept, yes := p.AcceptEdits, p.Yes
+	w.Trigger, w.Allow, w.AcceptEdits, w.Yes = p.Trigger, &allow, &accept, &yes
+	if len(p.Added.Words) > 0 {
+		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
+	}
+}
+
+func decodePolicy(w wireEntry) (domain.Policy, error) {
+	if !policyTriggers[w.Trigger] {
+		return domain.Policy{}, fmt.Errorf("a policy_changed record with an unknown trigger %q", w.Trigger)
+	}
+	if w.Allow == nil || w.AcceptEdits == nil || w.Yes == nil {
+		return domain.Policy{}, errors.New("a policy_changed record without allow, accept_edits or yes")
+	}
+	if (w.Added != nil) != (w.Trigger == "always_allow") {
+		return domain.Policy{}, errors.New("a policy_changed record has added only when its trigger is always_allow, and always then")
+	}
+	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}}
+	for _, a := range *w.Allow {
+		if len(a.Words) == 0 {
+			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")
+		}
+		p.Allowlist = append(p.Allowlist, domain.AllowEntry{Words: a.Words, Prefix: a.Prefix})
+	}
+	if w.Added != nil {
+		if len(w.Added.Words) == 0 {
+			return domain.Policy{}, errors.New("a policy_changed record whose added entry has no words")
+		}
+		p.Added = domain.AllowEntry{Words: w.Added.Words, Prefix: w.Added.Prefix}
+	}
+	return p, nil
+}
+
+func needsCall(t domain.RecordType) bool {
+	switch t {
+	case domain.RecordToolRequested, domain.RecordToolRejected, domain.RecordApprovalResolved, domain.RecordToolStarted,
+		domain.RecordToolLaunched, domain.RecordEditWriting, domain.RecordToolCompleted, domain.RecordNotRun, domain.RecordRecovery:
+		return true
+	}
+	return false
+}
+
+func decodeAssistant(w wireEntry) (domain.Assistant, error) {
+	if w.Stop == nil {
+		return domain.Assistant{}, errors.New("an assistant_message record without its stop reason")
+	}
+	stop, ok := stopKindsByName[w.Stop.Kind]
+	if !ok {
+		return domain.Assistant{}, fmt.Errorf("unknown stop kind %q", w.Stop.Kind)
+	}
+	a := domain.Assistant{Stop: conversation.StopReason{Kind: stop, Raw: w.Stop.Raw, Detail: w.Stop.Detail}}
+	switch w.Disposition {
+	case dispositionKept:
+		a.Kept = true
+	case dispositionDrop:
+		a.Discard = domain.DiscardReason(w.Reason)
+	default:
+		return domain.Assistant{}, fmt.Errorf("unknown disposition %q", w.Disposition)
+	}
+	if u := w.Usage; u != nil {
+		a.Usage = conversation.Usage{
+			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+			CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		}
+	}
+	a.Message.Role = conversation.RoleAssistant
+	for _, wb := range w.Blocks {
+		kind, ok := blockKindsByName[wb.Kind]
+		if !ok {
+			return domain.Assistant{}, fmt.Errorf("unknown block kind %q", wb.Kind)
+		}
+		b := conversation.Block{Kind: kind, Text: wb.Text, Provider: conversation.ProviderData{Provider: wb.Provider}}
+		switch {
+		case wb.Raw != "":
+			b.Provider.Raw = []byte(wb.Raw)
+		case len(wb.RawBase64) > 0:
+			b.Provider.Raw = wb.RawBase64
+		}
+		switch kind {
+		case conversation.BlockToolCall:
+			if wb.CallID == "" || wb.Name == "" {
+				return domain.Assistant{}, errors.New("a tool_call block without its call_id or name")
+			}
+			input := []byte(wb.Input)
+			if len(wb.InputBase64) > 0 {
+				input = wb.InputBase64
+			}
+			b.ToolCall = conversation.ToolCall{ID: wb.CallID, Name: wb.Name, Input: input}
+		case conversation.BlockToolResult:
+			b.ToolResult = conversation.ToolResult{CallID: wb.CallID, Content: wb.CallResult, IsError: wb.IsError}
+		}
+		a.Message.Blocks = append(a.Message.Blocks, b)
+	}
+	return a, nil
+}
+
+func decodeLaunch(w wireEntry) (domain.Launch, error) {
+	if w.PGID <= 1 {
+		return domain.Launch{}, fmt.Errorf("process group %d is not valid", w.PGID)
+	}
+	start, err := parseTime("start_time", w.StartTime)
+	if err != nil {
+		return domain.Launch{}, err
+	}
+	return domain.Launch{PGID: w.PGID, StartTime: start}, nil
+}
+
+func decodeResult(w *wireResult) (domain.Result, error) {
+	if w == nil {
+		return domain.Result{}, errors.New("the record has no result")
+	}
+	status := domain.ResultStatus(w.Status)
+	if !resultStatuses[status] {
+		return domain.Result{}, fmt.Errorf("unknown result status %q", w.Status)
+	}
+	r := domain.Result{Status: status, NotRun: w.NotRunReason, Truncated: w.Truncated, Content: w.Content, IsError: w.IsError}
+	if w.ExitCode != nil {
+		r.ExitCode, r.HasExitCode = *w.ExitCode, true
+	}
+	return r, nil
+}
+
+func decodeRecovery(w wireEntry) (domain.Recovery, error) {
+	state := domain.CallState(w.State)
+	if !callStates[state] || w.Pending == nil {
+		return domain.Recovery{}, errors.New("a recovery record without a known state or pending flag")
+	}
+	r := domain.Recovery{State: state, Pending: *w.Pending, Identity: w.Identity, DecidedBy: w.DecidedBy, Choice: domain.RecoveryChoice(w.Choice)}
+	if w.PGID != 0 {
+		launch, err := decodeLaunch(w)
+		if err != nil {
+			return domain.Recovery{}, err
+		}
+		r.Launch = launch
+	}
+	if r.Pending {
+		if w.Result != nil {
+			return domain.Recovery{}, errors.New("a pending recovery record with a result")
+		}
+		return r, nil
+	}
+	result, err := decodeResult(w.Result)
+	if err != nil {
+		return domain.Recovery{}, err
+	}
+	r.Result = result
+	return r, nil
+}

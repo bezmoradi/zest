@@ -1,3 +1,83 @@
 specifications:
   - id: smoke
     path: specs/smoke.yaml
+  - id: print
+    path: specs/print.yaml
+  - id: tools
+    path: specs/tools.yaml
+  - id: decoding
+    path: specs/decoding.yaml
+  - id: stops
+    path: specs/stops.yaml
+  - id: streams
+    path: specs/streams.yaml
+  - id: errors
+    path: specs/errors.yaml
+  - id: processes
+    path: specs/processes.yaml
+  - id: sanitizing
+    path: specs/sanitizing.yaml
+  - id: jsonl
+    path: specs/jsonl.yaml
+  - id: limits
+    path: specs/limits.yaml
+  - id: hostile
+    path: specs/hostile.yaml
+  - id: ui
+    path: specs/ui.yaml
+  - id: sessions
+    path: specs/sessions.yaml
+  - id: recovery
+    path: specs/recovery.yaml
+  - id: ui-sessions
+    path: specs/ui-sessions.yaml
+  - id: edit
+    path: specs/edit.yaml
+  - id: allowlist
+    path: specs/allowlist.yaml
+  - id: keys
+    path: specs/keys.yaml
+  - id: release
+    path: specs/release.yaml
+  - id: agentsmd
+    path: specs/agentsmd.yaml
+  - id: m3-resume
+    path: specs/m3-resume.yaml
+  - id: eval-off
+    path: specs/eval-off.yaml
+  - id: compaction
+    path: specs/compaction.yaml
+  - id: compaction-auto-on-demand
+    path: specs/compaction-auto-on-demand.yaml
+  - id: retry
+    path: specs/retry.yaml
+  - id: themes
+    path: specs/themes.yaml
+  - id: reload
+    path: specs/reload.yaml
+  - id: config
+    path: specs/config.yaml
+  - id: release-config
+    path: specs/release-config.yaml
+  - id: reload-limits
+    path: specs/reload-limits.yaml
+  - id: sessions-hardening
+    path: specs/sessions-hardening.yaml
+  - id: cli-hardening
+    path: specs/cli-hardening.yaml
+  - id: approval-hardening
+    path: specs/approval-hardening.yaml
+  - id: provider-config
+    path: specs/provider-config.yaml
+  - id: session-service
+    path: specs/session-service.yaml
+  - id: approval-effects
+    path: specs/approval-effects.yaml
+  - id: small-decisions
+    path: specs/small-decisions.yaml
+  - id: policy-changed
+    path: specs/policy-changed.yaml
+  - id: batch-approval
+    path: specs/batch-approval.yaml
+  - id: model-switch
+    path: specs/model-switch.yaml

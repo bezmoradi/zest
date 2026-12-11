@@ -1,0 +1,69 @@
+package domain
+
+type Limits struct {
+	MaxTurns           int
+	MaxToolCalls       int
+	MaxRunCostMicroUSD int64
+}
+
+type EndReason int
+
+const (
+	EndFinished EndReason = iota + 1
+	EndLimit
+	EndOutputLimit
+	EndRefused
+	EndContextLimit
+	EndResponseInterrupted
+	EndUnexpectedStop
+	EndError
+	EndCancelled
+	EndCompactionFailed
+)
+
+type LimitKind string
+
+const (
+	LimitNone      LimitKind = ""
+	LimitTurns     LimitKind = "max_turns"
+	LimitToolCalls LimitKind = "max_tool_calls"
+	LimitCost      LimitKind = "max_run_cost_usd"
+)
+
+const (
+	ExitSuccess     = 0
+	ExitError       = 1
+	ExitUsage       = 2
+	ExitNoApproval  = 3
+	ExitLimit       = 4
+	ExitCannotGoOn  = 5
+	ExitInterrupted = 130
+)
+
+type RunEnd struct {
+	Reason           EndReason
+	Limit            LimitKind
+	Message          string
+	NoChannelDenials int
+	ExitCode         int
+}
+
+var endReasonNames = map[EndReason]string{
+	EndFinished:            "finished",
+	EndLimit:               "limit",
+	EndOutputLimit:         "output_limit",
+	EndRefused:             "refused",
+	EndContextLimit:        "context_limit",
+	EndResponseInterrupted: "response_interrupted",
+	EndUnexpectedStop:      "unexpected_stop",
+	EndError:               "error",
+	EndCancelled:           "cancelled",
+	EndCompactionFailed:    "compaction_failed",
+}
+
+func (r EndReason) String() string {
+	if name, ok := endReasonNames[r]; ok {
+		return name
+	}
+	return "unknown"
+}

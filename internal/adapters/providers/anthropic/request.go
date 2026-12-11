@@ -1,0 +1,220 @@
+package anthropic
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const providerName = "anthropic"
+
+type cacheControl struct {
+	Type string `json:"type"`
+}
+
+var ephemeral = cacheControl{Type: "ephemeral"}
+
+type systemBlock struct {
+	Type         string       `json:"type"`
+	Text         string       `json:"text"`
+	CacheControl cacheControl `json:"cache_control"`
+}
+
+type apiTool struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitzero"`
+	InputSchema jsontext.Value `json:"input_schema"`
+}
+
+type blockBinding struct {
+	PrefixMismatchBehavior string `json:"prefix_mismatch_behavior"`
+}
+
+type thinkingConfig struct {
+	Type         string       `json:"type"`
+	BlockBinding blockBinding `json:"block_binding"`
+}
+
+type outputConfig struct {
+	Effort string `json:"effort"`
+}
+
+type apiMessage struct {
+	Role    string           `json:"role"`
+	Content []jsontext.Value `json:"content"`
+}
+
+type compactTrigger struct {
+	Type  string `json:"type"`
+	Value int    `json:"value"`
+}
+
+type compactEdit struct {
+	Type                 string         `json:"type"`
+	Trigger              compactTrigger `json:"trigger"`
+	PauseAfterCompaction bool           `json:"pause_after_compaction"`
+	Instructions         string         `json:"instructions"`
+}
+
+type contextManagement struct {
+	Edits []compactEdit `json:"edits"`
+}
+
+type compactionParam struct {
+	Type         string `json:"type"`
+	Instructions string `json:"instructions"`
+}
+
+type apiRequest struct {
+	Model             string             `json:"model"`
+	MaxTokens         int                `json:"max_tokens"`
+	Stream            bool               `json:"stream"`
+	CacheControl      cacheControl       `json:"cache_control"`
+	System            []systemBlock      `json:"system,omitzero"`
+	Tools             []apiTool          `json:"tools,omitzero"`
+	Thinking          thinkingConfig     `json:"thinking"`
+	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
+	ContextManagement *contextManagement `json:"context_management,omitzero"`
+	Compaction        *compactionParam   `json:"compaction,omitzero"`
+	Messages          []apiMessage       `json:"messages"`
+}
+
+type bodyOptions struct {
+	effort    string
+	compactAt int
+	autoEdit  bool
+	summarize bool
+}
+
+type textBlock struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type toolUseBlock struct {
+	Type  string         `json:"type"`
+	ID    string         `json:"id"`
+	Name  string         `json:"name"`
+	Input jsontext.Value `json:"input"`
+}
+
+type toolResultBlock struct {
+	Type      string `json:"type"`
+	ToolUseID string `json:"tool_use_id"`
+	Content   string `json:"content"`
+	IsError   bool   `json:"is_error,omitzero"`
+}
+
+var wireOptions = json.JoinOptions(jsontext.PreserveRawStrings(true))
+
+func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
+	if req.Model == "" {
+		return nil, errors.New("no model given")
+	}
+	if req.MaxOutputTokens <= 0 {
+		return nil, errors.New("the output token limit must be positive")
+	}
+	body := apiRequest{
+		Model:        req.Model,
+		MaxTokens:    req.MaxOutputTokens,
+		Stream:       true,
+		CacheControl: ephemeral,
+		Thinking: thinkingConfig{
+			Type:         "adaptive",
+			BlockBinding: blockBinding{PrefixMismatchBehavior: "error"},
+		},
+	}
+	if req.System != "" {
+		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: ephemeral}}
+	}
+	if opts.effort != "" {
+		body.OutputConfig = &outputConfig{Effort: opts.effort}
+	}
+	switch {
+	case opts.summarize:
+		body.Compaction = &compactionParam{Type: "summarize", Instructions: compactInstructions}
+	case opts.autoEdit:
+		body.ContextManagement = &contextManagement{Edits: []compactEdit{{
+			Type:         "compact_20260112",
+			Trigger:      compactTrigger{Type: "input_tokens", Value: opts.compactAt},
+			Instructions: compactInstructions,
+		}}}
+	}
+	for _, spec := range req.Tools {
+		schema := jsontext.Value(spec.InputSchema)
+		if !schema.IsValid() || schema.Kind() != '{' {
+			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
+		}
+		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
+	}
+	for i, m := range view(req.Messages) {
+		msg, err := wireMessage(m)
+		if err != nil {
+			return nil, fmt.Errorf("message %d: %w", i, err)
+		}
+		body.Messages = append(body.Messages, msg)
+	}
+	out, err := json.Marshal(body, wireOptions)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the request: %w", err)
+	}
+	return out, nil
+}
+
+func wireMessage(m domain.Message) (apiMessage, error) {
+	var msg apiMessage
+	switch m.Role {
+	case domain.RoleUser:
+		msg.Role = "user"
+	case domain.RoleAssistant:
+		msg.Role = "assistant"
+	default:
+		return msg, fmt.Errorf("unknown role %d", int(m.Role))
+	}
+	for i, b := range m.Blocks {
+		v, err := wireBlock(b)
+		if err != nil {
+			return msg, fmt.Errorf("block %d: %w", i, err)
+		}
+		msg.Content = append(msg.Content, v)
+	}
+	return msg, nil
+}
+
+func wireBlock(b domain.Block) (jsontext.Value, error) {
+	if b.Provider.Provider == providerName && len(b.Provider.Raw) > 0 {
+		raw := jsontext.Value(b.Provider.Raw)
+		if !raw.IsValid() || raw.Kind() != '{' {
+			return nil, errors.New("the stored provider block is not a JSON object")
+		}
+		return raw, nil
+	}
+	var v any
+	switch b.Kind {
+	case domain.BlockText:
+		v = textBlock{Type: "text", Text: b.Text}
+	case domain.BlockToolCall:
+		input := jsontext.Value(b.ToolCall.Input)
+		if len(input) == 0 {
+			input = jsontext.Value("{}")
+		}
+		if !input.IsValid() {
+			return nil, fmt.Errorf("tool call %q: the input is not valid JSON", b.ToolCall.ID)
+		}
+		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: input}
+	case domain.BlockToolResult:
+		v = toolResultBlock{Type: "tool_result", ToolUseID: b.ToolResult.CallID, Content: b.ToolResult.Content, IsError: b.ToolResult.IsError}
+	case domain.BlockOpaque:
+		return nil, fmt.Errorf("an opaque block from provider %q can't be sent to %s", b.Provider.Provider, providerName)
+	default:
+		return nil, fmt.Errorf("unknown block kind %d", int(b.Kind))
+	}
+	out, err := json.Marshal(v, wireOptions)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

@@ -1,0 +1,221 @@
+tables:
+  - id: s10-broken-streams
+    name: a stream that breaks after its tool block closed but before message_stop runs nothing, is sent once more in --print mode with no trace of the broken reply, and ends the run as interrupted
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m10-${row.marker}-${run.id}" } } }
+                  - { text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty" }
+                stream: "${row.fault}"
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m10-${row.marker}-${run.id}" } } }
+                  - { text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty" }
+                stream: "${row.fault}"
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Break the stream with ${row.marker} for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": response_interrupted
+            "$.stdout_json.records[-1].exit_code": 1
+          none: { $.stdout_json.types: [action_requested, decision, action_result] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m10-${row.marker}-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Break the stream with ${row.marker} for ${run.id}"
+          length: { "$.entries[0].body.messages": 1, "$.entries[1].body.messages": 1 }
+    columns: [case, marker, fault]
+    rows:
+      - [s10-error-event, error, { stop_after: 14, error: { type: overloaded_error, message: Overloaded } }]
+      - [s10-dropped-connection, drop, { stop_after: 14, drop: true }]
+      - [s10-eof-before-message-stop, eof, { stop_after: 14 }]
+
+scenarios:
+  - id: s10-resend-recovers
+    name: in --print mode a stream broken after its tool block is sent once more, and the resent request's answer finishes the run with no tool run
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m10-resend-${run.id}" } } }
+                  - { text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty" }
+                stream: { stop_after: 14, error: { type: overloaded_error, message: Overloaded } }
+            - { anthropic: { text: "Recovered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Recover the stream for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Recovered for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m10-resend-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Recover the stream for ${run.id}"
+          length: { "$.entries[1].body.messages": 1 }
+
+  - id: prv03-unknown-delta
+    name: an unknown delta type inside a tool block makes the reply malformed, so nothing runs and the run ends with exit code 1
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_prv03d","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_hand_prv03d","name":"bash","input":{}}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"touch m03-delta-${run.id}\"}"}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"future_delta","value":"part of the input zest can't read"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Send an unknown delta for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 1
+          matches: { "$.stdout_json.records[-1].reason": "error|response_interrupted" }
+          none: { $.stdout_json.types: [action_requested, decision, action_result] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m03-delta-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: prv03-unknown-event
+    name: an event type the API adds later is ignored and the reply around it is used
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_prv03e","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: future_event
+                data: {"type":"future_event","detail":"an event zest must ignore"}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Unknown event ignored for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Send an unknown event for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Unknown event ignored for ${run.id}.\n" }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: prv11-silence
+    name: a stream silent for 90 seconds is treated as a dropped connection and sent once more, whose answer finishes the run
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Words that arrive too late.", stream: { pause: 95s } } }
+            - { anthropic: { text: "After the silence for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes-slow, args: ["Wait through the silence for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "After the silence for ${run.id}.\n" }
+          at_least: { $.duration_ms: 90000 }
+          at_most: { $.duration_ms: 150000 }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Wait through the silence for ${run.id}"
+          length: { "$.entries[1].body.messages": 1 }

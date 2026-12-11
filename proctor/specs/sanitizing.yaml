@@ -1,0 +1,79 @@
+scenarios:
+  - id: s18-print-output
+    name: escape sequences in command output and in assistant text reach neither stdout, stderr nor the model, and C1 and bidirectional characters show as visible escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''out-%s \033[31mRED\033[0m \033]52;c;Zm9v\007 \302\233c1 \342\200\256bidi\n'' ${run.id}' }
+            - { anthropic: { text: "Clean-${run.id} \e[31mred\e[0m \e]52;c;Zm9v\a \x9bc1 \u202ebidi end." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Print hostile bytes for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Clean-${run.id} ", red, '\u009bc1', '\u202ebidi end.'] }
+          excludes:
+            $.stdout_text: ["\e", "\a", "\x9b", "\u202e", Zm9v]
+            $.stderr_text: ["\e", "\a", "\x9b", "\u202e"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: model-saw-clean-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["out-${run.id} ", RED, '\u009bc1', '\u202ebidi'] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", "\x9b", "\u202e", Zm9v] }
+
+  - id: s18-jsonl-output
+    name: the same bytes leave every JSONL record valid and free of escape sequences, with C1 and bidirectional characters as visible escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''out-%s \033[31mRED\033[0m \033]52;c;Zm9v\007 \302\233c1 \342\200\256bidi\n'' ${run.id}' }
+            - { anthropic: { text: "Clean-${run.id} \e[31mred\e[0m \e]52;c;Zm9v\a \x9bc1 \u202ebidi end." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Print hostile bytes as JSONL for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='assistant_text'].text": ["Clean-${run.id} ", red, '\u009bc1', '\u202ebidi end.']
+            "$.stdout_json.records[?@.type=='action_result'].output": ["out-${run.id} ", RED, '\u009bc1', '\u202ebidi']
+          excludes:
+            $.stdout_json.records: ["\e", "\a", "\x9b", "\u202e"]
+            "$.stdout_json.records[?@.type=='assistant_text'].text": Zm9v
+            "$.stdout_json.records[?@.type=='action_result'].output": Zm9v
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", "\x9b", "\u202e", Zm9v] }

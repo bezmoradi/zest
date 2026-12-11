@@ -1,0 +1,85 @@
+package domain
+
+import (
+	"errors"
+	"fmt"
+)
+
+var ErrUnsupported = errors.New("not supported by this provider")
+
+type ErrorKind int
+
+const (
+	ErrorAuthentication ErrorKind = iota + 1
+	ErrorPermission
+	ErrorBilling
+	ErrorInvalidRequest
+	ErrorNotFound
+	ErrorTooLarge
+	ErrorRateLimit
+	ErrorSpendLimit
+	ErrorOverloaded
+	ErrorServer
+	ErrorTransport
+	ErrorTimeout
+	ErrorMalformedStream
+	ErrorCancelled
+)
+
+var errorKindNames = map[ErrorKind]string{
+	ErrorAuthentication:  "authentication",
+	ErrorPermission:      "permission",
+	ErrorBilling:         "billing",
+	ErrorInvalidRequest:  "invalid request",
+	ErrorNotFound:        "not found",
+	ErrorTooLarge:        "request too large",
+	ErrorRateLimit:       "rate limit",
+	ErrorSpendLimit:      "spend limit",
+	ErrorOverloaded:      "overloaded",
+	ErrorServer:          "server error",
+	ErrorTransport:       "connection error",
+	ErrorTimeout:         "request time limit",
+	ErrorMalformedStream: "malformed response",
+	ErrorCancelled:       "cancelled",
+}
+
+func (k ErrorKind) String() string {
+	if name, ok := errorKindNames[k]; ok {
+		return name
+	}
+	return fmt.Sprintf("error kind %d", int(k))
+}
+
+type ProviderError struct {
+	Kind          ErrorKind
+	Status        int
+	RequestID     string
+	Message       string
+	StreamStarted bool
+	Usage         Usage
+}
+
+func (e *ProviderError) Error() string {
+	msg := e.Kind.String()
+	if e.Status != 0 {
+		msg = fmt.Sprintf("%s (HTTP %d)", msg, e.Status)
+	}
+	if e.Message != "" {
+		msg += ": " + e.Message
+	}
+	if e.RequestID != "" {
+		msg += " [request-id " + e.RequestID + "]"
+	}
+	return msg
+}
+
+func (e *ProviderError) ResendableAfterStreamStart() bool {
+	if !e.StreamStarted {
+		return false
+	}
+	switch e.Kind {
+	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport:
+		return true
+	}
+	return false
+}

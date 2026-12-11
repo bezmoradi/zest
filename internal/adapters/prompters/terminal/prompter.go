@@ -1,0 +1,347 @@
+package terminal
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	"github.com/bezmoradi/zest/internal/core/permission/domain"
+	"github.com/bezmoradi/zest/internal/core/permission/ports"
+)
+
+const (
+	ttyPath        = "/dev/tty"
+	waitStep       = 100 * time.Millisecond
+	maxAnswerBytes = 64
+	invalidAnswer  = "\x00"
+)
+
+var errAnswerTooLong = errors.New("answer too long")
+
+type Config struct {
+	Sanitizer contracts.Sanitizer
+}
+
+type Prompter struct {
+	sanitizer contracts.Sanitizer
+}
+
+var _ ports.Prompter = (*Prompter)(nil)
+
+func New(cfg Config) *Prompter {
+	return &Prompter{sanitizer: cfg.Sanitizer}
+}
+
+func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.Answer, error) {
+	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
+	if err != nil {
+		return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
+	}
+	defer func() { _ = tty.Close() }()
+	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
+
+	intro := p.describe(req) + p.others(req)
+	if req.Notice != "" {
+		intro = "\n" + p.sanitizer.Sanitize(req.Notice) + "\n" + intro
+	}
+	if err := l.write(intro); err != nil {
+		return domain.Answer{}, err
+	}
+	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
+	switch {
+	case req.Offer.AlwaysAllow:
+		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
+	case req.Offer.AcceptEdits:
+		question, retry = "Allow? [y]es once / accept [e]dits in the project / [n]o: ", "Please answer y, e or n.\n"
+	}
+	if len(req.Batch) > 0 {
+		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
+	}
+	for {
+		answer, err := l.ask(question)
+		if err != nil {
+			return domain.Answer{}, err
+		}
+		switch answer {
+		case "y", "yes":
+			return domain.Answer{Choice: domain.ChoiceAllowOnce}, nil
+		case "", "n", "no":
+			return domain.Answer{Choice: domain.ChoiceDeny}, nil
+		case "a", "always":
+			if req.Offer.AlwaysAllow {
+				entry, ok, err := p.chooseEntry(l, req)
+				if err != nil {
+					return domain.Answer{}, err
+				}
+				if ok {
+					return domain.Answer{Choice: domain.ChoiceAlwaysAllow, Entry: entry}, nil
+				}
+				continue
+			}
+		case "e":
+			if req.Offer.AcceptEdits {
+				return domain.Answer{Choice: domain.ChoiceAcceptEdits}, nil
+			}
+		case "b":
+			if len(req.Batch) > 0 {
+				choice, err := p.askBatch(l, req)
+				if err != nil || choice != 0 {
+					return domain.Answer{Choice: choice}, err
+				}
+				if err := l.write(p.describe(req) + p.others(req)); err != nil {
+					return domain.Answer{}, err
+				}
+				continue
+			}
+		}
+		if err := l.write(retry); err != nil {
+			return domain.Answer{}, err
+		}
+	}
+}
+
+func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.Entry, bool, error) {
+	choices := domain.EntryChoices(req.Shell.Words)
+	if len(choices) == 0 {
+		return domain.Entry{}, false, nil
+	}
+	index, shown := 0, -1
+	for {
+		if index != shown {
+			text := fmt.Sprintf("  adds:    %s\n  to:      %s\n", p.exact(choices[index].String()), p.exact(req.Offer.AllowlistPath))
+			if err := l.write(text); err != nil {
+				return domain.Entry{}, false, err
+			}
+			shown = index
+		}
+		answer, err := l.ask("Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back: ")
+		if err != nil {
+			return domain.Entry{}, false, err
+		}
+		switch answer {
+		case "y", "yes":
+			return choices[index], true, nil
+		case "p", "prefix":
+			index = (index + 1) % len(choices)
+			continue
+		case "", "n", "no":
+			return domain.Entry{}, false, nil
+		}
+		if err := l.write("Please answer y, p or n.\n"); err != nil {
+			return domain.Entry{}, false, err
+		}
+	}
+}
+
+func (p *Prompter) Report(_ context.Context, effect domain.Effect) {
+	reason := ""
+	if effect.Err != nil {
+		reason = p.sanitizer.Sanitize(effect.Err.Error())
+	}
+	text := effect.Describe(p.exact(effect.Path), reason)
+	if text == "" {
+		return
+	}
+	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
+	if err != nil {
+		return
+	}
+	defer func() { _ = tty.Close() }()
+	_, _ = io.WriteString(tty, text+"\n")
+}
+
+type ttyLine struct {
+	ctx context.Context
+	tty *os.File
+	fd  int
+}
+
+func (l ttyLine) write(text string) error {
+	if _, err := io.WriteString(l.tty, text); err != nil {
+		return fmt.Errorf("write approval prompt: %w", err)
+	}
+	return nil
+}
+
+func (l ttyLine) ask(question string) (string, error) {
+	if err := l.write(question); err != nil {
+		return "", err
+	}
+	if err := discardInput(l.fd); err != nil {
+		return "", fmt.Errorf("discard input typed before the prompt: %w", err)
+	}
+	text, err := readLine(l.ctx, l.fd)
+	switch {
+	case l.ctx.Err() != nil:
+		return "", fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err())
+	case errors.Is(err, errAnswerTooLong):
+		return invalidAnswer, nil
+	case err != nil:
+		return "", fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, err)
+	}
+	return strings.ToLower(strings.TrimSpace(text)), nil
+}
+
+func readLine(ctx context.Context, fd int) (string, error) {
+	var line []byte
+	tooLong := false
+	var buf [256]byte
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		ready, err := waitReadable(fd, waitStep)
+		if err != nil && !errors.Is(err, unix.EINTR) {
+			return "", err
+		}
+		if !ready {
+			continue
+		}
+		n, err := unix.Read(fd, buf[:])
+		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return "", io.EOF
+		}
+		chunk := buf[:n]
+		end := len(chunk)
+		for i, b := range chunk {
+			if b == '\n' {
+				end = i
+				break
+			}
+		}
+		if len(line)+end > maxAnswerBytes {
+			tooLong = true
+		} else {
+			line = append(line, chunk[:end]...)
+		}
+		if end < len(chunk) {
+			if tooLong {
+				return "", errAnswerTooLong
+			}
+			return string(line), nil
+		}
+	}
+}
+
+func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choice, error) {
+	calls := append([]domain.ApprovalRequest{req}, req.Batch...)
+	n := len(calls)
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nZest needs your approval for %d calls in this reply. Each is shown in full.\n", n)
+	for i, call := range calls {
+		what := "run a command"
+		if call.Action.Kind == domain.ActionEdit {
+			what = "apply an edit"
+		}
+		fmt.Fprintf(&b, "\nCall %d of %d: %s\n", i+1, n, what)
+		b.WriteString(p.body(call))
+	}
+	if err := l.write(b.String()); err != nil {
+		return 0, err
+	}
+	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d / [o]ne at a time: ", n, n, n)
+	for {
+		answer, err := l.ask(question)
+		if err != nil {
+			return 0, err
+		}
+		switch answer {
+		case "y", "yes":
+			return domain.ChoiceAllowBatch, nil
+		case "", "n", "no":
+			return domain.ChoiceDenyBatch, nil
+		case "o", "one":
+			return 0, nil
+		}
+		if err := l.write("Please answer y, n or o.\n"); err != nil {
+			return 0, err
+		}
+	}
+}
+
+func (p *Prompter) others(req domain.ApprovalRequest) string {
+	n := len(req.Batch)
+	if n == 0 {
+		return ""
+	}
+	calls, need := "calls", "need"
+	if n == 1 {
+		calls, need = "call", "needs"
+	}
+	return fmt.Sprintf("  others:  %d more %s in this reply %s approval: answer b to see all %d and allow or deny them together\n", n, calls, need, n+1)
+}
+
+func (p *Prompter) describe(req domain.ApprovalRequest) string {
+	if req.Action.Kind == domain.ActionEdit {
+		return "\nZest needs your approval to apply an edit.\n" + p.body(req)
+	}
+	return "\nZest needs your approval to run a command.\n" + p.body(req)
+}
+
+func (p *Prompter) body(req domain.ApprovalRequest) string {
+	if req.Action.Kind == domain.ActionEdit {
+		return p.describeEdit(req)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
+	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.SessionRoot))
+	b.WriteString("  command:\n")
+	for cmdLine := range strings.SplitSeq(p.exact(req.Action.Command), "\n") {
+		fmt.Fprintf(&b, "    %s\n", cmdLine)
+	}
+	if len(req.Shell.Hints) > 0 {
+		hints := make([]string, len(req.Shell.Hints))
+		for i, h := range req.Shell.Hints {
+			hints[i] = string(h)
+		}
+		fmt.Fprintf(&b, "  note:    %s\n", strings.Join(hints, " · "))
+	}
+	if req.Shell.PathTrap != "" {
+		fmt.Fprintf(&b, "  PATH:    %s\n", p.exact(req.Shell.PathTrap))
+	}
+	return b.String()
+}
+
+func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
+	change := req.Action.Edit
+	var b strings.Builder
+	fmt.Fprintf(&b, "  file:    %s\n", p.exact(change.Path))
+	if change.Target != "" {
+		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(change.Target))
+	}
+	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
+	if change.Location == domain.LocationOutside || change.Diff == "" {
+		b.WriteString("  old text:\n")
+		p.indent(&b, change.OldText)
+		b.WriteString("  new text:\n")
+		p.indent(&b, change.NewText)
+		return b.String()
+	}
+	b.WriteString("  diff:\n")
+	p.indent(&b, strings.TrimSuffix(change.Diff, "\n"))
+	return b.String()
+}
+
+func (p *Prompter) indent(b *strings.Builder, text string) {
+	for line := range strings.SplitSeq(p.exact(text), "\n") {
+		fmt.Fprintf(b, "    %s\n", line)
+	}
+}
+
+func (p *Prompter) exact(text string) string {
+	return p.sanitizer.Reveal(text)
+}

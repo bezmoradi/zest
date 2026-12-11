@@ -1,0 +1,131 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
+	store, err := jsonl.NewStore(paths.Sessions())
+	if err != nil {
+		return nil, err
+	}
+	if warning := store.NetworkWarning(); warning != "" {
+		_, _ = fmt.Fprintf(stderr, "zest: warning: %s\n", sanitizer.Sanitize(warning))
+	}
+	return store, nil
+}
+
+func droppedNote(opened sessionports.Opened, sanitizer contracts.Sanitizer) (string, bool) {
+	if opened.Loaded.DroppedBytes <= 0 {
+		return "", false
+	}
+	return fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
+		sanitizer.Reveal(opened.Loaded.Header.SessionID), opened.Loaded.DroppedBytes), true
+}
+
+func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {
+	id := sanitizer.Reveal(h.SessionID)
+	var notes []string
+	for _, e := range report.Recovered {
+		if e.Recovery.Pending {
+			continue
+		}
+		notes = append(notes, fmt.Sprintf("session %s: call %s: %s", id, sanitizer.Reveal(e.CallID), recoveredStatus(e.Recovery.Result)))
+	}
+	return notes
+}
+
+func printRecovery(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) bool {
+	for _, note := range recoveredNotes(h, report, sanitizer) {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
+	}
+	b := report.Blocked
+	if b == nil {
+		return true
+	}
+	id := sanitizer.Reveal(h.SessionID)
+	var msg strings.Builder
+	fmt.Fprintf(&msg, "zest: session %s: the command of call %s may still be running in process group %d:\n", id, sanitizer.Reveal(b.CallID), b.Launch.PGID)
+	for line := range strings.SplitSeq(sanitizer.Reveal(b.Action.Command), "\n") {
+		fmt.Fprintf(&msg, "    %s\n", line)
+	}
+	if b.Identity == "unconfirmed" {
+		msg.WriteString("zest: that process group still exists, but Zest can't confirm it is the same process: its leader is gone or was started at another time.\n")
+	}
+	msg.WriteString("zest: Zest didn't stop it and ran nothing. Resume this session interactively to wait for it, stop it, or carry on with its outcome unknown.\n")
+	_, _ = io.WriteString(stderr, msg.String())
+	return false
+}
+
+func recoveredStatus(r session.Result) string {
+	if r.Status == session.ResultOutcomeUnknown {
+		return "outcome unknown; it may have run"
+	}
+	if r.Status == session.ResultNotRun {
+		return "not run (" + r.NotRun + ")"
+	}
+	return string(r.Status)
+}
+
+func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
+	return []session.Setting{
+		{Name: "model", Value: cfg.Model},
+		{Name: "provider", Value: cfg.Provider},
+		{Name: "base_url", Value: redactURL(cfg.BaseURL)},
+		{Name: "max_output_tokens", Value: strconv.Itoa(cfg.MaxOutputTokens)},
+		{Name: "max_turns", Value: strconv.Itoa(cfg.MaxTurns)},
+		{Name: "max_tool_calls", Value: strconv.Itoa(cfg.MaxToolCalls)},
+		{Name: "max_run_cost_usd", Value: agentdomain.FormatMicroUSD(cfg.MaxRunCostMicroUSD)},
+		{Name: "shell", Value: cfg.Shell},
+		{Name: "shell_timeout", Value: cfg.ShellTimeout.String()},
+		{Name: "max_output_bytes", Value: strconv.Itoa(cfg.MaxOutputBytes)},
+		{Name: "retention_days", Value: strconv.Itoa(cfg.RetentionDays)},
+		{Name: "compaction", Value: cfg.Compaction},
+		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
+		{Name: "effort", Value: cfg.Effort},
+		{Name: "yes", Value: strconv.FormatBool(yes)},
+	}
+}
+
+func redactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(not a valid URL)"
+	}
+	if u.User != nil {
+		u.User = url.User("redacted")
+	}
+	if u.RawQuery != "" {
+		u.RawQuery = "redacted"
+	}
+	u.Fragment = ""
+	return u.String()
+}
+
+func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) {
+	deleted, err := sessions.Retain(keep)
+	for _, id := range deleted {
+		logger.Info(ctx, "session deleted by retention", "session", id, "retention_days", cfg.RetentionDays)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "zest: warning: retention: %v\n", err)
+	}
+}
+
+func closeJournal(ctx context.Context, journal sessionports.Journal, logger contracts.Logger) {
+	if err := journal.Close(); err != nil {
+		logger.Error(ctx, "closing the session journal failed")
+	}
+}

@@ -1,0 +1,127 @@
+package configs
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+const (
+	runsConfigured = "runs programs the repository's own settings name, such as core.fsmonitor, core.pager and diff.external in .git/config, and its --output and --ext-diff options write files and run programs with plain words"
+	runsCommands   = "runs any command given in its arguments"
+	runsProject    = "runs the project's own code or scripts"
+)
+
+var projectCodeWords = map[string]string{
+	"git":      runsConfigured,
+	"find":     "runs commands through -exec, -execdir, -ok and -okdir",
+	"rg":       "runs a program on each file through --pre",
+	"xargs":    runsCommands,
+	"env":      runsCommands,
+	"command":  runsCommands,
+	"exec":     runsCommands,
+	"eval":     runsCommands,
+	"nice":     runsCommands,
+	"nohup":    runsCommands,
+	"time":     runsCommands,
+	"timeout":  runsCommands,
+	"sudo":     runsCommands,
+	"sh":       runsCommands,
+	"bash":     runsCommands,
+	"zsh":      runsCommands,
+	"make":     runsProject,
+	"gmake":    runsProject,
+	"just":     runsProject,
+	"task":     runsProject,
+	"go":       runsProject,
+	"cargo":    runsProject,
+	"npm":      runsProject,
+	"npx":      runsProject,
+	"pnpm":     runsProject,
+	"yarn":     runsProject,
+	"bun":      runsProject,
+	"deno":     runsProject,
+	"node":     runsProject,
+	"python":   runsProject,
+	"python3":  runsProject,
+	"pip":      runsProject,
+	"pip3":     runsProject,
+	"uv":       runsProject,
+	"poetry":   runsProject,
+	"pytest":   runsProject,
+	"tox":      runsProject,
+	"ruby":     runsProject,
+	"bundle":   runsProject,
+	"rake":     runsProject,
+	"perl":     runsProject,
+	"php":      runsProject,
+	"composer": runsProject,
+	"gradle":   runsProject,
+	"gradlew":  runsProject,
+	"mvn":      runsProject,
+	"mvnw":     runsProject,
+	"dotnet":   runsProject,
+	"swift":    runsProject,
+	"docker":   "runs containers and builds that the project's Dockerfile and compose files define",
+}
+
+func Lint(cfg Config) []string {
+	var warnings []string
+	for _, key := range cfg.User.Ignored {
+		warnings = append(warnings, fmt.Sprintf("%s has no effect: %s; remove it", key, removedKeys[key]))
+	}
+	for i, entry := range cfg.User.Allow {
+		if len(entry.Words) == 0 {
+			continue
+		}
+		first := filepath.Base(entry.Words[0])
+		reason, ok := projectCodeWords[first]
+		if !ok {
+			continue
+		}
+		warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: %s %s, so this entry can run code the project or the model controls without asking", i+1, entry.String(), first, reason))
+	}
+	if len(cfg.User.Allow) > 0 {
+		warnings = append(warnings, pathWarnings(os.Getenv("PATH"))...)
+	}
+	return warnings
+}
+
+const pathStandIn = "so a program there can stand in for an allowlisted command; Zest asks instead of using the allowlist for a command PATH looks for there first"
+
+func pathWarnings(pathList string) []string {
+	if pathList == "" {
+		return []string{"PATH is empty, so bash may look for commands in the folder they run in; Zest asks instead of using the allowlist"}
+	}
+	here, err := os.Getwd()
+	var hereInfo fs.FileInfo
+	if err == nil {
+		hereInfo, err = os.Stat(here)
+	}
+	var warnings []string
+	for _, dir := range filepath.SplitList(pathList) {
+		switch {
+		case dir == "":
+			warnings = append(warnings, "PATH has an empty entry, which means the folder a command runs in, "+pathStandIn)
+		case !filepath.IsAbs(dir):
+			warnings = append(warnings, fmt.Sprintf("PATH lists %q, a relative folder, %s", dir, pathStandIn))
+		case err == nil && within(dir, hereInfo):
+			warnings = append(warnings, fmt.Sprintf("PATH lists %q, inside the current folder %s, %s", dir, here, pathStandIn))
+		}
+	}
+	return warnings
+}
+
+func within(dir string, root fs.FileInfo) bool {
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}

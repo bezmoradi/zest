@@ -1,0 +1,19 @@
+package domain
+
+import "strconv"
+
+const BatchChangedNotice = "it changed after you allowed it together with the others, so it asks again on its own"
+
+func BatchDetail(allowed bool, calls int) string {
+	if allowed {
+		return "allow these " + strconv.Itoa(calls)
+	}
+	return "deny these " + strconv.Itoa(calls)
+}
+
+func (r ApprovalRequest) Batchable() bool {
+	if r.OutcomeUnknownRepeat {
+		return false
+	}
+	return r.Action.Kind != ActionEdit || r.Action.Edit.Location != LocationProtected
+}

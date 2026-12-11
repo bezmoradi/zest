@@ -176,6 +176,250 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  docker:
+    name: Proctor Docker suite (VM, not authoritative)
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      VM_IMAGE_URL: https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img
+      VM_IMAGE_SHA256: 04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94
+      VM_DOCKER_VERSION: 28.5.2
+      VM_DOCKER_SHA256: ea90cfd12e1eeb12aa1c971741adb8bd4ed88e2a574eaac13f5029a1dbc6300d
+      VM_MEMORY_MIB: "8192"
+      VM_CPUS: "3"
+      VM_DISK: 24G
+      VM_SSH_PORT: "2222"
+      VM_PORT_BASE: "18443"
+      SIM_BASE_PINNED: gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+      SIM_BASE_IMAGE: zest-proctor-sim-base:pinned
+      ISOLATE_IMAGE: debian:bookworm-slim
+    steps:
+      - name: Check that the runner can run Docker's VM
+        run: |
+          ok=1
+          [ "$(uname -m)" = x86_64 ] || { echo "::error::The test image and the VM are amd64; this runner is $(uname -m)."; ok=0; }
+          [ -e /dev/kvm ] || { echo "::error::This runner has no /dev/kvm, so Docker's VM can't run with hardware virtualization."; ok=0; }
+          mem=$(awk '$1 == "MemTotal:" { print int($2 / 1024) }' /proc/meminfo)
+          [ "$mem" -ge $((VM_MEMORY_MIB + 2048)) ] || { echo "::error::The runner has $mem MiB of memory, too little for the VM's $VM_MEMORY_MIB MiB and Proctor beside it."; ok=0; }
+          [ "$(nproc)" -gt "$VM_CPUS" ] || { echo "::error::The runner has $(nproc) CPUs; the VM takes $VM_CPUS and Proctor needs one more."; ok=0; }
+          for tool in curl docker scp sha256sum ssh ssh-keygen; do
+            command -v "$tool" >/dev/null 2>&1 || { echo "::error::$tool isn't on this runner."; ok=0; }
+          done
+          echo "Docker Engine $(docker version --format '{{.Server.Version}}') on the runner, $mem MiB of memory, $(nproc) CPUs, $(uname -m)"
+          test "$ok" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Proctor
+        id: proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - name: Open /dev/kvm to the runner user and install QEMU
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          qemu-system-x86_64 --version | sed -n 1p
+      - name: Download the VM's Ubuntu image and Docker, each checked by SHA-256, and pull the public images the VM needs
+        run: |
+          vm="$RUNNER_TEMP/vm"
+          rm -rf "$vm"
+          mkdir -p "$vm"
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$vm/base.img" "$VM_IMAGE_URL"
+          echo "$VM_IMAGE_SHA256  $vm/base.img" | sha256sum --check --strict
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$vm/docker.tgz" "https://download.docker.com/linux/static/stable/x86_64/docker-$VM_DOCKER_VERSION.tgz"
+          echo "$VM_DOCKER_SHA256  $vm/docker.tgz" | sha256sum --check --strict
+          docker pull --quiet "$SIM_BASE_PINNED"
+          docker tag "$SIM_BASE_PINNED" "$SIM_BASE_IMAGE"
+          docker pull --quiet "$ISOLATE_IMAGE"
+          docker save -o "$vm/images.tar" "$SIM_BASE_IMAGE" "$ISOLATE_IMAGE"
+          docker image inspect --format '{{.Id}}' "$SIM_BASE_IMAGE" > "$vm/sim-base.id"
+          docker image inspect --format '{{.Id}}' "$ISOLATE_IMAGE" > "$vm/isolate.id"
+      - name: Boot the VM, with no network of its own and one folder shared at the same path
+        run: |
+          vm="$RUNNER_TEMP/vm"
+          share="$RUNNER_TEMP/vm-share"
+          mkdir -p "$share"
+          chmod 0700 "$share"
+          cd "$vm"
+          ssh-keygen -q -t ed25519 -N '' -C runner -f client-key
+          ssh-keygen -q -t ed25519 -N '' -C zest-proctor-vm -f host-key
+          printf '[127.0.0.1]:%s %s\n' "$VM_SSH_PORT" "$(cut -d' ' -f1-2 host-key.pub)" > known_hosts
+          printf '%s\n' \
+            'Host vm' \
+            '  HostName 127.0.0.1' \
+            "  Port $VM_SSH_PORT" \
+            '  User ubuntu' \
+            "  IdentityFile $vm/client-key" \
+            '  IdentitiesOnly yes' \
+            '  BatchMode yes' \
+            '  StrictHostKeyChecking yes' \
+            "  UserKnownHostsFile $vm/known_hosts" \
+            '  ForwardAgent no' \
+            '  ForwardX11 no' \
+            '  ConnectTimeout 5' \
+            '  ServerAliveInterval 30' \
+            '  ServerAliveCountMax 10' \
+            '  LogLevel ERROR' > ssh_config
+          {
+            echo '#cloud-config'
+            echo 'ssh_pwauth: false'
+            echo 'ssh_deletekeys: true'
+            echo 'ssh_genkeytypes: []'
+            echo 'ssh_keys:'
+            echo '  ed25519_private: |'
+            sed 's/^/    /' host-key
+            echo "  ed25519_public: $(cat host-key.pub)"
+            echo "ssh_authorized_keys: [\"$(cat client-key.pub)\"]"
+            echo 'bootcmd:'
+            echo '  - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer, unattended-upgrades.service]'
+          } > user-data
+          printf 'instance-id: zest-proctor-vm\nlocal-hostname: zest-proctor-vm\n' > meta-data
+          cloud-localds seed.img user-data meta-data
+          rm -f host-key user-data
+          qemu-img create -q -f qcow2 -F qcow2 -b "$vm/base.img" "$vm/disk.qcow2" "$VM_DISK"
+          fwd="hostfwd=tcp:127.0.0.1:$VM_SSH_PORT-:22,hostfwd=tcp:127.0.0.1:$VM_PORT_BASE-:$VM_PORT_BASE,hostfwd=tcp:127.0.0.1:$((VM_PORT_BASE + 1))-:$((VM_PORT_BASE + 1))"
+          qemu-system-x86_64 -name zest-proctor-vm -machine q35,accel=kvm -cpu host -smp "$VM_CPUS" -m "$VM_MEMORY_MIB" \
+            -drive "file=$vm/disk.qcow2,if=virtio,cache=unsafe,discard=unmap" \
+            -drive "file=$vm/seed.img,if=virtio,format=raw,readonly=on" \
+            -netdev "user,id=net0,ipv6=off,restrict=on,$fwd" -device virtio-net-pci,netdev=net0 \
+            -virtfs "local,path=$share,mount_tag=zestshare,security_model=none,id=zestshare" \
+            -device virtio-rng-pci -display none -serial "file:$vm/serial.log" -daemonize -pidfile "$vm/vm.pid"
+          start=$(date +%s)
+          until ssh -F "$vm/ssh_config" vm true 2>/dev/null; do
+            if [ $(( $(date +%s) - start )) -ge 300 ]; then
+              tail -n 60 "$vm/serial.log"
+              echo "::error::The VM didn't answer SSH within 300 seconds."
+              exit 1
+            fi
+            sleep 3
+          done
+          ssh -F "$vm/ssh_config" vm 'cloud-init status --wait' || true
+          echo "the VM answered SSH after $(( $(date +%s) - start )) s: $(ssh -F "$vm/ssh_config" vm 'uname -sr')"
+      - name: Mount the shared folder and start Docker in the VM, forward its socket, and load the public images
+        run: |
+          vm="$RUNNER_TEMP/vm"
+          share="$RUNNER_TEMP/vm-share"
+          cd "$vm"
+          ssh -F "$vm/ssh_config" vm "sudo mkdir -p '$share' && sudo mount -t 9p -o trans=virtio,version=9p2000.L,msize=524288,cache=none zestshare '$share'"
+          probe="probe-$GITHUB_RUN_ID"
+          echo "$probe" > "$share/probe"
+          test "$(ssh -F "$vm/ssh_config" vm "sudo cat '$share/probe'")" = "$probe"
+          ssh -F "$vm/ssh_config" vm "echo back | sudo tee '$share/probe-back' >/dev/null"
+          test "$(cat "$share/probe-back")" = back
+          rm -f "$share/probe" "$share/probe-back"
+          scp -q -F "$vm/ssh_config" docker.tgz vm:/tmp/docker.tgz
+          ssh -F "$vm/ssh_config" vm 'sudo tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 --no-same-owner && rm -f /tmp/docker.tgz && sudo groupadd --system docker && sudo usermod -aG docker ubuntu'
+          printf '%s\n' \
+            '[Unit]' \
+            'Description=Docker Engine' \
+            'After=network-online.target' \
+            'Wants=network-online.target' \
+            '[Service]' \
+            'Type=notify' \
+            'ExecStart=/usr/local/bin/dockerd -H unix:///var/run/docker.sock --group docker' \
+            'Delegate=yes' \
+            'KillMode=process' \
+            'LimitNOFILE=infinity' \
+            'LimitNPROC=infinity' \
+            'TasksMax=infinity' \
+            'OOMScoreAdjust=-500' \
+            '[Install]' \
+            'WantedBy=multi-user.target' | ssh -F "$vm/ssh_config" vm 'sudo tee /etc/systemd/system/docker.service >/dev/null && sudo systemctl daemon-reload && sudo systemctl enable --now docker'
+          ssh -F "$vm/ssh_config" -f -N -o ExitOnForwardFailure=yes -L "$vm/docker.sock:/var/run/docker.sock" vm
+          export DOCKER_HOST="unix://$vm/docker.sock"
+          tries=0
+          until docker version >/dev/null 2>&1; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 30 ] || { echo "::error::Docker in the VM didn't answer on $DOCKER_HOST."; exit 1; }
+            sleep 1
+          done
+          docker load -i "$vm/images.tar"
+          rm -f "$vm/images.tar"
+          test "$(docker image inspect --format '{{.Id}}' "$SIM_BASE_IMAGE")" = "$(cat "$vm/sim-base.id")"
+          test "$(docker image inspect --format '{{.Id}}' "$ISOLATE_IMAGE")" = "$(cat "$vm/isolate.id")"
+          echo "Docker Engine $(docker version --format '{{.Server.Version}}') in the VM ($(docker info --format '{{.NCPU}} CPUs, {{.KernelVersion}}')), its socket at $DOCKER_HOST, $share shared at the same path"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: proctor-image
+          path: ${{ runner.temp }}/image
+      - name: Check and load the build job's test image into the VM's Docker
+        env:
+          DOCKER_HOST: unix://${{ runner.temp }}/vm/docker.sock
+          IMAGE_SHA256: ${{ needs.build.outputs.image_sha256 }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+        run: |
+          tarball="$RUNNER_TEMP/image/image.tar"
+          echo "$IMAGE_SHA256  $tarball" | sha256sum --strict -c -
+          loaded=$(docker load -i "$tarball")
+          echo "$loaded"
+          if [ "$loaded" != "Loaded image: $TEST_IMAGE" ]; then
+            echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
+            exit 1
+          fi
+          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          rm -f "$tarball"
+      - name: Check that the runner's own Docker runs nothing and holds no test image
+        env:
+          DOCKER_HOST: unix://${{ runner.temp }}/vm/docker.sock
+        run: |
+          guard="$RUNNER_TEMP/runner-docker-guard.sh"
+          cat > "$guard" <<'EOF'
+          set -u
+          own=unix:///var/run/docker.sock
+          ids=$(docker -H "$own" ps -aq --no-trunc) || { echo "::error::Couldn't read the runner's own Docker, so this job can't show that it runs nothing."; exit 1; }
+          bad=0
+          for id in $ids; do
+            echo "::error::The runner's own Docker runs a container: $(docker -H "$own" inspect --format '{{.Name}} {{.Config.Image}}' "$id")"
+            bad=1
+          done
+          if docker -H "$own" image inspect "$TEST_IMAGE" >/dev/null 2>&1; then
+            echo "::error::The runner's own Docker holds the test image $TEST_IMAGE."
+            bad=1
+          fi
+          case "${DOCKER_HOST:-}" in
+            "$own" | unix:///run/docker.sock | '') echo "::error::DOCKER_HOST is '${DOCKER_HOST:-}', the runner's own Docker, not the VM's"; bad=1 ;;
+            *)
+              theirs=$(docker info --format '{{.ID}}') || { echo "::error::Couldn't read the VM's Docker at $DOCKER_HOST."; exit 1; }
+              mine=$(docker -H "$own" info --format '{{.ID}}')
+              [ "$theirs" != "$mine" ] || { echo "::error::$DOCKER_HOST is the runner's own Docker, not the VM's"; bad=1; }
+              ;;
+          esac
+          [ "$bad" -eq 0 ] || { echo "::error::Code from the tested commit must never reach the runner's own Docker, so this job fails here."; exit 1; }
+          echo "the runner's own Docker runs no container and holds no test image; the tested code's Docker is the VM's at $DOCKER_HOST"
+          EOF
+          sh "$guard"
+      - name: Run the Docker suite, with Zest's containers in the VM
+        env:
+          DOCKER_HOST: unix://${{ runner.temp }}/vm/docker.sock
+          ZEST_IMAGE: ${{ env.TEST_IMAGE }}
+          ZEST_BUILT_DIGEST: ${{ needs.build.outputs.image_id }}
+          ZEST_VM_SHARE: ${{ runner.temp }}/vm-share
+          ZEST_VM_PORT_BASE: ${{ env.VM_PORT_BASE }}
+        run: |
+          proctor run --config proctor-docker/proctor.yaml --no-progress --report "$RUNNER_TEMP/docker-report-$GITHUB_RUN_ATTEMPT.json"
+      - name: Check again that the runner's own Docker runs nothing
+        if: always()
+        env:
+          DOCKER_HOST: unix://${{ runner.temp }}/vm/docker.sock
+        run: |
+          [ ! -f "$RUNNER_TEMP/runner-docker-guard.sh" ] || sh "$RUNNER_TEMP/runner-docker-guard.sh"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: proctor-docker-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/docker-report-${{ github.run_attempt }}.json
+          retention-days: 14
+          if-no-files-found: error
+
   verdict:
     name: Proctor verdict
     needs: [approval, build, verify]
@@ -227,5 +471,7 @@ jobs:
         uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
         with:
           version: ${{ env.PROCTOR_SERIES }}
-      - name: Build Zest and run the specifications on loopback
-        run: make proctor
+      - name: Build Zest and run the main suite on loopback
+        run: |
+          make build
+          proctor run --config proctor/proctor.yaml

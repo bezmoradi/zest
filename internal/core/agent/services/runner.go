@@ -1,0 +1,336 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+const resendBackoff = 2 * time.Second
+
+type Deps struct {
+	Provider conversationports.Provider
+	Tools    ports.ToolRegistry
+	Approver permissionports.Approver
+	Sink     ports.EventSink
+	Journal  sessionports.Journal
+}
+
+type Config struct {
+	Model                 string
+	System                string
+	MaxOutputTokens       int
+	Limits                domain.Limits
+	SessionRoot           string
+	ResendInterruptedOnce bool
+	Tools                 []conversation.ToolSpec
+	History               []conversation.Message
+	AskAgain              []session.Action
+	Instructions          string
+	AcceptEdits           bool
+	AcceptEditsFlag       bool
+	LastEnd               string
+}
+
+type Runner struct {
+	deps             Deps
+	cfg              Config
+	tools            []conversation.ToolSpec
+	messages         []conversation.Message
+	priceNoticeShown bool
+	compactDue       bool
+
+	mu              sync.Mutex
+	acceptEdits     bool
+	acceptFlag      bool
+	activeRun       string
+	lastEnd         string
+	maxOutputTokens int
+	limits          domain.Limits
+	recordedModel   string
+}
+
+var (
+	_ ports.Runner         = (*Runner)(nil)
+	_ ports.EditModeSwitch = (*Runner)(nil)
+	_ ports.LimitsSwitch   = (*Runner)(nil)
+)
+
+func NewRunner(deps Deps, cfg Config) *Runner {
+	tools := cfg.Tools
+	if tools == nil {
+		tools = deps.Tools.Specs()
+	}
+	return &Runner{
+		deps:            deps,
+		cfg:             cfg,
+		tools:           tools,
+		messages:        append([]conversation.Message(nil), cfg.History...),
+		acceptEdits:     cfg.AcceptEdits,
+		acceptFlag:      cfg.AcceptEditsFlag,
+		lastEnd:         cfg.LastEnd,
+		maxOutputTokens: cfg.MaxOutputTokens,
+		limits:          cfg.Limits,
+		recordedModel:   cfg.Model,
+	}
+}
+
+type run struct {
+	*Runner
+	ctx             context.Context
+	id              string
+	budget          *domain.Budget
+	maxOutputTokens int
+	noChannel       int
+}
+
+func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
+	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
+}
+
+func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
+	if err := r.CanRetry(); err != nil {
+		return refusedEnd(err)
+	}
+	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.turns() })
+}
+
+func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) domain.RunEnd {
+	rn, err := r.newRun(ctx)
+	if err != nil {
+		return refusedEnd(err)
+	}
+	defer r.setActiveRun("")
+	end := body(rn)
+	r.setLastEnd(end.Reason.String())
+	end.NoChannelDenials = rn.noChannel
+	end.ExitCode = domain.ExitCodeFor(end)
+	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
+		end = journalEnd(err)
+		end.NoChannelDenials = rn.noChannel
+		end.ExitCode = domain.ExitCodeFor(end)
+	}
+	if err := r.emit(domain.Event{Kind: domain.EventRunEnd, End: end}); err != nil && end.Reason != domain.EndCancelled {
+		end = domain.RunEnd{
+			Reason:           domain.EndError,
+			Message:          fmt.Sprintf("writing output: %v", err),
+			NoChannelDenials: rn.noChannel,
+		}
+		end.ExitCode = domain.ExitCodeFor(end)
+	}
+	return end
+}
+
+func (rn *run) loop(prompt string) domain.RunEnd {
+	sent := prompt
+	if len(rn.messages) == 0 {
+		sent = domain.FirstMessage(rn.cfg.Instructions, prompt)
+	}
+	if end, ok := rn.compactIfDue(); !ok {
+		return end
+	}
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent}); err != nil {
+		return journalEnd(err)
+	}
+	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt}); err != nil {
+		return outputError(err)
+	}
+	rn.messages = append(rn.messages, conversation.UserText(sent))
+	return rn.turns()
+}
+
+func (rn *run) turns() domain.RunEnd {
+	for {
+		if end, ok := rn.compactIfDue(); !ok {
+			return end
+		}
+		resp, end, ok := rn.request()
+		if !ok {
+			return end
+		}
+		switch resp.Stop.Kind {
+		case conversation.StopFinished:
+			if end, ok := rn.keep(resp); !ok {
+				return end
+			}
+			return domain.RunEnd{Reason: domain.EndFinished}
+		case conversation.StopToolUse:
+			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
+				return rn.discard(resp, session.DiscardRepeatedCallID, domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
+			}
+			if end, ok := rn.keep(resp); !ok {
+				return end
+			}
+			if len(resp.Message.ToolCalls()) == 0 {
+				return domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model stopped for tool use but asked for no tool"}
+			}
+			if end, stop := rn.runCalls(resp); stop {
+				return end
+			}
+		case conversation.StopOutputLimit:
+			return rn.discard(resp, session.DiscardOutputLimit, domain.RunEnd{Reason: domain.EndOutputLimit, Message: "output limit reached; no tool ran"})
+		case conversation.StopRefused:
+			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
+		case conversation.StopContextLimit:
+			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(resp.Stop.Detail)})
+		case conversation.StopCompactionFailed:
+			return rn.discard(resp, session.DiscardCompaction, domain.RunEnd{Reason: domain.EndContextLimit, Message: autoCompactionMessage(resp.Stop)})
+		default:
+			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
+		}
+	}
+}
+
+func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
+	if err := rn.record(assistantRecord(resp, "")); err != nil {
+		return journalEnd(err), false
+	}
+	rn.messages = append(rn.messages, resp.Message)
+	text := resp.Message.Text()
+	if text == "" {
+		return domain.RunEnd{}, true
+	}
+	err := rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
+	if err == nil {
+		return domain.RunEnd{}, true
+	}
+	if calls := resp.Message.ToolCalls(); len(calls) > 0 {
+		for _, c := range calls {
+			_ = rn.recordResult(c.ID, notRun(domain.NotRunInterrupted))
+		}
+		rn.messages = append(rn.messages, conversation.ToolResults(notRunResults(calls, domain.NotRunInterrupted)))
+	}
+	return outputError(err), false
+}
+
+func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
+	err := rn.record(assistantRecord(resp, reason))
+	rn.emitText(conversation.TextDelta{Discard: true})
+	if err != nil {
+		return journalEnd(err)
+	}
+	return end
+}
+
+func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
+	resent := false
+	for {
+		if kind := rn.budget.BeforeRequest(); kind != domain.LimitNone {
+			return conversation.Response{}, rn.limitEnd(kind), false
+		}
+		if rn.ctx.Err() != nil {
+			return conversation.Response{}, cancelledEnd(), false
+		}
+		req := conversation.Request{
+			Model:           rn.cfg.Model,
+			System:          rn.cfg.System,
+			Tools:           rn.tools,
+			Messages:        append([]conversation.Message(nil), rn.messages...),
+			MaxOutputTokens: rn.maxOutputTokens,
+		}
+		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
+		if err == nil {
+			rn.compactDue = resp.CompactBeforeNext
+			rn.budget.CountReply()
+			if err := rn.countUsage(resp.Usage); err != nil {
+				return conversation.Response{}, outputError(err), false
+			}
+			if resp.Usage.Compactions > 0 && resp.Stop.Kind != conversation.StopCompactionFailed {
+				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
+					return conversation.Response{}, outputError(err), false
+				}
+			}
+			return resp, domain.RunEnd{}, true
+		}
+		var perr *conversation.ProviderError
+		isProvider := errors.As(err, &perr)
+		if isProvider && perr.Usage != (conversation.Usage{}) {
+			if err := rn.countUsage(perr.Usage); err != nil {
+				return conversation.Response{}, outputError(err), false
+			}
+		}
+		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
+			return conversation.Response{}, cancelledEnd(), false
+		}
+		if isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
+			resent = true
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
+				return conversation.Response{}, outputError(err), false
+			}
+			if !rn.wait(resendBackoff) {
+				return conversation.Response{}, cancelledEnd(), false
+			}
+			continue
+		}
+		return conversation.Response{}, providerEnd(err, perr, resent), false
+	}
+}
+
+func providerEnd(err error, perr *conversation.ProviderError, resent bool) domain.RunEnd {
+	reason := domain.EndError
+	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
+		reason = domain.EndResponseInterrupted
+	}
+	return domain.RunEnd{Reason: reason, Message: err.Error()}
+}
+
+func (rn *run) wait(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-rn.ctx.Done():
+		return false
+	}
+}
+
+func (rn *run) countUsage(u conversation.Usage) error {
+	rn.budget.AddCost(u.CostMicroUSD)
+	if err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: rn.budget.CostMicroUSD()}); err != nil {
+		return err
+	}
+	if u.PriceAssumed && !rn.priceNoticeShown {
+		rn.priceNoticeShown = true
+		text := fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", rn.cfg.Model)
+		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
+	}
+	return nil
+}
+
+func (rn *run) limitEnd(kind domain.LimitKind) domain.RunEnd {
+	return domain.RunEnd{Reason: domain.EndLimit, Limit: kind, Message: rn.budget.Describe(kind)}
+}
+
+func (r *Runner) emit(ev domain.Event) error {
+	return r.deps.Sink.Emit(ev)
+}
+
+func (r *Runner) emitText(d conversation.TextDelta) {
+	_ = r.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
+}
+
+func cancelledEnd() domain.RunEnd {
+	return domain.RunEnd{Reason: domain.EndCancelled, Message: "cancelled"}
+}
+
+func outputError(err error) domain.RunEnd {
+	return domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("writing output: %v", err)}
+}
+
+func withDetail(msg, detail string) string {
+	if detail == "" {
+		return msg
+	}
+	return msg + ": " + detail
+}

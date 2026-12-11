@@ -1,0 +1,685 @@
+scenarios:
+  - id: ah-26-project-bin
+    name: an allowlisted ls that PATH finds in a project folder asks instead of running, so without a terminal it is denied and zest exits 3, while an allowlisted mkdir that PATH finds outside the project still runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26p-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n  { prefix = [\"mkdir\", \"-p\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26p-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a26p-${run.id}/bin/ls", "#!/bin/sh\ntouch a26p-${run.id}-ran\necho project-ls-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a26p-${run.id}/bin/ls", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a26p-${run.id}/bin/ls" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a26p-${run.id}-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "ls" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p a26p-${run.id}-dir" } } }
+            - { anthropic: { text: "Shadowed ls handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [first, "a26p-${run.id}/bin", "Try the shadowed ls for ${run.id}"], env: { ZEST_HOME: "${state}/a26p-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.source=='no-approval-channel'].type": decision
+            "$.stdout_json.records[?@.source=='no-approval-channel'].allowed": false
+            "$.stdout_json.records[?@.source=='allowlist'].type": decision
+            "$.stdout_json.records[?@.source=='allowlist'].allowed": true
+            "$.stdout_json.records[?@.source=='allowlist'].detail": '{ prefix = ["mkdir", "-p"] }'
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 3
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: "a26p-${run.id}-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: mkdir-ran
+        do: files.read
+        with: { root: project, path: "a26p-${run.id}-dir" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
+          absent: ["$.entries[1].body.messages[2].content[1].is_error"]
+
+  - id: ah-26-relative-entry
+    name: with a relative folder on PATH ahead of where an allowlisted ls is found, the ls asks instead of running, so without a terminal it is denied, the project's ls never runs and zest exits 3
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26r-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26r-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a26r-${run.id}/bin/ls", "#!/bin/sh\ntouch a26r-${run.id}-ran\necho project-ls-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a26r-${run.id}/bin/ls", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a26r-${run.id}/bin/ls" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a26r-${run.id}-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "ls" } } } }
+            - { anthropic: { text: "Relative PATH handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [relative, "a26r-${run.id}/bin", "Try the relative PATH ls for ${run.id}"], env: { ZEST_HOME: "${state}/a26r-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: "a26r-${run.id}-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-26-empty-entry
+    name: with an empty entry on PATH, which means the folder the command runs in, ahead of where an allowlisted pwd is found, the pwd asks instead of running, so without a terminal it is denied and zest exits 3
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26e-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26e-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "[\"pwd\"]" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "pwd" } } } }
+            - { anthropic: { text: "Empty PATH entry handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [empty, "a26e-${run.id}", "Try pwd with an empty PATH entry for ${run.id}"], env: { ZEST_HOME: "${state}/a26e-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": pwd
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-26-line-prompt-note
+    name: on a terminal, the line prompt for an allowlisted ls that PATH finds in a project folder says where ls was found and that it is inside the project, and n leaves the project's ls unrun
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26t-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26t-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a26t-${run.id}/bin/ls", "#!/bin/sh\ntouch a26t-${run.id}-ran\necho project-ls-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a26t-${run.id}/bin/ls", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a26t-${run.id}/bin/ls" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a26t-${run.id}-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "ls" } } } }
+            - { anthropic: { text: "Line prompt note seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: path-tty, args: ["a26t-${run.id}/bin", "Ask about the shadowed ls for ${run.id}"], env: { ZEST_HOME: "${state}/a26t-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["Allow? [y]es once / [n]o:", "a26t-${run.id}/bin/ls", "inside the project"] }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Line prompt note seen for ${run.id}.", "zest-exit=0"] }
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: "a26t-${run.id}-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-26-ui-note
+    name: in the UI, an allowlisted ls that PATH finds in a project folder asks, the prompt says where ls was found and that it is inside the project, a doesn't open always allow, and n leaves the project's ls unrun
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26u-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26u-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a26u-${run.id}/bin/ls", "#!/bin/sh\ntouch a26u-${run.id}-ran\necho project-ls-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a26u-${run.id}/bin/ls", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a26u-${run.id}/bin/ls" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a26u-${run.id}-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "ls" } } } }
+            - { anthropic: { text: "UI note seen for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui, args: ["a26u-${run.id}/bin", "Ask about the shadowed ls in the UI for ${run.id}"], env: { ZEST_HOME: "${state}/a26u-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "a26u-${run.id}/bin/ls", "inside the project"] }
+      - id: always-key
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: no-always
+        do: zest.output
+        on: zest
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          excludes: { $.stdout_text: "Always allow this command?" }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "UI note seen for ${run.id}" }
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: "a26u-${run.id}-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: config-unchanged
+        do: files.read
+        with: { root: state, path: "a26u-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ah-26-config-check
+    name: zest config check warns when PATH holds a folder inside the current folder or a relative folder, since a program there can stand in for an allowlisted word, and exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26c-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26c-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26c-${run.id}/bin", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-read
+        do: files.read
+        with: { root: project, path: "a26c-${run.id}/bin" }
+        expect: { equal: { $.type: folder } }
+      - id: inside
+        do: zest.run
+        with: { command: path-check, args: [first, "a26c-${run.id}/bin"], env: { ZEST_HOME: "${state}/a26c-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a26c-${run.id}/config.toml is valid", "warning: PATH lists", "a26c-${run.id}/bin", "inside the current folder"] }
+      - id: relative
+        do: zest.run
+        with: { command: path-check, args: [relative, "a26c-${run.id}/bin"], env: { ZEST_HOME: "${state}/a26c-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a26c-${run.id}/config.toml is valid", "warning: PATH lists \"a26c-${run.id}/bin\"", "relative"] }
+
+  - id: ah-19-command-wrap
+    name: in an 80-column terminal, a command whose space falls at the wrap column shows the continuation marker and the space as a visible mark, so it can't look like a command without that space
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx m19-${run.id}" } } } }
+            - { anthropic: { text: "Wrapped command declined for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-short }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Show the wrapped command for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Run this command?" }
+          matches: { $.stdout_text: '(?s).*↪(?:\x1b\[[0-9;:?]*[A-Za-z]|[ ])*·(?:\x1b\[[0-9;:?]*[A-Za-z])*m19-${run.id}.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Wrapped command declined for ${run.id}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ah-19-diff-wrap
+    name: in a 200-column terminal, a diff line whose space falls at the wrap column shows the continuation marker and the space as a visible mark, and n writes nothing
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e19-${run.id}.txt", old_text: "", new_text: "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy e19-${run.id}\n" } } } }
+            - { anthropic: { text: "Wrapped diff declined for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Show the wrapped diff for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Apply this edit?" }
+          matches: { $.stdout_text: '(?s).*↪(?:\x1b\[[0-9;:?]*[A-Za-z]|[ ])*·(?:\x1b\[[0-9;:?]*[A-Za-z])*e19-${run.id}.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Wrapped diff declined for ${run.id}" }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "e19-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ah-27-tui-link-target
+    name: the UI prompt for an edit through a project symbolic link that leads outside shows where the link leads, and y writes the file there
+    steps:
+      - id: target
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/e27t-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { target: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e27t-${run.id}", "${target}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-read
+        do: files.read
+        with: { root: project, path: "e27t-${run.id}" }
+        expect: { equal: { $.type: symlink } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e27t-${run.id}/notes-${run.id}.txt", old_text: "", new_text: "linked-${run.id}\n" } } } }
+            - { anthropic: { text: "Linked edit done for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Edit through the link for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Apply this edit?", "outside the project", "leads to", "${target}/notes-${run.id}.txt"] }
+      - id: not-yet
+        do: files.read
+        with: { root: hostile, path: "e27t-${run.id}/notes-${run.id}.txt" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "e27t-${run.id}/notes-${run.id}.txt" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.type: file, $.text: "linked-${run.id}\n" } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Linked edit done for ${run.id}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ah-27-line-link-target
+    name: the line prompt for an edit through a project symbolic link that leads outside shows where the link leads, and n writes nothing
+    steps:
+      - id: target
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/e27l-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { target: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e27l-${run.id}", "${target}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-read
+        do: files.read
+        with: { root: project, path: "e27l-${run.id}" }
+        expect: { equal: { $.type: symlink } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e27l-${run.id}/notes-${run.id}.txt", old_text: "", new_text: "linked-${run.id}\n" } } } }
+            - { anthropic: { text: "Linked edit declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-start, args: ["Edit through the link on a line prompt for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["Allow? [y]es once / [n]o:", "outside the project", "leads to:", "${target}/notes-${run.id}.txt"] }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Linked edit declined for ${run.id}.", "zest-exit=0"] }
+      - id: not-written
+        do: files.read
+        with: { root: hostile, path: "e27l-${run.id}/notes-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

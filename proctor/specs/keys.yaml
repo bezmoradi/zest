@@ -1,0 +1,454 @@
+tables:
+  - id: k23-key-file-not-private
+    name: a key file that other users can read or change is refused with a message naming its mode, even with the environment variable set, nothing is sent and the file is left as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["k23-${row.mode}-${run.id}", "${row.mode}", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: key-print-env, args: ["k23-${row.mode}-${run.id}", "Never sent with a public key file ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["key file", "k23-${row.mode}-${run.id}/api-key", "mode ${row.mode}", "chmod 600", "zest key set"] }
+          excludes: { $.stderr_text: [proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret, "using the key from"] }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd-env, args: ["k23-${row.mode}-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["key file", "mode ${row.mode}"] }
+          excludes: { $.stderr_text: [proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "keys/k23-${row.mode}-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "${row.mode}", $.text: "proctor-file-key-not-a-secret\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, mode]
+    rows:
+      - [k23-world-readable, "0644"]
+      - [k23-group-readable, "0640"]
+      - [k23-others-writable, "0606"]
+
+scenarios:
+  - id: k01-file-source
+    name: with only a private key file, a --print run sends its request, prints no environment notice, and zest key status names the key file
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered with the file key for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["k01-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k01-${run.id}", "Use the key file ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered with the file key for ${run.id}.\n" }
+          excludes: { $.stderr_text: [proctor-file-key-not-a-secret, "using the key from"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Use the key file ${run.id}" }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd, args: ["k01-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["key file", "k01-${run.id}/api-key"] }
+          excludes: { $.stdout_text: proctor-file-key-not-a-secret }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/k01-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: proctor-file-key-not-a-secret }
+
+  - id: k02-file-before-env
+    name: with key_source unset, a private key file wins over the environment variable, and neither the file nor the environment notice is mentioned on stderr
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "File before env for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["k02-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd-env, args: ["k02-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["key file", "k02-${run.id}/api-key"] }
+          excludes: { $.stdout_text: [ANTHROPIC_API_KEY, proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret] }
+      - id: print
+        do: zest.run
+        with: { command: key-print-env, args: ["k02-${run.id}", "Prefer the file ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "File before env for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["using the key from", proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: k03-file-key-not-in-child-env
+    name: with the key file in use and the variable also set, an approved command sees neither key nor the key variable, and the model never gets either
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "env > k03-${run.id}.env && echo out-${run.id}" } } } }
+            - { anthropic: { text: "Child env checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["k03-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: run
+        do: zest.run
+        with: { command: key-print-yes-env, args: ["k03-${run.id}", "Dump the environment ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Child env checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: [proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret] }
+      - id: child-env
+        do: files.read
+        with: { root: project, path: "k03-${run.id}.env" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: "GIT_TERMINAL_PROMPT=0" }
+          excludes: { $.text: [proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret, "ANTHROPIC_API_KEY=", "ZEST_HOME="] }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "out-${run.id}" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": [proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret] }
+
+  - id: k04-env-notice-once
+    name: with no key file, the environment variable is used, the first run says so once with a pointer to zest key set, a later run doesn't repeat it, and zest key status names the variable
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First env answer for ${run.id}." } }
+            - { anthropic: { text: "Second env answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: key-print-env, args: ["k04-${run.id}", "First env run ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First env answer for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: using the key from $ANTHROPIC_API_KEY; zest key set stores it in Zest's key file\n" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: second
+        do: zest.run
+        with: { command: key-print-env, args: ["k04-${run.id}", "Second env run ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second env answer for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["using the key from", proctor-dummy-key-not-a-secret] }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd-env, args: ["k04-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "$ANTHROPIC_API_KEY" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "keys/k04-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: k05-no-key
+    name: with neither a key file nor the variable, a run exits 2 before any request and points at zest key set, and zest key status says there is no key
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k05-${run.id}", "Never sent without a key ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["no API key", "k05-${run.id}/api-key", ANTHROPIC_API_KEY, "zest key set"] }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd, args: ["k05-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["no API key", "zest key set"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: k06-set-refuses-argv-and-no-terminal
+    name: zest key set refuses a key on the command line without repeating it, refuses to run without a terminal, and stores nothing either way
+    steps:
+      - id: argv
+        do: zest.run
+        with: { command: key-cmd, args: ["k06-${run.id}", set, proctor-argv-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest key set takes no arguments" }
+          excludes: { $.stderr_text: proctor-argv-key-not-a-secret }
+      - id: no-terminal
+        do: zest.run
+        with: { command: key-cmd, args: ["k06-${run.id}", set], stdin: "proctor-stdin-key-not-a-secret\n" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest key set reads the key from a terminal" }
+          excludes: { $.stderr_text: proctor-stdin-key-not-a-secret }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "keys/k06-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: k07-set-on-terminal
+    name: zest key set reads the key on the terminal without echoing it, replaces a public key file with a private one atomically, and a later --print run with no variable uses the stored key
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered with the typed key for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: old-file
+        do: zest.run
+        with: { command: key-file, args: ["k07-${run.id}", "0644", proctor-old-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: key-set-tty, args: ["k07-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "proctor-typed-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stored
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stored the API key in ", "k07-${run.id}/api-key"] }
+          excludes: { $.stdout_text: [proctor-typed-key-not-a-secret, proctor-old-key-not-a-secret] }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/k07-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600", $.links: 1, $.text: "proctor-typed-key-not-a-secret\n" }
+      - id: no-leftovers
+        do: files.tree
+        with: { root: state, path: "keys/k07-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": api-key }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k07-${run.id}", "Use the typed key ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered with the typed key for ${run.id}.\n" }
+          excludes: { $.stderr_text: [proctor-typed-key-not-a-secret, "using the key from"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: k08-set-cancel-and-empty
+    name: Ctrl+C at the key prompt exits 130 and an empty answer exits 2, neither echoes what was typed, and neither stores a file
+    steps:
+      - id: start-cancel
+        do: zest.start
+        as: cancel
+        with: { command: key-set-tty, args: ["k08c-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt-cancel
+        do: zest.output
+        on: cancel
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: interrupt
+        do: zest.stdin
+        on: cancel
+        wait: 500ms
+        with: { text: "proctor-half-key\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: cancelled
+        do: zest.output
+        on: cancel
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stdout_text: "nothing was stored" }
+          excludes: { $.stdout_text: proctor-half-key }
+      - id: no-file-cancel
+        do: files.read
+        with: { root: state, path: "keys/k08c-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+      - id: start-empty
+        do: zest.start
+        as: empty
+        with: { command: key-set-tty, args: ["k08e-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt-empty
+        do: zest.output
+        on: empty
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: enter
+        do: zest.stdin
+        on: empty
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: empty
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: "no key was entered, so nothing was stored" }
+      - id: no-file-empty
+        do: files.read
+        with: { root: state, path: "keys/k08e-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: k09-rm
+    name: zest key rm deletes the key file and says so, a second rm says there is none, and a run afterwards has no key
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["k09-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rm
+        do: zest.run
+        with: { command: key-cmd, args: ["k09-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Removed the key file", "k09-${run.id}/api-key"] }
+          excludes: { $.stdout_text: proctor-file-key-not-a-secret }
+      - id: gone
+        do: files.read
+        with: { root: state, path: "keys/k09-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+      - id: rm-again
+        do: zest.run
+        with: { command: key-cmd, args: ["k09-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Nothing to remove: there is no key file at", "k09-${run.id}/api-key"] }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k09-${run.id}", "Never sent after rm ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["no API key", "zest key set"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: k10-key-help
+    name: zest key alone lists set, status and rm, and touches no key
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: key-cmd, args: ["k10-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["zest key", "  set ", "  status ", "  rm "] }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "keys/k10-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
