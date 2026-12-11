@@ -107,7 +107,7 @@ func callsPending(messages []conversation.Message) bool {
 	return last.Role == conversation.RoleAssistant && len(last.ToolCalls()) > 0
 }
 
-func (r *Runner) Compact(ctx context.Context) domain.RunEnd {
+func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 	if err := r.CanCompact(); err != nil {
 		return refusedEnd(err)
 	}
@@ -116,7 +116,7 @@ func (r *Runner) Compact(ctx context.Context) domain.RunEnd {
 		return refusedEnd(err)
 	}
 	defer r.setActiveRun("")
-	end := rn.compact()
+	end := rn.compact(focus)
 	end.ExitCode = domain.ExitCodeFor(end)
 	return end
 }
@@ -131,9 +131,9 @@ func (rn *run) compactionRequest() conversation.Request {
 	}
 }
 
-func (rn *run) compact() domain.RunEnd {
+func (rn *run) compact(focus string) domain.RunEnd {
 	rn.compactDue = false
-	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest())
+	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), focus)
 	if err != nil {
 		var perr *conversation.ProviderError
 		if errors.As(err, &perr) && perr.Usage != (conversation.Usage{}) {
@@ -165,6 +165,7 @@ func (rn *run) compact() domain.RunEnd {
 	rn.messages = append(rn.messages, resp.Message)
 	rn.lastEnd = ""
 	rn.mu.Unlock()
+	rn.resendBlocks = true
 	return domain.RunEnd{Reason: domain.EndFinished}
 }
 
@@ -173,7 +174,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		return domain.RunEnd{}, true
 	}
 	rn.compactDue = false
-	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest())
+	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), "")
 	if err != nil {
 		var perr *conversation.ProviderError
 		isProvider := errors.As(err, &perr)
@@ -202,7 +203,22 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	rn.mu.Lock()
 	rn.messages = append(rn.messages, resp.Message)
 	rn.mu.Unlock()
+	rn.resendBlocks = true
 	return rn.autoCompactNotice(autoCompactedNotice)
+}
+
+func (rn *run) sendBlocksIfDue() error {
+	if !rn.resendBlocks || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
+		return nil
+	}
+	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills); blocks != "" {
+		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
+			return err
+		}
+		rn.messages = append(rn.messages, conversation.UserMessage(blocks, nil))
+	}
+	rn.resendBlocks = false
+	return nil
 }
 
 func (rn *run) autoCompactNotice(text string) (domain.RunEnd, bool) {

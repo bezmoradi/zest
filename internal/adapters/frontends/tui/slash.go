@@ -10,7 +10,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-func (m *model) slash(line string) tea.Cmd {
+func (m *model) slash(line, expanded string) tea.Cmd {
 	m.commitUser(line)
 	fields := strings.Fields(line)
 	name, args := fields[0], fields[1:]
@@ -32,7 +32,7 @@ func (m *model) slash(line string) tea.Cmd {
 	case "/model":
 		m.modelCommand(args)
 	case "/compact":
-		return m.compactCommand(args)
+		return m.compactCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/retry":
 		return m.retryCommand(args)
 	case "/accept-edits":

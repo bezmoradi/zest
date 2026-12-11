@@ -93,6 +93,9 @@ func stripSkillsBlock(message string) string {
 	if !strings.HasPrefix(message, skillsOpen) {
 		return message
 	}
+	if strings.HasSuffix(message, "\n"+skillsClose) {
+		return ""
+	}
 	if _, rest, ok := strings.Cut(message, "\n"+skillsClose+"\n\n"); ok {
 		return rest
 	}

@@ -1,0 +1,637 @@
+scenarios:
+  - id: cc-01-ui-compact-focus-resends-blocks
+    name: /compact with a focus sends the focus and the default keep list in the compaction instructions, the first prompt after it carries the same AGENTS.md block and skills list as the session's first message, the prompt after that carries none, /compact during a run is refused, the journal keeps the text sent, and /export and the resumed view hide the blocks
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [resume, "cc-${run.id}-ui"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: agents-file
+        do: files.read
+        with: { root: hostile, path: "cc-${run.id}-ui/proj/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "Project rule for cc-${run.id}-ui.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer cc01 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_cc01","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary cc01 for ${run.id}.","signature":"sig-cc01-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer cc01 arriving word by word for ${run.id}", stream: { pause: 700ms } } }
+            - { anthropic: { text: "Third answer cc01 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui, args: ["cc-${run.id}-ui"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question cc01 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc01 for ${run.id}.*' }
+      - id: first-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n.*Project rule for cc-${run.id}-ui\..*</project-instructions>\n\n<skills>\n.*User write-docs for cc-${run.id}-ui\..*</skills>\n\nFirst question cc01 for ${run.id}'
+        save:
+          blocks: { from: "$.entries[0].body.messages[0].content[0].text", capture: '(?s)^(.*</skills>)\n\nFirst question cc01' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact   keep the failing test names cc01 for ${run.id}  \r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: compact-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+          matches:
+            "$.entries[1].body.compaction.instructions": '(?s).*\n<focus>\nkeep the failing test names cc01 for ${run.id}\n</focus>\n.*'
+          contains:
+            "$.entries[1].body.compaction.instructions":
+              - "Do not call any tools"
+              - "results of commands and tests"
+              - "error messages"
+              - "with its reason"
+              - "files created or changed"
+              - "how the user asked"
+              - "word for word"
+            "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second question cc01 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compact-during-run
+        do: zest.stdin
+        on: zest
+        wait: 1500ms
+        with: { text: "/compact during the run cc01\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: 'a run is in progress: wait for it, or press Ctrl+C to stop it' }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer cc01 arriving word by word for ${run.id}.*' }
+      - id: clear-input
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\u0003" }
+        expect: { equal: { $.closed: false } }
+      - id: third-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Third question cc01 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: third-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer cc01 for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary cc01 for ${run.id}.", signature: "sig-cc01-${run.id}" }]
+            "$.entries[2].body.messages[1].role": user
+            "$.entries[2].body.messages[1].content[0].text": "${blocks}\n\nSecond question cc01 for ${run.id}"
+            "$.entries[3].body.messages[1].content[0].text": "${blocks}\n\nSecond question cc01 for ${run.id}"
+            "$.entries[3].body.messages[2].content[0].text": "Second answer cc01 arriving word by word for ${run.id}"
+            "$.entries[3].body.messages[3].role": user
+            "$.entries[3].body.messages[3].content[0].text": "Third question cc01 for ${run.id}"
+          length:
+            "$.entries[2].body.messages": 2
+            "$.entries[2].body.messages[1].content": 1
+            "$.entries[3].body.messages": 4
+            "$.entries[3].body.messages[3].content": 1
+          absent: ["$.entries[2].body.compaction", "$.entries[3].body.compaction"]
+      - id: export
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/export cc01-${run.id}.md\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exported
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*exported the conversation to (?:\x1b\[[0-9;:]*m)*cc01-${run.id}\.md.*' }
+      - id: export-file
+        do: files.read
+        with: { root: hostile, path: "cc-${run.id}-ui/proj/cc01-${run.id}.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["First question cc01 for ${run.id}", "Second question cc01 for ${run.id}", "Third question cc01 for ${run.id}", "compacted here"] }
+          excludes: { $.text: ["project-instructions", "Project rule for cc-", "<skills>", "User write-docs for cc-"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+        save: { sid: { from: $.stdout_text, capture: 'Continue: zest --resume ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' } }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '(?s).*Project rule for cc-${run.id}-ui\..*First question cc01 for ${run.id}.*sig-cc01-${run.id}.*Project rule for cc-${run.id}-ui\..*User write-docs for cc-${run.id}-ui\..*Second question cc01 for ${run.id}.*' }
+      - id: resume
+        do: zest.start
+        as: resumed
+        with: { command: skills-ui-continue, args: ["cc-${run.id}-ui"] }
+        expect: { equal: { $.started: true } }
+      - id: resumed-shown
+        do: zest.output
+        on: resumed
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*resumed session.*›(?:\x1b\[[0-9;:]*m|[ ])*Second question cc01 for ${run.id}.*›(?:\x1b\[[0-9;:]*m|[ ])*Third question cc01 for ${run.id}.*' }
+          excludes: { $.stdout_text: ["project-instructions", "Project rule for cc-", "<skills>", "User write-docs for cc-"] }
+      - id: resumed-exit
+        do: zest.stdin
+        on: resumed
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: resumed-exited
+        do: zest.output
+        on: resumed
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: cc-02-print-automatic-compaction-before-tool-results
+    name: after an automatic compaction in a tool-use reply, the tool results' request carries the AGENTS.md block and the skills list in a user message of their own right after the results, the default keep list is in the automatic edit's instructions, and a resumed session sends nothing again
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [resume, "cc-${run.id}-tool"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: agents-file
+        do: files.read
+        with: { root: hostile, path: "cc-${run.id}-tool/proj/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_cc02","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"Summary cc02 for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_hand_cc02","name":"bash","input":{}}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"echo cc02-${run.id}\"}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":20}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Tool answer cc02 for ${run.id}." } }
+            - { anthropic: { text: "Resumed answer cc02 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["cc-${run.id}-tool", --yes, "Run the tool cc02 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tool answer cc02 for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].role": assistant
+            "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary cc02 for ${run.id}." }
+            "$.entries[1].body.messages[0].content[1].type": tool_use
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[1].body.messages[1].content[0].type": tool_result
+            "$.entries[1].body.messages[1].content[0].tool_use_id": toolu_hand_cc02
+            "$.entries[1].body.messages[2].role": user
+            "$.entries[1].body.messages[2].content[0].type": text
+          length:
+            "$.entries[1].body.messages": 3
+            "$.entries[1].body.messages[1].content": 1
+            "$.entries[1].body.messages[2].content": 1
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n.*Project rule for cc-${run.id}-tool\..*</project-instructions>\n\n<skills>\n.*User write-docs for cc-${run.id}-tool\..*</skills>\n\nRun the tool cc02 for ${run.id}'
+          contains:
+            "$.entries[0].body.context_management.edits[0].instructions": ["Do not call any tools", "results of commands and tests", "word for word"]
+        save:
+          blocks: { from: "$.entries[0].body.messages[0].content[0].text", capture: '(?s)^(.*</skills>)\n\nRun the tool cc02' }
+      - id: blocks-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].text": "${blocks}"
+      - id: resume
+        do: zest.run
+        with: { command: skills-print, args: ["cc-${run.id}-tool", --continue, "Carry on cc02 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed answer cc02 for ${run.id}.\n" }
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[2].content[0].text": "${blocks}"
+            "$.entries[2].body.messages[3].content[0].text": "Tool answer cc02 for ${run.id}."
+            "$.entries[2].body.messages[4].role": user
+            "$.entries[2].body.messages[4].content[0].text": "Carry on cc02 for ${run.id}"
+          length: { "$.entries[2].body.messages": 5, "$.entries[2].body.messages[4].content": 1 }
+
+  - id: cc-03-print-compaction-then-resume-sends-blocks-once
+    name: when a run ends with an automatic compaction and no user message after it, the resumed session's next prompt carries the AGENTS.md block and the skills list, and the prompt after that doesn't
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [resume, "cc-${run.id}-final"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: agents-file
+        do: files.read
+        with: { root: hostile, path: "cc-${run.id}-final/proj/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_cc03","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"Summary cc03 for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted answer cc03 for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":7,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":7}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer cc03 for ${run.id}." } }
+            - { anthropic: { text: "Third answer cc03 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["cc-${run.id}-final", "First prompt cc03 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Compacted answer cc03 for ${run.id}.\n" }
+      - id: first-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save:
+          blocks: { from: "$.entries[0].body.messages[0].content[0].text", capture: '(?s)^(<project-instructions>\n.*</skills>)\n\nFirst prompt cc03' }
+      - id: second-run
+        do: zest.run
+        with: { command: skills-print, args: ["cc-${run.id}-final", --continue, "Second prompt cc03 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second answer cc03 for ${run.id}.\n" }
+      - id: third-run
+        do: zest.run
+        with: { command: skills-print, args: ["cc-${run.id}-final", --continue, "Third prompt cc03 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Third answer cc03 for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary cc03 for ${run.id}." }
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[1].body.messages[1].content[0].text": "${blocks}\n\nSecond prompt cc03 for ${run.id}"
+            "$.entries[2].body.messages[1].content[0].text": "${blocks}\n\nSecond prompt cc03 for ${run.id}"
+            "$.entries[2].body.messages[3].content[0].text": "Third prompt cc03 for ${run.id}"
+          length:
+            "$.entries[1].body.messages": 2
+            "$.entries[1].body.messages[1].content": 1
+            "$.entries[2].body.messages": 4
+          contains:
+            "$.entries[1].body.messages[1].content[0].text": ["Project rule for cc-${run.id}-final.", "User write-docs for cc-${run.id}-final."]
+
+  - id: cc-04-ui-focus-cap-and-paste
+    name: /compact refuses a pasted focus over 10,000 characters and sends nothing, takes a pasted one of exactly 10,000, and sends typed text with a pasted chip in full
+    steps:
+      - id: over-cap-file
+        do: zest.run
+        with: { command: fixture, args: [fill, "project/cc04-over-${run.id}", "10001"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over-cap-text
+        do: files.read
+        with: { root: project, path: "cc04-over-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '^a+$' }
+        save: { over: $.text }
+      - id: at-cap-file
+        do: zest.run
+        with: { command: fixture, args: [fill, "project/cc04-at-${run.id}", "10000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-cap-text
+        do: files.read
+        with: { root: project, path: "cc04-at-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '^a+$' }
+        save: { at: $.text }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer cc04 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_cc04_a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary a cc04 for ${run.id}.","signature":"sig-cc04-a-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_cc04_b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary b cc04 for ${run.id}.","signature":"sig-cc04-b-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First question cc04 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "First answer cc04 for ${run.id}" }
+      - id: long-lead
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-focus
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${over}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
+      - id: long-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "the /compact focus has 10001 characters; it takes at most 10000" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: cap-lead
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cap-focus
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${at}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cap-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
+      - id: cap-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cap-compacted
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.compaction.type": summarize }
+          matches: { "$.entries[1].body.compaction.instructions": '(?s).*\n<focus>\na{1000}a{1000}a{1000}a{1000}a{1000}a{1000}a{1000}a{1000}a{1000}a{1000}\n</focus>\n.*' }
+      - id: cap-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: paste-lead
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact Keep the paste cc04 for ${run.id}: "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "paste one cc04 ${run.id}\npaste two\npaste three cc04\npaste four\npaste five cc04"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "[pasted text, 5 lines]" }
+      - id: paste-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-compacted
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.compaction.instructions": "<focus>\nKeep the paste cc04 for ${run.id}: paste one cc04 ${run.id}\npaste two\npaste three cc04\npaste four\npaste five cc04\n</focus>"
+          excludes:
+            "$.entries[2].body.compaction.instructions": "[pasted text"
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }

@@ -121,3 +121,5 @@ specifications:
     path: specs/unasked.yaml
   - id: loop-stop
     path: specs/loop-stop.yaml
+  - id: compaction-context
+    path: specs/compaction-context.yaml

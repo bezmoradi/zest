@@ -17,12 +17,13 @@ type PendingCall struct {
 }
 
 type Resumed struct {
-	History     []conversation.Message
-	Pending     []PendingCall
-	Unknown     []Action
-	AcceptEdits bool
-	LastEnd     string
-	Usage       conversation.Usage
+	History                      []conversation.Message
+	Pending                      []PendingCall
+	Unknown                      []Action
+	AcceptEdits                  bool
+	LastEnd                      string
+	Usage                        conversation.Usage
+	NoUserMessageSinceCompaction bool
 }
 
 type turn struct {
@@ -85,6 +86,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
 			r.LastEnd = ""
+			r.NoUserMessageSinceCompaction = false
 		case RecordCompaction:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
@@ -93,6 +95,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Assistant.Kept {
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
+				r.NoUserMessageSinceCompaction = true
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
@@ -105,6 +108,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				continue
 			}
 			r.History = append(r.History, e.Assistant.Message)
+			if e.Assistant.Usage.Compactions > 0 {
+				r.NoUserMessageSinceCompaction = true
+			}
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}

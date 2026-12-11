@@ -375,6 +375,14 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: with Docker running and an MCP server in the config file, run `zest --isolate` and `zest --print --isolate "say hi"` in a project.
 - Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash` and `edit` only.
+## Compaction context checks
+
+The specs answer with hand-written event streams, so only the real API shows that it accepts what Zest sends after a compaction and that the summaries follow the instructions. Proctor also can't type or paste a control character into the session.
+
+### HC-73: `AGENTS.md`, the skills list and the summary instructions after a compaction against the real API
+
+- Steps: with a real key, in a scratch git project with an `AGENTS.md` that says "end every answer with the word PINEAPPLE" and a skill in `~/.agents/skills`, start `zest`, ask for two commands that run tests or list files and print a number, then run `/compact keep the exact numbers you saw`. Ask a question and check the answer. Then set `context.compact_at_tokens = 50000` and keep a session going with tool calls (let the model read several large files) until Zest compacts it automatically in the middle of a run. Last, paste a focus that holds an escape sequence, such as the output of `printf 'keep \033[31mthis\n'`, after `/compact` and a space.
+- Expected: every request is accepted, including the one after an automatic compaction whose tool results are followed by a user message of its own with the `AGENTS.md` and skills blocks (the API joins the two user messages into one turn). Answers after each compaction still end with PINEAPPLE. The summary keeps the numbers the commands printed and mentions the focus. In the last step the compaction request's instructions hold `keep [31mthis` with the escape character removed, as a logging proxy set as `ANTHROPIC_BASE_URL` shows.
 
 ## Command environment checks
 

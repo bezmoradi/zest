@@ -442,9 +442,9 @@ func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {
 	return r.ended(ctx, "retry ended", r.runner.Retry(ctx))
 }
 
-func (r loggedRunner) Compact(ctx context.Context) agentdomain.RunEnd {
+func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.RunEnd {
 	r.logger.Info(ctx, "compaction started", "session", r.session)
-	return r.ended(ctx, "compaction ended", r.runner.Compact(ctx))
+	return r.ended(ctx, "compaction ended", r.runner.Compact(ctx, focus))
 }
 
 func (r loggedRunner) CanRetry() error {

@@ -41,6 +41,7 @@ type Config struct {
 	AskAgain              []session.Action
 	Instructions          string
 	Skills                string
+	ResendBlocks          bool
 	AcceptEdits           bool
 	AcceptEditsFlag       bool
 	LastEnd               string
@@ -54,6 +55,7 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 	compactDue       bool
+	resendBlocks     bool
 
 	mu              sync.Mutex
 	acceptEdits     bool
@@ -84,6 +86,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		acceptEdits:     cfg.AcceptEdits,
 		acceptFlag:      cfg.AcceptEditsFlag,
 		lastEnd:         cfg.LastEnd,
+		resendBlocks:    cfg.ResendBlocks,
 		maxOutputTokens: cfg.MaxOutputTokens,
 		limits:          cfg.Limits,
 		recordedModel:   cfg.Model,
@@ -143,12 +146,12 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 }
 
 func (rn *run) loop(prompt string, images []conversation.Image) domain.RunEnd {
-	sent := prompt
-	if len(rn.messages) == 0 {
-		sent = domain.FirstMessage(rn.cfg.Instructions, rn.cfg.Skills, prompt)
-	}
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
+	}
+	sent := prompt
+	if len(rn.messages) == 0 || rn.resendBlocks {
+		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt)
 	}
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Images: images}); err != nil {
 		return journalEnd(err)
@@ -157,6 +160,7 @@ func (rn *run) loop(prompt string, images []conversation.Image) domain.RunEnd {
 		return outputError(err)
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(sent, images))
+	rn.resendBlocks = false
 	return rn.turns()
 }
 
@@ -164,6 +168,9 @@ func (rn *run) turns() domain.RunEnd {
 	for {
 		if end, ok := rn.compactIfDue(); !ok {
 			return end
+		}
+		if err := rn.sendBlocksIfDue(); err != nil {
+			return journalEnd(err)
 		}
 		resp, end, ok := rn.request()
 		if !ok {
@@ -209,6 +216,9 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.messages = append(rn.messages, resp.Message)
+	if resp.Usage.Compactions > 0 {
+		rn.resendBlocks = true
+	}
 	text := resp.Message.Text()
 	if text == "" {
 		return domain.RunEnd{}, true

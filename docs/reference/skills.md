@@ -53,7 +53,7 @@ When `~/.agents/skills` and the project both hold a skill with the same name, **
 
 ## What the model sees
 
-The first message of a new session holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed there is no block and no skill tool.
+The first message of a new session, and the first message after each [compaction](config.md#compaction), holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed there is no block and no skill tool.
 
 The model loads a skill with the `skill` tool:
 

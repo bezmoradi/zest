@@ -87,6 +87,7 @@ type bodyOptions struct {
 	compactAt int
 	autoEdit  bool
 	summarize bool
+	focus     string
 }
 
 type textBlock struct {
@@ -146,12 +147,12 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	}
 	switch {
 	case opts.summarize:
-		body.Compaction = &compactionParam{Type: "summarize", Instructions: compactInstructions}
+		body.Compaction = &compactionParam{Type: "summarize", Instructions: summaryInstructions(opts.focus)}
 	case opts.autoEdit:
 		body.ContextManagement = &contextManagement{Edits: []compactEdit{{
 			Type:         "compact_20260112",
 			Trigger:      compactTrigger{Type: "input_tokens", Value: opts.compactAt},
-			Instructions: compactInstructions,
+			Instructions: summaryInstructions(""),
 		}}}
 	}
 	for _, spec := range req.Tools {

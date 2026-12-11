@@ -156,7 +156,7 @@ func (m *model) submit() tea.Cmd {
 	m.clearHint()
 	if slash {
 		m.remember(trimmed)
-		return m.slash(trimmed)
+		return m.slash(trimmed, full)
 	}
 	return m.startRun(text, full, att)
 }

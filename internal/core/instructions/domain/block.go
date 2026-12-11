@@ -67,6 +67,9 @@ func Block(files []File) string {
 
 func StripBlocks(message string) string {
 	if strings.HasPrefix(message, blockOpen) {
+		if strings.HasSuffix(message, "\n"+blockClose) {
+			return ""
+		}
 		if _, rest, ok := strings.CutLast(message, "\n"+blockClose+"\n\n"); ok {
 			message = rest
 		}
