@@ -78,7 +78,7 @@ scenarios:
             "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 60000 }
 
   - id: c19-04-automatic-block-sent-back
-    name: an automatic compaction block is journaled as opaque provider data, counted in usage, and sent back unchanged with the full history and the edit on the next request
+    name: an automatic compaction block is journaled as opaque provider data, counted in usage, and sent back unchanged on the next request, starting at the block, with the edit
     steps:
       - id: state
         do: zest.run
@@ -154,13 +154,12 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[0].content[0].text": "Grow past the trigger for ${run.id}"
-            "$.entries[1].body.messages[1].role": assistant
-            "$.entries[1].body.messages[1].content[0]": { type: compaction, content: "Summary c04 for ${run.id}." }
-            "$.entries[1].body.messages[1].content[1]": { type: text, text: "Compacted answer for ${run.id}." }
-            "$.entries[1].body.messages[2].content[0].text": "After the block for ${run.id}"
+            "$.entries[1].body.messages[0].role": assistant
+            "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary c04 for ${run.id}." }
+            "$.entries[1].body.messages[0].content[1]": { type: text, text: "Compacted answer for ${run.id}." }
+            "$.entries[1].body.messages[1].content[0].text": "After the block for ${run.id}"
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
-          length: { "$.entries[1].body.messages": 3, "$.entries[1].body.messages[1].content": 2 }
+          length: { "$.entries[1].body.messages": 2, "$.entries[1].body.messages[0].content": 2 }
           contains: { "$.entries[1].headers.anthropic-beta[0]": compact-2026-01-12 }
 
   - id: c19-05-automatic-compaction-failed
