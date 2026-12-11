@@ -850,8 +850,11 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
         containers:
-          program: docker
-          args: [ps, --all, --format, "{{.Names}}", --filter]
+          program: /bin/sh
+          args:
+            - -c
+            - exec docker ps --all --format "{{.Names}}" --filter "$1"
+            - zest-containers
           kind: observe
           extra_args: 1
           timeout: 30s

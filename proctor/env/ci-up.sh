@@ -44,7 +44,7 @@ esac
 
 printf 'container\n' >"$home/topology"
 run="$home/run"
-mkdir -p "$home/ca" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
+mkdir -p "$home/ca" "$home/github-ca" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
 "$here/fixtures.sh" "$run/zest-home/sessions" "$run/project"
@@ -72,11 +72,11 @@ until [ -s "$home/ca/ca.pem" ] && curl -fsS --noproxy '*' -o /dev/null --max-tim
 done
 
 compose up --detach --wait --wait-timeout 60 github-sim
-releases_port=$(compose port github-sim 8080 | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+releases_port=$(compose port github-sim 8443 | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
 [ -n "$releases_port" ] || fail "can't read the port Docker published for the GitHub simulator"
-releases="http://127.0.0.1:$releases_port"
+releases="https://127.0.0.1:$releases_port"
 tries=0
-until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$releases/__proctor/routes" 2>/dev/null; do
+until [ -s "$home/github-ca/ca.pem" ] && curl -fsS --noproxy '*' -o /dev/null --max-time 2 --cacert "$home/github-ca/ca.pem" "$releases/__proctor/routes" 2>/dev/null; do
 	tries=$((tries + 1))
 	if [ "$tries" -ge 30 ]; then
 		compose logs --no-color github-sim >&2 || true
@@ -98,9 +98,9 @@ environment: $(q "$name")
 drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
-    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: anthropic-sim, ZEST_RELEASES_URL: "http://github-sim:8080/repos/bezmoradi/zest/releases/latest" }
+    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest" }
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$home/ca/ca.pem") }
-  github: { endpoint: $(q "$releases") }
+  github: { endpoint: $(q "$releases"), ca_bundle: $(q "$home/github-ca/ca.pem") }
   files:
     roots: { project: $(q "$run/project"), state: $(q "$run/zest-home"), hostile: $(q "$run/hostile") }
 image: { built_digest: $(q "$built"), running_digest: $(q "$running") }
