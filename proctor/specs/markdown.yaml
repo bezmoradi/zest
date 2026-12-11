@@ -610,6 +610,87 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Slow code for ${run.id}" }
 
+  - id: md-023-streaming-marks
+    name: while an answer streams in, a strong, emphasis or inline code span that hasn't closed yet is drawn styled at once, so its asterisks and backticks never show
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "Plain **strong words** and *slanted words* and `code words` finish"
+                stream: { pause: 500ms }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui, args: ["Stream marks for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: strong-arrived
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: strong }
+      - id: strong-styled
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mstrong.*' }
+          excludes: { $.stdout_text: "**strong" }
+      - id: slanted-arrived
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: slanted }
+      - id: slanted-styled
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[3(?:;[0-9;]*)?mslanted.*' }
+          excludes: { $.stdout_text: "*slanted" }
+      - id: code-arrived
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: code }
+      - id: code-styled
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[38;5;[0-9]+mcode.*' }
+          excludes: { $.stdout_text: "`code" }
+      - id: finished
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: finish }
+          excludes: { $.stdout_text: ["**", "*slanted", "`"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 3s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Stream marks for ${run.id}" }
+
   - id: md-017-print-raw
     name: --print and JSON Lines output keep the answer's Markdown exactly as the model wrote it
     steps:
