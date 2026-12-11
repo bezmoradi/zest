@@ -15,7 +15,7 @@ import (
 const (
 	repaintPause = 80 * time.Millisecond
 	glyphEdit    = "✎"
-	repeatNote   = "it repeats a command whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
+	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
 )
 
 type bodyLine struct {
@@ -227,7 +227,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 		lines = append(lines, bar+fit(spans(span{"note: ", th.warning}, span{strings.Join(texts, separator), th.warning}), inner))
 	}
 	if a.req.OutcomeUnknownRepeat {
-		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+repeatNote, inner)))
+		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), inner)))
 	}
 	if !a.isEdit() && !a.isMCP() {
 		root := m.reveal(a.req.SessionRoot)
@@ -416,4 +416,14 @@ func withBatch(all []span, groups ...[]span) [][]span {
 	}
 	last := len(groups) - 1
 	return append(append(groups[:last:last], all), groups[last])
+}
+
+func repeatedAction(kind permission.ActionKind) string {
+	switch kind {
+	case permission.ActionEdit:
+		return "an edit"
+	case permission.ActionMCP:
+		return "an MCP call"
+	}
+	return "a command"
 }
