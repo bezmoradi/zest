@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -55,7 +54,7 @@ func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.S
 		Runner:         sh.runner,
 		Sanitizer:      sanitizer,
 		SessionRoot:    root,
-		Env:            execution.ChildEnv(os.Environ(), keyVariables(cfg)...),
+		Env:            commandEnv(cfg),
 		Timeout:        cfg.ShellTimeout,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		ShellVersion:   sh.info.Version,
