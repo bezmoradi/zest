@@ -58,7 +58,7 @@ if counted != {"system_tokens": 1200, "tools_tokens": 1800, "system_and_tools_to
     problems.append(f"prompt tokens: {counted}")
 if report["eval_off"] != [] or report["switch_problems"]:
     problems.append(f"switches: {report['eval_off']}, problems {report['switch_problems']}")
-if [t["offered_tools"] for t in report["per_trial"]] != [["bash", "edit"]] * 2:
+if [t["offered_tools"] for t in report["per_trial"]] != [["bash", "edit", "read"]] * 2:
     problems.append(f"offered tools: {[t['offered_tools'] for t in report['per_trial']]}")
 if report["compactions"] != 2 or report["compactions_per_task"] != 1.0:
     problems.append(f"compactions: {report['compactions']} in total, {report['compactions_per_task']} per task")
@@ -84,10 +84,10 @@ if report["eval_off"] != ["edit"] or report["reproducibility"]["eval_off"] != ["
 if report["switch_problems"]:
     problems.append(f"switch problems: {report['switch_problems']}")
 trial = report["per_trial"][0]
-if trial["eval_off"] != ["edit"] or trial["offered_tools"] != ["bash"]:
+if trial["eval_off"] != ["edit"] or trial["offered_tools"] != ["bash", "read"]:
     problems.append(f"journal header: switches {trial['eval_off']}, tools {trial['offered_tools']}")
 prompt = report["prompt"] or {}
-if prompt.get("eval_off") != ["edit"] or prompt.get("tool_names") != ["bash"]:
+if prompt.get("eval_off") != ["edit"] or prompt.get("tool_names") != ["bash", "read"]:
     problems.append(f"probe: switches {prompt.get('eval_off')}, tools {prompt.get('tool_names')}")
 counted = {k: prompt.get(k) for k in ("system_tokens", "tools_tokens", "system_and_tools_tokens")}
 if counted != {"system_tokens": 1200, "tools_tokens": 800, "system_and_tools_tokens": 2000}:

@@ -1,14 +1,14 @@
 version: 1
 routes:
   - id: first
-    match: { method: POST, path: /v1/messages, anthropic: { turn: first, tools_exactly: [bash] } }
+    match: { method: POST, path: /v1/messages, anthropic: { turn: first, tools_exactly: [bash, read] } }
     respond:
       anthropic:
-        text: Writing the file with bash only.
+        text: Writing the file with bash, without the edit tool.
         tool_use: { name: bash, input: { command: "printf 'hello from zest\\n' > /app/hello.txt && cat /app/hello.txt" } }
         usage: { input_tokens: 2100, output_tokens: 60 }
   - id: followup
-    match: { method: POST, path: /v1/messages, anthropic: { turn: followup, tools_exactly: [bash] } }
+    match: { method: POST, path: /v1/messages, anthropic: { turn: followup, tools_exactly: [bash, read] } }
     respond:
       anthropic:
         text: I created /app/hello.txt.
