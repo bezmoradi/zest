@@ -1019,6 +1019,11 @@ tables:
       - [go-mod, go-mod, go.mod]
       - [pre-commit-config, pre-commit-config, .pre-commit-config.yaml]
       - [gnumakefile, gnumakefile, GNUmakefile]
+      - [agents-md, agents-md, AGENTS.md]
+      - [nested-agents-md, nested-agents-md, sub/dir/AGENTS.md]
+      - [agents-md-case, agents-md-case, agents.md]
+      - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
+      - [agents-folder-file, agents-folder-file, .agents/notes.txt]
   - id: edt-15-zest-folders-protected
     name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
     steps:

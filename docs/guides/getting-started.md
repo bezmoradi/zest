@@ -74,7 +74,7 @@ An exact entry matches only that command; a prefix entry matches the command fol
 
 ## Accepted edits
 
-With accepted edits on, edits inside the project apply without asking. Edits outside the project, and edits to protected paths, still ask. The protected paths are `.git` and the folders Git points to, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, `.claude/settings.json`, `mise.toml`, `.mise.toml`, `conftest.py`, `.cargo/config.toml`, `build.rs`, `.pth` files under a `.venv` folder, and Zest's own config and state folders, wherever they appear in the path.
+With accepted edits on, edits inside the project apply without asking. Edits outside the project, and edits to protected paths, still ask. The protected paths are `.git` and the folders Git points to, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, `.claude/settings.json`, `mise.toml`, `.mise.toml`, `conftest.py`, `.cargo/config.toml`, `build.rs`, `AGENTS.md`, everything under `.agents/`, `.pth` files under a `.venv` folder, and Zest's own config and state folders, wherever they appear in the path.
 
 Turn it on in one of these ways:
 
