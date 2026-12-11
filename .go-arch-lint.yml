@@ -97,7 +97,7 @@ deps:
   providers:
     mayDependOn: [conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
-    mayDependOn: [execution-domain, execution-ports]
+    mayDependOn: [execution-domain, execution-ports, permission-domain, permission-ports]
     canUse: [x-sys]
   tools-adapters:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]

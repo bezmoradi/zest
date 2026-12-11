@@ -298,8 +298,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.approval.repaint = false
 		}
 		return nil
-	case editModeMsg:
-		return m.onEditMode(msg)
+	case effectMsg:
+		return m.onEffect(msg.effect)
 	case runDoneMsg:
 		cmd := m.onRunDone()
 		m.retryHint(msg.end)

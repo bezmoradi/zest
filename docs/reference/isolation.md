@@ -21,8 +21,8 @@ If any check below fails, Zest refuses to start and says why. It never falls bac
 4. On Linux it lists the filesystems mounted beneath the project.
 5. It runs one probe container with exactly the settings every command gets. The probe pulls the image if it is missing (this is the runtime's network request, not Zest's), writes a file into the project, and reports its `bash` path and version. Zest then checks on your machine that the file belongs to you, and deletes it. On Linux the probe also checks that no filesystem mounted beneath the project shows inside the container.
 
-   Docker Desktop on macOS can keep a stale view of a folder that was deleted and created again at the same path, such as a repository cloned again into the same folder; mounting it then fails with "bind source path does not exist", and in tests that stayed so for more than 90 seconds. When the probe fails that way, Zest runs one short container that mounts the nearest parent folder read-only, with no network, and only changes into the project folder, which refreshes Docker's view; then it runs the probe once more.
-6. Zest prints one line saying what isolation does and doesn't contain.
+   Docker Desktop on macOS can keep a stale view of a folder that was deleted and created again at the same path, such as a repository cloned again into the same folder; mounting it then fails with "bind source path does not exist", and in tests that stayed so for more than 90 seconds. When the probe fails that way, Zest runs one short container that mounts the nearest parent folder read-only (going further up only while that folder is stale too), with no network, and only changes into the project folder, which refreshes Docker's view; then it runs the probe once more.
+6. Zest prints one line saying what isolation does and doesn't contain, and that the changes commands make can't be undone, so commit or stash first.
 
 The `bash` path and version from the probe are what the session records and tells the model.
 
@@ -123,7 +123,7 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 
 ## Recovery after a crash
 
-If Zest stops while an isolated command runs, the container can keep running without its client. When you resume the session interactively with `--isolate`, recovery looks for a running container labelled with the call's process group and created within two minutes of that call's start, and reports the call as still running; choosing to terminate it removes the container. Unresolved: `zest --print --resume` doesn't look for the container yet, and without `--isolate` recovery sees only the runtime's client process, so a container whose client has exited is reported as finished with its outcome unknown and keeps running until it ends; `docker ps --filter label=zest.call` lists such containers.
+If Zest stops while an isolated command runs, the container can keep running without its client. A session records that its commands ran isolated, so resuming it without `--isolate` is refused, and recovery always looks for the container: a running container labelled with the call's process group and created within two minutes of that call's start means the call is still running. In the interactive UI, choosing to terminate it removes the container; `zest --print --resume` reports it and exits 1 without stopping it. `docker ps --filter label=zest.call` lists such containers.
 
 ## Start time per call
 

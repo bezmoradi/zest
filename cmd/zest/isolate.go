@@ -12,14 +12,12 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
-	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
 const (
-	isolatedDetail      = "commands run in a container under --isolate"
 	isolateFlagUsage    = "run each bash command without asking, in a new Docker or Podman container that sees only this folder and has no network"
-	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and there is no undo, so commit or stash first."
+	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and those changes can't be undone, so commit or stash first."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
 
@@ -109,18 +107,7 @@ func isolateApprover(iso isolateOptions, inner permissionports.Approver) permiss
 	if !iso.isolate {
 		return inner
 	}
-	return isolatedApprover{inner: inner}
-}
-
-type isolatedApprover struct {
-	inner permissionports.Approver
-}
-
-func (a isolatedApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	if req.Action.Kind != permission.ActionCommand || req.OutcomeUnknownRepeat {
-		return a.inner.Decide(ctx, req)
-	}
-	return permission.Decision{Allowed: true, Source: permission.SourceIsolated, Detail: isolatedDetail}, nil
+	return container.NewApprover(inner)
 }
 
 func promptOS(iso isolateOptions) string {

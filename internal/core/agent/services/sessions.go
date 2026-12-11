@@ -20,7 +20,6 @@ type SessionDeps struct {
 	Workspaces   ports.Workspaces
 	Instructions ports.ProjectInstructions
 	Provider     conversationports.Provider
-	Approver     permissionports.Approver
 	Sink         ports.EventSink
 }
 
@@ -113,7 +112,7 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	return resumed, nil
 }
 
-func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings) *Runner {
+func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) *Runner {
 	instructions := ""
 	if len(sess.State.History) == 0 && settings.ReadInstructions {
 		instructions = s.deps.Instructions.Load(ctx, sess.Header.Root)
@@ -121,7 +120,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	return NewRunner(Deps{
 		Provider: s.deps.Provider,
 		Tools:    sess.workspace.Tools,
-		Approver: s.deps.Approver,
+		Approver: approver,
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
 	}, Config{

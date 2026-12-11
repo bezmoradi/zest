@@ -115,6 +115,9 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 		msg.reply <- permission.Answer{Choice: permission.ChoiceDeny}
 		return nil
 	}
+	if msg.req.Notice != "" {
+		m.commitWarning(m.sanitize(msg.req.Notice))
+	}
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
@@ -192,7 +195,7 @@ func (m *model) editKey(stroke string) tea.Cmd {
 		}
 	case "e", "shift+e":
 		if approvable && m.offersAcceptEdits() {
-			return m.acceptEditsFromPrompt()
+			m.answer(permission.ChoiceAcceptEdits)
 		}
 	case "n", "shift+n", "esc":
 		m.answer(permission.ChoiceDeny)
@@ -205,7 +208,7 @@ func (m *model) alwaysKey(stroke string) tea.Cmd {
 	switch stroke {
 	case "y", "shift+y", "enter":
 		if m.mayApprove() {
-			m.addAlways()
+			m.answerAlways()
 		}
 	case "p", "shift+p":
 		a.always.index = (a.always.index + 1) % len(a.always.choices)
@@ -262,8 +265,12 @@ func (m *model) answer(choice permission.Choice) {
 		m.answerDefaults(false)
 		return
 	}
+	m.reply(permission.Answer{Choice: choice})
+}
+
+func (m *model) reply(answer permission.Answer) {
 	select {
-	case m.approval.reply <- permission.Answer{Choice: choice}:
+	case m.approval.reply <- answer:
 	default:
 	}
 	m.closeApproval()

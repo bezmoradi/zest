@@ -13,17 +13,33 @@ const gitFileLimit = 4 << 10
 var protectedNames = []string{
 	".git", ".envrc", ".husky", ".vscode", ".idea",
 	"Makefile", "GNUmakefile", "package.json", "pyproject.toml", "setup.py", "go.mod", ".pre-commit-config.yaml",
+	"mise.toml", ".mise.toml", "conftest.py", "build.rs",
+}
+
+var protectedPairs = [][2]string{
+	{".github", "workflows"},
+	{".claude", "settings.json"},
+	{".cargo", "config.toml"},
 }
 
 func protectedRel(rel string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
+	last := parts[len(parts)-1]
 	for i, part := range parts {
 		for _, name := range protectedNames {
 			if strings.EqualFold(part, name) {
 				return true
 			}
 		}
-		if i+1 < len(parts) && strings.EqualFold(part, ".github") && strings.EqualFold(parts[i+1], "workflows") {
+		if i+1 == len(parts) {
+			continue
+		}
+		for _, pair := range protectedPairs {
+			if strings.EqualFold(part, pair[0]) && strings.EqualFold(parts[i+1], pair[1]) {
+				return true
+			}
+		}
+		if strings.EqualFold(part, ".venv") && strings.HasSuffix(strings.ToLower(last), ".pth") {
 			return true
 		}
 	}

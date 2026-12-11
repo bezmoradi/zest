@@ -32,6 +32,8 @@ type ApprovalRequest struct {
 	OutcomeUnknownRepeat bool
 	EditMode             EditMode
 	Shell                Classification
+	Offer                Offer
+	Notice               string
 }
 
 type Choice int
@@ -45,4 +47,5 @@ const (
 
 type Answer struct {
 	Choice Choice
+	Entry  Entry
 }

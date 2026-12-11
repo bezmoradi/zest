@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -31,7 +32,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitEdit(ev.Action.Edit)
 			return nil
 		}
-		m.commitCommand(m.reveal(ev.Action.Command))
+		m.commitCommand(ev.Action.Command)
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed {
 			m.commitDenied(ev.Decision)
@@ -138,10 +139,12 @@ func (m *model) commitAssistant(text string, interrupted bool) {
 func (m *model) commitCommand(command string) {
 	m.commit(func() string {
 		var lines []string
-		for line := range strings.SplitSeq(expandTabs(command), "\n") {
-			lines = append(lines, wrapLines(line, m.width-2)...)
-		}
-		return strings.Join(gutter(span{glyphCommand + " ", m.th.command.Bold(true)}, "  ", lines, m.th.command), "\n")
+		m.addCommand(func(lead span, text string, style lipgloss.Style) {
+			for _, l := range m.exactLines(lead, text, style) {
+				lines = append(lines, spans(append([]span{l.lead}, l.parts...)...))
+			}
+		}, command)
+		return strings.Join(lines, "\n")
 	})
 }
 

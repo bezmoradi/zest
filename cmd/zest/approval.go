@@ -9,11 +9,11 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func newApprover(yes bool, sanitizer contracts.Sanitizer, cfg configs.Config) permissionports.Approver {
+func newApprover(yes bool, sanitizer contracts.Sanitizer, cfg configs.Config, home bool) *services.Policy {
 	prompter := terminal.New(terminal.Config{Sanitizer: sanitizer})
-	return services.NewPolicy(policyConfig(yes, newUserConfig(cfg)), prompter)
+	return services.NewPolicy(policyConfig(yes, newUserConfig(cfg), home), prompter)
 }
 
-func policyConfig(yes bool, store permissionports.AllowlistStore) services.PolicyConfig {
-	return services.PolicyConfig{Yes: yes, Allowlist: store, Classifier: shellparse.New()}
+func policyConfig(yes bool, store permissionports.AllowlistStore, home bool) services.PolicyConfig {
+	return services.PolicyConfig{Yes: yes, Allowlist: store, Classifier: shellparse.New(), RootHoldsHome: home}
 }

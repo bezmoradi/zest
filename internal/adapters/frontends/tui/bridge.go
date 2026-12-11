@@ -83,6 +83,10 @@ func (p *prompter) Ask(ctx context.Context, req permission.ApprovalRequest) (per
 	}
 }
 
+func (p *prompter) Report(_ context.Context, effect permission.Effect) {
+	_ = p.ui.send(effectMsg{effect: effect})
+}
+
 type chooser struct {
 	ui *UI
 }

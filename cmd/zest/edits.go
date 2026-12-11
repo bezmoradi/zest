@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 
 	"github.com/bezmoradi/zest/configs"
@@ -10,6 +11,7 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const acceptEditsUsage = "apply edits inside the project without asking, except protected paths, for this invocation"
@@ -20,6 +22,39 @@ func newFileEditor() executionports.FileEditor {
 
 func newEditTool(root string, sanitizer contracts.Sanitizer, paths configs.Paths) agentports.Tool {
 	return edit.New(edit.Config{Files: newFileEditor(), Sanitizer: sanitizer, SessionRoot: root, Guarded: zestFolders(paths)})
+}
+
+func rootHoldsHome(root string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return true
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return true
+	}
+	homes := []string{filepath.Clean(home)}
+	if real, ok := realPath(home); ok && real != homes[0] {
+		homes = append(homes, real)
+	}
+	for _, h := range homes {
+		for dir := h; ; dir = filepath.Dir(dir) {
+			if dir == root {
+				return true
+			}
+			if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
+				return true
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
+	return false
+}
+
+func acceptEditsRefused() error {
+	return usageError{"--accept-edits can't be used here: " + permission.HomeRootReason}
 }
 
 func zestFolders(paths configs.Paths) []string {

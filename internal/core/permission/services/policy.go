@@ -17,21 +17,46 @@ const (
 	DetailAcceptEditsMode = "accept edits is on"
 )
 
+var errNoEditMode = errors.New("accept edits can't be switched in this session")
+
 type PolicyConfig struct {
-	Yes        bool
-	Allowlist  ports.AllowlistStore
-	Classifier ports.Classifier
+	Yes           bool
+	Allowlist     ports.AllowlistStore
+	Classifier    ports.Classifier
+	RootHoldsHome bool
 }
 
 type Policy struct {
 	cfg      PolicyConfig
 	prompter ports.Prompter
+	edits    ports.EditModeSwitch
 }
 
-var _ ports.Approver = (*Policy)(nil)
+var (
+	_ ports.Approver       = (*Policy)(nil)
+	_ ports.EditModeSwitch = (*Policy)(nil)
+)
 
 func NewPolicy(cfg PolicyConfig, prompter ports.Prompter) *Policy {
 	return &Policy{cfg: cfg, prompter: prompter}
+}
+
+func (p *Policy) UseEditMode(edits ports.EditModeSwitch) {
+	p.edits = edits
+}
+
+func (p *Policy) AcceptingEdits() bool {
+	return p.edits != nil && !p.cfg.RootHoldsHome && p.edits.AcceptingEdits()
+}
+
+func (p *Policy) SetEditMode(ctx context.Context, on bool) error {
+	if p.edits == nil {
+		return errNoEditMode
+	}
+	if on && p.cfg.RootHoldsHome {
+		return domain.ErrAcceptEditsAtHome
+	}
+	return p.edits.SetEditMode(ctx, on)
 }
 
 func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
@@ -61,7 +86,7 @@ func (p *Policy) automatic(req domain.ApprovalRequest) (domain.Decision, bool) {
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
 	case domain.ActionEdit:
-		if req.Action.Edit.Location != domain.LocationInside {
+		if req.Action.Edit.Location != domain.LocationInside || p.cfg.RootHoldsHome {
 			return domain.Decision{}, false
 		}
 		switch req.EditMode {
@@ -74,6 +99,20 @@ func (p *Policy) automatic(req domain.ApprovalRequest) (domain.Decision, bool) {
 	return domain.Decision{}, false
 }
 
+func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
+	var o domain.Offer
+	switch req.Action.Kind {
+	case domain.ActionCommand:
+		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 {
+			o.AlwaysAllow = true
+			o.AllowlistPath = p.cfg.Allowlist.Path()
+		}
+	case domain.ActionEdit:
+		o.AcceptEdits = p.edits != nil && req.Action.Edit.Location == domain.LocationInside
+	}
+	return o
+}
+
 func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
 	if ctx.Err() != nil {
 		return cancelled(), nil
@@ -81,22 +120,63 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	if p.prompter == nil {
 		return noChannel(req), nil
 	}
-	answer, err := p.prompter.Ask(ctx, req)
+	req.Offer = p.offer(req)
+	for {
+		answer, err := p.prompter.Ask(ctx, req)
+		switch {
+		case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
+			return cancelled(), nil
+		case errors.Is(err, domain.ErrNoChannel):
+			return noChannel(req), nil
+		case err != nil:
+			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+		}
+		switch answer.Choice {
+		case domain.ChoiceAllowOnce:
+			return userDecision(true), nil
+		case domain.ChoiceDeny:
+			return userDecision(false), nil
+		case domain.ChoiceAlwaysAllow:
+			if !req.Offer.AlwaysAllow || !answer.Entry.Matches(req.Shell.Words) || answer.Entry.Validate() != nil {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
+			}
+			p.addEntry(ctx, answer.Entry)
+			return userDecision(true), nil
+		case domain.ChoiceAcceptEdits:
+			if !req.Offer.AcceptEdits {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: accept edits wasn't offered for this action", req.CallID)
+			}
+			err := p.SetEditMode(ctx, true)
+			if errors.Is(err, domain.ErrAcceptEditsAtHome) {
+				req.Notice = err.Error()
+				req.Offer.AcceptEdits = false
+				continue
+			}
+			effect := domain.Effect{Kind: domain.EffectAcceptEditsOn}
+			if err != nil {
+				effect = domain.Effect{Kind: domain.EffectAcceptEditsFailed, Err: err}
+			}
+			p.prompter.Report(ctx, effect)
+			return userDecision(true), nil
+		}
+		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
+	}
+}
+
+func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) {
+	effect := domain.Effect{Kind: domain.EffectAllowlistAdded, Entry: entry, Path: p.cfg.Allowlist.Path()}
+	added, err := p.cfg.Allowlist.Add([]domain.Entry{entry})
 	switch {
-	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
-		return cancelled(), nil
-	case errors.Is(err, domain.ErrNoChannel):
-		return noChannel(req), nil
 	case err != nil:
-		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+		effect.Kind, effect.Err = domain.EffectAllowlistFailed, err
+	case added == 0:
+		effect.Kind = domain.EffectAllowlistHad
 	}
-	switch answer.Choice {
-	case domain.ChoiceAllowOnce, domain.ChoiceAlwaysAllow, domain.ChoiceAcceptEdits:
-		return domain.Decision{Allowed: true, Source: domain.SourceUser}, nil
-	case domain.ChoiceDeny:
-		return domain.Decision{Allowed: false, Source: domain.SourceUser}, nil
-	}
-	return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
+	p.prompter.Report(ctx, effect)
+}
+
+func userDecision(allowed bool) domain.Decision {
+	return domain.Decision{Allowed: allowed, Source: domain.SourceUser}
 }
 
 func cancelled() domain.Decision {

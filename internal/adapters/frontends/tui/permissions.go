@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,8 +15,8 @@ import (
 
 const localPromptBase = uint64(1) << 62
 
-type editModeMsg struct {
-	err error
+type effectMsg struct {
+	effect permission.Effect
 }
 
 func (m *model) commitWrapped(lead span, text string, style lipgloss.Style) {
@@ -42,56 +43,29 @@ func (m *model) commitEditMode(on bool) {
 	m.commitPlain("accept edits: " + state)
 }
 
-func (m *model) addAlways() {
+func (m *model) answerAlways() {
 	a := m.approval
-	entry := a.always.choices[a.always.index]
-	path := m.reveal(m.cfg.Allowlist.Path())
-	added, err := m.cfg.Allowlist.Add([]permission.Entry{entry})
-	choice := permission.ChoiceAlwaysAllow
-	switch {
-	case err != nil:
-		m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()) + "; running it once")
-		choice = permission.ChoiceAllowOnce
-	case added == 0:
-		m.commitPlain(entry.String() + " is already in the allowlist in " + path)
-	default:
-		m.commitPlain("added " + entry.String() + " to the allowlist in " + path)
-	}
-	select {
-	case a.reply <- permission.Answer{Choice: choice}:
-	default:
-	}
-	m.closeApproval()
+	m.reply(permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: a.always.choices[a.always.index]})
 }
 
-func (m *model) acceptEditsFromPrompt() tea.Cmd {
-	a := m.approval
-	switcher := m.session.EditMode
-	reply := a.reply
-	ctx := m.parent
-	m.editsOn = true
-	m.commitEditMode(true)
-	m.closeApproval()
-	return func() tea.Msg {
-		err := switcher.SetEditMode(ctx, true)
-		choice := permission.ChoiceAcceptEdits
-		if err != nil {
-			choice = permission.ChoiceAllowOnce
-		}
-		select {
-		case reply <- permission.Answer{Choice: choice}:
-		default:
-		}
-		return editModeMsg{err: err}
+func (m *model) onEffect(effect permission.Effect) tea.Cmd {
+	reason := ""
+	if effect.Err != nil {
+		reason = m.sanitize(effect.Err.Error())
 	}
-}
-
-func (m *model) onEditMode(msg editModeMsg) tea.Cmd {
-	if msg.err == nil {
-		return nil
+	text := effect.Describe(m.reveal(effect.Path), reason)
+	switch effect.Kind {
+	case permission.EffectAllowlistFailed:
+		m.commitWarning(text)
+	case permission.EffectAcceptEditsOn:
+		m.editsOn = true
+		m.commitPlain(text)
+	case permission.EffectAcceptEditsFailed:
+		m.editsOn = m.session.EditMode != nil && m.session.EditMode.AcceptingEdits()
+		m.commitError(text)
+	default:
+		m.commitPlain(text)
 	}
-	m.editsOn = m.session.EditMode != nil && m.session.EditMode.AcceptingEdits()
-	m.commitError("couldn't turn on accept edits, so only this edit applies: " + m.sanitize(msg.err.Error()))
 	return nil
 }
 
@@ -110,13 +84,18 @@ func (m *model) acceptEditsCommand(args []string) {
 		m.commitError("accept edits can't be switched in this session")
 		return
 	}
-	if err := switcher.SetEditMode(m.parent, on); err != nil {
-		m.commitError("couldn't switch accept edits: " + m.sanitize(err.Error()))
-		m.editsOn = switcher.AcceptingEdits()
-		return
-	}
+	err := switcher.SetEditMode(m.parent, on)
 	m.editsOn = switcher.AcceptingEdits()
-	m.commitEditMode(on)
+	switch {
+	case errors.Is(err, permission.ErrAcceptEditsAtHome):
+		m.commitWarning(m.sanitize(err.Error()))
+	case err != nil:
+		m.commitError("couldn't switch accept edits: " + m.sanitize(err.Error()))
+	case on:
+		m.commitPlain(permission.AcceptEditsOnNotice)
+	default:
+		m.commitEditMode(false)
+	}
 }
 
 func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {

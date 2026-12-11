@@ -199,7 +199,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	}
 	pgid := a.call.Launch.PGID
 	m.commitNotice(fmt.Sprintf("a command from before the crash was still running in process group %d", pgid))
-	m.commitCommand(m.reveal(a.call.Action.Command))
+	m.commitCommand(a.call.Action.Command)
 	text := choiceText[choice]
 	m.commit(func() string {
 		return spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(text, m.width-4), m.th.warning})

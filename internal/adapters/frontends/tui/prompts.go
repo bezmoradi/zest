@@ -29,12 +29,12 @@ func (a *pendingApproval) isEdit() bool {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.isEdit() && a.req.Shell.Simple && a.req.Shell.PathTrap == "" && len(a.req.Shell.Words) > 0 && m.cfg.Allowlist != nil
+	return a.kind == promptApproval && !a.isEdit() && a.req.Offer.AlwaysAllow && len(a.req.Shell.Words) > 0
 }
 
 func (m *model) offersAcceptEdits() bool {
 	a := m.approval
-	return a.isEdit() && a.req.Action.Edit.Location == permission.LocationInside && m.session.EditMode != nil
+	return a.isEdit() && a.req.Offer.AcceptEdits
 }
 
 func (m *model) promptTitle() string {
@@ -54,19 +54,9 @@ func (m *model) promptTitle() string {
 
 func (m *model) approvalBody() []bodyLine {
 	th := m.th
-	inner := m.width - 2
 	var out []bodyLine
 	add := func(lead span, text string, style lipgloss.Style) {
-		leadWidth := ansi.StringWidth(lead.text)
-		wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), th.muted}
-		rows := exactRows(expandTabs(text), inner-leadWidth, inner-ansi.StringWidth(wrap.text))
-		for i, row := range rows {
-			l := lead
-			if i > 0 {
-				l = wrap
-			}
-			out = append(out, bodyLine{lead: l, parts: breakSpaces(row, i > 0, i < len(rows)-1, style, th.muted)})
-		}
+		out = append(out, m.exactLines(lead, text, style)...)
 	}
 	a := m.approval
 	switch {
@@ -79,7 +69,7 @@ func (m *model) approvalBody() []bodyLine {
 		add(span{"to    ", th.muted}, m.reveal(m.cfg.Allowlist.Path()), th.plain)
 	case a.always != nil:
 		add(span{"adds  ", th.muted}, a.always.choices[a.always.index].String(), th.command)
-		add(span{"to    ", th.muted}, m.reveal(m.cfg.Allowlist.Path()), th.plain)
+		add(span{"to    ", th.muted}, m.reveal(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)
 	default:
@@ -87,6 +77,22 @@ func (m *model) approvalBody() []bodyLine {
 		if trap := a.req.Shell.PathTrap; trap != "" {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
 		}
+	}
+	return out
+}
+
+func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyLine {
+	inner := m.width - 2
+	leadWidth := ansi.StringWidth(lead.text)
+	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
+	rows := exactRows(expandTabs(text), inner-leadWidth, inner-ansi.StringWidth(wrap.text))
+	out := make([]bodyLine, 0, len(rows))
+	for i, row := range rows {
+		l := lead
+		if i > 0 {
+			l = wrap
+		}
+		out = append(out, bodyLine{lead: l, parts: breakSpaces(row, i > 0, i < len(rows)-1, style, m.th.muted)})
 	}
 	return out
 }

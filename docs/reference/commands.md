@@ -24,7 +24,7 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 | `-p`, `--print` | Run once, without the full-screen UI, and print the final answer on stdout. Actions and their results go to stderr. Approval prompts go to the controlling terminal; without one, calls that need approval are denied. |
 | `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
 | `--yes` | Approve every tool call for this invocation. The model can then run any command as you. Never use it on input you don't control. |
-| `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. |
+| `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. Zest can't undo them, so commit or stash first. Refused with exit code 2, before anything is sent, when the session root is your home folder or holds it: start Zest in a project folder. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
 | `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session keeps its own model, and `--model` with a different one is refused. |
 | `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. |
@@ -87,7 +87,7 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/compact` | Summarize the conversation so far to free context. |
 | `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |
 | `/accept-edits` | Show whether edits are accepted. |
-| `/accept-edits on\|off` | Apply edits inside the project without asking, except protected paths, or ask again. Kept with the session. |
+| `/accept-edits on\|off` | Apply edits inside the project without asking, except protected paths, or ask again. Kept with the session. Edits can't be undone, so commit or stash first. Refused when the session root is your home folder or holds it. |
 | `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
 | `/theme` | List the built-in theme and the theme files, and mark the current one. |
 | `/theme <name>` | Use that theme for this session ([Themes](themes.md)). |
@@ -115,7 +115,12 @@ Keys are ignored for 400 ms after a prompt appears. For a command or diff longer
 
 The prompt shows a command exactly as it will run. A line too long for the window continues on the next row after `↪`, and spaces at the start or end of a broken row show as `·`, so two commands that differ only in spacing never look alike. An edit of a file outside the project through a symbolic link adds a `leads to` line naming the file it really changes. When `PATH` could swap an allowlisted command for a program in the project, a `PATH` line says why Zest is asking, and `a` isn't offered ([config.md](config.md), the allowlist's known traps).
 
-With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no.
+With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no. It offers the same extra choices as the UI, for the same calls:
+
+- `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Enter goes back to the first question.
+- `accept [e]dits in the project`, as `Allow? [y]es once / accept [e]dits in the project / [n]o`, for an edit inside the project. `e` applies the edit and turns accepted edits on for the session, as `/accept-edits on` does.
+
+`e` and `/accept-edits on` are refused when the session root is your home folder or holds it, compared by path and by file identity: Zest says to start it in a project folder and asks again, and each edit still asks. Accepted edits can't be undone, so commit or stash first; turning them on says so.
 
 ## Exit codes
 

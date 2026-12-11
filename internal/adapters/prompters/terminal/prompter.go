@@ -20,6 +20,7 @@ const (
 	ttyPath        = "/dev/tty"
 	waitStep       = 100 * time.Millisecond
 	maxAnswerBytes = 64
+	invalidAnswer  = "\x00"
 )
 
 var errAnswerTooLong = errors.New("answer too long")
@@ -44,37 +45,134 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.
 		return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
 	}
 	defer func() { _ = tty.Close() }()
-	fd := int(tty.Fd())
+	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
 
-	if _, err := io.WriteString(tty, p.describe(req)); err != nil {
-		return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
+	intro := p.describe(req)
+	if req.Notice != "" {
+		intro = "\n" + p.sanitizer.Sanitize(req.Notice) + "\n" + intro
+	}
+	if err := l.write(intro); err != nil {
+		return domain.Answer{}, err
+	}
+	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
+	switch {
+	case req.Offer.AlwaysAllow:
+		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
+	case req.Offer.AcceptEdits:
+		question, retry = "Allow? [y]es once / accept [e]dits in the project / [n]o: ", "Please answer y, e or n.\n"
 	}
 	for {
-		if _, err := io.WriteString(tty, "Allow? [y]es once / [n]o: "); err != nil {
-			return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
+		answer, err := l.ask(question)
+		if err != nil {
+			return domain.Answer{}, err
 		}
-		if err := discardInput(fd); err != nil {
-			return domain.Answer{}, fmt.Errorf("discard input typed before the prompt: %w", err)
-		}
-		text, err := readLine(ctx, fd)
-		switch {
-		case ctx.Err() != nil:
-			return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrPromptCancelled, ctx.Err())
-		case errors.Is(err, errAnswerTooLong):
-		case err != nil:
-			return domain.Answer{}, fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, err)
-		default:
-			switch strings.ToLower(strings.TrimSpace(text)) {
-			case "y", "yes":
-				return domain.Answer{Choice: domain.ChoiceAllowOnce}, nil
-			case "", "n", "no":
-				return domain.Answer{Choice: domain.ChoiceDeny}, nil
+		switch answer {
+		case "y", "yes":
+			return domain.Answer{Choice: domain.ChoiceAllowOnce}, nil
+		case "", "n", "no":
+			return domain.Answer{Choice: domain.ChoiceDeny}, nil
+		case "a", "always":
+			if req.Offer.AlwaysAllow {
+				entry, ok, err := p.chooseEntry(l, req)
+				if err != nil {
+					return domain.Answer{}, err
+				}
+				if ok {
+					return domain.Answer{Choice: domain.ChoiceAlwaysAllow, Entry: entry}, nil
+				}
+				continue
+			}
+		case "e":
+			if req.Offer.AcceptEdits {
+				return domain.Answer{Choice: domain.ChoiceAcceptEdits}, nil
 			}
 		}
-		if _, err := io.WriteString(tty, "Please answer y or n.\n"); err != nil {
-			return domain.Answer{}, fmt.Errorf("write approval prompt: %w", err)
+		if err := l.write(retry); err != nil {
+			return domain.Answer{}, err
 		}
 	}
+}
+
+func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.Entry, bool, error) {
+	choices := domain.EntryChoices(req.Shell.Words)
+	if len(choices) == 0 {
+		return domain.Entry{}, false, nil
+	}
+	index, shown := 0, -1
+	for {
+		if index != shown {
+			text := fmt.Sprintf("  adds:    %s\n  to:      %s\n", p.exact(choices[index].String()), p.exact(req.Offer.AllowlistPath))
+			if err := l.write(text); err != nil {
+				return domain.Entry{}, false, err
+			}
+			shown = index
+		}
+		answer, err := l.ask("Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back: ")
+		if err != nil {
+			return domain.Entry{}, false, err
+		}
+		switch answer {
+		case "y", "yes":
+			return choices[index], true, nil
+		case "p", "prefix":
+			index = (index + 1) % len(choices)
+			continue
+		case "", "n", "no":
+			return domain.Entry{}, false, nil
+		}
+		if err := l.write("Please answer y, p or n.\n"); err != nil {
+			return domain.Entry{}, false, err
+		}
+	}
+}
+
+func (p *Prompter) Report(_ context.Context, effect domain.Effect) {
+	reason := ""
+	if effect.Err != nil {
+		reason = p.sanitizer.Sanitize(effect.Err.Error())
+	}
+	text := effect.Describe(p.exact(effect.Path), reason)
+	if text == "" {
+		return
+	}
+	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
+	if err != nil {
+		return
+	}
+	defer func() { _ = tty.Close() }()
+	_, _ = io.WriteString(tty, text+"\n")
+}
+
+type ttyLine struct {
+	ctx context.Context
+	tty *os.File
+	fd  int
+}
+
+func (l ttyLine) write(text string) error {
+	if _, err := io.WriteString(l.tty, text); err != nil {
+		return fmt.Errorf("write approval prompt: %w", err)
+	}
+	return nil
+}
+
+func (l ttyLine) ask(question string) (string, error) {
+	if err := l.write(question); err != nil {
+		return "", err
+	}
+	if err := discardInput(l.fd); err != nil {
+		return "", fmt.Errorf("discard input typed before the prompt: %w", err)
+	}
+	text, err := readLine(l.ctx, l.fd)
+	switch {
+	case l.ctx.Err() != nil:
+		return "", fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err())
+	case errors.Is(err, errAnswerTooLong):
+		return invalidAnswer, nil
+	case err != nil:
+		return "", fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, err)
+	}
+	return strings.ToLower(strings.TrimSpace(text)), nil
 }
 
 func readLine(ctx context.Context, fd int) (string, error) {

@@ -18,6 +18,7 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -86,6 +87,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
+	if opts.accept && rootHoldsHome(root) {
+		return agentdomain.ExitUsage, acceptEditsRefused()
+	}
 	sessions.cfg = cfg
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
@@ -141,13 +145,12 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()
-	sessions.approver = services.NewPolicy(policyConfig(opts.yes, allowlist), ui.Prompter())
+	sessions.allowlist, sessions.prompter = allowlist, ui.Prompter()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   sessions,
 		Instructions: instructionsFor{sink: ui.Sink()},
 		Provider:     provider,
-		Approver:     isolateApprover(opts.isolateOptions, sessions.approver),
 		Sink:         ui.Sink(),
 	}, agentservices.SessionConfig{
 		ZestVersion:     VERSION,
@@ -173,7 +176,8 @@ type uiSessions struct {
 	kills     *killSwitch
 	sanitizer contracts.Sanitizer
 	chooser   sessionports.RecoveryChooser
-	approver  *services.Policy
+	allowlist permissionports.AllowlistStore
+	prompter  permissionports.Prompter
 	logger    contracts.Logger
 
 	mu    sync.Mutex
@@ -297,7 +301,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
-	if started.State.AcceptEdits {
+	if started.State.AcceptEdits && !rootHoldsHome(h.Root) {
 		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
 	}
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", h.Model)
@@ -305,11 +309,13 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) tui.Session {
-	runner := s.core.Runner(s.ctx, started, settings)
+	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root)), s.prompter)
+	runner := s.core.Runner(s.ctx, started, settings, isolateApprover(s.isolateOptions, policy))
+	policy.UseEditMode(runner)
 	return tui.Session{
 		Info:     started.Info,
 		Runner:   loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
-		EditMode: runner,
+		EditMode: policy,
 		Limits:   runner,
 		Resumed:  resumed,
 		History:  started.State.History,

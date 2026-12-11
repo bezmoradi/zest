@@ -61,6 +61,10 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
+	home := rootHoldsHome(root)
+	if opts.accept && home {
+		return agentdomain.ExitUsage, acceptEditsRefused()
+	}
 	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -81,7 +85,8 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	approver := isolateApprover(opts.isolateOptions, newApprover(opts.yes, sanitizer, cfg))
+	policy := newApprover(opts.yes, sanitizer, cfg, home)
+	approver := isolateApprover(opts.isolateOptions, policy)
 	if opts.yes {
 		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
 	}
@@ -93,7 +98,6 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		Workspaces:   fixedWorkspace(newWorkspace(opts.isolateOptions, shell, tools)),
 		Instructions: instructionsFor{sink: sink},
 		Provider:     provider,
-		Approver:     approver,
 		Sink:         sink,
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
@@ -126,10 +130,11 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
-	if err := announceEditMode(sink, started.State.AcceptEdits); err != nil {
+	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
-	runner := sessions.Runner(ctx, started, settings)
+	runner := sessions.Runner(ctx, started, settings, approver)
+	policy.UseEditMode(runner)
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
 	end := runner.Run(ctx, prompt)
 	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))

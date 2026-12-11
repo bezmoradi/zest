@@ -5,7 +5,7 @@ This guide assumes Zest is installed and has a key ([Installation](install.md)).
 ## Before you start
 
 - **Commit or stash your work.** Zest has no undo: it can't take back a command or an edit once it ran. `git diff` and `git stash` are your way back.
-- **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and accepted edits cover every unprotected file below it. Started in your home folder, that includes files such as `~/.ssh/config` and your shell's startup files.
+- **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and accepted edits cover every unprotected file below it. Started in your home folder or above it, that would include files such as `~/.ssh/config` and your shell's startup files, so Zest refuses to turn accepted edits on there.
 
 ## A first session
 
@@ -70,11 +70,11 @@ An exact entry matches only that command; a prefix entry matches the command fol
 
 ## Accepted edits
 
-With accepted edits on, edits inside the project apply without asking. Edits outside the project, and edits to protected paths, still ask. The protected paths are `.git` and the folders Git points to, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, and Zest's own config and state folders, wherever they appear in the path.
+With accepted edits on, edits inside the project apply without asking. Edits outside the project, and edits to protected paths, still ask. The protected paths are `.git` and the folders Git points to, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, `.claude/settings.json`, `mise.toml`, `.mise.toml`, `conftest.py`, `.cargo/config.toml`, `build.rs`, `.pth` files under a `.venv` folder, and Zest's own config and state folders, wherever they appear in the path.
 
 Turn it on in one of these ways:
 
-- `e` at an edit prompt, or `/accept-edits on`: for this session, until `/accept-edits off`. A resumed session keeps the setting.
+- `e` at an edit prompt, or `/accept-edits on`: for this session, until `/accept-edits off`. A resumed session keeps the setting. Neither works when the session root is your home folder or holds it.
 - `zest --accept-edits`: for this invocation only.
 
 `/accept-edits` alone shows whether it is on, and so does `/status`. Accepted edits apply without review and can't be undone, so keep your work committed.
