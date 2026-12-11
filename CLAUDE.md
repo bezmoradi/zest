@@ -15,10 +15,10 @@ Zest is a small coding agent for the terminal, written in Go: one binary, `zest`
 
 ```text
 make build        build ./zest
-make check        gofmt, go vet, golangci-lint, the comment check, the tag check, go-arch-lint and the pin check
+make check        gofmt, go vet, golangci-lint, the comment, tag, architecture and pin checks, go fix, the changelog and this file's size
 make vuln         govulncheck on every Go module
 make cross-build  build and vet for every release target
-make audit        file hygiene, workflow lint, shellcheck, links and the secret scan; needs Docker
+make audit        file hygiene, workflow lint, shellcheck, Markdown, spelling, links and the secret scan; needs Docker and typos
 make proctor      build, then run the main Proctor suite on this machine
 make proctor-docker  run the Docker suite (the isolation specs) in containers; needs Docker
 ```

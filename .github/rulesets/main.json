@@ -59,6 +59,14 @@
           {
             "context": "Workflow guard",
             "integration_id": 15368
+          },
+          {
+            "context": "Linked issue",
+            "integration_id": 15368
+          },
+          {
+            "context": "Breaking label",
+            "integration_id": 15368
           }
         ]
       }

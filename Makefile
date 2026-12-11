@@ -6,9 +6,13 @@ ZIZMOR_IMAGE := ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3
 SHELLCHECK_IMAGE := docker.io/koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
 LYCHEE_IMAGE := docker.io/lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+MARKDOWNLINT_IMAGE := docker.io/davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
+TYPOS_VERSION := 1.53.0
+INSTRUCTIONS_MAX_BYTES := 3700
+GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags pins vuln check cross-build files workflows shell links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags pins changelog instructions fix fix-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -36,6 +40,18 @@ tags:
 pins:
 	@go run -C tools/repocheck . pins "$(CURDIR)"
 
+changelog:
+	@go run -C tools/repocheck . changelog "$(CURDIR)"
+
+instructions:
+	@go run -C tools/repocheck . instructions "$(CURDIR)" $(INSTRUCTIONS_MAX_BYTES)
+
+fix:
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go fix ./...) || exit 1; done
+
+fix-check:
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go fix -diff ./...) || { echo "fix-check: go fix would change $$m; run make fix"; exit 1; }; done
+
 vuln:
 	@go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	@cd tools/repocheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
@@ -46,7 +62,7 @@ check:
 	@go vet ./...
 	@go vet -C tools/repocheck ./...
 	@go vet -C proctor/tools/jsonlcheck ./...
-	@$(MAKE) --no-print-directory lint arch-check pins
+	@$(MAKE) --no-print-directory lint arch-check pins fix-check changelog instructions
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \
@@ -66,13 +82,21 @@ workflows:
 shell:
 	@git ls-files -z '*.sh' | xargs -0 docker run --rm --network none -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -S warning
 
+markdown:
+	@git ls-files -z '*.md' ':!:evals/*/tasks/*/instruction.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/workdir:ro" -w /workdir $(MARKDOWNLINT_IMAGE)
+
+spelling:
+	@command -v typos >/dev/null || { echo "spelling: typos isn't installed; install typos $(TYPOS_VERSION) from https://github.com/crate-ci/typos/releases"; exit 1; }
+	@typos --version | grep -qx 'typos-cli $(TYPOS_VERSION)' || { echo "spelling: this is $$(typos --version), but the pin is typos $(TYPOS_VERSION), which CI runs"; exit 1; }
+	@git ls-files -z | xargs -0 typos --config .typos.toml --format brief
+
 links:
 	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/input:ro" -w /input $(LYCHEE_IMAGE) --offline --include-fragments --no-progress
 
 secrets:
 	@docker run --rm --network none -v "$(CURDIR):/repo:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --no-banner --no-color .
 
-audit: files workflows shell links secrets
+audit: files workflows shell markdown spelling links secrets
 
 proctor: build
 	@proctor run --config proctor/proctor.yaml

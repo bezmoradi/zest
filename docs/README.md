@@ -3,6 +3,7 @@
 Guides say how to do a task; reference pages list every option for lookup.
 
 - [README](../README.md): what Zest is, supported platforms, the install command, a quick start, and the security model.
+- [Changelog](../CHANGELOG.md): what changed for users in each release, breaking changes marked.
 
 ## Guides
 

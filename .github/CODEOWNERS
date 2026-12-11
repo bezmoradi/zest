@@ -8,3 +8,5 @@
 /.gitleaks.toml @bezmoradi
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
+/.typos.toml @bezmoradi
+/.markdownlint-cli2.jsonc @bezmoradi

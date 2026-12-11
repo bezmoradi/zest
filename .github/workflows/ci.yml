@@ -35,13 +35,23 @@ jobs:
           check-latest: true
       - name: Build
         run: go build ./...
-      - name: Format, vet, lint, comments, tags and architecture
+      - name: Format, vet, lint, comments, tags, architecture, pins, go fix, changelog and instructions
         run: make check
       - name: Build and vet for every release target
         run: make cross-build
       - name: Known vulnerabilities in every module
         run: make vuln
-      - name: Files, workflows, shell scripts, links and secrets
+      - name: Install typos
+        env:
+          VERSION: 1.53.0
+          SHA256: e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/typos.tar.gz" "https://github.com/crate-ci/typos/releases/download/v$VERSION/typos-v$VERSION-x86_64-unknown-linux-musl.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/typos.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/typos"
+          tar -xzf "$RUNNER_TEMP/typos.tar.gz" -C "$RUNNER_TEMP/typos" ./typos
+          echo "$RUNNER_TEMP/typos" >> "$GITHUB_PATH"
+      - name: Files, workflows, shell scripts, Markdown, spelling, links and secrets
         env:
           GH_TOKEN: ${{ github.token }}
         run: make audit
