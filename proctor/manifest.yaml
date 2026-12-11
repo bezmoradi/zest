@@ -67,3 +67,5 @@ specifications:
     path: specs/cli-hardening.yaml
   - id: approval-hardening
     path: specs/approval-hardening.yaml
+  - id: isolation-hardening
+    path: specs/isolation-hardening.yaml

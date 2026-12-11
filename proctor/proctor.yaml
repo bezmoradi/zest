@@ -1188,6 +1188,68 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        isolate-at:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; mode=$2; prompt=$3;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "isolate-at: not a folder name: $name" >&2; exit 64;; esac;
+              base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD; f="$base/$name.isolate.toml";
+              case $mode in
+              plain) ;;
+              home) HOME=$here;;
+              parent) HOME=$here/inner/home; mkdir -p "$HOME";;
+              below-home) HOME=$base;;
+              zest-home) ZEST_HOME=$here/.zest;;
+              config) f=$here/isolate.toml;;
+              case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
+              *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
+              esac;
+              export HOME ZEST_HOME PWD;
+              printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
+              exec "$ZEST_BIN" --config "$f" --print --isolate "$prompt"
+            - zest-isolate-at
+          kind: act
+          targets: [isolation]
+          extra_args: 3
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        isolate-slow-removal:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; prompt=$2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "isolate-slow-removal: not a folder name: $name" >&2; exit 64;; esac;
+              real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name" "$shim";
+              printf '%s\n' '#!/bin/sh' 'case $1 in rm | kill) sleep 6;; esac' "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              f="$base/$name.isolate.toml";
+              printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
+              cd "$name"; PATH="$shim:$PATH"; export PATH;
+              exec "$ZEST_BIN" --config "$f" --print --isolate "$prompt"
+            - zest-isolate-slow-removal
+          kind: act
+          targets: [isolation]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
@@ -1207,6 +1269,10 @@ relations:
       - { driver: github, target: routes }
       - { driver: files, target: root/state }
   - act: { driver: zest, target: agentsmd }
+    shows:
+      - { driver: anthropic, target: routes }
+      - { driver: files, target: root/hostile }
+  - act: { driver: zest, target: isolation }
     shows:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/hostile }
