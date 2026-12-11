@@ -1,0 +1,62 @@
+# Images
+
+You can show Claude an image along with a prompt. Zest sends each image as an image block in the user message, before the prompt's text, and keeps it in the session journal, so a resumed session sends it again.
+
+## Ways to attach an image
+
+| Where | How |
+|---|---|
+| Session | **Ctrl+V** reads an image from the system clipboard (below). |
+| Session | **Drag an image file into the terminal**, or paste its path. When a paste is nothing but one or more paths to image files (absolute, `~/…` or `file://…`, quoted or with `\`-escaped spaces, as terminals write a dropped file), each becomes a chip. |
+| Session and `--print` | **`@path`**: an `@` before a path, such as `@screenshot.png` or `@docs/flow.gif`, attaches that file. |
+| Session and `--print` | **A path written in the prompt**, such as `./shot.png` or `/tmp/before.jpg`: a word holding a `/`, or starting with `~/` or `file://`, attaches the file it names. A bare name such as `logo.png` is plain text; write `./logo.png` or `@logo.png` to attach it. |
+| `--print` | **`--image <file>`**, repeatable. It works only with `--print`. |
+
+An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt Claude reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+
+Images go to Claude in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
+
+## What counts as an image
+
+Zest looks only at your own prompt: never at a command's output, a tool result, `AGENTS.md`, a skill or the text behind a `[pasted text]` chip. With `--print`, it looks at a prompt given as arguments, but not at one read from standard input, which is often another command's output; `--image` works either way.
+
+A path attaches only when it names a regular file that exists and whose content starts like a PNG, JPEG, GIF or WebP image; the extension doesn't matter. A written path that names nothing, a folder, a file Zest can't read or a file that isn't such an image is left as plain text and nothing is said. A dropped or pasted path to such a file is pasted as plain text. `--image` with such a file is an error instead: `--print` exits with code 2 before anything is sent.
+
+An image Zest finds but can't send, such as a WebP image above the limits below or a file that starts like an image but can't be read, is never dropped silently: `--print` exits with code 2 before anything is sent; in the session, a prompt naming it isn't sent, the error shows and your input stays, and a dropped one is pasted as text with a warning.
+
+## Size limits
+
+Zest keeps every image inside what the Anthropic Messages API takes, whatever else the conversation holds:
+
+| Limit | Value | Why |
+|---|---|---|
+| Pixels on the longest side | 2000 | The API takes up to 8000, but only 2000 once a request holds more than 20 images, and a conversation resends its earlier images with every request. Claude scales a larger image down before reading it anyway. |
+| Bytes per image | 3.75 MiB | The API takes 5 MB per image after base64 encoding. |
+| Images per prompt | 20 | |
+| Bytes per prompt | 15 MiB | Keeps a prompt well inside the API's 32 MB request limit. |
+| File size Zest reads | 64 MiB | |
+
+A PNG, JPEG or GIF image above the pixel or byte limit is scaled down, keeping its shape, until it fits: a JPEG stays a JPEG (quality 85, with its EXIF orientation applied first, so a phone photo isn't turned on its side), and a PNG or GIF becomes a PNG (a GIF's first frame). The chip and the `--print` notice give the size sent and say what was scaled. Zest can't scale a WebP image down, so a WebP image above a limit is refused with the reason: convert it to PNG or JPEG first. An image of more than 50 megapixels is refused rather than decoded. More than 20 images, or more than 15 MiB of them, in one prompt is refused: the session shows the error and keeps your input, and `--print` exits with code 2.
+
+The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`.
+
+Image tokens are billed as input tokens, so they count toward the run's cost and `agent.max_run_cost_usd` like any other input.
+
+## The clipboard
+
+Ctrl+V asks the operating system's own tool for the clipboard's image; Zest adds no library for it. The tool runs without a terminal and without the API key in its environment, and gets 10 seconds.
+
+| System | Tool |
+|---|---|
+| macOS | `osascript`, built in, which gives the clipboard's image as PNG |
+| Linux on Wayland (`WAYLAND_DISPLAY` set) | `wl-paste` from the `wl-clipboard` package |
+| Linux on X11 (`DISPLAY` set) | `xclip` |
+| WSL | `powershell.exe` from Windows, which reads the Windows clipboard |
+
+When the tool isn't on `PATH`, or the clipboard holds no image, the session says so and the input is unchanged. The Wayland and X11 tools offer whichever of PNG, JPEG, GIF and WebP the clipboard holds, in that order of preference.
+
+## In the journal and in `/export`
+
+A `user_message` record holds each image's name, media type and bytes (base64), as sent, after any scaling ([journal format](journal.md)). The journal keeps the bytes rather than the file's path, so resuming sends exactly the image Claude saw even after the file changed, moved or was deleted, and a clipboard image, which has no file, can be resumed too. The journal file grows by the size of each image.
+
+`/export` writes a line such as `*Attached image shot.png (image/png, 84 KB).*` under the prompt, never the image's bytes. The log records how many images a run started with, never their bytes or names.

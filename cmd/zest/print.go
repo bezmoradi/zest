@@ -10,11 +10,17 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+type printPrompt struct {
+	text  string
+	typed bool
+}
+
+func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
 	if opts.output != "text" && opts.output != "jsonl" {
 		return agentdomain.ExitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
 	}
@@ -30,6 +36,14 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		return agentdomain.ExitUsage, err
 	}
 	opts.isolateOptions = opts.settle(cfg)
+	attach, err := newAttachments(cfg)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	attached, err := printImages(attach, opts.images, prompt.text, prompt.typed)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
@@ -167,8 +181,15 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 			return agentdomain.ExitError, err
 		}
 	}
-	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
-	end := runner.Run(ctx, prompt)
+	images := make([]conversation.Image, 0, len(attached))
+	for _, p := range attached {
+		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: "attached image " + p.Describe()}); err != nil {
+			return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+		}
+		images = append(images, p.Image)
+	}
+	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(images))
+	end := runner.Run(ctx, prompt.text, images)
 	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
 	return end.ExitCode, nil
 }

@@ -72,6 +72,9 @@ func markdown(l session.Loaded, s contracts.Sanitizer) string {
 		switch e.Type {
 		case session.RecordUserMessage:
 			section(&b, "## You", s.Sanitize(e.Text))
+			for _, img := range e.Images {
+				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", s.Sanitize(img.Name), s.Sanitize(img.MediaType), conversation.FormatSize(len(img.Data))))
+			}
 		case session.RecordAssistantMessage:
 			if e.Assistant.Kept {
 				section(&b, "## Claude", s.Sanitize(assistantText(e.Assistant.Message)))

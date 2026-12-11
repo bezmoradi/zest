@@ -130,7 +130,12 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.commitNotice(m.sanitize(n))
 	}
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
-		return m.startRun(m.cfg.Prompt, m.cfg.Prompt)
+		att, ok := m.collect(m.cfg.Prompt)
+		if !ok {
+			m.setInput(m.cfg.Prompt)
+			return nil
+		}
+		return m.startRun(m.cfg.Prompt, m.cfg.Prompt, att)
 	}
 	return nil
 }

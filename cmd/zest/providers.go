@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
@@ -28,6 +29,7 @@ type providerWiring struct {
 	baseURL string
 	models  func() []modelChoice
 	effort  func(level string) string
+	images  func() conversation.ImageLimits
 }
 
 type modelChoice struct {
@@ -38,7 +40,7 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem},
+	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
 }
 
 func anthropicModels() []modelChoice {

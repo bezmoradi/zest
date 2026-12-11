@@ -18,6 +18,7 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
@@ -136,6 +137,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if text, ok := takeAllowlistOffer(cfg.Paths); ok {
 		notices = append(notices, text)
 	}
+	attach, err := newAttachments(cfg)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	allowlist := newUserConfig(cfg)
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort}
 
@@ -157,6 +162,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		SaveModel: reload.saveModel,
 		Effort:    effortSwitch(provider),
 		Update:    func(notify func(string) error) (string, error) { return updateZest(ctx, os.Getenv, notify) },
+		Attach:    attach,
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()
@@ -416,9 +422,9 @@ type loggedRunner struct {
 	session string
 }
 
-func (r loggedRunner) Run(ctx context.Context, prompt string) agentdomain.RunEnd {
-	r.logger.Info(ctx, "run started", "session", r.session)
-	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
+func (r loggedRunner) Run(ctx context.Context, prompt string, images []conversation.Image) agentdomain.RunEnd {
+	r.logger.Info(ctx, "run started", "session", r.session, "images", len(images))
+	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt, images))
 }
 
 func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {

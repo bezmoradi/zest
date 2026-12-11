@@ -30,6 +30,7 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 | `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. Zest can't undo them, so commit or stash first. Refused with exit code 2, before anything is sent, when the session root is your home folder or holds it: start Zest in a project folder. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
 | `--effort <level>` | The effort level every request asks for, such as `low`, `medium` or `high`: 1 to 32 lowercase letters or underscores, sent as `output_config.effort`. It overrides `provider.anthropic.effort` in the config file for this invocation; the API rejects a level the model doesn't support. In the session, `/effort` changes it. |
+| `--image <file>` | With `--print` only; repeat it for more. Attach this PNG, JPEG, GIF or WebP image to the prompt, scaled down when it's too big for the API ([Images](images.md)). A file that is missing or isn't such an image is refused with exit code 2 before anything is sent. In the session, write `@path` or drop the file in instead. |
 | `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session continues with the model it last used (the one `/model` last chose); `--model` with a different one switches it, as if you typed `/model <id>` right after resuming, says so, and records the switch (D-19, SES-02). `model.id` in the config file never changes a resumed session. In the interactive session it applies to the session opened at start, not to one you open with `/resume`. |
 | `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. |
 | `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
@@ -133,12 +134,15 @@ Type these at the input of the interactive session. `/help` lists them.
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
 | Ctrl+D | Quit when the input is empty. |
+| Ctrl+V | Attach the image on the system clipboard as a chip ([Images](images.md)). |
 
 Typing `/` at the start of a one-line input lists every slash command in alphabetical order, with its `/help` text, under the input; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it. During a run the list still opens, with the line `available when Claude finishes` above it, since a slash command is refused until the run ends.
 
 A queued prompt is sent only when the run ends normally. When the run is stopped or fails, the queued prompts go back into the input, so nothing is sent without you.
 
 A paste of more than 3 lines or more than 800 characters shows in the input as one chip, such as `[pasted text, 12 lines]`, which Backspace or Delete removes whole. Zest sends, and the journal records, the full pasted text; the transcript shows the chip. A chip you change by typing inside it is sent as the text you see.
+
+Dropping an image file into the terminal, or pasting its path, attaches the image as a chip such as `[image 1: shot.png, 84 KB]`, as Ctrl+V does; `@path` or a path written in the prompt attaches its image when you send it ([Images](images.md)).
 
 The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one.
 

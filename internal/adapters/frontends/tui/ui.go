@@ -70,6 +70,7 @@ type Config struct {
 	SaveModel func(id string) (string, error)
 	Effort    EffortSwitch
 	Update    func(notify func(string) error) (string, error)
+	Attach    Attacher
 }
 
 type UI struct {
@@ -107,6 +108,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	}
 	if u.cfg.Sanitizer == nil {
 		return agentdomain.ExitError, errors.New("tui: no sanitizer")
+	}
+	if u.cfg.Attach == nil {
+		return agentdomain.ExitError, errors.New("tui: no image attacher")
 	}
 	m := newModel(ctx, u.cfg, sessions)
 	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}

@@ -282,12 +282,18 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:
-		if m.approval != nil || m.quitting || m.paste(msg.Content) {
+		if m.approval != nil || m.quitting {
+			return nil
+		}
+		if m.dropImages(msg.Content) || m.paste(msg.Content) {
 			return nil
 		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 		return cmd
+	case clipboardMsg:
+		m.onClipboard(msg)
+		return nil
 	case eventMsg:
 		if m.quitting {
 			return nil
@@ -431,12 +437,13 @@ func (m *model) quit(code int) tea.Cmd {
 	return nil
 }
 
-func (m *model) startRun(shown, prompt string) tea.Cmd {
+func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
+	m.commitAttached(att.listed)
 	m.remember(prompt)
 	runner := m.session.Runner
 	return m.startWork("working", func(ctx context.Context) tea.Msg {
-		return runDoneMsg{end: runner.Run(ctx, prompt)}
+		return runDoneMsg{end: runner.Run(ctx, prompt, att.images)}
 	})
 }
 

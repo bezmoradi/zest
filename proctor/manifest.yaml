@@ -105,3 +105,5 @@ specifications:
     path: specs/command-tools.yaml
   - id: hooks
     path: specs/hooks.yaml
+  - id: images
+    path: specs/images.yaml

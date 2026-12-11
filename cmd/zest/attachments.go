@@ -1,0 +1,55 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/attachments/clipboard"
+	"github.com/bezmoradi/zest/internal/adapters/attachments/files"
+	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+)
+
+func newAttachments(cfg configs.Config) (*agentservices.Attachments, error) {
+	wiring, ok := providerWirings[cfg.Provider]
+	if !ok {
+		return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
+	}
+	reader := clipboard.New(clipboard.Config{
+		GOOS:     runtime.GOOS,
+		Env:      execution.ChildEnv(os.Environ(), keyVariables(cfg)...),
+		Getenv:   os.Getenv,
+		LookPath: exec.LookPath,
+	})
+	return agentservices.NewAttachments(files.Reader{}, reader, wiring.images()), nil
+}
+
+func printImages(attach *agentservices.Attachments, flagged []string, prompt string, scan bool) ([]conversation.Prepared, error) {
+	var found []conversation.Prepared
+	for _, path := range flagged {
+		p, err := attach.File(path)
+		if err != nil {
+			return nil, usageError{err.Error()}
+		}
+		found = append(found, p)
+	}
+	if scan {
+		written, err := attach.InPrompt(prompt)
+		if err != nil {
+			return nil, usageError{err.Error()}
+		}
+		found = append(found, written...)
+	}
+	images := make([]conversation.Image, 0, len(found))
+	for _, p := range found {
+		images = append(images, p.Image)
+	}
+	if err := attach.Check(images); err != nil {
+		return nil, usageError{err.Error()}
+	}
+	return found, nil
+}

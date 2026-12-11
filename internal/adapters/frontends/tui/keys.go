@@ -51,6 +51,8 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		return m.submit()
+	case "ctrl+v":
+		return m.readClipboard()
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
 			m.takeBack()
@@ -129,7 +131,9 @@ func (m *model) submit() tea.Cmd {
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		m.queuePrompt(text, m.expandPastes(text))
+		if att, ok := m.collect(text); ok {
+			m.queuePrompt(text, m.expandPastes(text), att)
+		}
 		return nil
 	}
 	if m.opening != nil {
@@ -137,6 +141,13 @@ func (m *model) submit() tea.Cmd {
 	}
 	if !m.ready {
 		return nil
+	}
+	var att attached
+	if !slash {
+		var ok bool
+		if att, ok = m.collect(text); !ok {
+			return nil
+		}
 	}
 	full := m.expandPastes(text)
 	m.input.Reset()
@@ -147,7 +158,7 @@ func (m *model) submit() tea.Cmd {
 		m.remember(trimmed)
 		return m.slash(trimmed)
 	}
-	return m.startRun(text, full)
+	return m.startRun(text, full, att)
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {

@@ -21,6 +21,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.
 - [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, `/skills`, and how to add one.
+- [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
 - [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.

@@ -99,8 +99,8 @@ type run struct {
 	sentBack        int
 }
 
-func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
-	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
+func (r *Runner) Run(ctx context.Context, prompt string, images []conversation.Image) domain.RunEnd {
+	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt, images) })
 }
 
 func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
@@ -136,7 +136,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	return end
 }
 
-func (rn *run) loop(prompt string) domain.RunEnd {
+func (rn *run) loop(prompt string, images []conversation.Image) domain.RunEnd {
 	sent := prompt
 	if len(rn.messages) == 0 {
 		sent = domain.FirstMessage(rn.cfg.Instructions, rn.cfg.Skills, prompt)
@@ -144,13 +144,13 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Images: images}); err != nil {
 		return journalEnd(err)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserText(sent))
+	rn.messages = append(rn.messages, conversation.UserMessage(sent, images))
 	return rn.turns()
 }
 

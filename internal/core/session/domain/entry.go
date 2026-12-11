@@ -46,6 +46,7 @@ type Entry struct {
 	Type     RecordType
 
 	Text      string
+	Images    []conversation.Image
 	Assistant Assistant
 	CallID    string
 	Tool      string

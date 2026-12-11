@@ -83,6 +83,13 @@ A failed journal write ends the run with `EndError`, and its message says the jo
 
 A resumed session gives the runner `Config.Tools` and `Config.System` from the header, unchanged (CTX-01), `Config.History` rebuilt from the journal after recovery, and `Config.AskAgain`, the actions that got *outcome unknown*. A call whose action equals one of them is decided with `ApprovalRequest.OutcomeUnknownRepeat` set, which makes the approval policy ask even under `--yes`; without a terminal it is denied as `no-approval-channel` (SES-05).
 
+## Images
+
+- `agent/ports.Runner.Run` takes the prompt's images with its text. The runner records them in the `user_message` and sends them as `BlockImage` blocks of the user message, before its `BlockText` block (`conversation/domain.UserMessage`); rebuilding a session from the journal puts them back the same way.
+- `conversation/domain.Image` is an image as sent: a display name, a media type (`image/png`, `image/jpeg`, `image/gif` or `image/webp`) and its bytes. The core never shows the bytes; a provider adapter encodes them in its own wire format (Anthropic: a `base64` image source).
+- `conversation/domain.PrepareImage` reads the media type from the content, never the name, and scales a PNG, JPEG or GIF image down to the provider's `ImageLimits`, which the provider adapter defines and `cmd/zest` passes in; it refuses a WebP image above them.
+- `agent/services.Attachments` finds and loads images for a front end: a file, the clipboard, the paths written in a prompt (`agent/domain.PromptImagePaths`) or a dropped paste (`agent/domain.DroppedPaths`). It reads through two ports, `agent/ports.ImageFiles` (`ReadImage` returns `fs.ErrNotExist`, `ErrNotFile`, `ErrNotImage` or `ErrFileTooBig` from `conversation/domain` for a path that holds no image it can read) and `agent/ports.Clipboard` (`ReadImage` returns the clipboard's image bytes or an error that says why there are none). A written path that holds no image is left as text; any other error is returned, so no image is dropped silently.
+
 ## Recovery
 
 - `execution/ports.ProcessInspector` checks a recorded launch: `Inspect` returns `ProcessGone`, `ProcessSame` (the group exists and its leader has the recorded start time) or `ProcessUnconfirmed` (the group exists, but its leader is gone or started at another time). `Terminate` sends SIGTERM to the group, waits a grace period, then SIGKILL, like the shell runner. Both refuse a process group of 1 or less and Zest's own.

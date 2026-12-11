@@ -232,6 +232,11 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordUserMessage:
 		text := e.Text
 		w.Text = &text
+		images, err := encodeImages(e.Images)
+		if err != nil {
+			return nil, err
+		}
+		w.Images = images
 	case domain.RecordAssistantMessage, domain.RecordCompaction:
 		if err := encodeAssistant(&w, e.Assistant); err != nil {
 			return nil, err
@@ -273,6 +278,28 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
 	return encodeLine(w)
+}
+
+func encodeImages(images []conversation.Image) ([]wireImage, error) {
+	var out []wireImage
+	for i, img := range images {
+		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) {
+			return nil, fmt.Errorf("image %d of the user message has no data, an unknown media type %q or a name that isn't UTF-8", i+1, img.MediaType)
+		}
+		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Data: img.Data})
+	}
+	return out, nil
+}
+
+func decodeImages(images []wireImage) ([]conversation.Image, error) {
+	var out []conversation.Image
+	for i, w := range images {
+		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 {
+			return nil, fmt.Errorf("image %d of a user_message record has no data or an unknown media_type %q", i+1, w.MediaType)
+		}
+		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data})
+	}
+	return out, nil
 }
 
 func encodeAction(a domain.Action) *wireAction {
@@ -398,6 +425,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
 		e.Text = *w.Text
+		images, err := decodeImages(w.Images)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Images = images
 	case domain.RecordAssistantMessage, domain.RecordCompaction:
 		a, err := decodeAssistant(w)
 		if err != nil {

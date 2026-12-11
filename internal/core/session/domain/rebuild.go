@@ -83,7 +83,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
-			r.History = append(r.History, conversation.UserText(e.Text))
+			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
 			r.LastEnd = ""
 		case RecordCompaction:
 			if err := closeTurn(e); err != nil {
@@ -117,7 +117,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
-			r.History = append(r.History, conversation.UserText(e.Text))
+			r.History = append(r.History, conversation.UserMessage(e.Text, nil))
 		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched, RecordEditWriting,
 			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
 			if err := applyCall(open, e, actions); err != nil {

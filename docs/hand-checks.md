@@ -304,6 +304,25 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "uname -s; id -u", "show"]` without inputs, a `turn_end` hook `["sh", "-c", "cat > turn-end.json; exit 1"]` and a `before_tool` hook `["sh", "-c", "cat > before-tool.json"]`, then run `zest --isolate --print "call the show tool, then stop"`. Then replace both hooks with `["/nope"]` and run it again.
 - Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends Claude back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending Claude back.
 
+## Image checks
+
+`proctor/specs/images.yaml` checks `--image`, written paths, scaling, the journal, a path pasted in tmux and Ctrl+V with stand-in clipboard tools. A real clipboard and a real drag and drop need a person.
+
+### HC-61: Ctrl+V with a real clipboard
+
+- Steps: against the simulator, on macOS take a screenshot to the clipboard (Ctrl+Shift+Cmd+4), start `zest` and press Ctrl+V; then copy text only and press Ctrl+V again. Repeat on Linux under Wayland with `wl-paste` installed, under X11 with `xclip`, with neither tool on `PATH`, and in WSL 2 after copying an image in Windows.
+- Expected: the image shows as `[image 1: clipboard, <size>]`, and the request holds it as a PNG image block before the text; with text only, `the clipboard holds no image`; without the tool, a warning naming `wl-paste` or `xclip` and its package; the input is unchanged after each warning.
+
+### HC-62: Dragging an image file into the terminal
+
+- Steps: start `zest` in iTerm2, Terminal.app, GNOME Terminal and Kitty, and drag in an image file whose name has a space, then two image files at once, then a text file.
+- Expected: each image becomes one chip with its name and size, whichever way the terminal quotes or escapes the path; the text file's path is pasted as text.
+
+### HC-63: A large phone photo
+
+- Steps: attach a JPEG photo from a phone, taken upright (EXIF orientation 6, about 4000x3000), with `@path` and with `--image`; then a 10 MB PNG screenshot; then a WebP larger than 2000 pixels a side. Run against the real API (owner only).
+- Expected: the photo is sent upright at 2000 pixels on its long side, the PNG at or under 2000 pixels and 3.75 MiB, and the API accepts both and describes them; the WebP is refused before anything is sent, saying to convert it.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

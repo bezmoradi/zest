@@ -63,7 +63,7 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, sendBack func(doma
 			continue
 		}
 		if text != "" {
-			rn.messages = append(rn.messages, conversation.UserText(text))
+			rn.messages = append(rn.messages, conversation.UserMessage(text, nil))
 		}
 		return &res, nil
 	}

@@ -40,6 +40,7 @@ type wireEntry struct {
 	Allow       *[]wireAllow  `json:"allow,omitzero"`
 	Added       *wireAllow    `json:"added,omitzero"`
 	Text        *string       `json:"text,omitzero"`
+	Images      []wireImage   `json:"images,omitzero"`
 	Blocks      []wireBlock   `json:"blocks,omitzero"`
 	Stop        *wireStop     `json:"stop,omitzero"`
 	Usage       *wireUsage    `json:"usage,omitzero"`
@@ -88,6 +89,12 @@ type wireBlock struct {
 	Provider    string `json:"provider,omitzero"`
 	Raw         string `json:"raw,omitzero"`
 	RawBase64   []byte `json:"raw_base64,omitzero"`
+}
+
+type wireImage struct {
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Data      []byte `json:"data"`
 }
 
 type wireStop struct {

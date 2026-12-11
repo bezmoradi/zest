@@ -108,6 +108,17 @@ type toolResultBlock struct {
 	IsError   bool   `json:"is_error,omitzero"`
 }
 
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      []byte `json:"data"`
+}
+
+type imageBlock struct {
+	Type   string      `json:"type"`
+	Source imageSource `json:"source"`
+}
+
 var wireOptions = json.JoinOptions(jsontext.PreserveRawStrings(true))
 
 func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
@@ -207,6 +218,11 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: input}
 	case domain.BlockToolResult:
 		v = toolResultBlock{Type: "tool_result", ToolUseID: b.ToolResult.CallID, Content: b.ToolResult.Content, IsError: b.ToolResult.IsError}
+	case domain.BlockImage:
+		if !domain.KnownMediaType(b.Image.MediaType) || len(b.Image.Data) == 0 {
+			return nil, fmt.Errorf("image %q: no data or an unknown media type %q", b.Image.Name, b.Image.MediaType)
+		}
+		v = imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: b.Image.MediaType, Data: b.Image.Data}}
 	case domain.BlockOpaque:
 		return nil, fmt.Errorf("an opaque block from provider %q can't be sent to %s", b.Provider.Provider, providerName)
 	default:

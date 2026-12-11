@@ -21,6 +21,7 @@ type options struct {
 	cont   bool
 	accept bool
 	effort string
+	images []string
 	isolateOptions
 	evalOff evalOff
 }
@@ -59,6 +60,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 					*exitCode = agentdomain.ExitUsage
 					return usageError{"--eval-off works only with --print"}
 				}
+				if cmd.Flags().Changed("image") {
+					*exitCode = agentdomain.ExitUsage
+					return usageError{"--image works only with --print; in the session, write @path or drop the file in"}
+				}
 				prompt := ""
 				if len(args) > 0 {
 					var err error
@@ -77,7 +82,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			if err != nil {
 				return err
 			}
-			code, err := runPrint(cmd.Context(), opts, prompt, stdout, stderr, kills)
+			code, err := runPrint(cmd.Context(), opts, printPrompt{text: prompt, typed: len(args) > 0}, stdout, stderr, kills)
 			*exitCode = code
 			return err
 		},
@@ -99,6 +104,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
+	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
 	if err := addEvalOffFlag(flags, &opts.evalOff); err != nil {
 		return nil, err
 	}

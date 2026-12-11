@@ -1781,6 +1781,175 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        img-fixture:
+          program: /bin/sh
+          args:
+            - -c
+            - |
+              set -eu
+              op=$1
+              d=$2
+              case $d in /* | .. | ../* | */.. | */../*) echo "img-fixture: $d must stay under the run folder" >&2; exit 2;; esac
+              put() { mkdir -p "$(dirname "$1")"; printf '%s' "$2" | base64 -d >"$1"; }
+              case $op in
+              files)
+              put "$d/dot.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
+              put "$d/dot.jpg" '/9j/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRQBAwQEBQQFCQUFCRQNCw0UFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFP/AABEIAAIAAgMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APFKKKK/Nz+1T//Z'
+              put "$d/dot.gif" 'R0lGODlhAgACAIAAAMgoKAAAACwAAAAAAgACAAACAoRRADs='
+              put "$d/dot.webp" 'UklGRhYAAABXRUJQVlA4TAkAAAAvAUAAAFpFU1QA'
+              put "$d/wide.png" 'iVBORw0KGgoAAAANSUhEUgAACWAAAAAGCAIAAADIGjKtAAABFElEQVR4nOzZQQ0AIAwEQUIQc/5VIKuvemjS2dd6mPeTI0mSJEmSJEmSJGlHtwcQAkJACAgBISAEhIAQEAJCQAgIASEgBISAEBACQkAICAEhIASEgBAQAkJACAgBISAEhIAQEAJCQAgIASEgBISAEBACQkAICAEhIASEgBAQAkJACAgBISAEhIAQEAJCQAgIASEgBISAEBACQkAICAEhIASEgBAQAkJACAgBISAEhIAQEAJCQAgIASEgBISAEBACQkAICAEhIASEgBAQAkJACAgBISAEhIAQEAJCQAgIASEgBISAEBACQkAICAEhIASEgBAQAkJACAgBISAEhIAQEAJCQAgIASEgBISAEBACQkA4AwhrADntASfKcTKCAAAAAElFTkSuQmCC'
+              put "$d/wide.jpg" '/9j/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRQBAwQEBQQFCQUFCRQNCw0UFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFP/AABEIAAgJYAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APFKKKK/Nz+1QooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/9k='
+              put "$d/wide.gif" 'R0lGODlhYAkGAIAAAMgoKAAAACwAAAAAYAkGAAACkISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YrNarfcrvcLDovH5LL5jE6r1+y2+w2Py+f0uv2Oz+v3/L7/DxgoOEhYaHiImKi4yNjo+AgZKTlJWWl5iZmpucnZ6fkJGio6SlpqeoqaqrrK2npSAAA7'
+              put "$d/wide.webp" 'UklGRhYAAABXRUJQVlA4WAoAAAAAAAAAXwkABQAA'
+              put "$d/rotated.jpg" '/9j/4QAkRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAAAAP/bAIQAAwICAwICAwMDAwQDAwQFCAUFBAQFCgcHBggMCgwMCwoLCw0OEhANDhEOCwsQFhARExQVFRUMDxcYFhQYEhQVFAEDBAQFBAUJBQUJFA0LDRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU/8AAEQgJYAAIAwEiAAIRAQMRAf/EAaIAAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKCxAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6AQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgsRAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/aAAwDAQACEQMRAD8A8Uooor83P7VCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q=='
+              mkdir -p "$d/sub"
+              cp "$d/dot.png" "$d/sub/photo.txt"
+              cp "$d/dot.png" "$d/my shot.png"
+              printf 'Plain notes, not an image.\n' >"$d/notes.txt"
+              printf 'Text that only claims to be a PNG.\n' >"$d/fake.png"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
+              many)
+              put "$d/p.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
+              i=1
+              while [ "$i" -le 21 ]; do cp "$d/p.png" "$d/p$i.png"; i=$((i + 1)); done
+              ;;
+              clipboard)
+              printf 'copied for %s' "$3" >"$d/run"
+              put "$d/clipboard.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
+              ;;
+              clip-bin)
+              mkdir -p "$d"
+              rm -f "$d/clipboard.png"
+              printf 'fakes for %s' "$3" >"$d/run"
+              { printf '%s\n' '#!/bin/sh'; cat <<'FAKE'; } >"$d/osascript"
+              f="$(dirname "$0")/clipboard.png"
+              if [ ! -f "$f" ]; then
+              	echo "0:30: execution error: Can't make some data into the expected type. (-1700)" >&2
+              	exit 1
+              fi
+              printf '\302\253data %s' "PNG"f
+              od -An -v -tx1 "$f" | tr -d ' \n' | tr abcdef ABCDEF
+              printf '\302\273\n'
+              FAKE
+              { printf '%s\n' '#!/bin/sh'; cat <<'FAKE'; } >"$d/wl-paste"
+              f="$(dirname "$0")/clipboard.png"
+              case " $* " in
+              *" --list-types "* | *" -l "*)
+              	[ -f "$f" ] && echo image/png
+              	echo 'text/plain;charset=utf-8'
+              	;;
+              *" image/png "*)
+              	[ -f "$f" ] || { echo "No suitable type of content copied" >&2; exit 1; }
+              	cat "$f"
+              	;;
+              *)
+              	echo 'plain text'
+              	;;
+              esac
+              FAKE
+              { printf '%s\n' '#!/bin/sh'; cat <<'FAKE'; } >"$d/xclip"
+              f="$(dirname "$0")/clipboard.png"
+              case " $* " in
+              *" TARGETS "*)
+              	echo TARGETS
+              	[ -f "$f" ] && echo image/png
+              	echo UTF8_STRING
+              	;;
+              *" image/png "*)
+              	[ -f "$f" ] || { echo "Error: target image/png not available" >&2; exit 1; }
+              	cat "$f"
+              	;;
+              *)
+              	echo 'plain text'
+              	;;
+              esac
+              FAKE
+              chmod 755 "$d/osascript" "$d/wl-paste" "$d/xclip"
+              ;;
+              *) echo "img-fixture: unknown operation $op" >&2; exit 2;;
+              esac
+            - img-fixture
+          kind: act
+          targets: [fixtures]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 30s
+        img-print:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 9
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        img-stdin:
+          program: /bin/sh
+          args: [-c, 'p=$1; shift; printf "%s" "$p" | exec zest --print "$@"', img-stdin]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        img-continue:
+          program: zest
+          args: [--print, --continue]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        img-tmux-server:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: [server]
+          kind: act
+          targets: [screen]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 180s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+            WAYLAND_DISPLAY: proctor-fake-wayland
+        img-tmux:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: []
+          kind: act
+          targets: [screen]
+          extra_args: 7
+          dir: "${instance.dir}/run/project"
+          timeout: 20s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/run/project/clip-bin:${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+            WAYLAND_DISPLAY: proctor-fake-wayland
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

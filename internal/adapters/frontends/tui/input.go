@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -19,11 +21,14 @@ const (
 type queuedPrompt struct {
 	shown string
 	text  string
+	att   attached
 }
 
 type pastedText struct {
-	label string
-	text  string
+	label  string
+	text   string
+	image  *conversation.Image
+	number int
 }
 
 type historyMsg struct {
@@ -169,8 +174,8 @@ func (m *model) onLastRow() bool {
 	return m.input.Line() == m.input.LineCount()-1 && info.RowOffset == info.Height-1
 }
 
-func (m *model) queuePrompt(shown, text string) {
-	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text})
+func (m *model) queuePrompt(shown, text string, att attached) {
+	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att})
 	m.input.Reset()
 	m.pastes = nil
 	m.clearHint()
@@ -180,6 +185,7 @@ func (m *model) takeBack() {
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
 	m.setInput(last.text)
+	m.pastes = append(m.pastes, last.att.chips...)
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
@@ -189,11 +195,12 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	if finished {
 		next := m.queued[0]
 		m.queued = m.queued[1:]
-		return m.startRun(next.shown, next.text)
+		return m.startRun(next.shown, next.text, next.att)
 	}
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {
 		texts = append(texts, q.text)
+		m.pastes = append(m.pastes, q.att.chips...)
 	}
 	if rest := m.input.Value(); rest != "" {
 		texts = append(texts, rest)
