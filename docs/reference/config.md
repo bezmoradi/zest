@@ -62,7 +62,7 @@ theme = "default"
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
 | `provider.anthropic.key_source` | unset: the key file if it exists, else the variable | `"file"` or `"env"`; when set, Zest uses only that source. |
 | `provider.anthropic.base_url` | unset: `https://api.anthropic.com` | An `https` URL with a host and no user name, password, query or fragment; `http` only for `127.0.0.1`, `::1` and `localhost`. `ANTHROPIC_BASE_URL` overrides it. A base URL other than the default is shown at startup (on stderr with `--print`) and in `zest config show`. |
-| `provider.anthropic.effort` | unset: the model's own default | `output_config.effort` for every request: 1 to 32 lowercase letters or underscores, such as `low`, `medium` or `high`. The API rejects a level the model doesn't support. |
+| `provider.anthropic.effort` | unset: the model's own default | `output_config.effort` for every request: 1 to 32 lowercase letters or underscores, such as `low`, `medium` or `high`. The API rejects a level the model doesn't support. `--effort` overrides it for one invocation, and `/effort` for the rest of the session. |
 | `agent.max_turns` | `100` | Model replies per run: a whole number from 1 to 10000. |
 | `agent.max_tool_calls` | `100` | Tool calls per run, denied and refused ones included: a whole number from 1 to 10000. |
 | `agent.max_run_cost_usd` | `20` | The spending limit per run, in US dollars: a number from 0 to 10000, kept to the micro-dollar. `0` turns the limit off, and `zest config show` says so. |
@@ -98,7 +98,7 @@ When a release removes a mechanism, its keys stay accepted for the rest of that 
 ```text
 zest config show    print the effective config: every key with its value after defaults, file, environment
 zest config path    print the config file and the folders Zest uses
-zest config check   check the config file, warn about risky allowlist entries, and check model.id against the provider's model list
+zest config check   check the config file, risky allowlist entries and the model ID
 zest config set <key> <value>   set one key, keeping every other byte of the file
 ```
 

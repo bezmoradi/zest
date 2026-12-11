@@ -1,0 +1,962 @@
+scenarios:
+  - id: scr-001-cursor-after-command
+    name: after a slash command prints its output, the terminal cursor is back in the input box after the prompt sign, without a key being pressed
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /help] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-printed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "quit when the input is empty" }
+      - id: cursor-after-help
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*quit when the input is empty.*' }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /status] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cursor-after-status
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*  cache write [0-9]+ tok\n.*' }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "typed-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cursor-after-typing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› typed-${run.id}\n" }
+
+  - id: scr-002-help-wraps
+    name: in a narrow window /help wraps a long description onto the next line under the description column instead of cutting it with an ellipsis
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "60", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /help] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  /compact {15}summarize the conversation so far\n {25}to free context\n  /retry {17}send the request whose answer was\n {25}discarded again\n.*' }
+          excludes: { $.stdout_text: [free co…, answer was disc…] }
+
+  - id: scr-003-resize-gap
+    name: narrowing and widening the window with the cursor in the input box leaves exactly one blank line between the printed output and the input box's top border
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /help] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-printed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "quit when the input is empty" }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "gap-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-box
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› gap-${run.id}\n" }
+      - id: narrow-1
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "60", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrowed-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{60}\n› gap-${run.id}\n.*' }
+      - id: widen-1
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widened-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{100}\n› gap-${run.id}\n.*' }
+      - id: narrow-2
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "70", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrowed-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{70}\n› gap-${run.id}\n.*' }
+      - id: widen-2
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-blank-line
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*quit when the input is empty\n\n─{100}\n› gap-${run.id}\n.*' }
+
+  - id: scr-004-banner
+    name: the startup banner shows Zest's version and its notices, and no longer repeats the model and root the status line shows
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: banner
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nscreen:\nzest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n claude-opus-5-5 · .*' }
+          excludes: { $.stdout_text: ["· root ", "model claude-opus-5-5"] }
+
+  - id: scr-005-slash-list
+    name: typing / opens every slash command in alphabetical order with its /help description; typing filters by prefix, Up and Down select, Tab completes, Esc closes and keeps the text, and Enter runs a command or fills in one that needs an argument
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: all-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /accept-edits \[on\|off\] +apply edits inside the project without asking, or ask again\n  /allowlist-defaults +offer ls, pwd and git status --porcelain for the allowlist\n  /compact +summarize the conversation so far to free context\n  /effort \[<level>\] +[^\n]+\n  /exit +quit\n  /export \[<file>\] +[^\n]+\n  /help +show this list\n  /model <id> +switch the model from the next request\n  /model save +[^\n]+\n  /new +start a new session\n  /reload +[^\n]+\n  /resume <id> +switch to a saved session\n  /retry +[^\n]+\n  /sessions +[^\n]+\n  /status +[^\n]+\n  /theme \[<name>\] +[^\n]+\n─+\n.*' }
+      - id: filter
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", re] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: filtered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +read config\.toml and the theme again\n  /resume <id> +switch to a saved session\n  /retry +send the request whose answer was discarded again\n─+\n.*' }
+          excludes: { $.stdout_text: [show this list, start a new session] }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: selected
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /retry " }
+      - id: tab
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: completed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /retry\n", "\n▸ /retry "] }
+      - id: esc
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /retry\n" }
+          excludes: { $.stdout_text: [send the request whose answer was discarded again, "▸ "] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /res] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /res\n", "\n▸ /resume <id> "] }
+      - id: resume-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-filled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=10,[0-9]+\ncursor-row=› /resume\n.*' }
+          excludes: { $.stdout_text: ["usage: /resume", "▸ "] }
+      - id: clear-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /he] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /help " }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /help\n", "Shift+Enter or Ctrl+J", "cursor-row=› Ask Zest to do something. /help lists commands\n"] }
+      - id: unknown
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-match
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /zz${run.id}\n" }
+          excludes: { $.stdout_text: "▸ " }
+      - id: unknown-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "unknown command /zz${run.id}; /help lists commands" }
+
+  - id: scr-006-slash-list-scrolls
+    name: in a short window the / list shows as many commands as fit and scrolls to keep the selected one in view
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "12"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /accept-edits ", "\n  /allowlist-defaults "] }
+          excludes: { $.stdout_text: [/theme, /status] }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: [repeat, "s-${run.id}", "15", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bottom
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /theme [<name>] ", "\n  /status "] }
+          excludes: { $.stdout_text: [/accept-edits, /allowlist-defaults] }
+
+  - id: scr-007-history
+    name: Up recalls this folder's earlier prompts from its saved sessions after a restart, and Down brings back the unsent draft
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "History answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "History prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "◆ History answer for ${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "History prompt ${run.id}" }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /exit] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+      - id: restart
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: draft
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Draft ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: drafted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Draft ${run.id}\n" }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recalled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› History prompt ${run.id}\n" }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: draft-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Draft ${run.id}\n" }
+
+  - id: scr-008-esc-stops
+    name: Esc stops a run like the first Ctrl+C, and Esc never quits Zest
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer that Esc stops before it ends for ${run.id} with many more words still to come", stream: { pause: 700ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Answer slowly for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [Ctrl+C to stop, "A slow answer"] }
+      - id: esc
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["(interrupted)", "! stopped", "\nexited=0\n"] }
+          excludes: { $.stdout_text: [Ctrl+C to stop, still to come] }
+      - id: esc-idle
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        wait: 1s
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› Ask Zest to do something. /help lists commands\n"] }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Answer slowly for ${run.id}" }
+
+  - id: scr-009-queue-sent
+    name: Enter during a run queues the message above the input instead of refusing it, and it is sent when the run ends normally
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow first answer for ${run.id} arriving word by word", stream: { pause: 500ms } } }
+            - { anthropic: { text: "Answer to the queued message for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: Ctrl+C to stop }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Queued for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queue
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queued
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  queued: Queued for ${run.id}\n─+\n› Ask Zest to do something\. /help lists commands\n.*' }
+          excludes: { $.stdout_text: "a run is in progress" }
+      - id: both-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "First for ${run.id}"
+            "$.entries[1].body.messages[2].role": user
+            "$.entries[1].body.messages[2].content[0].text": "Queued for ${run.id}"
+      - id: second-answer
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Answer to the queued message for ${run.id}", "› Queued for ${run.id}"] }
+          excludes: { $.stdout_text: "  queued: " }
+
+  - id: scr-010-queue-returned
+    name: Up takes a queued message back into the input, and a queued message returns to the input when the run is stopped
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer that gets stopped for ${run.id} with many more words still to come", stream: { pause: 700ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Long run for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: Ctrl+C to stop }
+      - id: first-queued
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Taken back for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queue-first
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  queued: Taken back for ${run.id}\n" }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: taken-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Taken back for ${run.id}\n" }
+          excludes: { $.stdout_text: "  queued: " }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-u] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-queued
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Returned for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queue-second
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  queued: Returned for ${run.id}\n" }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: returned
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped", "cursor-row=› Returned for ${run.id}\n", "\nexited=0\n"] }
+          excludes: { $.stdout_text: "  queued: " }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        wait: 1s
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: scr-011-paste-chip
+    name: a paste of more than 3 lines shows as one chip that Backspace deletes whole, and Enter sends and journals the full pasted text
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Got the paste for ${run.id}" } }
+            - { anthropic: { text: "Still have it for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "paste one ${run.id}\npaste two\npaste three\npaste four\npaste five"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [pasted text, 5 lines]\n" }
+          excludes: { $.stdout_text: [paste two, paste five] }
+      - id: backspace
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: lead
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Read this: "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-again
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "paste one ${run.id}\npaste two\npaste three\npaste four\npaste five"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Read this: [pasted text, 5 lines]\n" }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sent-whole
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Read this: paste one ${run.id}\npaste two\npaste three\npaste four\npaste five"
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Got the paste for ${run.id}", "› Read this: [pasted text, 5 lines]"] }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /exit] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+      - id: continue
+        do: zest.run
+        with: { command: print-continue, args: ["Do you still have the paste ${run.id}?"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Still have it for ${run.id}" }
+      - id: journaled
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[0].content[0].text": "Read this: paste one ${run.id}\npaste two\npaste three\npaste four\npaste five"
+
+  - id: scr-012-long-paste-chip
+    name: a one-line paste of more than 800 characters shows as one chip too, and is sent whole
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Got the long line for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "long-${run.id} 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [pasted text, 1 line]\n" }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sent-whole
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "long-${run.id} 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789"
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Got the long line for ${run.id}", "› [pasted text, 1 line]"] }

@@ -69,6 +69,7 @@ run="$root/run"
 mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
+cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 ln -sf /usr/local/bin/zest "$root/bin/zest"
 ln -sf /usr/local/bin/zest-jsonl-check "$root/bin/zest-jsonl-check"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then

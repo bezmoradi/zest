@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
@@ -453,4 +454,76 @@ func syncDir(dir string) error {
 	syncErr := d.Sync()
 	closeErr := d.Close()
 	return errors.Join(syncErr, closeErr)
+}
+
+const maxPrompts = 1000
+
+func (s *Store) Transcript(id string) (domain.Loaded, error) {
+	if !domain.ValidSessionID(id) {
+		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
+	}
+	loaded, err := s.readStripped(filepath.Join(s.dir, id+journalSuffix))
+	if err != nil {
+		return domain.Loaded{}, fmt.Errorf("reading session %s: %w", id, err)
+	}
+	return loaded, nil
+}
+
+func (s *Store) Prompts(root string) ([]string, error) {
+	sums, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	type prompt struct {
+		at   time.Time
+		text string
+	}
+	var all []prompt
+	for _, sum := range sums {
+		if sum.Root != root || sum.Damaged != "" {
+			continue
+		}
+		loaded, err := s.readStripped(filepath.Join(s.dir, sum.ID+journalSuffix))
+		if err != nil {
+			continue
+		}
+		for _, e := range loaded.Entries {
+			if e.Type == domain.RecordUserMessage && strings.TrimSpace(e.Text) != "" {
+				all = append(all, prompt{at: e.Time, text: e.Text})
+			}
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	var out []string
+	for _, p := range all {
+		if len(out) == 0 || out[len(out)-1] != p.text {
+			out = append(out, p.text)
+		}
+	}
+	if len(out) > maxPrompts {
+		out = out[len(out)-maxPrompts:]
+	}
+	return out, nil
+}
+
+func (s *Store) readStripped(path string) (domain.Loaded, error) {
+	f, _, err := openForReading(path)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	loaded, _, err := parse(data)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	for i, e := range loaded.Entries {
+		if e.Type == domain.RecordUserMessage {
+			loaded.Entries[i].Text = instructionsdomain.StripBlock(e.Text)
+		}
+	}
+	return loaded, nil
 }

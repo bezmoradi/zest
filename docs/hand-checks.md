@@ -286,6 +286,15 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps (after a release newer than the build is published): on macOS and Linux, install an older release with its `install.sh` into `~/.local/bin`, then run `~/.local/bin/zest update` as an ordinary user, with no `ZEST_RELEASES_URL` and with `HTTPS_PROXY` unset, then again through a proxy. Run it once more. Then install the older release with `ZEST_INSTALL_DIR=$HOME/zest-ro`, make that folder read-only (`chmod 0555`), run `$HOME/zest-ro/zest update`, and remove the folder.
 - Expected: the first run prints `Updated Zest from <old> to <new>; the new version runs from the next start.`, `zest version` then prints the new version, the file keeps its mode, and `~/.local/bin` holds no `.zest-update-*` file; the second says Zest is up to date. If GitHub's asset download redirects to a host other than `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, the update stops naming the host: add it to the adapter's list only after checking it is GitHub's. Through the read-only folder it prints the install command and changes nothing.
 
+## Terminal UI checks
+
+`proctor/specs/screen.yaml` checks the cursor and resizing in tmux. Other terminals rewrap text differently when the window narrows, so each needs a look by hand.
+
+### HC-42: Resizing the window in other terminals
+
+- Steps: in iTerm2, Terminal.app and one Linux terminal (GNOME Terminal or Kitty), start `zest` against the simulator, run `/help`, type a few characters, then drag the window narrower and wider several times. Repeat in xterm, which cuts lines instead of rewrapping them.
+- Expected: one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. In xterm, note whether each narrowing erases a line of `/help` above the box: Zest assumes the terminal rewraps, as tmux and most current terminals do.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

@@ -123,6 +123,7 @@ type reloader struct {
 	configFile string
 	flagModel  string
 	fileModel  string
+	flagEffort string
 }
 
 func (r *reloader) reload() (tui.Reloaded, error) {
@@ -140,6 +141,9 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist())
 	if err != nil {
 		return tui.Reloaded{}, err
+	}
+	if r.flagEffort != "" {
+		fresh.Effort = r.flagEffort
 	}
 	s := r.sessions
 	s.mu.Lock()

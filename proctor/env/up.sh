@@ -32,6 +32,7 @@ mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" 
 cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$home/bin/"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
+cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
 "$here/fixtures.sh" "$home/run/zest-home/sessions" "$(cd "$home/run/project" && pwd -P)"
 
 port=$((38400 + (index - 1) * 10))

@@ -13,6 +13,7 @@ const (
 	glyphResult    = "↳"
 	glyphError     = "✗"
 	glyphNotice    = "!"
+	glyphSelected  = "▸"
 	ruleChar       = "─"
 	approvalRule   = "┃"
 	separator      = " · "

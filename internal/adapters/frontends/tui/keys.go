@@ -28,15 +28,49 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}
 	}
+	if items := m.menuItems(); len(items) > 0 {
+		if cmd, done := m.menuKey(stroke, items); done {
+			return cmd
+		}
+	}
 	switch stroke {
 	case "ctrl+c":
 		return m.interrupt()
+	case "esc":
+		if m.run != nil && !m.run.stopping {
+			m.clearHint()
+			m.stopRun()
+		}
+		return nil
 	case "ctrl+d":
 		if m.run == nil && m.opening == nil && m.input.Value() == "" {
 			return m.quit(agentdomain.ExitSuccess)
 		}
+		if m.deleteChip(false) {
+			return nil
+		}
 	case "enter":
 		return m.submit()
+	case "up":
+		if len(m.queued) > 0 && m.input.Value() == "" {
+			m.takeBack()
+			return nil
+		}
+		if m.onFirstRow() && m.recall(true) {
+			return nil
+		}
+	case "down":
+		if m.onLastRow() && m.recall(false) {
+			return nil
+		}
+	case "backspace", "shift+backspace", "ctrl+h":
+		if m.deleteChip(true) {
+			return nil
+		}
+	case "delete":
+		if m.deleteChip(false) {
+			return nil
+		}
 	}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -90,8 +124,13 @@ func (m *model) submit() tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
+	slash := strings.HasPrefix(trimmed, "/")
 	if m.run != nil {
-		return m.setHint(hintRunActive, true)
+		if slash {
+			return m.setHint(hintRunActive, true)
+		}
+		m.queuePrompt(text, m.expandPastes(text))
+		return nil
 	}
 	if m.opening != nil {
 		return m.setHint(hintStarting, true)
@@ -99,12 +138,16 @@ func (m *model) submit() tea.Cmd {
 	if !m.ready {
 		return nil
 	}
+	full := m.expandPastes(text)
 	m.input.Reset()
+	m.pastes = nil
+	m.menuClosed = ""
 	m.clearHint()
-	if strings.HasPrefix(trimmed, "/") {
+	if slash {
+		m.remember(trimmed)
 		return m.slash(trimmed)
 	}
-	return m.startRun(text)
+	return m.startRun(text, full)
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {

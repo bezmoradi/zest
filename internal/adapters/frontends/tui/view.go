@@ -15,6 +15,7 @@ var frames = []string{"▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱�
 
 func (m *model) View() tea.View {
 	var v tea.View
+	m.drawn = drawnFrame{}
 	if m.quitting || !m.ready {
 		return v
 	}
@@ -38,6 +39,7 @@ func (m *model) View() tea.View {
 	if c := m.input.Cursor(); c != nil {
 		c.Y += above
 		v.Cursor = c
+		m.drawn = newDrawnFrame(lines, c.Y)
 	}
 	return v
 }
@@ -94,15 +96,19 @@ func (m *model) bottomLines() []string {
 		}
 		lines = append(lines, spans(lead, span{fit(m.hint, m.width-2), style}))
 	}
+	lines = append(lines, m.queuedLines()...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
 	lines = append(lines, strings.Split(m.input.View(), "\n")...)
+	if items := m.menuItems(); len(items) > 0 {
+		lines = append(lines, m.menuLines(items, m.height-len(lines)-3)...)
+	}
 	lines = append(lines, rule, m.statusLine())
 	return lines
 }
 
 func (m *model) inputOffset() int {
-	n := 1
+	n := 1 + len(m.queued)
 	if m.run != nil || m.opening != nil {
 		n++
 	}

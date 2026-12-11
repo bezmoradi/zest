@@ -81,7 +81,7 @@ Turn it on in one of these ways:
 
 ## Stopping and quitting
 
-- Ctrl+C during a run stops it: Zest cancels the request or stops the running command. A second Ctrl+C quits at once.
+- Ctrl+C or Esc during a run stops it: Zest cancels the request or stops the running command. A second Ctrl+C quits at once; Esc never quits.
 - Ctrl+C with text in the input clears it; on an empty input, press it twice within 2 seconds to quit.
 - Ctrl+D on an empty input, or `/exit`, quits.
 

@@ -1,0 +1,160 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+const exportMode = 0o600
+
+func (m *model) exportCommand(args []string) {
+	if len(args) > 1 {
+		m.commitInfo([]span{{"usage: /export [<file>], with at most one file name", m.th.danger}})
+		return
+	}
+	id := m.session.Info.ID
+	name := "zest-" + id + ".md"
+	if len(args) == 1 {
+		name = args[0]
+	}
+	loaded, err := m.sessions.Transcript(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		m.commitInfo([]span{{"nothing to export yet: this session has no prompt", m.th.muted}})
+		return
+	}
+	if err != nil {
+		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+		return
+	}
+	err = writeNewFile(name, markdown(loaded, m.cfg.Sanitizer))
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		m.commitError(m.reveal(name) + " already exists; /export <file> names another file")
+	case err != nil:
+		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+	default:
+		m.commitInfo([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
+	}
+}
+
+func writeNewFile(name, content string) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, exportMode)
+	if err != nil {
+		return err
+	}
+	_, werr := f.WriteString(content)
+	cerr := f.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		if rerr := os.Remove(name); rerr != nil {
+			return errors.Join(err, fmt.Errorf("removing the incomplete file: %w", rerr))
+		}
+		return err
+	}
+	return nil
+}
+
+func markdown(l session.Loaded, s contracts.Sanitizer) string {
+	var b strings.Builder
+	h := l.Header
+	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Sanitize(h.SessionID))
+	fmt.Fprintf(&b, "- Folder: %s\n", s.Sanitize(h.Root))
+	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(h.Model))
+	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
+	for _, e := range l.Entries {
+		switch e.Type {
+		case session.RecordUserMessage:
+			section(&b, "## You", s.Sanitize(e.Text))
+		case session.RecordAssistantMessage:
+			if e.Assistant.Kept {
+				section(&b, "## Claude", s.Sanitize(assistantText(e.Assistant.Message)))
+			}
+		case session.RecordToolRequested:
+			writeCall(&b, e.Action, s)
+		case session.RecordToolRejected, session.RecordNotRun, session.RecordToolCompleted:
+			writeResult(&b, e.Result, s)
+		case session.RecordRecovery:
+			if !e.Recovery.Pending {
+				writeResult(&b, e.Recovery.Result, s)
+			}
+		case session.RecordCompaction:
+			if e.Assistant.Kept {
+				section(&b, "", "*The conversation was compacted here.*")
+			}
+		case session.RecordModelChanged:
+			section(&b, "", "*The model changed to "+s.Sanitize(e.Model)+".*")
+		case session.RecordRunCancelled:
+			section(&b, "", "*Stopped.*")
+		case session.RecordRunFailed:
+			section(&b, "", "*The run failed ("+s.Sanitize(e.End.Reason)+"): "+s.Sanitize(e.End.Message)+"*")
+		}
+	}
+	return b.String()
+}
+
+func assistantText(msg conversation.Message) string {
+	var parts []string
+	for _, block := range msg.Blocks {
+		if block.Kind == conversation.BlockText && strings.TrimSpace(block.Text) != "" {
+			parts = append(parts, strings.Trim(block.Text, "\n"))
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func section(b *strings.Builder, heading, body string) {
+	if strings.TrimSpace(body) == "" {
+		return
+	}
+	b.WriteString("\n")
+	if heading != "" {
+		b.WriteString(heading + "\n\n")
+	}
+	b.WriteString(strings.TrimRight(body, "\n") + "\n")
+}
+
+func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
+	if a.Kind == session.ActionEdit {
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path))
+		fence(b, "", "Old text:", s.Sanitize(a.OldText))
+		fence(b, "", "New text:", s.Sanitize(a.NewText))
+		return
+	}
+	fmt.Fprintf(b, "\n**%s**\n", s.Sanitize(a.Tool))
+	fence(b, "sh", "", s.Sanitize(a.Command))
+}
+
+func writeResult(b *strings.Builder, r session.Result, s contracts.Sanitizer) {
+	status := string(r.Status)
+	if r.HasExitCode {
+		status += fmt.Sprintf(", exit %d", r.ExitCode)
+	}
+	if r.NotRun != "" {
+		status += " (" + s.Sanitize(r.NotRun) + ")"
+	}
+	if r.Truncated {
+		status += ", output truncated"
+	}
+	fmt.Fprintf(b, "\nResult: %s\n", status)
+	if r.Content != "" {
+		fence(b, "text", "", s.Sanitize(r.Content))
+	}
+}
+
+func fence(b *strings.Builder, lang, label, body string) {
+	if label != "" {
+		b.WriteString("\n" + label + "\n")
+	}
+	marks := "```"
+	for strings.Contains(body, marks) {
+		marks += "`"
+	}
+	fmt.Fprintf(b, "\n%s%s\n%s\n%s\n", marks, lang, strings.TrimRight(body, "\n"), marks)
+}

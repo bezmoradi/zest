@@ -20,6 +20,7 @@ type options struct {
 	resume string
 	cont   bool
 	accept bool
+	effort string
 	isolateOptions
 	evalOff evalOff
 }
@@ -33,7 +34,6 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
 		Short:         "A small coding agent for the terminal",
-		Long:          "Zest sends your request to Claude, which works in the current folder through two tools: bash runs commands and edit changes files.\nZest shows each call and asks before it runs, unless the allowlist, --accept-edits, --isolate or --yes lets it run without asking.",
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -86,18 +86,19 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.PersistentFlags().StringVar(&opts.config, "config", "", "use this config file instead of config.toml in Zest's config folder")
+	root.PersistentFlags().StringVar(&opts.config, "config", "", "use this config file instead of the default one")
 	load := func() (configs.Config, error) { return loadConfig(opts.config) }
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
-	flags.BoolVar(&opts.yes, "yes", false, "approve every tool call for this invocation (the model can then run any command as you)")
-	flags.StringVar(&opts.output, "output", "text", "output format with --print: text or jsonl")
-	flags.StringVar(&opts.model, "model", "", "model for this invocation (default claude-opus-5-5)")
+	flags.BoolVar(&opts.yes, "yes", false, "approve every call; the model can run any command as you")
+	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
+	flags.StringVar(&opts.model, "model", "", "model to use (default claude-opus-5-5)")
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")
-	flags.BoolVar(&opts.cont, "continue", false, "resume the latest session for the current folder")
+	flags.BoolVar(&opts.cont, "continue", false, "resume this folder's latest session")
 	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
+	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	addEvalOffFlag(flags, &opts.evalOff)
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))

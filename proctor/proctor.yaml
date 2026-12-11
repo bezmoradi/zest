@@ -1515,6 +1515,60 @@ drivers:
             KEYS_DIR: "${instance.dir}/run/zest-home/keys"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        help-for:
+          program: /bin/sh
+          args: [-c, 'exec zest "$@" --help', zest-help-for]
+          kind: observe
+          extra_args: 2
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        tmux-server:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: [server]
+          kind: act
+          targets: [screen]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 180s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+        tmux:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: []
+          kind: act
+          targets: [screen]
+          extra_args: 7
+          dir: "${instance.dir}/run/project"
+          timeout: 20s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+        tmux-screen:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: [screen]
+          kind: observe
+          targets: [screen]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 20s
+          fixed_env:
+            PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

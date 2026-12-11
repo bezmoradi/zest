@@ -133,9 +133,23 @@ type model struct {
 	quitAfterRun bool
 	exitCode     int
 
+	drawn drawnFrame
+
 	edits       map[string]permission.EditChange
 	editsOn     bool
 	localPrompt uint64
+
+	menuFor    string
+	menuSel    int
+	menuTop    int
+	menuClosed string
+
+	history []string
+	histPos int
+	draft   string
+
+	queued []queuedPrompt
+	pastes []pastedText
 }
 
 func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
@@ -239,11 +253,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		reflow := m.drawn.reflowedRows(msg.Width)
 		m.width, m.height = max(msg.Width, 20), max(msg.Height, 1)
 		m.markApprovalSeen()
 		m.haveSize = true
 		m.input.SetWidth(m.width)
-		return m.checkReady()
+		return tea.Batch(m.checkReady(), reflow)
 	case tea.ColorProfileMsg:
 		profile := msg.Profile
 		m.convert = profile.Convert
@@ -264,7 +279,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:
-		if m.approval != nil || m.quitting {
+		if m.approval != nil || m.quitting || m.paste(msg.Content) {
 			return nil
 		}
 		var cmd tea.Cmd
@@ -304,9 +319,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case runDoneMsg:
 		cmd := m.onRunDone()
 		m.retryHint(msg.end)
-		return cmd
+		return tea.Batch(cmd, m.afterRun(msg.end.Reason == agentdomain.EndFinished))
 	case compactDoneMsg:
-		return m.onCompactDone(msg.end)
+		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+	case historyMsg:
+		m.onHistory(msg)
+		return nil
 	case sessionMsg:
 		return m.onSession(msg)
 	case printedMsg:
@@ -352,7 +370,7 @@ func (m *model) checkReady() tea.Cmd {
 	}
 	m.ready = true
 	m.commitHeader()
-	return m.openSession(openFirst, "", m.sessions.Open)
+	return tea.Batch(m.openSession(openFirst, "", m.sessions.Open), m.loadHistory())
 }
 
 func (m *model) flush() tea.Cmd {
@@ -380,7 +398,7 @@ func (m *model) flush() tea.Cmd {
 		body = ansi.Strip(body)
 	}
 	m.printing = true
-	return tea.Sequence(tea.Println(body), func() tea.Msg { return printedMsg{} })
+	return tea.Sequence(tea.Println(body), tea.ClearScreen, func() tea.Msg { return printedMsg{} })
 }
 
 func (m *model) commit(render func() string) {
@@ -407,8 +425,9 @@ func (m *model) quit(code int) tea.Cmd {
 	return nil
 }
 
-func (m *model) startRun(prompt string) tea.Cmd {
-	m.commitUser(prompt)
+func (m *model) startRun(shown, prompt string) tea.Cmd {
+	m.commitUser(shown)
+	m.remember(prompt)
 	runner := m.session.Runner
 	return m.startWork("working", func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Run(ctx, prompt)}

@@ -93,21 +93,10 @@ func (m *model) commitInterrupted() {
 }
 
 func (m *model) commitHeader() {
-	info := m.session.Info
-	version := m.reveal(info.ZestVersion)
-	model := m.reveal(info.Model)
-	root := shortPath(m.reveal(info.Root), m.home)
+	version := m.reveal(m.session.Info.ZestVersion)
 	notices := append([]string(nil), m.cfg.Notices...)
 	m.commit(func() string {
-		th := m.th
-		lines := []string{spans(span{"zest", th.accent}, span{" " + version, th.muted})}
-		if ansi.StringWidth("model "+model+separator+"root "+root) <= m.width {
-			lines = append(lines, spans(span{"model ", th.muted}, span{model, th.plain}, span{separator, th.rule}, span{"root ", th.muted}, span{root, th.plain}))
-		} else {
-			lines = append(lines, gutter(span{"model ", th.muted}, "      ", wrapLines(model, m.width-6), th.plain)...)
-			lines = append(lines, gutter(span{"root  ", th.muted}, "      ", wrapLines(root, m.width-6), th.plain)...)
-		}
-		return strings.Join(lines, "\n")
+		return spans(span{"zest", m.th.accent}, span{" " + version, m.th.muted})
 	})
 	for _, notice := range notices {
 		m.commitNotice(notice)

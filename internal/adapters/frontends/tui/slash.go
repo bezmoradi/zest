@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -40,6 +41,10 @@ func (m *model) slash(line string) tea.Cmd {
 		m.themeCommand(args)
 	case "/reload":
 		m.reloadCommand(args)
+	case "/effort":
+		m.effortCommand(args)
+	case "/export":
+		m.exportCommand(args)
 	default:
 		word := m.sanitize(name)
 		m.commitInfo([]span{{"unknown command ", m.th.danger}, {word, m.th.strong}, {"; /help lists commands", m.th.muted}})
@@ -47,36 +52,77 @@ func (m *model) slash(line string) tea.Cmd {
 	return nil
 }
 
+type slashCommand struct {
+	key   string
+	about string
+	fill  string
+}
+
+func (c slashCommand) needsArgument() bool {
+	return strings.HasSuffix(c.fill, " ")
+}
+
+func (c slashCommand) matches(typed string) bool {
+	return strings.HasPrefix(strings.TrimSuffix(c.fill, " "), typed)
+}
+
+var slashCommands = []slashCommand{
+	{"/help", "show this list", "/help"},
+	{"/new", "start a new session", "/new"},
+	{"/sessions", "list this folder's saved sessions", "/sessions"},
+	{"/resume <id>", "switch to a saved session", "/resume "},
+	{"/model <id>", "switch the model from the next request", "/model "},
+	{"/model save", "make this session's model the default for new sessions", "/model save"},
+	{"/effort [<level>]", "show the effort level, or change it from the next request", "/effort"},
+	{"/status", "session, model, tokens and cost", "/status"},
+	{"/compact", "summarize the conversation so far to free context", "/compact"},
+	{"/retry", "send the request whose answer was discarded again", "/retry"},
+	{"/export [<file>]", "save the conversation as Markdown, by default in zest-<session>.md", "/export"},
+	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
+	{"/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
+	{"/theme [<name>]", "list the themes, or use one for this session", "/theme"},
+	{"/reload", "read config.toml and the theme again", "/reload"},
+	{"/exit", "quit", "/exit"},
+}
+
+var listedCommands = func() []slashCommand {
+	sorted := slices.Clone(slashCommands)
+	slices.SortStableFunc(sorted, func(a, b slashCommand) int { return strings.Compare(a.key, b.key) })
+	return sorted
+}()
+
+var keyRows = [][2]string{
+	{"Enter", "send; during a run, queue the prompt until the run ends"},
+	{"Shift+Enter or Ctrl+J", "new line"},
+	{"Up, Down", "earlier prompts; Up also takes back a queued prompt"},
+	{"/", "list the commands: Up and Down select, Tab completes, Esc closes"},
+	{"Esc", "stop the run, or close the command list"},
+	{"Ctrl+C", "stop the run, clear the input, or quit"},
+	{"Ctrl+D", "quit when the input is empty"},
+}
+
+const helpKeyWidth = 23
+
 func (m *model) commitHelp() {
 	m.commit(func() string {
 		th := m.th
-		row := func(key, what string, keyWidth int) string {
-			return spans(span{"  ", th.plain}, span{fmt.Sprintf("%-*s", keyWidth, key), th.accent}, span{what, th.muted})
+		lines := []string{spans(span{"  commands", th.strong})}
+		row := func(key, about string) {
+			indent := 2 + helpKeyWidth
+			for i, part := range wrapLines(about, m.width-indent) {
+				lead := span{fmt.Sprintf("  %-*s", helpKeyWidth, key), th.accent}
+				if i > 0 {
+					lead = span{strings.Repeat(" ", indent), th.plain}
+				}
+				lines = append(lines, fit(spans(lead, span{part, th.muted}), m.width))
+			}
 		}
-		lines := []string{
-			spans(span{"  commands", th.strong}),
-			row("/help", "show this list", 23),
-			row("/new", "start a new session", 23),
-			row("/sessions", "list this folder's saved sessions", 23),
-			row("/resume <id>", "switch to a saved session", 23),
-			row("/model <id>", "switch the model from the next request", 23),
-			row("/model save", "make this session's model the default for new sessions", 23),
-			row("/status", "session, model, tokens and cost", 23),
-			row("/compact", "summarize the conversation so far to free context", 23),
-			row("/retry", "send the request whose answer was discarded again", 23),
-			row("/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", 23),
-			row("/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", 23),
-			row("/theme [<name>]", "list the themes, or use one for this session", 23),
-			row("/reload", "read config.toml and the theme again", 23),
-			row("/exit", "quit", 23),
-			spans(span{"  keys", th.strong}),
-			row("Enter", "send", 23),
-			row("Shift+Enter or Ctrl+J", "new line", 23),
-			row("Ctrl+C", "stop the run, clear the input, or quit", 23),
-			row("Ctrl+D", "quit when the input is empty", 23),
+		for _, c := range slashCommands {
+			row(c.key, c.about)
 		}
-		for i, l := range lines {
-			lines[i] = fit(l, m.width)
+		lines = append(lines, spans(span{"  keys", th.strong}))
+		for _, k := range keyRows {
+			row(k[0], k[1])
 		}
 		return strings.Join(lines, "\n")
 	})
@@ -166,4 +212,28 @@ func (m *model) editsLabel() string {
 		return "accept"
 	}
 	return "ask"
+}
+
+func (m *model) effortCommand(args []string) {
+	if m.cfg.Effort == nil {
+		m.commitInfo([]span{{"/effort isn't available with this provider", m.th.danger}})
+		return
+	}
+	switch len(args) {
+	case 0:
+		level := m.cfg.Effort.Effort()
+		if level == "" {
+			m.commitInfo([]span{{"effort: the model's default; /effort <level> changes it", m.th.muted}})
+			return
+		}
+		m.commitInfo([]span{{"effort ", m.th.muted}, {m.reveal(level), m.th.plain}, {"; /effort <level> changes it", m.th.muted}})
+	case 1:
+		if err := m.cfg.Effort.SetEffort(args[0]); err != nil {
+			m.commitError("couldn't change the effort: " + m.sanitize(err.Error()))
+			return
+		}
+		m.commitInfo([]span{{"effort ", m.th.muted}, {m.reveal(args[0]), m.th.plain}, {" from the next request; the prompt cache starts over", m.th.muted}})
+	default:
+		m.commitInfo([]span{{"usage: /effort [<level>], with at most one effort level", m.th.danger}})
+	}
 }

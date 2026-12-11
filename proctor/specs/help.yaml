@@ -1,0 +1,87 @@
+scenarios:
+  - id: hlp-001-root-lines
+    name: every line of zest --help fits 80 columns, and each flag's one-line text keeps its safety fact
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: help }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains:
+            $.stdout_text:
+              - "--accept-edits    apply edits without asking (protected paths still ask)\n"
+              - "--config string   use this config file instead of the default one\n"
+              - "--continue        resume this folder's latest session\n"
+              - "--effort string   effort level, such as low, medium or high\n"
+              - "--isolate         auto-run commands in an offline container of this folder\n"
+              - "--model string    model to use (default claude-opus-5-5)\n"
+              - "--output string   --print output format: text or jsonl (default \"text\")\n"
+              - "--yes             approve every call; the model can run any command as you\n"
+
+  - id: hlp-002-subcommand-lines
+    name: every line of each subcommand's --help fits 80 columns
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: help-for, args: [config] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: ["  check       ", "  show        ", "  set         "] }
+      - id: config-check
+        do: zest.run
+        with: { command: help-for, args: [config, check] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config check" }
+      - id: config-set
+        do: zest.run
+        with: { command: help-for, args: [config, set] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config set" }
+      - id: config-show
+        do: zest.run
+        with: { command: help-for, args: [config, show] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config show" }
+      - id: key
+        do: zest.run
+        with: { command: help-for, args: [key] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: ["  set         ", "  status      ", "  rm          "] }
+      - id: key-set
+        do: zest.run
+        with: { command: help-for, args: [key, set] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest key set" }
+      - id: sessions
+        do: zest.run
+        with: { command: help-for, args: [sessions] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: ["  list        ", "  rm          "] }
+      - id: setup
+        do: zest.run
+        with: { command: help-for, args: [setup] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest setup" }
+      - id: version
+        do: zest.run
+        with: { command: help-for, args: [version] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest version" }

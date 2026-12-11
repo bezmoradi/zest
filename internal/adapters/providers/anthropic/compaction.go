@@ -108,7 +108,7 @@ func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request) (domain.Response, error) {
-	resp, err := a.send(ctx, req, bodyOptions{effort: a.effort, summarize: true}, betaHeader(betaCompactNow), nil)
+	resp, err := a.send(ctx, req, bodyOptions{effort: a.Effort(), summarize: true}, betaHeader(betaCompactNow), nil)
 	if err != nil {
 		return domain.Response{}, err
 	}

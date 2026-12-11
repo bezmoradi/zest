@@ -29,6 +29,7 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 | `--yes` | Approve every tool call for this invocation. The model can then run any command as you. Never use it on input you don't control. |
 | `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. Zest can't undo them, so commit or stash first. Refused with exit code 2, before anything is sent, when the session root is your home folder or holds it: start Zest in a project folder. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
+| `--effort <level>` | The effort level every request asks for, such as `low`, `medium` or `high`: 1 to 32 lowercase letters or underscores, sent as `output_config.effort`. It overrides `provider.anthropic.effort` in the config file for this invocation; the API rejects a level the model doesn't support. In the session, `/effort` changes it. |
 | `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session continues with the model it last used (the one `/model` last chose); `--model` with a different one switches it, as if you typed `/model <id>` right after resuming, says so, and records the switch (D-19, SES-02). `model.id` in the config file never changes a resumed session. In the interactive session it applies to the session opened at start, not to one you open with `/resume`. |
 | `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. |
 | `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
@@ -107,9 +108,12 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/model` | Show the session's model, and the one a reloaded `model.id` waits to use at `/new`, if any. |
 | `/model save` | Write the session's current model as `model.id` in the config file in use, so new sessions start with it; the current session already uses it. `save` is reserved here, so it can't be a model ID. A file it can't change safely is reported in one line and the session goes on. |
 | `/model <id>` | Switch the model from the next request, in the same session. The conversation so far, thinking blocks included, is sent to the new model unchanged; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it (`--model` when resuming switches it the same way), and each reply is priced at the model that wrote it. Refused while a run is active. An ID the API doesn't know fails the next request, as any bad model does; `/model` with a known ID then carries on. |
+| `/effort` | Show the effort level requests ask for: `--effort`'s, else `provider.anthropic.effort`'s, else the model's own default. |
+| `/effort <level>` | Change the effort level from the next request, until you quit Zest; sessions you open with `/new` or `/resume` keep it. The prompt cache starts over, so that request costs more. Refused while a run is active. |
 | `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. Tokens and cost, here and in the status line, cover the whole session: a resumed session starts from what its journal recorded, compactions included. The run cost limit (`agent.max_run_cost_usd`) still counts only the current run. |
 | `/compact` | Summarize the conversation so far to free context. |
 | `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |
+| `/export [<file>]` | Write the conversation as Markdown: your prompts, Claude's answers, each tool call and its result, with escape sequences removed and control characters shown as escapes. The file is `zest-<session-id>.md` in the current folder unless you name one; it gets mode 0600, and an existing file is never overwritten. Before the session's first prompt there is nothing to export. |
 | `/accept-edits` | Show whether edits are accepted. |
 | `/accept-edits on\|off` | Apply edits inside the project without asking, except protected paths, or ask again. Kept with the session. Edits can't be undone, so commit or stash first. Refused when the session root is your home folder or holds it. |
 | `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
@@ -120,10 +124,21 @@ Type these at the input of the interactive session. `/help` lists them.
 
 | Key | What it does |
 |---|---|
-| Enter | Send. |
+| Enter | Send. During a run, a prompt waits above the input as `queued:` and is sent when the run ends; a slash command is refused until then. |
 | Shift+Enter or Ctrl+J | New line. |
+| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one; Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
+| `/` | Typed first on an empty, one-line input with no run active: list the slash commands, as below. |
+| Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
 | Ctrl+D | Quit when the input is empty. |
+
+Typing `/` at the start of a one-line input, when no run is active, lists every slash command in alphabetical order, with its `/help` text, under the input; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it.
+
+A queued prompt is sent only when the run ends normally. When the run is stopped or fails, the queued prompts go back into the input, so nothing is sent without you.
+
+A paste of more than 3 lines or more than 800 characters shows in the input as one chip, such as `[pasted text, 12 lines]`, which Backspace or Delete removes whole. Zest sends, and the journal records, the full pasted text; the transcript shows the chip. A chip you change by typing inside it is sent as the text you see.
+
+The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one.
 
 ### At an approval prompt
 

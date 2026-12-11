@@ -43,9 +43,15 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	if _, err := effortFlag(cfg, opts.effort); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	cfg, code, err := offerSetup(ctx, opts.config, cfg)
 	if err != nil {
 		return code, err
+	}
+	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
+		return agentdomain.ExitUsage, err
 	}
 	themes := newThemeFiles(cfg.Paths)
 	theme, err := loadTheme(themes, cfg.Theme)
@@ -131,7 +137,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, text)
 	}
 	allowlist := newUserConfig(cfg)
-	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel}
+	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort}
 
 	ui := tui.New(tui.Config{
 		In:        in,
@@ -149,6 +155,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Themes:    themes,
 		Reload:    reload.reload,
 		SaveModel: reload.saveModel,
+		Effort:    effortSwitch(provider),
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()
@@ -294,6 +301,14 @@ func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error)
 
 func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
+}
+
+func (s *uiSessions) Prompts(root string) ([]string, error) {
+	return s.store.Prompts(root)
+}
+
+func (s *uiSessions) Transcript(id string) (session.Loaded, error) {
+	return s.store.Transcript(id)
 }
 
 func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {

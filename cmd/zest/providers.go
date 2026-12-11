@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -26,6 +27,7 @@ type providerWiring struct {
 	keyEnv  string
 	baseURL string
 	models  func() []modelChoice
+	effort  func(level string) string
 }
 
 type modelChoice struct {
@@ -36,7 +38,7 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels},
+	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem},
 }
 
 func anthropicModels() []modelChoice {
@@ -72,6 +74,26 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 		return nil, err
 	}
 	return adapter, nil
+}
+
+func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
+	if level == "" {
+		return cfg, nil
+	}
+	if wiring, ok := providerWirings[cfg.Provider]; ok {
+		if problem := wiring.effort(level); problem != "" {
+			return cfg, usageError{"--effort " + problem}
+		}
+	}
+	cfg.Effort = level
+	return cfg, nil
+}
+
+func effortSwitch(provider conversationports.Provider) tui.EffortSwitch {
+	if s, ok := provider.(tui.EffortSwitch); ok {
+		return s
+	}
+	return nil
 }
 
 func providerDecoders() map[string]configs.ProviderDecoder {

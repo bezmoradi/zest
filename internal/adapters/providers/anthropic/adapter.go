@@ -38,7 +38,7 @@ type Adapter struct {
 	endpoint      string
 	keys          keyports.KeyStore
 	client        *http.Client
-	effort        string
+	effort        atomic.Pointer[string]
 	logger        contracts.Logger
 	compactAt     int
 	autoOff       bool
@@ -67,7 +67,6 @@ func New(cfg Config) (*Adapter, error) {
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
-		effort:    cfg.Effort,
 		logger:    cfg.Logger,
 		compactAt: cfg.CompactAt,
 		autoOff:   cfg.AutoCompactOff,
@@ -75,7 +74,20 @@ func New(cfg Config) (*Adapter, error) {
 	if a.logger == nil {
 		a.logger = nopLogger{}
 	}
+	a.effort.Store(&cfg.Effort)
 	return a, nil
+}
+
+func (a *Adapter) Effort() string {
+	return *a.effort.Load()
+}
+
+func (a *Adapter) SetEffort(level string) error {
+	if problem := EffortProblem(level); problem != "" {
+		return errors.New("it " + problem)
+	}
+	a.effort.Store(&level)
+	return nil
 }
 
 func messagesEndpoint(base string) (string, error) {

@@ -26,6 +26,9 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	opts.isolateOptions = opts.settle(cfg)
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)

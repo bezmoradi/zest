@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	isolateFlagUsage    = "run each bash command without asking, in a new Docker or Podman container that sees only this folder and has no network"
+	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
 	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and those changes can't be undone, so commit or stash first."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )

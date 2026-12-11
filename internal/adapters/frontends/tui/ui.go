@@ -42,6 +42,13 @@ type Sessions interface {
 	New(ctx context.Context, model string) (Session, error)
 	Resume(ctx context.Context, id string) (Session, error)
 	List() ([]session.Summary, error)
+	Prompts(root string) ([]string, error)
+	Transcript(id string) (session.Loaded, error)
+}
+
+type EffortSwitch interface {
+	Effort() string
+	SetEffort(level string) error
 }
 
 type Config struct {
@@ -60,6 +67,7 @@ type Config struct {
 	Themes    Themes
 	Reload    func() (Reloaded, error)
 	SaveModel func(id string) (string, error)
+	Effort    EffortSwitch
 }
 
 type UI struct {

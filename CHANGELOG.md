@@ -10,6 +10,16 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/model save` in the session makes the session's current model the default for new sessions, by writing it as `model.id`.
 - In the session, a command that succeeds no longer prints its first 6 output lines: its result line counts them instead, such as `exit 0 · 214 lines`. A command that fails, times out or is stopped shows its last 6 output lines, where the error usually is, instead of the first 6. Claude still gets the whole output.
 - Replies from Claude Sonnet 5.5 and Claude Haiku 5.5 are now counted at their own list prices, Haiku's higher prices for prompts over 100,000 tokens included, instead of at the highest price Zest knows, which made runs on them reach `agent.max_run_cost_usd` too early.
+- Typing `/` in the session lists every slash command with its description; typing filters the list, Up and Down select, Tab completes and Enter runs the command or fills in one that needs an argument.
+- Up and Down recall earlier prompts from this folder's saved sessions, and Down brings back what you were typing.
+- Enter during a run queues the prompt, shown above the input, and sends it when the run ends; Up takes it back, and a run that is stopped or fails puts it back in the input.
+- Esc stops a run, like the first Ctrl+C, and closes the command list; it never quits.
+- A paste of more than 3 lines or 800 characters shows as one `[pasted text, N lines]` chip that Backspace deletes whole; the full text is still sent.
+- `/export [<file>]` writes the conversation as Markdown, by default to `zest-<session-id>.md`, and never overwrites a file.
+- `--effort <level>` sets the effort level for one invocation, and `/effort <level>` changes it in the session from the next request.
+- After a slash command, the cursor is back in the input box at once, and resizing the window no longer leaves a growing blank gap above the input box.
+- `/help` wraps a long description onto the next line instead of cutting it off, and `zest --help` fits each line in 80 columns, opening with its one-line summary.
+- The startup banner no longer repeats the model and folder the status line shows.
 
 ## 0.1.0 (2026-12-11)
 

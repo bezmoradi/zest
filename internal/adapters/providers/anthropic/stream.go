@@ -47,7 +47,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) streamOptions(req domain.Request, auto bool) bodyOptions {
-	return bodyOptions{effort: a.effort, compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
+	return bodyOptions{effort: a.Effort(), compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
 }
 
 func (a *Adapter) streamBetas(req domain.Request, auto bool) string {

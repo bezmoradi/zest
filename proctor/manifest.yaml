@@ -91,3 +91,11 @@ specifications:
     path: specs/setup.yaml
   - id: pricing
     path: specs/pricing.yaml
+  - id: screen
+    path: specs/screen.yaml
+  - id: export
+    path: specs/export.yaml
+  - id: effort
+    path: specs/effort.yaml
+  - id: help
+    path: specs/help.yaml

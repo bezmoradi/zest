@@ -38,7 +38,7 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 	return &cobra.Command{
 		Use:   "setup",
 		Short: "Set up the API key, model, spending limit and effort",
-		Long:  "zest setup asks, on the terminal, for the API key (hidden, as zest key set reads it), the default model, the spending limit per run in dollars and the effort level, and writes each answer you change. Enter keeps what is set now. Ctrl+C stops it; what it already wrote stays.",
+		Long:  "zest setup asks, on the terminal, for the API key (hidden, as zest key set reads\nit), the default model, the spending limit per run in dollars and the effort\nlevel, and writes each answer you change. Enter keeps what is set now. Ctrl+C\nstops it; what it already wrote stays.",
 		Args:  noKeyArgs("zest setup takes no arguments: it asks its questions on the terminal"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := load()
