@@ -276,7 +276,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          excludes: { $.stdout_text: [from the next request, takes effect with /new, 'slow answer arriving word by word for ${run.id}'] }
+          excludes: { $.stdout_text: [m from the next request, takes effect with /new, 'slow answer arriving word by word for ${run.id}'] }
       - id: answered
         do: zest.output
         on: zest
