@@ -2,7 +2,7 @@
 
 Zest reads one config file: `config.toml` in its config folder (CFG-01; `$ZEST_HOME/config.toml` when `ZEST_HOME` is set), or the file `--config <path>` names instead. It reads no config from the project: not `.zest/`, `zest.toml`, `.zest.toml`, a project `config.toml` or `.env`. No file means the built-in defaults; a `--config` file that doesn't exist is an error.
 
-Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `ZEST_HOME`; and command-line flags (`--model`, `--isolate`). Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
+Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the release check's source, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
 
 ## Every key
 

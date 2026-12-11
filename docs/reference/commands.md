@@ -113,6 +113,8 @@ Type these at the input of the interactive session. `/help` lists them.
 
 Keys are ignored for 400 ms after a prompt appears. For a command or diff longer than the window, `y` works only once you have scrolled to its end with ↓, PgDn or End.
 
+The prompt shows a command exactly as it will run. A line too long for the window continues on the next row after `↪`, and spaces at the start or end of a broken row show as `·`, so two commands that differ only in spacing never look alike. An edit of a file outside the project through a symbolic link adds a `leads to` line naming the file it really changes. When `PATH` could swap an allowlisted command for a program in the project, a `PATH` line says why Zest is asking, and `a` isn't offered ([config.md](config.md), the allowlist's known traps).
+
 With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no.
 
 ## Exit codes

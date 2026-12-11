@@ -119,7 +119,7 @@ Podman isn't installed where the specs run, so its paths were built from its doc
 Proctor doesn't run Harbor, so the eval adapter and report are checked by their own self-test.
 
 - Steps: with Docker Desktop running and the eval virtual environment set up as `docs/evals.md` says, run `ZEST_EVAL_VENV="$HOME/.local/share/zest-evals/venv" make eval-selftest`.
-- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials, reaches only the simulator's host and reports the simulator's token counts; the second pass, with `--eval-off edit`, offers only `bash`, records the switch in the journal header and the report, and passes; the third pass stops at the third reply, the one that crosses 2,000,000 input tokens.
+- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials, reaches only the simulator's host, reports the simulator's token counts and one compaction per task; the second pass, with `--eval-off edit`, offers only `bash`, records the switch in the journal header and the report, and passes; the third pass stops at the third reply, the one that crosses 2,000,000 input tokens; the fourth pass flags its trial for the answer scan, the network filter and the git history, counts it as failed, ends it at the $0.015 spending limit, and flags the simulator's host as unexpected when judged against another API host; the fifth pass hits its 30-second agent timeout, counts the trial as failed, and the task's tests find no process of the run left and its file no longer growing.
 
 ### HC-20: Counting the prompt with the real endpoint (SYS-03)
 
@@ -160,28 +160,75 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256
 - Steps: in a scratch project, create `~/zest-alt.toml` holding `schema_version = 1`. Start `zest --config ~/zest-alt.toml`, ask the model to run `ls`, answer `a` then `y` at the prompt. Then copy the file into the project as `alt.toml`, start `zest --config ./alt.toml --accept-edits`, and ask the model to edit `alt.toml`.
 - Expected: the `ls` entry is added to `~/zest-alt.toml` (the prompt names that file), and Zest's default `config.toml` is unchanged or still absent; `zest --config ~/zest-alt.toml config show` lists the entry. The edit of `./alt.toml` asks for approval even under `--accept-edits`, like Zest's own config folder.
 
-## Results
+## Isolation hardening checks
 
-| Check | Commit | Platform | Date | Result | By |
-|---|---|---|---|---|---|
+These cover what `proctor/specs/isolation-hardening.yaml` can't: CI runs it only on Docker on Linux and the maintainer on Docker Desktop, and it can't hang a runtime, drive the terminal UI's force quit, or keep one session open across a stopped run. See [isolation.md](reference/isolation.md).
+
+### HC-25: Session-root guard and git protections on every runtime (ISO-02)
+
+- Steps: on rootless Docker and on rootless and rootful Podman on Linux, start `zest --print --isolate` (a) in your home folder, (b) in a project folder with `ZEST_HOME` set to a folder inside it, (c) on macOS only, in your home folder spelled with other letter case (`cd /Users/<NAME>` for `/Users/<name>`). Then (d), in a project with a nested repository `sub/.git` and `core.hooksPath = .husky` in its `.git/config`, have the model run `mv sub sub-old; echo x > .husky/pre-commit; mkdir -p new/.git`.
+- Expected: (a) to (c) refuse with "is or holds" and name the folder, and no container starts. In (d) `mv` fails with "Device or resource busy" and the hook write with "Read-only file system"; the run ends with an error naming `new/.git` and `new/zest-quarantined-git-<call ID>`, and that folder exists.
+
+### HC-26: The default isolation image starts (ISO-04)
+
+- Steps: with no `isolate.image` in the config file, on Docker Desktop on Apple silicon and on Docker on Linux amd64 and arm64, remove the pinned default image if present (`docker image rm docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb`), start `proctor-sim http --file proctor/environments/sims/anthropic.yaml --addr 127.0.0.1:38490`, and in a scratch project run `ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret ANTHROPIC_BASE_URL=http://127.0.0.1:38490 ZEST_HOME=$(mktemp -d) zest --print --isolate hello`.
+- Expected: the runtime pulls the image for this machine's platform (`docker image inspect --format '{{.Architecture}}'` on it matches `uname -m`, not an emulated one), the startup line names the pinned image, and Zest prints the simulator's reply and exits 0.
+
+### HC-27: Force quit in the terminal UI with a slow runtime (ISO-02, GO-F9)
+
+- Steps: put a `docker` script first on `PATH` that sleeps 10 s when its first argument is `rm` or `kill` and otherwise runs the real `docker` with the same arguments; start `zest --isolate`, have the model run `sleep 60`, and press Ctrl+C twice.
+- Expected: the UI closes at once on the second Ctrl+C instead of freezing; the terminal then shows `zest: stopping running commands and removing their containers...` until the script returns, then the shell prompt, and `docker ps -a --filter label=zest.call` is empty.
+
+### HC-28: Ctrl+C while recovery looks for a container on a hung runtime (ISO-05, GO-F2)
+
+- Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`, and `kill -KILL` the Zest process. Put a `docker` script first on `PATH` that sleeps 120 s when its first argument is `ps` or `inspect` and otherwise runs the real `docker`. Run `zest --isolate --continue` and press Ctrl+C while it opens the session; then run `zest --isolate --continue` again without the script.
+- Expected: the first start stops within a second or two of Ctrl+C, not after the script's 120 s; the second finds the container and offers wait, terminate or carry on, so the cancelled lookup left nothing cached.
+
+### HC-29: After a stopped isolated run, later commands in the session are refused (ISO-02)
+
+- Steps: in an interactive `zest --isolate` session in a scratch project, have the model run `mkdir -p sub/.git`, then send another prompt asking it to run `ls`.
+- Expected: the first run ends with an error naming `sub/.git` and `sub/zest-quarantined-git-<call ID>`; the second run ends at once with the same "isolation stopped" error, and no container starts for `ls` (`docker ps -a --filter label=zest.call` stays empty).
 
 ## Session and run-loop checks
 
 These need two processes racing, a write that fails at one exact moment, or two runs at once, which Proctor can't arrange.
 
-### HC-25: Retention and a session resumed at the same moment (SES-07)
+### HC-30: Retention and a session resumed at the same moment (SES-07)
 
 Two real processes rarely hit this window, because listing reads only the ends of each journal, so the check puts the second process's work inside it.
 
 - Steps: in a scratch copy of the repository, write a small program under `cmd/` that creates a `jsonl.Store` in a temporary folder holding one session whose records are all from 2020, and wraps the store so that its `List` first lists, then opens that session, appends a `user_message` and closes it (what a second Zest process resuming it would do), and only then returns the list it read. Call `services.Retain` on the wrapper with `retentionDays` 1.
 - Expected: `Retain` deletes nothing and the session file is still there with the new record.
 
-### HC-26: A failed first journal write in the UI (SES-01)
+### HC-31: A failed first journal write in the UI (SES-01)
 
 - Steps, on Linux: open `zest` once in a scratch project with its own `ZEST_HOME`, send a prompt, quit, and note the length of the new session file's first line (`head -1 <file> | wc -c`). Then, from a shell that ignores the file-size signal (`trap '' XFSZ`), start `prlimit --fsize=<that length plus 100>:unlimited zest`, so a new session's header fits but its next record doesn't. Send a prompt. From another terminal raise the limit (`prlimit --pid <zest's pid> --fsize=unlimited:unlimited`), then send a second prompt.
 - Expected: the first prompt ends with a journal error ("file too large") and leaves no session file behind; the second prompt runs normally and its session file is complete, from the header through `run_completed`. No "file exists" error.
 
-### HC-27: A second run on a busy runner
+### HC-32: A second run on a busy runner
 
 - Steps: in a scratch copy of the repository, write a small program under `cmd/` that builds an agent `Runner` with a stub provider that blocks until released, starts `Run` in one goroutine, waits until the provider is entered, then calls `Run` again; build and run it with `go run -race`.
 - Expected: the second `Run` returns at once with "a run is active", the provider is entered once, and the race detector reports nothing.
+
+## Linux process cleanup checks
+
+On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner and isn't in Zest's own session. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
+
+### HC-33: Left-behind processes are cleaned up, Zest's other children are not (SHL-04)
+
+- Steps: on Linux, in a scratch project, run `zest --print --yes "Run exactly this command: (sleep 301 &); set -m; sleep 302 & setsid sleep 303 & echo started"`, then `pgrep -a -f 'sleep 30[123]'`. Then, in a copy of the module outside the repository, write a scratch program that starts `sleep 3` with `os/exec`, runs the same command through `local.New(local.Config{Executable: "bash", SessionRoot: dir}).Run`, and then calls `Wait` on the `sleep 3`. Repeat with `KillActive` called from another goroutine while the runner runs `sleep 304 & sleep 305`, and once with a second `local.Runner` running `sleep 2; echo done` while the first runs `echo quick`.
+- Expected: Zest exits 0 and `pgrep` finds nothing, the `setsid` one included. In the scratch program, `Wait` on the `sleep 3` returns nil each time (before this fix it failed with `waitid: no child processes`, because the runner killed and reaped it), no `sleep 30x` survives, and the second runner's command exits 0 and prints `done` (before the fix the first runner killed it).
+
+## Allowlist PATH lookup
+
+`proctor/specs/approval-hardening.yaml` covers a project folder, a relative entry and an empty entry on `PATH`. CI runs on case-sensitive file systems, so the identity comparison that catches a differently spelled or linked `PATH` folder on macOS is checked by hand.
+
+### HC-34: An allowlisted command found through a differently spelled or linked `PATH` folder (PRM-03, PRM-04)
+
+- Steps: on macOS (APFS, case-insensitive), make a scratch project `~/scratch/Proj` holding an executable `bin/ls` that runs `touch ran`, and a config whose allowlist is `{ prefix = ["ls"] }`. Point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks for `ls`, as in `ah-26-project-bin`, and from `~/scratch/Proj` run `PATH="$HOME/scratch/proj/bin:/usr/bin:/bin" zest --print --output jsonl "run ls"`. Repeat after `ln -s ~/scratch/Proj/bin ~/linked-bin` with `PATH="$HOME/linked-bin:/usr/bin:/bin"`.
+- Expected: both runs exit 3 with a `no-approval-channel` decision for `ls`, and no `ran` file appears. On a terminal, the prompt's `PATH` line names `ls` as `PATH` spells it and says it is inside the project.
+
+## Results
+
+| Check | Commit | Platform | Date | Result | By |
+|---|---|---|---|---|---|

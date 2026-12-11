@@ -43,9 +43,9 @@ zest key status   say where the key comes from: the key file, or the variable
 zest key rm       delete the key file
 ```
 
-- `zest key set` reads from the controlling terminal (`/dev/tty`), never from an argument or from standard input, so the key stays out of your shell history and the process list. It turns echo off before it shows the prompt and discards anything typed before then. It writes a temporary file with mode `0600` in the config folder, flushes it to disk and renames it over `api-key`, so a crash leaves either the old file or the new one, and replacing a public key file makes it private. Ctrl+C stores nothing and exits 130; an empty answer stores nothing and exits 2.
+- `zest key set` reads from the controlling terminal (`/dev/tty`), never from an argument or from standard input, so the key stays out of your shell history and the process list. It turns echo off before it shows the prompt and discards anything typed before then. It writes a temporary file with mode `0600` in the config folder, flushes it to disk and renames it over `api-key`, so a crash leaves either the old file or the new one, and replacing a public key file makes it private. Before it writes, it deletes any `.api-key-*` file in the config folder: a copy of the key that an interrupted `zest key set` left behind. Ctrl+C stores nothing and exits 130; an empty answer stores nothing and exits 2.
 - `zest key status` exits 0 when a usable key exists, and 2 with the same message a run would give when none does or the key file is refused. It never prints the key.
-- `zest key rm` exits 0 whether or not there was a file to delete. Afterwards Zest falls back to the variable, if it is set.
+- `zest key rm` exits 0 whether or not there was a file to delete. It also deletes those leftover `.api-key-*` copies and says how many it removed; if one can't be deleted, it exits 1. Afterwards Zest falls back to the variable, if it is set.
 
 ## The key's other protections
 
