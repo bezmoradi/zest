@@ -29,7 +29,7 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
-func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {
+func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
 	var opts options
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
@@ -99,7 +99,9 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
-	addEvalOffFlag(flags, &opts.evalOff)
+	if err := addEvalOffFlag(flags, &opts.evalOff); err != nil {
+		return nil, err
+	}
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))
@@ -107,7 +109,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newKeyCommand(stdout, exitCode, load))
 	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate, sources))
 	root.AddCommand(newSetupCommand(exitCode, load, sources))
-	return root
+	return root, nil
 }
 
 const maxPromptBytes = 1 << 20

@@ -25,9 +25,12 @@ type evalOff struct {
 	names []string
 }
 
-func addEvalOffFlag(flags *pflag.FlagSet, off *evalOff) {
+func addEvalOffFlag(flags *pflag.FlagSet, off *evalOff) error {
 	flags.Var(off, "eval-off", "")
-	_ = flags.MarkHidden("eval-off")
+	if err := flags.MarkHidden("eval-off"); err != nil {
+		return fmt.Errorf("hiding --eval-off: %w", err)
+	}
+	return nil
 }
 
 func (e *evalOff) String() string { return strings.Join(e.names, ",") }
