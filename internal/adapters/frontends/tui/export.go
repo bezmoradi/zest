@@ -128,10 +128,14 @@ func section(b *strings.Builder, heading, body string) {
 }
 
 func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
-	if a.Kind == session.ActionEdit {
+	switch a.Kind {
+	case session.ActionEdit:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path))
 		fence(b, "", "Old text:", s.Sanitize(a.OldText))
 		fence(b, "", "New text:", s.Sanitize(a.NewText))
+		return
+	case session.ActionSkill:
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), strings.TrimSpace(s.Sanitize(a.Skill)+" "+s.Sanitize(a.File)))
 		return
 	}
 	if a.Kind == session.ActionMCP {
