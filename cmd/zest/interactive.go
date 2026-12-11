@@ -386,7 +386,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
-	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root)), s.prompter)
+	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
 	runner, err := s.core.Runner(s.ctx, started, settings, isolateApprover(s.isolateOptions, policy))
 	if err != nil {
 		return tui.Session{}, err

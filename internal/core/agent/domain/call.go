@@ -6,11 +6,12 @@ import (
 )
 
 type PreparedCall struct {
-	CallID string
-	Tool   string
-	Action permission.Action
-	Edit   execution.EditPlan
-	Args   []string
+	CallID    string
+	Tool      string
+	Action    permission.Action
+	Edit      execution.EditPlan
+	Args      []string
+	HardenGit bool
 }
 
 type EditHashes struct {

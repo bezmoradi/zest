@@ -22,9 +22,10 @@ const (
 )
 
 type Decision struct {
-	Allowed bool
-	Source  Source
-	Detail  string
+	Allowed   bool
+	Source    Source
+	Detail    string
+	HardenGit bool
 }
 
 type ApprovalRequest struct {

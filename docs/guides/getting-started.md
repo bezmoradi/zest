@@ -37,6 +37,8 @@ Zest ignores keys for 400 ms after a prompt appears, so a key you were already t
 
 On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On your machine, a process that leaves the group, for example by calling `setsid()`, keeps running.
 
+Commands run with no terminal and an empty stdin, so nobody could type into an editor they open. Zest sets `GIT_EDITOR` and `GIT_SEQUENCE_EDITOR` to `false` for every command it runs on your machine, replacing yours, so `git commit` without `-m` or `git rebase -i` fails at once with git's own error instead of waiting for the timeout.
+
 ## Approving edits
 
 An edit prompt is titled **Apply this edit?** and shows the file, whether it is inside the project, and the diff.
@@ -68,7 +70,7 @@ allow = [
 
 An exact entry matches only that command; a prefix entry matches the command followed by any more words. Only a single simple command can match: anything with `;`, `&&`, `|`, a redirection, a variable, a quote or a glob always asks.
 
-**The allowlist is a convenience, not a security boundary.** An allowlisted command runs with your permissions and no review, and many commands run code the project controls: `git` runs programs named in `.git/config` (`git status` included), `find -exec` and `rg --pre` run commands, and `make`, `go test` or `npm test` run project code. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](../reference/config.md#the-allowlist) has the matching rules and the known traps.
+**The allowlist is a convenience, not a security boundary.** An allowlisted command runs with your permissions and no review, and many commands run code the project controls: `git` runs programs named in `.git/config` (`git status` included), which is why an allowlisted `git` command [asks first](../reference/config.md#allowlisted-git-commands) when the repository's config holds anything but a few harmless keys, `find -exec` and `rg --pre` run commands, and `make`, `go test` or `npm test` run project code. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](../reference/config.md#the-allowlist) has the matching rules and the known traps.
 
 ## Accepted edits
 

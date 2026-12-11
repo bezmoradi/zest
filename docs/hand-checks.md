@@ -331,6 +331,14 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: in iTerm2, Terminal.app and one Linux terminal, each with a light and a dark background, start `zest` against the simulator and have it answer with a heading, **bold**, *italic*, inline code, a nested list, a block quote, a link, a horizontal rule and fenced code blocks in Go, Python and shell. Repeat once with `NO_COLOR=1` and once with a theme file.
 - Expected: the markup characters are gone, italics show as italics (or, where a terminal has no italics, as plain text that still reads), the code colors are readable on both backgrounds and change with the theme, and with `NO_COLOR=1` nothing is colored while inline code keeps its backticks.
+## Git safety checks
+
+`proctor/specs/git-safety.yaml` checks the hardened settings, the repository config check and the git editors through `--print`, with and without a terminal. The interactive UI shows the same notice through the code every other approval notice uses, and a real partial clone's lazy fetch needs a remote, so both are checked by hand.
+
+### HC-65: An allowlisted git command held back in the UI, and lazy fetch in a partial clone
+
+- Steps: in a scratch repository, run `git config core.pager cat`, add `["git", "status", "--porcelain"]` to the allowlist, start `zest` against the simulator and have the model call `git status --porcelain`; then answer `y`. Next, `git clone --filter=blob:none` any repository you can reach, allowlist `["git", "show", "HEAD~5:README.md"]` (any file in an older commit) and have the model call it.
+- Expected: before the prompt, a warning says the repository's git config sets `core.pager` and that the allowlisted git command asks first; the prompt offers yes and no but not always allow, and `y` runs the command. In the partial clone the command runs without asking and fails, since git may not fetch the missing blob, where the same command approved by hand fetches it and prints the file.
 
 ## Results
 

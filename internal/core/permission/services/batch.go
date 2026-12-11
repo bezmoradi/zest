@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"maps"
 	"sync"
 
@@ -57,7 +58,7 @@ func (p *Policy) granted(req *domain.ApprovalRequest) (domain.Decision, bool) {
 	return domain.Decision{}, false
 }
 
-func (p *Policy) batch(req domain.ApprovalRequest) []domain.ApprovalRequest {
+func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain.ApprovalRequest {
 	if p.cfg.Yes || !req.Batchable() {
 		return nil
 	}
@@ -70,7 +71,7 @@ func (p *Policy) batch(req domain.ApprovalRequest) []domain.ApprovalRequest {
 		if !other.Batchable() || p.grants.has(other.CallID) {
 			continue
 		}
-		if _, auto := p.automatic(other); auto {
+		if _, auto := p.automatic(ctx, &other); auto {
 			continue
 		}
 		out = append(out, other)

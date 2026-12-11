@@ -140,5 +140,5 @@ func (c *Command) Execute(ctx context.Context, call domain.PreparedCall, hooks d
 	if execution.CommandLine(call.Args) != call.Action.Command {
 		return domain.Outcome{}, errors.New(what + ": the arguments differ from the approved command")
 	}
-	return c.cfg.execute(ctx, what, execution.RunOptions{CallID: call.CallID, Args: call.Args}, hooks)
+	return c.cfg.execute(ctx, what, execution.RunOptions{CallID: call.CallID, Args: call.Args}, call.HardenGit, hooks)
 }

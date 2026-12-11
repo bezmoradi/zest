@@ -143,6 +143,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID)}
+	prepared.HardenGit = decision.HardenGit
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}

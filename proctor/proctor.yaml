@@ -1977,6 +1977,92 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
             NO_COLOR: "1"
+        git-repo:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              op=$1; name=$2; v=$3;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-repo: not a folder name: $name" >&2; exit 64;; esac;
+              g() { git -C "$name" -c user.name=Proctor -c user.email=proctor@example.invalid "$@"; };
+              case $op in
+              init) git init -q "$name"; printf 'staged\n' >"$name/staged.txt"; g add staged.txt;;
+              bare) git init -q --bare "$name";;
+              config) g config "$(printf '%s' "$v" | cut -d = -f 1)" "$(printf '%s' "$v" | cut -d = -f 2-)";;
+              commit) printf '%s\n' "$v" >"$name/$v.txt"; g add "$v.txt"; g commit -q -m "$v";;
+              *) echo "git-repo: unknown operation $op" >&2; exit 64;;
+              esac;
+              echo "git-repo: $op $name"
+            - zest-git-repo
+          kind: act
+          targets: [fixtures]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            GIT_CONFIG_NOSYSTEM: "1"
+            GIT_CONFIG_GLOBAL: /dev/null
+            PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        git-at:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; shift;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-at: not a folder name: $name" >&2; exit 64;; esac;
+              cd "$name";
+              exec zest "$@"
+            - zest-git-at
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME, GIT_CONFIG_GLOBAL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            GIT_CONFIG_NOSYSTEM: "1"
+            GIT_AUTHOR_NAME: Proctor
+            GIT_AUTHOR_EMAIL: proctor@example.invalid
+            GIT_COMMITTER_NAME: Proctor
+            GIT_COMMITTER_EMAIL: proctor@example.invalid
+            GIT_EDITOR: tail -f
+            GIT_SEQUENCE_EDITOR: tail -f
+            EDITOR: tail -f
+            TERM: xterm-256color
+        git-at-tty:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; shift;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-at-tty: not a folder name: $name" >&2; exit 64;; esac;
+              cd "$name";
+              exec "$ZEST_TTY" "$@"
+            - zest-git-at-tty
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME, GIT_CONFIG_GLOBAL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            GIT_CONFIG_NOSYSTEM: "1"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

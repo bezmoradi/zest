@@ -154,7 +154,7 @@ At a command's approval prompt, `a` (always allow) offers the exact entry for th
 
 An allowlisted command runs with your permissions and no review. Known traps (PRM-04):
 
-- `git` commands can run programs set in the repository's `.git/config`, such as `core.fsmonitor`, `core.pager` and `diff.external`; `git status` runs `core.fsmonitor`.
+- `git` commands can run programs set in the repository's `.git/config`, such as `core.fsmonitor`, `core.pager` and `diff.external`; `git status` runs `core.fsmonitor`. Zest checks the repository's config and turns some of these off before an allowlisted `git` command runs ([below](#allowlisted-git-commands)), but not for a command that points git at another repository.
 - `find -exec` and `rg --pre` run commands.
 - A project's own scripts and test runners (`go test`, `make`, `npm test`) run project code.
 - An entry's first word names a program that `bash` finds on `PATH`, so a project folder on `PATH` (an activated `.venv/bin`, `node_modules/.bin`, direnv's `PATH_add`) can turn an allowlisted `ls` into the project's own program. Before it applies the allowlist, Zest looks the first word up on the `PATH` commands run with, and asks instead when the program it finds is inside the session root (compared by file identity, through symbolic links), when `PATH` has an empty or relative entry ahead of it, or when `PATH` is empty. The prompt says which, and doesn't offer always allow. A first word holding a `/`, such as `./gradlew`, isn't looked up, so an entry naming a project file runs that file. Not caught: a folder on `PATH` outside the project that commands can write to, such as `~/.local/bin` or `~/go/bin`, and a program that appears there between the check and the run.
@@ -164,6 +164,42 @@ An allowlisted command runs with your permissions and no review. Known traps (PR
 - Accepted edits can't be undone (Zest has no undo), so commit or stash first.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.
+
+## Allowlisted git commands
+
+Before the allowlist lets a command whose first word is `git` (or a path ending in `/git`) run without asking, Zest lists the keys of the repository's own git config: the repository git finds from the session root, its `.git/config`, a worktree's `config.worktree` and every file they include, as `git config --list --show-scope` reports them in the `local` and `worktree` scopes. When a key there is outside the list below, or the list can't be read, the command asks instead. The prompt names up to five of the keys, or says why the list couldn't be read, and doesn't offer always allow, since the command is already on the allowlist. Without a terminal the call is denied as `no-approval-channel`, with the same reason in its detail.
+
+When every key is on the list, the command runs with these added to its environment:
+
+| Setting | What it stops |
+|---|---|
+| `core.fsmonitor=false` | a file-system monitor program, which `git status` starts |
+| `core.hooksPath=/dev/null` | hooks, from `.git/hooks` or any folder a config names |
+| `safe.bareRepository=explicit` | a bare repository git finds by looking around, such as one planted in the project: git refuses it unless `--git-dir` names it |
+| `GIT_NO_LAZY_FETCH=1` | a partial clone fetching missing objects from its remote by itself |
+
+The three settings go in through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, numbered after any you set there yourself, so the command that runs is still exactly the one on the allowlist. Git ranks them above every config file, yours included, but below `-c` on the command line, so an entry such as `{ prefix = ["git"] }` also lets a command turn them off again. A `GIT_CONFIG_COUNT` in your environment that isn't a whole number makes the call fail to start instead of running without them. A command you approve by hand, or one that runs under `--yes`, runs without them.
+
+These settings don't stop a pager, `diff.external`, a textconv or filter driver, or an alias that runs a shell command, which is why any other key in the repository's config asks. Your global and system git config are yours, so Zest doesn't check them. The check covers the repository git finds from the session root, where commands start; a command that points git at another repository, with `-C`, `--git-dir` or `GIT_DIR`, still gets the settings but not the check.
+
+The harmless keys, from git's documentation (`git help config`). Each holds data git stores or compares, never a program, a command or a path git runs:
+
+| Key | Why it is harmless |
+|---|---|
+| `core.repositoryformatversion` | the repository format number `git init` writes |
+| `core.bare` | whether the repository has a working tree |
+| `core.filemode` | whether git trusts the executable bit of files |
+| `core.logallrefupdates` | whether git keeps reflogs |
+| `core.ignorecase` | whether the file system ignores letter case |
+| `core.precomposeunicode` | how git reads Unicode file names on macOS |
+| `core.symlinks` | whether the file system can hold symbolic links |
+| `remote.<name>.url` | where a remote is; git reaches it only to fetch, pull or push, and runs no program from a URL unless your own config allows the `ext` transport |
+| `remote.<name>.fetch` | which branches a fetch copies where |
+| `branch.<name>.remote` | which remote a branch pulls from |
+| `branch.<name>.merge` | which remote branch a branch pulls |
+| `user.name`, `user.email` | the name and email written into commits |
+
+`git init` and `git clone` write the `core` keys, a clone also writes the `remote` and `branch` keys, and `user.email` is often set per repository. Everything else asks, `include.path` and `includeIf` too, though the keys an included file sets are checked as well.
 
 ## Compaction
 

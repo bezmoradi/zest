@@ -118,12 +118,24 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != name {
 		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
 	}
-	return t.cfg.execute(ctx, "bash tool", execution.RunOptions{CallID: call.CallID, Command: call.Action.Command}, hooks)
+	return t.cfg.execute(ctx, "bash tool", execution.RunOptions{CallID: call.CallID, Command: call.Action.Command}, call.HardenGit, hooks)
 }
 
-func (c Config) execute(ctx context.Context, what string, opts execution.RunOptions, hooks domain.ExecHooks) (domain.Outcome, error) {
+func (c Config) execute(ctx context.Context, what string, opts execution.RunOptions, hardenGit bool, hooks domain.ExecHooks) (domain.Outcome, error) {
 	if c.Runner == nil || c.Sanitizer == nil {
 		return domain.Outcome{}, fmt.Errorf("%s: runner or sanitizer not configured", what)
+	}
+	env := c.Env
+	if hardenGit {
+		hardened, err := execution.HardenGit(env)
+		if err != nil {
+			return domain.Outcome{
+				Status:  domain.StatusFailed,
+				Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+				IsError: true,
+			}, nil
+		}
+		env = hardened
 	}
 	var hookErr error
 	started := false
@@ -134,7 +146,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		started = hookErr == nil
 		return hookErr
 	}
-	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes = c.SessionRoot, c.Env, c.Timeout, c.MaxOutputBytes
+	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes
 	res, err := c.Runner.Run(ctx, opts, launched)
 	if hookErr != nil {
 		return domain.Outcome{}, fmt.Errorf("%s: launch hook: %w", what, hookErr)

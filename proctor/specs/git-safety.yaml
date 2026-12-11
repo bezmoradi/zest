@@ -1,0 +1,557 @@
+scenarios:
+  - id: gs-01-allowlisted-git-hardened
+    name: an allowlisted git command in a repository whose own config holds only harmless keys runs without asking, with core.fsmonitor off, hooks off, bare repositories explicit and lazy fetch off, so the fsmonitor your global config names doesn't run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/gs01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { repo: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remote-url
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs01-${run.id}", "remote.origin.url=https://example.invalid/gs01.git"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remote-fetch
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs01-${run.id}", "remote.origin.fetch=+refs/heads/*:refs/remotes/origin/*"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch-remote
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs01-${run.id}", "branch.main.remote=origin"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch-merge
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs01-${run.id}", "branch.main.merge=refs/heads/main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: user-name
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs01-${run.id}", "user.name=Proctor"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: user-email
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs01-${run.id}", "user.email=proctor@example.invalid"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs01-${run.id}/fsmonitor-hook", "#!/bin/sh\nd=$(dirname \"$0\")\ntouch \"$d/fsmonitor-ran\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/gs01-${run.id}/fsmonitor-hook", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: global-config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs01-${run.id}.gitconfig", "[core]\n\tfsmonitor = ${repo}/fsmonitor-hook\n[alias]\n\tnolazy = !printenv GIT_NO_LAZY_FETCH\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs01-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n  [\"git\", \"config\", \"--list\", \"--show-scope\"],\n  [\"git\", \"nolazy\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git status --porcelain" } } }
+                  - { tool_use: { name: bash, input: { command: "git config --list --show-scope" } } }
+                  - { tool_use: { name: bash, input: { command: "git nolazy" } } }
+            - { anthropic: { text: "Hardened git ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs01-${run.id}", --print, "Run the allowlisted git commands for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs01-${run.id}", GIT_CONFIG_GLOBAL: "${repo}.gitconfig" }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hardened git ran for ${run.id}.\n" }
+      - id: fsmonitor-not-run
+        do: files.read
+        with: { root: project, path: "gs01-${run.id}/fsmonitor-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          length: { "$.entries[1].body.messages[2].content": 3 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0", "A  staged.txt"]
+            "$.entries[1].body.messages[2].content[1].content": ["exit code: 0", "core.fsmonitor=false", "core.hookspath=/dev/null", "safe.barerepository=explicit", "remote.origin.url=https://example.invalid/gs01.git"]
+            "$.entries[1].body.messages[2].content[2].content": "exit code: 0\nstdout:\n1\n"
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
+
+  - id: gs-02-allowlisted-git-no-hooks
+    name: an allowlisted git commit runs without asking and without the repository's pre-commit hook
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs02-${run.id}/.git/hooks/pre-commit", "#!/bin/sh\ntouch pre-commit-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/gs02-${run.id}/.git/hooks/pre-commit", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs02-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"commit\", \"-m\", \"gs02\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git commit -m gs02" } } } }
+            - { anthropic: { text: "Committed without hooks for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs02-${run.id}", --print, "Commit with the allowlist for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs02-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Committed without hooks for ${run.id}.\n" }
+      - id: hook-not-run
+        do: files.read
+        with: { root: project, path: "gs02-${run.id}/pre-commit-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0", "gs02"] }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+
+  - id: gs-03-unknown-key-asks
+    name: an allowlisted git command asks first when the repository's own config sets a key outside the harmless list, so without a terminal it is denied, names the key, and the program the key names never runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/gs03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { repo: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs03-${run.id}/fsmonitor-hook", "#!/bin/sh\nd=$(dirname \"$0\")\ntouch \"$d/fsmonitor-ran\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/gs03-${run.id}/fsmonitor-hook", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fsmonitor
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs03-${run.id}", "core.fsmonitor=${repo}/fsmonitor-hook"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs03-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git status --porcelain" } } } }
+            - { anthropic: { text: "Held back for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs03-${run.id}", --print, "Check the status for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs03-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Held back for ${run.id}.\n" }
+          contains: { $.stderr_text: ["denied (no-approval-channel)", "the repository's git config sets core.fsmonitor", "asks first"] }
+      - id: fsmonitor-not-run
+        do: files.read
+        with: { root: project, path: "gs03-${run.id}/fsmonitor-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: gs-04-included-key-asks
+    name: a key in a file the repository's config includes counts too, so an allowlisted git command asks first and names it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: included
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs04-${run.id}/.git/extra.cfg", "[diff]\n\texternal = ./gs04-differ\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: include
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs04-${run.id}", "include.path=extra.cfg"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs04-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"git\", \"diff\"] },\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: files.read
+        with: { root: project, path: "gs04-${run.id}/.git/config" }
+        expect: { contains: { $.text: "path = extra.cfg" } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gs04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "prefix = [\"git\", \"diff\"]" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git diff --cached --stat" } } } }
+            - { anthropic: { text: "Included key held back for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs04-${run.id}", --print, "Show the staged diff for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs04-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Included key held back for ${run.id}.\n" }
+          contains: { $.stderr_text: ["denied (no-approval-channel)", "include.path", "diff.external"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: gs-05-bare-repository-refused
+    name: in a bare repository that git finds only by looking around, an allowlisted git command runs without asking, and git refuses the repository because bare repositories must be named explicitly
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: bare
+        do: zest.run
+        with: { command: git-repo, args: [bare, "gs05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs05-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"log\", \"--oneline\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: files.read
+        with: { root: project, path: "gs05-${run.id}/config" }
+        expect: { contains: { $.text: "bare = true" } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gs05-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[\"git\", \"log\", \"--oneline\"]" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git log --oneline" } } } }
+            - { anthropic: { text: "Bare repository refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs05-${run.id}", --print, "Show the log for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs05-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Bare repository refused for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 128", "cannot use bare repository", "safe.bareRepository is 'explicit'"] }
+
+  - id: gs-06-held-prompt-runs-unchanged
+    name: at a terminal, an allowlisted git command held back by its repository's config shows why, offers no always allow, waits, and once you allow it by hand runs as approved, without the hardened settings
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/gs06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { repo: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs06-${run.id}/fsmonitor-hook", "#!/bin/sh\nd=$(dirname \"$0\")\ntouch \"$d/fsmonitor-ran\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/gs06-${run.id}/fsmonitor-hook", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fsmonitor
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs06-${run.id}", "core.fsmonitor=${repo}/fsmonitor-hook"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs06-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git status --porcelain" } } } }
+            - { anthropic: { text: "Allowed by hand for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with:
+          command: git-at-tty
+          args: ["gs06-${run.id}", --print, "Check the status by hand for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs06-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: "(?s).*the repository's git config sets core\\.fsmonitor.*asks first.*git status --porcelain.*Allow\\? \\[y\\]es once / \\[n\\]o: *$" }
+      - id: waits
+        do: files.read
+        with: { root: project, path: "gs06-${run.id}/fsmonitor-ran" }
+        consistently: { for: 1s, every: 200ms }
+        expect: { equal: { $.exists: false } }
+      - id: approve
+        do: zest.stdin
+        on: tty
+        with: { text: "y\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Allowed by hand for ${run.id}.", "zest-exit=0"] }
+      - id: fsmonitor-ran
+        do: files.read
+        with: { root: project, path: "gs06-${run.id}/fsmonitor-ran" }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
+
+  - id: gs-07-commit-without-message
+    name: git commit without -m fails at once with git's own editor error instead of waiting for an editor until the command time limit, even when your environment names an editor
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs07-${run.id}/config.toml"
+            - "schema_version = 1\n\n[shell]\ntimeout_seconds = 20\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: files.read
+        with: { root: project, path: "gs07-${run.id}/staged.txt" }
+        expect: { equal: { $.text: "staged\n" } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gs07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "timeout_seconds = 20" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git commit" } } } }
+            - { anthropic: { text: "Commit without a message tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs07-${run.id}", --print, --yes, "Commit without a message for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs07-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Commit without a message tried for ${run.id}.\n" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 1", "a problem with the editor 'false'"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "timed out" }
+
+  - id: gs-08-interactive-rebase
+    name: git rebase -i fails at once with git's own editor error instead of waiting for the sequence editor your environment names until the command time limit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: git-repo, args: [commit, "gs08-${run.id}", one] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: git-repo, args: [commit, "gs08-${run.id}", two] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs08-${run.id}/config.toml"
+            - "schema_version = 1\n\n[shell]\ntimeout_seconds = 20\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: files.read
+        with: { root: project, path: "gs08-${run.id}/.git/logs/HEAD" }
+        expect: { contains: { $.text: ["commit (initial): one", "commit: two"] } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gs08-${run.id}/config.toml" }
+        expect: { contains: { $.text: "timeout_seconds = 20" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git rebase -i HEAD~1" } } } }
+            - { anthropic: { text: "Interactive rebase tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs08-${run.id}", --print, --yes, "Rebase interactively for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs08-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Interactive rebase tried for ${run.id}.\n" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "a problem with the editor 'false'" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "timed out" }
