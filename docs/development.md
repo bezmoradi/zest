@@ -3,7 +3,7 @@
 ## Setup
 
 - Go at the version in `go.mod` (1.27.5). With `GOTOOLCHAIN=auto`, an older Go downloads it on first build.
-- git, and for the specs, Proctor 0.15 (`proctor version`) and Docker.
+- git, and for the specs, Proctor 0.15.1 or a later 0.15 release (`proctor version`) and Docker.
 
 ```text
 make build        build ./zest
@@ -32,7 +32,7 @@ These reasons used to live in comments, which the project doesn't allow.
 | golangci-lint | v2.15.0 | `Makefile` |
 | go-arch-lint | v1.19.3 | `Makefile` |
 | govulncheck | v1.10.0 | `Makefile` |
-| Proctor | 0.15 | `proctor/proctor.yaml`, `.github/workflows/proctor.yml` |
+| Proctor | 0.15.1 (CI installs the newest 0.15 release) | `proctor/proctor.yaml`, `.github/workflows/proctor.yml` |
 
 Workflow actions are pinned by commit SHA:
 
@@ -65,7 +65,7 @@ Write the Proctor specs first, and run each new scenario against the build from 
 
 The isolation specs (`isolation`, `isolation-hardening`) need Docker on the host. The macOS job leaves them out, and the `isolation` job runs them on Linux with the runner's Docker. The authoritative run can't leave specs out (Proctor refuses `--only` there), so it runs them in the test container, which has no Docker, and they fail; that stays until Proctor can select specs in an authoritative run.
 
-Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. Run the specs from a shell without a controlling terminal (CI has none): the no-`--yes` specs expect no approval channel, and a terminal would let Zest prompt on it. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
+Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. The no-`--yes` specs expect no approval channel: Proctor 0.15.1 and later start every command without a controlling terminal, also in a run started from one, which is why `proctor/proctor.yaml` requires 0.15.1. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
 
 Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`), a `review-override` label, and branch protection requiring the `Proctor verdict` check.
 

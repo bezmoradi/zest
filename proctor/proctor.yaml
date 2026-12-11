@@ -2,7 +2,7 @@ project: zest
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.15"
+  proctor: "0.15.1"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
