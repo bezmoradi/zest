@@ -249,8 +249,8 @@ jobs:
           ssh -F "$vm/ssh_config" vm "sudo mkdir -p '$share' && sudo mount -t 9p -o trans=virtio,version=9p2000.L,msize=524288,cache=none zestshare '$share'"
           probe="probe-$GITHUB_RUN_ID"
           echo "$probe" > "$share/probe"
-          test "$(ssh -F "$vm/ssh_config" vm "cat '$share/probe'")" = "$probe"
-          ssh -F "$vm/ssh_config" vm "echo back > '$share/probe-back'"
+          test "$(ssh -F "$vm/ssh_config" vm "sudo cat '$share/probe'")" = "$probe"
+          ssh -F "$vm/ssh_config" vm "echo back | sudo tee '$share/probe-back' >/dev/null"
           test "$(cat "$share/probe-back")" = back
           rm -f "$share/probe" "$share/probe-back"
           scp -q -F "$vm/ssh_config" docker.tgz vm:/tmp/docker.tgz
