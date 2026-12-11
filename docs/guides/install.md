@@ -87,7 +87,7 @@ cd ~/projects/my-app
 zest
 ```
 
-On its first run Zest prints a notice on what it can do with your permissions (see the [README](../../README.md#the-security-model)), and offers three commands for the allowlist with `/allowlist-defaults`. Each notice appears once per state folder. [Getting started](getting-started.md) goes on from here.
+On its first run Zest prints a notice on what it can do with your permissions (see [The security model](../security.md)), and offers three commands for the allowlist with `/allowlist-defaults`. Each notice appears once per state folder. [Getting started](getting-started.md) goes on from here.
 
 ## Update
 
