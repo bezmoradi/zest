@@ -189,7 +189,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["m15b-${run.id}", "Allow? [y]es once / [n]o:"] }
+          contains: { $.stdout_text: ["m15b-${run.id}", "Allow? [y]es once / [a]lways allow / [n]o:"] }
       - id: kill
         do: zest.run
         with: { command: kill-zest, args: ["^zest --print Wait at the prompt ${run.id}"] }

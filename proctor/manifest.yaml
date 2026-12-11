@@ -73,3 +73,5 @@ specifications:
     path: specs/provider-config.yaml
   - id: session-service
     path: specs/session-service.yaml
+  - id: approval-effects
+    path: specs/approval-effects.yaml

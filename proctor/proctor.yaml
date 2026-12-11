@@ -1278,6 +1278,92 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        tty-home:
+          program: "${instance.dir}/run/bin/zest-tty"
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        edits-at:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; mode=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
+              base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD;
+              case $mode in
+              home) HOME=$here;;
+              parent) HOME=$here/inner/home; mkdir -p "$HOME";;
+              case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
+              *) echo "edits-at: unknown mode $mode" >&2; exit 64;;
+              esac;
+              export HOME PWD;
+              exec "$ZEST_BIN" --print "$@"
+            - zest-edits-at
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        edits-at-start:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              kind=$1; name=$2; mode=$3; shift 3;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
+              base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD;
+              case $mode in
+              home) HOME=$here;;
+              parent) HOME=$here/inner/home; mkdir -p "$HOME";;
+              case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
+              *) echo "edits-at: unknown mode $mode" >&2; exit 64;;
+              esac;
+              export HOME PWD;
+              case $kind in
+              tty) exec "$ZEST_TTY" --print "$@";;
+              ui)
+              cmd="stty cols 200 rows 50; exec zest"; i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd";;
+              *) echo "edits-at-start: unknown kind $kind" >&2; exit 64;;
+              esac
+            - zest-edits-at-start
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

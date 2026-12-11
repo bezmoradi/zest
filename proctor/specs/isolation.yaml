@@ -30,7 +30,7 @@ scenarios:
           contains: { "$.stdout_json.records[?@.type=='action_result'].output": "done-${run.id}" }
           matches:
             "$.stdout_json.records[?@.type=='action_result'].output": '(?s).*pid1=/(sbin/docker-init|run/podman-init) -- .*\ndir=/.+/run/project\n.*'
-            $.stderr_text: '(?s).*zest: --isolate is on: [^\n]*no network[^\n]*no undo[^\n]*\n.*'
+            $.stderr_text: '(?s).*zest: --isolate is on: [^\n]*no network[^\n]*can.t be undone, so commit or stash first[^\n]*\n.*'
           excludes: { $.stdout_json.records: proctor-dummy-key-not-a-secret }
       - id: marker
         do: files.read
