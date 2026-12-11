@@ -146,7 +146,7 @@ scenarios:
             "$.entries[2].body.tools[0].description": "${bash}"
             "$.entries[1].body.tools[1].description": "${edit}"
             "$.entries[2].body.tools[1].description": "${edit}"
-          length: { "$.entries[1].body.tools": 2, "$.entries[2].body.tools": 2 }
+          length: { "$.entries[1].body.tools": 3, "$.entries[2].body.tools": 3 }
           absent: ["$.entries[2].body.messages[2].content[0].is_error"]
 
   - id: rl-02-reload-invalid

@@ -199,6 +199,38 @@
                 "arguments"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "read"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "location": {
+                  "enum": [
+                    "inside",
+                    "outside",
+                    "protected"
+                  ]
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "location"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -237,7 +269,8 @@
             "cancelled",
             "isolated",
             "read-only",
-            "hook"
+            "hook",
+            "inside-project"
           ]
         },
         "detail": {

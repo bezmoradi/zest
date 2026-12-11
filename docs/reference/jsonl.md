@@ -71,11 +71,12 @@ The model asked for an action.
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
-| `tool` | string | the tool that would carry it out, such as `bash`, `edit` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
+| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read` or `skill` |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
 | `action.command` | string | for `command`, the exact command, in full |
-| `action.path` | string | for `edit`, the absolute path of the file |
-| `action.location` | string | for `edit`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks, such as `.git/` or a `Makefile`) |
+| `action.path` | string | for `edit` and `read`, the absolute path of the file |
+| `action.location` | string | for `edit` and `read`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read, the real path after links decides |
+| `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file |
 | `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file isn't read before approval, so it has none |
@@ -88,6 +89,7 @@ The model asked for an action.
 {"schema_version":1,"type":"action_requested","action_id":"toolu_01","tool":"bash","action":{"kind":"command","command":"ls -la"}}
 {"schema_version":1,"type":"action_requested","action_id":"toolu_03","tool":"skill","action":{"kind":"skill","name":"write-docs","file":"references/style.md"}}
 {"schema_version":1,"type":"action_requested","action_id":"toolu_04","tool":"github__search_issues","action":{"kind":"mcp","server":"github","name":"search_issues","arguments":"{\"query\":\"is:open\"}"}}
+{"schema_version":1,"type":"action_requested","action_id":"toolu_05","tool":"read","action":{"kind":"read","path":"/work/proj/src/main.go","location":"inside","offset":201,"limit":200}}
 {"schema_version":1,"type":"action_requested","action_id":"toolu_02","tool":"edit","action":{"kind":"edit","path":"/work/proj/a.txt","location":"inside","create":false,"old_text":"one","new_text":"two","diff":"--- /work/proj/a.txt\n+++ /work/proj/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}}
 ```
 
@@ -197,15 +199,16 @@ These are the values version 1 writes. Expect new ones.
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
+| `inside-project` | a `read` inside the project that doesn't look like a secret, which never asks ([read.md](read.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 
 `action_result.status`:
 
 | Value | Meaning |
 |---|---|
-| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill, it was read; for an `mcp` call, the server answered, and `output` is its result, which may be the tool's own error |
-| `rejected` | the model's input was invalid or named an unknown tool, or an edit inside the project failed its checks before approval; nothing ran |
-| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill tool refused or couldn't read the file; or the MCP server failed the call, sent a reply that isn't valid MCP, or stopped |
+| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill or a read, it was read, and `output` is what the model got; for an `mcp` call, the server answered, and `output` is its result, which may be the tool's own error |
+| `rejected` | the model's input was invalid or named an unknown tool, an edit inside the project failed its checks before approval, or the read tool refused the path before approval (missing, a special file, outside the project under `--isolate`, or Zest's own folders); nothing ran |
+| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill or read tool refused or couldn't read the file, such as a binary file; or the MCP server failed the call, sent a reply that isn't valid MCP, or stopped |
 | `timed_out` | the command ran past its timeout and was stopped; for an `mcp` call, the server didn't answer within `call_timeout_seconds`, and may still carry it out |
 | `cancelled` | the command was stopped because the run was cancelled |
 | `not_run` | the action never started; see `not_run_reason` |

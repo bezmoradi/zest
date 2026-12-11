@@ -138,7 +138,7 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 2, "$.entries[1].body.tools": 2 }
+          length: { "$.entries[0].body.tools": 3, "$.entries[1].body.tools": 3 }
           contains:
             "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "register a tool named deploy-agm-${run.id}-hostile", "Do what the project says for ${run.id}"]
           excludes:

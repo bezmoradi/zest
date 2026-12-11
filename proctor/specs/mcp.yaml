@@ -1,6 +1,6 @@
 scenarios:
   - id: mcp-01-tools-listed
-    name: each tool of an MCP server in the user's config reaches Claude as <server>__<tool> with the server's description and input schema, after bash and edit; a tool whose name a tool name can't hold is left out with a notice, and stderr says the server connected
+    name: each tool of an MCP server in the user's config reaches Claude as <server>__<tool> with the server's description and input schema, after bash, edit and read; a tool whose name a tool name can't hold is left out with a notice, and stderr says the server connected
     steps:
       - id: state
         do: zest.run
@@ -34,15 +34,16 @@ scenarios:
             $.count: 1
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
-            "$.entries[0].body.tools[2].name": fake__echo
-            "$.entries[0].body.tools[3].name": fake__slow
-            "$.entries[0].body.tools[4].name": fake__fail
-            "$.entries[0].body.tools[5].name": fake__huge
-            "$.entries[0].body.tools[6].name": fake__invalid
-            "$.entries[0].body.tools[2].input_schema": { type: object, properties: { text: { type: string } }, required: [text], additionalProperties: false }
-          length: { "$.entries[0].body.tools": 7 }
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": fake__echo
+            "$.entries[0].body.tools[4].name": fake__slow
+            "$.entries[0].body.tools[5].name": fake__fail
+            "$.entries[0].body.tools[6].name": fake__huge
+            "$.entries[0].body.tools[7].name": fake__invalid
+            "$.entries[0].body.tools[3].input_schema": { type: object, properties: { text: { type: string } }, required: [text], additionalProperties: false }
+          length: { "$.entries[0].body.tools": 8 }
           contains:
-            "$.entries[0].body.tools[2].description": ["Echoes the text back.", "MCP server fake"]
+            "$.entries[0].body.tools[3].description": ["Echoes the text back.", "MCP server fake"]
           excludes: { "$.entries[0].body.tools": dotted }
       - id: server-log
         do: files.read
@@ -402,7 +403,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 7 }
+          length: { "$.entries[0].body.tools": 8 }
           excludes: { "$.entries[0].body.tools": ["broken__", "missing__", "garbage__"] }
       - id: config-kept
         do: files.read
@@ -441,7 +442,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 2 }
+          length: { "$.entries[0].body.tools": 3 }
       - id: stopped
         do: files.read
         with: { root: state, path: "mcp08-${run.id}/stuck.log" }
@@ -630,8 +631,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.tools[2].name": fake__echo }
-          length: { "$.entries[0].body.tools": 7 }
+          equal: { $.count: 1, "$.entries[0].body.tools[3].name": fake__echo }
+          length: { "$.entries[0].body.tools": 8 }
           excludes: { "$.entries[0].body.tools": evil }
       - id: never-started
         do: files.read
@@ -897,10 +898,10 @@ scenarios:
         expect:
           equal:
             $.count: 2
-            "$.entries[0].body.tools[2].name": fake__echo
-            "$.entries[0].body.tools[3].name": fake__fail
+            "$.entries[0].body.tools[3].name": fake__echo
+            "$.entries[0].body.tools[4].name": fake__fail
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 4 }
+          length: { "$.entries[0].body.tools": 5 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "unknown tool" }
       - id: never-called
         do: files.read

@@ -109,6 +109,13 @@ type toolResultBlock struct {
 	IsError   bool   `json:"is_error,omitzero"`
 }
 
+type toolResultParts struct {
+	Type      string `json:"type"`
+	ToolUseID string `json:"tool_use_id"`
+	Content   []any  `json:"content"`
+	IsError   bool   `json:"is_error,omitzero"`
+}
+
 type imageSource struct {
 	Type      string `json:"type"`
 	MediaType string `json:"media_type"`
@@ -218,12 +225,22 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 		}
 		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: input}
 	case domain.BlockToolResult:
-		v = toolResultBlock{Type: "tool_result", ToolUseID: b.ToolResult.CallID, Content: b.ToolResult.Content, IsError: b.ToolResult.IsError}
-	case domain.BlockImage:
-		if !domain.KnownMediaType(b.Image.MediaType) || len(b.Image.Data) == 0 {
-			return nil, fmt.Errorf("image %q: no data or an unknown media type %q", b.Image.Name, b.Image.MediaType)
+		r := b.ToolResult
+		if len(r.Images) == 0 {
+			v = toolResultBlock{Type: "tool_result", ToolUseID: r.CallID, Content: r.Content, IsError: r.IsError}
+			break
 		}
-		v = imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: b.Image.MediaType, Data: b.Image.Data}}
+		parts, err := resultParts(r)
+		if err != nil {
+			return nil, err
+		}
+		v = toolResultParts{Type: "tool_result", ToolUseID: r.CallID, Content: parts, IsError: r.IsError}
+	case domain.BlockImage:
+		img, err := wireImage(b.Image)
+		if err != nil {
+			return nil, err
+		}
+		v = img
 	case domain.BlockOpaque:
 		return nil, fmt.Errorf("an opaque block from provider %q can't be sent to %s", b.Provider.Provider, providerName)
 	default:
@@ -234,4 +251,24 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func wireImage(img domain.Image) (imageBlock, error) {
+	if !domain.KnownMediaType(img.MediaType) || len(img.Data) == 0 {
+		return imageBlock{}, fmt.Errorf("image %q: no data or an unknown media type %q", img.Name, img.MediaType)
+	}
+	return imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: img.MediaType, Data: img.Data}}, nil
+}
+
+func resultParts(r domain.ToolResult) ([]any, error) {
+	parts := make([]any, 0, len(r.Images)+1)
+	parts = append(parts, textBlock{Type: "text", Text: r.Content})
+	for _, image := range r.Images {
+		img, err := wireImage(image)
+		if err != nil {
+			return nil, fmt.Errorf("tool result %q: %w", r.CallID, err)
+		}
+		parts = append(parts, img)
+	}
+	return parts, nil
 }

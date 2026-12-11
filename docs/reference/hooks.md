@@ -36,10 +36,10 @@ One line of JSON and a newline. The field names are those of Claude Code's hook 
 | `hook_event_name` | both | `turn_end` or `before_tool`. Claude Code names its events differently (`Stop`, `PreToolUse`) |
 | `session_id` | both | the Zest session's ID |
 | `cwd` | both | the session root, where the hook runs |
-| `tool_name` | `before_tool` | the tool's name, such as `bash`, `edit`, `skill` or a [command tool](command-tools.md)'s name. Claude Code's tool names are capitalized (`Bash`) |
+| `tool_name` | `before_tool` | the tool's name, such as `bash`, `edit`, `read`, `skill` or a [command tool](command-tools.md)'s name. Claude Code's tool names are capitalized (`Bash`) |
 | `tool_use_id` | `before_tool` | the call's ID |
 | `tool_input` | `before_tool` | the input the model sent, such as `{"command": "npm test"}` for `bash` |
-| `action` | `before_tool` | Zest only: the action as the [journal](journal.md) records it in `tool_requested`: `kind` `command` with `command` (for a command tool, its exact argument list as one shell-quoted line), `kind` `edit` with `path` (absolute), `location` (`inside`, `outside` or `protected`), `create`, `old_text` and `new_text`, or `kind` `skill` with `skill` and `file` |
+| `action` | `before_tool` | Zest only: the action as the [journal](journal.md) records it in `tool_requested`: `kind` `command` with `command` (for a command tool, its exact argument list as one shell-quoted line), `kind` `edit` with `path` (absolute), `location` (`inside`, `outside` or `protected`), `create`, `old_text` and `new_text`, `kind` `read` with `path`, `location`, and `offset` and `limit` when given, or `kind` `skill` with `skill` and `file` |
 
 ```json
 {"hook_event_name":"before_tool","session_id":"20261211-101500-1a2b3c4d","cwd":"/work/proj","tool_name":"bash","tool_use_id":"toolu_01","tool_input":{"command":"rm -rf build"},"action":{"kind":"command","command":"rm -rf build"}}

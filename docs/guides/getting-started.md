@@ -52,6 +52,10 @@ An edit prompt is titled **Apply this edit?** and shows the file, whether it is 
 
 Zest writes an edit only if the file still holds exactly what it showed you; if the file changed in between, the edit fails and nothing is written.
 
+## Reading files
+
+The model reads files and folders with the `read` tool. A read inside the project runs without asking and shows one line, such as `read src/main.go, lines 1-200 of 640`. A read outside the project, or of a name that looks like a secret such as `.env`, asks first with a prompt titled **Read this file?**: `y` or Enter reads it, `n` or Esc doesn't. Zest's own config and state folders are never read. [The read tool](../reference/read.md) has the limits and the rules.
+
 ## The allowlist
 
 The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.

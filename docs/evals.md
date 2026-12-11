@@ -82,8 +82,9 @@ The mechanism re-check (MEC-03) runs the eval once with a *model* mechanism swit
 
 | Name | What it switches off | Register row |
 |---|---|---|
-| `edit` | The `edit` tool isn't registered, so the request offers `bash` only and an `edit` call is an unknown tool that runs nothing: a bash-only run. Only the model half of the mechanism goes; there are no edits left to show as a diff. | `edit` tool with a diff (EDT) |
+| `edit` | The `edit` tool isn't registered, so the request offers `bash` and `read` only and an `edit` call is an unknown tool that runs nothing: a run without the edit tool, bash-only with `--eval-off read` too. Only the model half of the mechanism goes; there are no edits left to show as a diff. | `edit` tool with a diff (EDT) |
 | `agents-md` | No `AGENTS.md` file is read, so neither the first message nor the first one after a compaction holds it. | `AGENTS.md` placed in the first message, and in the first message after each compaction (AGM) |
+| `read` | The `read` tool isn't registered and the `bash` tool's description doesn't mention it, so the model reads files through `bash` as before, and a `read` call is an unknown tool that runs nothing. | `read` tool (model part) |
 | `skills` | No skill folder is read: neither the first message nor the first one after a compaction has a skills list, and the request offers no `skill` tool. | Skills list in the first message, and in the first message after each compaction, and the read-only `skill` tool |
 | `repeat-stop` | A run doesn't stop when the model repeats the same tool call; only the turn, tool-call and cost limits end it. | Repeated-call stop |
 

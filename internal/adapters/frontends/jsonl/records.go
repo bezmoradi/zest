@@ -51,6 +51,14 @@ type mcpAction struct {
 	Arguments string `json:"arguments"`
 }
 
+type readAction struct {
+	Kind     string `json:"kind"`
+	Path     string `json:"path"`
+	Location string `json:"location"`
+	Offset   int    `json:"offset,omitzero"`
+	Limit    int    `json:"limit,omitzero"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`

@@ -7,13 +7,14 @@ Zest prints this on its first run:
 What that means in practice:
 
 - **Zest asks before each command and each edit**, except a command on your allowlist, an edit inside the project while accepted edits are on, and every call under `--yes`. The allowlist and `--yes` skip your review, like accepted edits do for edits. Under `--isolate`, `bash` commands run in a container without asking; edits still ask.
+- **Reading a file inside the project doesn't ask.** The `read` tool reads files and folders inside the project without asking, after following links: one that leads outside the project counts as outside. A name that looks like a secret, such as `.env`, `*.pem` or `id_rsa`, asks even inside the project; every read asks when the session root is your home folder or holds it; a path outside the project asks; Zest's own config and state folders, which hold the key file and your sessions, are refused even with `--yes`. Under `--isolate` it reads only inside the project. See [The read tool](reference/read.md).
 - **Loading a skill doesn't ask.** The `skill` tool only reads files inside the folder of a skill you or the project installed, refusing `..`, absolute paths and links that lead out of it, and sends them to the model; it runs nothing. A skill's scripts run through `bash`, which asks. See [Skills](reference/skills.md).
 - **Each MCP call asks first**, except a tool you chose to always allow (`permissions.allow_mcp_tools`) and every call under `--yes`. MCP servers come only from your config file, and a program server runs as you, outside any sandbox, so under `--isolate` MCP is off. What a server does with a call, and what its tool results tell the model, is up to the server you set up. Remote sign-in tokens are kept in a private file like the key file. See [MCP servers](reference/mcp.md).
 - **`--yes` runs everything the model asks for, as you.** Never run `zest --yes` on input you don't control, such as issue or pull request text in CI: it is the same as running that text as a script, with your key readable.
 - **There is no undo.** Zest can't take back an approved command or edit, and under `--isolate` a command can still change or delete any file in the project. Commit or stash before you start.
 - **Stopping a command doesn't reach everything.** On timeout or Ctrl+C, Zest stops the command's process group, but on your machine a process that leaves the group, for example by calling `setsid()` as daemons do, keeps running.
 - **Protected paths always ask**, even with accepted edits on: `.git`, `.github/workflows/`, `Makefile`, `package.json`, Zest's own folders and [a few more](guides/getting-started.md#accepted-edits).
-- **Project content is untrusted.** Files, `AGENTS.md`, the skills in the project's `.agents/skills/` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. A project skill never replaces one of yours with the same name, and one that is a link leading outside the project is skipped. Zest never reads a `.env` file or any Zest config from the project.
+- **Project content is untrusted.** Files, `AGENTS.md`, the skills in the project's `.agents/skills/` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. A project skill never replaces one of yours with the same name, and one that is a link leading outside the project is skipped. Zest never loads a `.env` file or any Zest config from the project into its own settings; the model can read a `.env` file with the `read` tool only after you approve it.
 - **The API key.** Zest keeps the key out of the environment of every command it runs. The key file is plain text, though: any program running as you can read it, including a command you approve.
 
 An approved command doing harm is how Zest works. These are security bugs:
@@ -21,10 +22,11 @@ An approved command doing harm is how Zest works. These are security bugs:
 - a command, edit or MCP call that runs without your approval, outside the allowlist, `permissions.allow_mcp_tools`, accepted edits, `--isolate` and `--yes`;
 - an MCP server starting under `--isolate`, or coming from anywhere but your config file;
 - the `skill` tool reading a file outside the folder of an installed skill;
+- the `read` tool reading, without your approval, a file outside the project or one with a secret-looking name, or reading Zest's own config and state folders at all;
 - an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
 - terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
 - the API key appearing in a command's environment, a log, a session journal, the output or an error;
-- Zest reading a `.env` file or any configuration from the project folder;
+- Zest loading a `.env` file or any configuration from the project folder into its own settings;
 - a network request other than to the model endpoint, the release check, `zest update` and the remote MCP servers in your config file (with their sign-in servers), or a release check that sends more than the bare request;
 - a crash-recovery path that runs a command a second time.
 

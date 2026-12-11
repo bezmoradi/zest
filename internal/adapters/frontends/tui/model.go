@@ -139,6 +139,7 @@ type model struct {
 	edits       map[string]permission.EditChange
 	skillReads  map[string]permission.SkillRead
 	mcpCalls    map[string]permission.MCPCall
+	fileReads   map[string]permission.FileRead
 	editsOn     bool
 	localPrompt uint64
 
@@ -169,6 +170,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		home:       homeDir(),
 		edits:      map[string]permission.EditChange{},
 		skillReads: map[string]permission.SkillRead{},
+		fileReads:  map[string]permission.FileRead{},
 		width:      80,
 		height:     24,
 		dark:       true,

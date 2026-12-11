@@ -39,6 +39,8 @@ type hookAction struct {
 	NewText  *string `json:"new_text,omitzero"`
 	Skill    string  `json:"skill,omitzero"`
 	File     string  `json:"file,omitzero"`
+	Offset   int     `json:"offset,omitzero"`
+	Limit    int     `json:"limit,omitzero"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -131,6 +133,9 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		return &hookAction{Kind: "edit", Path: a.Edit.Path, Location: locationNames[a.Edit.Location], Create: a.Edit.Create, OldText: &oldText, NewText: &newText}, nil
 	case permission.ActionSkill:
 		return &hookAction{Kind: "skill", Skill: a.Skill.Name, File: a.Skill.File}, nil
+	case permission.ActionRead:
+		r := a.Read
+		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
 	}
 	return nil, fmt.Errorf("encoding the before_tool hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
 }

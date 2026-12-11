@@ -1,6 +1,6 @@
 # Container isolation (`--isolate`)
 
-With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06). Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`.
+With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06). Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
 
 **A command can still change or delete any file in the project, and Zest has no undo** (D-47). Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
 

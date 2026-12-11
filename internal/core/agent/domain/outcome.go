@@ -1,5 +1,7 @@
 package domain
 
+import conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+
 type OutcomeStatus int
 
 const (
@@ -29,4 +31,6 @@ type Outcome struct {
 	Truncated   bool
 	Content     string
 	IsError     bool
+	Images      []conversation.Image
+	Summary     string
 }

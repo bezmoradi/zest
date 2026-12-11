@@ -10,6 +10,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -137,6 +138,9 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	case session.ActionSkill:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), strings.TrimSpace(s.Sanitize(a.Skill)+" "+s.Sanitize(a.File)))
 		return
+	case session.ActionRead:
+		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path), readRange(a))
+		return
 	}
 	if a.Kind == session.ActionMCP {
 		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Sanitize(a.Tool), s.Sanitize(a.Server), s.Sanitize(a.Name))
@@ -145,6 +149,13 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	}
 	fmt.Fprintf(b, "\n**%s**\n", s.Sanitize(a.Tool))
 	fence(b, "sh", "", s.Sanitize(a.Command))
+}
+
+func readRange(a session.Action) string {
+	if a.Offset == 0 && a.Limit == 0 {
+		return ""
+	}
+	return ", " + permission.FileRead{Offset: a.Offset, Limit: a.Limit}.Range()
 }
 
 func writeResult(b *strings.Builder, r session.Result, s contracts.Sanitizer) {

@@ -59,7 +59,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
-		results = append(results, conversation.ToolResult{CallID: call.ID, Content: out.Content, IsError: out.IsError})
+		results = append(results, conversation.ToolResult{CallID: call.ID, Content: out.Content, IsError: out.IsError, Images: out.Images})
 		err := rn.emit(domain.Event{Kind: domain.EventActionResult, CallID: call.ID, Outcome: out})
 		if err != nil && h == nil {
 			h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}

@@ -13,10 +13,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const (
-	maxImageFileBytes = 64 << 20
-	clipboardName     = "clipboard"
-)
+const clipboardName = "clipboard"
 
 type Attachments struct {
 	files     ports.ImageFiles
@@ -35,7 +32,7 @@ func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits co
 }
 
 func (a *Attachments) File(path string) (conversation.Prepared, error) {
-	data, err := a.files.ReadImage(path, maxImageFileBytes)
+	data, err := a.files.ReadImage(path, conversation.MaxImageFileBytes)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return conversation.Prepared{}, noFile{path: path}

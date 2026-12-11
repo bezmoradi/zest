@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 const (
 	InterruptedText    = "Not run (interrupted): the session ended before this call was decided or started, so it never ran."
 	outcomeUnknownText = "Outcome unknown: Zest stopped while this action was running, so its result wasn't recorded. It may have run completely, partly or not at all; check its effects before you run it again."
@@ -25,7 +27,7 @@ func Classify(p PendingCall) Verdict {
 	case StateEditWriting:
 		return VerdictCheckFile
 	case StateToolStarted:
-		if p.HasAction && (p.Action.Kind == ActionCommand || p.Action.Kind == ActionEdit || p.Action.Kind == ActionSkill) {
+		if p.HasAction && slices.Contains([]string{ActionCommand, ActionEdit, ActionSkill, ActionRead}, p.Action.Kind) {
 			return VerdictNeverRan
 		}
 		return VerdictUnknown
@@ -79,7 +81,7 @@ func SamePending(last *Recovery, next Recovery) bool {
 func SameAction(a, b Action) bool {
 	return a.Kind == b.Kind && a.Tool == b.Tool && a.Command == b.Command &&
 		a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText &&
-		a.Skill == b.Skill && a.File == b.File &&
+		a.Skill == b.Skill && a.File == b.File && a.Offset == b.Offset && a.Limit == b.Limit &&
 		a.Server == b.Server && a.Name == b.Name && a.Args == b.Args
 }
 

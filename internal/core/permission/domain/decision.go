@@ -19,6 +19,7 @@ const (
 	SourceIsolated    Source = "isolated"
 	SourceReadOnly    Source = "read-only"
 	SourceHook        Source = "hook"
+	SourceInsideRead  Source = "inside-project"
 )
 
 type Decision struct {

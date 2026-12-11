@@ -16,8 +16,9 @@ import (
 )
 
 type shell struct {
-	runner executionports.ShellRunner
-	info   execution.ShellInfo
+	runner   executionports.ShellRunner
+	info     execution.ShellInfo
+	isolated bool
 }
 
 func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch) (shell, error) {
@@ -36,11 +37,22 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 
 func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
-	if err := registry.Register(bash.New(bashConfig(cfg, root, sh, sanitizer))); err != nil {
+	bashCfg := bashConfig(cfg, root, sh, sanitizer)
+	bashCfg.ReadTool = off.keeps(switchRead)
+	if err := registry.Register(bash.New(bashCfg)); err != nil {
 		return nil, err
 	}
 	if off.keeps(switchEdit) {
 		if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
+			return nil, err
+		}
+	}
+	if off.keeps(switchRead) {
+		tool, err := newReadTool(cfg, root, sh, sanitizer)
+		if err != nil {
+			return nil, err
+		}
+		if err := registry.Register(tool); err != nil {
 			return nil, err
 		}
 	}

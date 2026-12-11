@@ -36,6 +36,7 @@ const (
 	ActionEdit    = "edit"
 	ActionSkill   = "skill"
 	ActionMCP     = "mcp"
+	ActionRead    = "read"
 )
 
 type Entry struct {
@@ -100,6 +101,8 @@ type Action struct {
 	Server   string
 	Name     string
 	Args     string
+	Offset   int
+	Limit    int
 }
 
 type EditHashes struct {
@@ -138,6 +141,7 @@ type Result struct {
 	Truncated   bool
 	Content     string
 	IsError     bool
+	Images      []conversation.Image
 }
 
 type RunEnd struct {
@@ -227,7 +231,7 @@ func (e Entry) ResultRecord() bool {
 }
 
 func (r Result) ToolResult(callID string) conversation.ToolResult {
-	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError}
+	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError, Images: r.Images}
 }
 
 func (e Entry) Prompt() string {

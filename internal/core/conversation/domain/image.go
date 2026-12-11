@@ -5,6 +5,8 @@ import (
 	"fmt"
 )
 
+const MaxImageFileBytes = 64 << 20
+
 const (
 	MediaPNG  = "image/png"
 	MediaJPEG = "image/jpeg"

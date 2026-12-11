@@ -131,15 +131,18 @@ type wireAction struct {
 	Server   string  `json:"server,omitzero"`
 	Name     string  `json:"name,omitzero"`
 	Args     string  `json:"arguments,omitzero"`
+	Offset   int     `json:"offset,omitzero"`
+	Limit    int     `json:"limit,omitzero"`
 }
 
 type wireResult struct {
-	Status       string `json:"status"`
-	NotRunReason string `json:"not_run_reason,omitzero"`
-	ExitCode     *int   `json:"exit_code,omitzero"`
-	Truncated    bool   `json:"truncated"`
-	Content      string `json:"content"`
-	IsError      bool   `json:"is_error"`
+	Status       string      `json:"status"`
+	NotRunReason string      `json:"not_run_reason,omitzero"`
+	ExitCode     *int        `json:"exit_code,omitzero"`
+	Truncated    bool        `json:"truncated"`
+	Content      string      `json:"content"`
+	IsError      bool        `json:"is_error"`
+	Images       []wireImage `json:"images,omitzero"`
 }
 
 type wireSetting struct {

@@ -23,6 +23,7 @@ const (
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
+	readAdvice            = " To look at a file, use the read tool instead of cat, head, tail or sed -n."
 )
 
 type Config struct {
@@ -33,6 +34,7 @@ type Config struct {
 	Timeout        time.Duration
 	MaxOutputBytes int
 	ShellVersion   string
+	ReadTool       bool
 }
 
 type Tool struct {
@@ -73,13 +75,17 @@ func (t *Tool) description() string {
 	if t.cfg.ShellVersion != "" {
 		shell = "bash " + t.cfg.ShellVersion
 	}
-	return fmt.Sprintf("Runs a command with %s as `bash -c <command>`. "+
+	text := fmt.Sprintf("Runs a command with %s as `bash -c <command>`. "+
 		"Each call starts a new shell in the session root, so a `cd` or a variable set in one call doesn't carry over to the next. "+
 		"Stdin is empty, so commands can't be interactive. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
 		shell, byteSize(t.cfg.MaxOutputBytes/2), domain.FormatDuration(t.cfg.Timeout))
+	if t.cfg.ReadTool {
+		text += readAdvice
+	}
+	return text
 }
 
 func byteSize(n int) string {

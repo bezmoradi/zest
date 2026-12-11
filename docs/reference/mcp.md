@@ -46,7 +46,7 @@ Each tool of a server, or each one its `tools` list names, reaches Claude as `<s
 - its input schema isn't an object schema or is larger than 64 KiB;
 - the server lists more than 500 tools, or more than 50 pages of them.
 
-Server names can't hold `_` and are unique, so tools of two servers never share a name, and none can be named `bash`, `edit` or `skill`. A description over 8 KiB is cut.
+Server names can't hold `_` and are unique, so tools of two servers never share a name, and none can be named `bash`, `edit`, `read` or `skill`. A description over 8 KiB is cut.
 
 A tool the `tools` list leaves out isn't offered at all: a call to it is rejected as an unknown tool and never reaches the server. A session keeps the tools it started with: a resumed session sends the same tool list, and a call to a tool whose server is now off is rejected as an unknown tool.
 

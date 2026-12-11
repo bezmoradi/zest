@@ -2,6 +2,8 @@
 
 You can show Claude an image along with a prompt. Zest sends each image as an image block in the user message, before the prompt's text, and keeps it in the session journal, so a resumed session sends it again.
 
+Claude can also open an image file itself with the [`read` tool](read.md): the image comes back inside the tool's result, through the same size checks and scaling as below, and the journal keeps it the same way.
+
 ## Ways to attach an image
 
 | Where | How |

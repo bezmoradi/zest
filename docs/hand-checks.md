@@ -241,6 +241,7 @@ On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends,
 
 - Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
 - Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key: ...`. All three exit 0. Note how many pages the list took.
+
 ## Session runner checks
 
 These need Docker, so they sit outside `proctor/specs/session-service.yaml`, which runs on every platform.
@@ -377,7 +378,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 ### HC-71: MCP under `--isolate`
 
 - Steps: with Docker running and an MCP server in the config file, run `zest --isolate` and `zest --print --isolate "say hi"` in a project.
-- Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash` and `edit` only.
+- Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash`, `edit` and `read` only.
 
 ## Compaction context checks
 
@@ -405,6 +406,20 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes Claude load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
 - Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `AGENTS.md`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `AGENTS.md` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `AGENTS.md` and skills list estimates are unchanged.
+
+## Read tool checks
+
+`proctor/specs/read.yaml` checks the read tool through `--print`, JSON Lines and the UI under `script`. A file too big to make in a spec run, a real terminal and `--isolate`, which needs Docker, are checked by hand.
+
+### HC-80: Reading a very large file, and the read line in real terminals
+
+- Steps: make a 2 GB text file inside a scratch project (`yes 'a line of text' | head -c 2000000000 > big.log`) and one 3 GB file with no line breaks (`head -c 3000000000 /dev/zero | tr '\0' x > one.log`). Start `zest` against the simulator in iTerm2, Terminal.app and one Linux terminal, and have the model call `read` on `big.log`, then on `big.log` with `offset` 100000000, then on `one.log`; watch Zest's memory in Activity Monitor or `top`. Then have it read a file outside the project and answer `n`, and a `.env` file inside it and answer `y`.
+- Expected: each read answers within a few seconds without Zest's memory growing past a few tens of megabytes. The first gives lines 1-2000 with `of at least` in its footer, since Zest stops counting after 256 MiB; the second gives the lines from 100000000 on; the third shows line 1 cut at 2000 characters. Each read shows one line such as `read big.log, lines 1-2000 of at least …`, never the content. Both prompts are titled **Read this file?** and show the path, where it is and the lines asked for; `n` gives *denied (user)*.
+
+### HC-81: The read tool under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print` against the simulator and have the model call `read` on a file inside the project, then on `/etc/hostname`, then on a link inside the project that leads to a file outside it.
+- Expected: the file inside is read without asking; the other two are refused with `read refused: … is outside the project, and under --isolate the read tool reads only inside it`, without a prompt, also under `--yes`.
 
 ## Results
 

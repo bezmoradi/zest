@@ -52,7 +52,7 @@ scenarios:
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.properties.new_text.type": string
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.required": [path, old_text, new_text]
             "$.entries[0].body.tools[?@.name=='bash'].input_schema.required": [command]
-          length: { "$.entries[0].body.tools": 2 }
+          length: { "$.entries[0].body.tools": 3 }
       - id: follow-up
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

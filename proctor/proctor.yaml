@@ -2224,6 +2224,116 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/hostile"
           timeout: 30s
+        read-fixture:
+          program: /bin/sh
+          args:
+            - -c
+            - |
+              set -eu
+              op=$1
+              d=$2
+              case $d in '' | /* | .. | ../* | */.. | */../*) echo "read-fixture: $d must stay under the project folder" >&2; exit 2;; esac
+              case $op in
+              files)
+              mkdir -p "$d/proj/src" "$d/proj/dir/sub" "$d/proj/big" "$d/out"
+              printf 'alpha\nbeta\ngamma\n' >"$d/proj/src/main.txt"
+              awk 'BEGIN { for (i = 1; i <= 3000; i++) print "line " i }' >"$d/proj/many.txt"
+              awk 'BEGIN { s = sprintf("%100s", ""); gsub(/ /, "w", s); for (i = 1; i <= 1000; i++) print s }' >"$d/proj/wide.txt"
+              awk 'BEGIN { s = sprintf("%1000s", ""); gsub(/ /, "x", s); print "short"; print s s s s s; print "after" }' >"$d/proj/long.txt"
+              : >"$d/proj/empty.txt"
+              printf 'abc\000def\n' >"$d/proj/bin.dat"
+              mkfifo "$d/proj/pipe"
+              printf 'PLAIN=rd-env-value\n' >"$d/proj/.env"
+              printf 'not really a certificate\n' >"$d/proj/deploy.pem"
+              printf 'a\n' >"$d/proj/dir/a.txt"
+              printf 'b\n' >"$d/proj/dir/b.txt"
+              i=1
+              while [ "$i" -le 510 ]; do : >"$d/proj/big/f$(printf '%03d' "$i")"; i=$((i + 1)); done
+              printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC' | base64 -d >"$d/proj/dot.png"
+              printf 'outside notes\n' >"$d/out/notes.txt"
+              ln -s ../out/notes.txt "$d/proj/out-link.txt"
+              zh="$(cd .. && pwd -P)/zest-home"
+              mkdir -p "$zh/sessions"
+              ln -s "$zh/sessions" "$d/proj/state-link"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
+              skill)
+              mkdir -p "$d/proj/.agents/skills/rd-notes"
+              printf '%s\n' '---' 'name: rd-notes' "description: Notes for $d." '---' "Body of rd-notes for $d." >"$d/proj/.agents/skills/rd-notes/SKILL.md"
+              ;;
+              home-root)
+              mkdir -p "$d"
+              ln -s "$(cd ../home && pwd -P)" "$d/proj"
+              printf 'home notes for %s\n' "$d" >"../home/$d.txt"
+              ;;
+              home)
+              cd ..
+              mkdir -p zest-home
+              cd zest-home
+              printf '%s' "$(pwd -P)"
+              ;;
+              *) echo "read-fixture: unknown operation $op" >&2; exit 2;;
+              esac
+            - read-fixture
+          kind: act
+          targets: [fixtures]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+        read-jsonl:
+          program: /bin/sh
+          args: [-c, 's=$1; d=$2; shift 2; cd "$d/proj" && exec zest-jsonl-check --schema "$s" -- --print --output jsonl "$@"', read-jsonl, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        read-print:
+          program: /bin/sh
+          args: [-c, 'd=$1; shift; cd "$d/proj" && exec zest --print "$@"', read-print]
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        read-ui:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              d=$1; cd "$d/proj";
+              cmd="stty cols 200 rows 50; exec zest";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

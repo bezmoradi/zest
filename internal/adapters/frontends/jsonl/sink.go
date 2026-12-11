@@ -133,6 +133,13 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 	case permission.ActionMCP:
 		m := ev.Action.MCP
 		rec.Action = mcpAction{Kind: "mcp", Server: s.exact(m.Server), Name: s.exact(m.Tool), Arguments: s.exact(m.Arguments)}
+	case permission.ActionRead:
+		r := ev.Action.Read
+		location, ok := locations[r.Location]
+		if !ok {
+			return fmt.Errorf("jsonl: read %s has unknown location %d", ev.CallID, r.Location)
+		}
+		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
 	default:
 		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
 	}

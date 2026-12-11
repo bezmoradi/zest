@@ -34,6 +34,7 @@ type ToolResult struct {
 	CallID  string
 	Content string
 	IsError bool
+	Images  []Image
 }
 
 type Block struct {

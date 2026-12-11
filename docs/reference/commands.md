@@ -174,6 +174,7 @@ Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its bac
 | Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
 | Call this MCP tool? | `y` or Enter call it, `a` always allow this tool (adds it to `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
 | Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
+| Read this file? | `y` or Enter read it, `n` or Esc don't read, Ctrl+C stop the run ([The read tool](read.md)) |
 | Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
 | Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
 | A command from before the crash may still be running | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |

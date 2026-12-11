@@ -77,17 +77,17 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
-            "$.entries[0].body.tools[2].name": show_args
-            "$.entries[0].body.tools[2].input_schema":
+            "$.entries[0].body.tools[3].name": show_args
+            "$.entries[0].body.tools[3].input_schema":
               type: object
               properties: { text: { type: string, description: The text to show. } }
               required: [text]
               additionalProperties: false
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[it's $(touch pwned.txt); a  b * \"q\" `x`]\n[fixed arg]\nstderr: empty"
-          length: { "$.entries[0].body.tools": 3 }
+          length: { "$.entries[0].body.tools": 4 }
           contains:
-            "$.entries[0].body.tools[2].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, approval]
+            "$.entries[0].body.tools[3].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, approval]
           excludes: { "$.entries[0].body": project_tool }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
       - id: input

@@ -37,7 +37,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
             "$.entries[0].headers.anthropic-version": ["2026-10-21"]
             "$.entries[0].headers.x-api-key": ["[redacted]"]
-          length: { "$.entries[0].body.tools": 2, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 3, "$.entries[0].body.messages": 1 }
           contains: { "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01 }
           absent:
             - "$.entries[0].body.temperature"

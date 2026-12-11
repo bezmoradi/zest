@@ -7,6 +7,7 @@ const (
 	ActionEdit
 	ActionSkill
 	ActionMCP
+	ActionRead
 )
 
 type Location int
@@ -38,6 +39,16 @@ type MCPCall struct {
 	Arguments string
 }
 
+type FileRead struct {
+	Path     string
+	Shown    string
+	Real     string
+	Linked   bool
+	Location Location
+	Offset   int
+	Limit    int
+}
+
 type Action struct {
 	Kind    ActionKind
 	Tool    string
@@ -45,4 +56,5 @@ type Action struct {
 	Edit    EditChange
 	Skill   SkillRead
 	MCP     MCPCall
+	Read    FileRead
 }

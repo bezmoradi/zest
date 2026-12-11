@@ -62,6 +62,8 @@ func (s *Sink) requested(a permission.Action) string {
 		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
 	case permission.ActionMCP:
 		return "⚙ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
+	case permission.ActionRead:
+		return "» read " + s.exact(a.Read.Shown)
 	}
 	return "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 }
@@ -112,6 +114,9 @@ func (s *Sink) result(o domain.Outcome) string {
 		}
 		if o.Truncated {
 			line += ", output truncated"
+		}
+		if o.Summary != "" {
+			line += ": " + s.cfg.Sanitizer.Sanitize(o.Summary)
 		}
 		return line
 	case domain.StatusRejected:

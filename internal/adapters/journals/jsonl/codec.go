@@ -233,7 +233,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordUserMessage:
 		text := e.Text
 		w.Text, w.Typed = &text, e.Typed
-		images, err := encodeImages(e.Images)
+		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
 			return nil, err
 		}
@@ -261,12 +261,18 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordModelChanged:
 		w.Model = e.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
-		w.CallID, w.Result = e.CallID, encodeResult(e.Result)
+		result, err := encodeResult(e.Result)
+		if err != nil {
+			return nil, err
+		}
+		w.CallID, w.Result = e.CallID, result
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
 		code := e.End.ExitCode
 		w.Reason, w.Limit, w.ExitCode, w.Message = e.End.Reason, e.End.Limit, &code, e.End.Message
 	case domain.RecordRecovery:
-		encodeRecovery(&w, e)
+		if err := encodeRecovery(&w, e); err != nil {
+			return nil, err
+		}
 	case domain.RecordConfigSnapshot:
 		for _, s := range e.Config {
 			w.Config = append(w.Config, wireSetting{Name: s.Name, Value: s.Value})
@@ -281,22 +287,22 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	return encodeLine(w)
 }
 
-func encodeImages(images []conversation.Image) ([]wireImage, error) {
+func encodeImages(images []conversation.Image, owner string) ([]wireImage, error) {
 	var out []wireImage
 	for i, img := range images {
 		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) {
-			return nil, fmt.Errorf("image %d of the user message has no data, an unknown media type %q or a name that isn't UTF-8", i+1, img.MediaType)
+			return nil, fmt.Errorf("image %d of %s has no data, an unknown media type %q or a name that isn't UTF-8", i+1, owner, img.MediaType)
 		}
 		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Data: img.Data})
 	}
 	return out, nil
 }
 
-func decodeImages(images []wireImage) ([]conversation.Image, error) {
+func decodeImages(images []wireImage, owner string) ([]conversation.Image, error) {
 	var out []conversation.Image
 	for i, w := range images {
 		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 {
-			return nil, fmt.Errorf("image %d of a user_message record has no data or an unknown media_type %q", i+1, w.MediaType)
+			return nil, fmt.Errorf("image %d of %s has no data or an unknown media_type %q", i+1, owner, w.MediaType)
 		}
 		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data})
 	}
@@ -310,6 +316,9 @@ func encodeAction(a domain.Action) *wireAction {
 	}
 	if a.Kind == domain.ActionMCP {
 		w.Server, w.Name, w.Args = a.Server, a.Name, a.Args
+	}
+	if a.Kind == domain.ActionRead {
+		w.Path, w.Location, w.Offset, w.Limit = a.Path, a.Location, a.Offset, a.Limit
 	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
@@ -332,6 +341,13 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
 		}
 		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
+		return a, nil
+	}
+	if w.Kind == domain.ActionRead {
+		if w.Path == "" || w.Location == "" || w.Offset < 0 || w.Limit < 0 {
+			return domain.Action{}, errors.New("a read action without its path or location, or with a negative offset or limit")
+		}
+		a.Offset, a.Limit = w.Offset, w.Limit
 		return a, nil
 	}
 	if w.Kind != domain.ActionEdit {
@@ -388,16 +404,20 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	return nil
 }
 
-func encodeResult(r domain.Result) *wireResult {
-	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError}
+func encodeResult(r domain.Result) (*wireResult, error) {
+	images, err := encodeImages(r.Images, "the tool result")
+	if err != nil {
+		return nil, err
+	}
+	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError, Images: images}
 	if r.HasExitCode {
 		code := r.ExitCode
 		w.ExitCode = &code
 	}
-	return w
+	return w, nil
 }
 
-func encodeRecovery(w *wireEntry, e domain.Entry) {
+func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	r := e.Recovery
 	pending := r.Pending
 	w.CallID, w.State, w.Pending = e.CallID, string(r.State), &pending
@@ -405,9 +425,15 @@ func encodeRecovery(w *wireEntry, e domain.Entry) {
 		w.PGID, w.StartTime = r.Launch.PGID, formatTime(r.Launch.StartTime)
 	}
 	w.Identity, w.DecidedBy, w.Choice = r.Identity, r.DecidedBy, string(r.Choice)
-	if !r.Pending {
-		w.Result = encodeResult(r.Result)
+	if r.Pending {
+		return nil
 	}
+	result, err := encodeResult(r.Result)
+	if err != nil {
+		return err
+	}
+	w.Result = result
+	return nil
 }
 
 func decodeEntry(line []byte) (domain.Entry, error) {
@@ -436,7 +462,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
 		e.Text, e.Typed = *w.Text, w.Typed
-		images, err := decodeImages(w.Images)
+		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {
 			return domain.Entry{}, err
 		}
@@ -643,7 +669,11 @@ func decodeResult(w *wireResult) (domain.Result, error) {
 	if !resultStatuses[status] {
 		return domain.Result{}, fmt.Errorf("unknown result status %q", w.Status)
 	}
-	r := domain.Result{Status: status, NotRun: w.NotRunReason, Truncated: w.Truncated, Content: w.Content, IsError: w.IsError}
+	images, err := decodeImages(w.Images, "a tool result")
+	if err != nil {
+		return domain.Result{}, err
+	}
+	r := domain.Result{Status: status, NotRun: w.NotRunReason, Truncated: w.Truncated, Content: w.Content, IsError: w.IsError, Images: images}
 	if w.ExitCode != nil {
 		r.ExitCode, r.HasExitCode = *w.ExitCode, true
 	}
