@@ -407,6 +407,98 @@ scenarios:
         with: { command: fixture, args: [mode, "hostile/locked-${run.id}/locked", "0755"] }
         expect: { equal: { $.exit_code: 0 } }
 
+
+  - id: ish-11-broken-isolation-records-run
+    name: under --isolate a command after which a new .git appears is recorded as run, with its output and the isolation error, the run still ends with an error, and the next call in the same reply never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir -p sub/.git && printf 'ref: refs/heads/main\\n' > sub/.git/HEAD && echo planted-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "touch second-${run.id}" } } }
+            - { anthropic: { text: "Planted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: session-at, args: ["ish11-${run.id}", container, --output, jsonl, "Plant a repository for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: ["planted-${run.id}", "isolation stopped"] }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"type":"tool_completed","run_id":"[^"]*","call_id":"[^"]*_0","result":\{"status":"completed","exit_code":0,"truncated":false,"content":"[^"]*planted-${run.id}[^"]*isolation stopped[^"]*","is_error":true\}\}\n.*"type":"not_run","run_id":"[^"]*","call_id":"[^"]*_1","result":\{"status":"not_run","not_run_reason":"interrupted".*"type":"run_failed".*' }
+      - id: second-not-run
+        do: files.read
+        with: { root: hostile, path: "ish11-${run.id}/second-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: ish-12-isolated-session-records-container
+    name: an isolated session's header records the container runner, and continuing it with --isolate=false is a usage error that sends nothing
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Isolated session for ${run.id}." } }
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: first
+        do: zest.run
+        with: { command: session-at, args: ["ish12-${run.id}", container, --output, jsonl, "Start isolated ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Isolated session for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: header
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
+        save: { sum: $.sha256 }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: continue
+        do: zest.run
+        with: { command: session-at, args: ["ish12-${run.id}", container, --isolate=false, --continue, "Continue on the host ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: session ${sid} uses the runner container, and a session's runner is fixed, so --isolate=false can't be used to resume it; start Zest with --isolate to resume it\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
 tables:
   - id: ish-01-guarded-root
     name: under --isolate a session root that is or holds the home folder, Zest's config or state folder or the --config file, in any spelling, stops Zest at startup with a message, and nothing is sent or run

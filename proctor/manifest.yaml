@@ -71,3 +71,5 @@ specifications:
     path: specs/isolation-hardening.yaml
   - id: provider-config
     path: specs/provider-config.yaml
+  - id: session-service
+    path: specs/session-service.yaml

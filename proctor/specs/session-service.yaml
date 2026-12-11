@@ -1,0 +1,300 @@
+scenarios:
+  - id: ses-01-resume-isolated-after-local
+    name: a session records the runner its commands ran with, and resuming a local session with --isolate is a usage error that starts no container, sends nothing and leaves the journal as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Local session for ${run.id}." } }
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: first
+        do: zest.run
+        with: { command: session-at, args: ["ses01-${run.id}", local, --output, jsonl, "Start locally ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Local session for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: header
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"shell_runner":"local",.*' }
+        save: { sum: $.sha256 }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: session-at, args: ["ses01-${run.id}", local, --isolate, --resume, "${sid}", "Resume isolated ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: session ${sid} uses the runner local, and a session's runner is fixed, so --isolate can't be used to resume it; start Zest without --isolate to resume it\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: ses-02-continue-container-config-after-local
+    name: continuing a local session with shell.runner = "container" in the --config file is a usage error that names the config value, sends nothing and leaves the journal as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Local session for ${run.id}." } }
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: first
+        do: zest.run
+        with: { command: session-at, args: ["ses02-${run.id}", local, --output, jsonl, "Start locally ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Local session for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+        save: { sum: $.sha256 }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: continue
+        do: zest.run
+        with: { command: session-at, args: ["ses02-${run.id}", container, --continue, "Continue in a container ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: session ${sid} uses the runner local, and a session's runner is fixed, so shell.runner = \"container\" can't be used to resume it; start Zest with --isolate=false to resume it\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: ses-03-resume-local-after-container
+    name: resuming a session whose header records the container runner without --isolate is a usage error that tells the user to start Zest with --isolate, runs nothing and leaves the journal as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: journal
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sessions/ses03-${run.id}.jsonl"
+            - "{\"schema_version\":1,\"type\":\"header\",\"session_id\":\"ses03-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses03-${run.id}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses03.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses03.\"}\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/ses03-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/ses03-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+        save: { sum: $.sha256 }
+      - id: resume
+        do: zest.run
+        with: { command: session-at, args: ["ses03-${run.id}", local, --resume, "ses03-${run.id}", "Resume on the host ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: session ses03-${run.id} uses the runner container, and a session's runner is fixed, so shell.runner = \"local\" can't be used to resume it; start Zest with --isolate to resume it\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/ses03-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: ses-04-header-without-runner-is-local
+    name: a version 1 header without shell_runner is read as a local session, so --isolate=false resumes it and --isolate is refused
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Old header resumed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: here
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/ses04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save:
+          root: { from: $.stdout_text, capture: '^(.*)\n$' }
+      - id: folder
+        do: files.read
+        with: { root: hostile, path: "ses04-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder }
+      - id: journal
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sessions/ses04-${run.id}.jsonl"
+            - "{\"schema_version\":1,\"type\":\"header\",\"session_id\":\"ses04-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${root}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses04.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses04.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Earlier answer for ses04.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:02Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/ses04-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/ses04-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+      - id: refused
+        do: zest.run
+        with: { command: session-at, args: ["ses04-${run.id}", local, --isolate, --continue, "Continue isolated ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: session ses04-${run.id} uses the runner local, and a session's runner is fixed, so --isolate can't be used to resume it; start Zest without --isolate to resume it\n"
+      - id: refused-sent-nothing
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+      - id: resumed
+        do: zest.run
+        with: { command: session-at, args: ["ses04-${run.id}", container, --isolate=false, --continue, "Continue on the host ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Old header resumed for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.system[0].text": Fixture system prompt for ses04.
+            "$.entries[0].body.messages[0].content[0].text": Fixture prompt for ses04.
+            "$.entries[0].body.messages[1].content[0].text": Earlier answer for ses04.
+            "$.entries[0].body.messages[2].content[0].text": "Continue on the host ${run.id}"
+          length: { "$.entries[0].body.messages": 3 }
+
+  - id: ses-05-ui-resume-other-runner
+    name: in the terminal UI, /resume of a session whose header records another runner says why it can't, and the UI keeps its own session and sends nothing
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: journal
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sessions/ses05-${run.id}.jsonl"
+            - "{\"schema_version\":1,\"type\":\"header\",\"session_id\":\"ses05-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses05-${run.id}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses05.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses05.\"}\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/ses05-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/ses05-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+        save: { sum: $.sha256 }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: claude-opus-5-5 }
+      - id: resume
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/resume ses05-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*couldn.t resume ses05-${run.id}.*runner.*container.*fixed.*isolate.*' }
+          excludes: { $.stdout_text: [Fixture prompt for ses05.] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/ses05-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }

@@ -1253,6 +1253,31 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        session-at:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; runner=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "session-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $runner in local | container) ;; *) echo "session-at: unknown runner $runner" >&2; exit 64;; esac;
+              base=$(pwd -P); mkdir -p "$name"; f="$base/$name.$runner.toml";
+              printf 'schema_version = 1\n\n[shell]\nrunner = "%s"\n\n[isolate]\nimage = "debian:bookworm-slim"\n' "$runner" >"$f.$$"; mv -f "$f.$$" "$f";
+              cd "$name";
+              exec "$ZEST_BIN" --config "$f" --print "$@"
+            - zest-session-at
+          kind: act
+          targets: [model]
+          extra_args: 7
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
