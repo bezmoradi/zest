@@ -171,7 +171,28 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ZestVersion:     VERSION,
 		AcceptEditsFlag: opts.accept,
 	})
-	return ui.Run(ctx, release.showIn(sessions, ui.Sink()))
+	code, err = ui.Run(ctx, release.showIn(sessions, ui.Sink()))
+	if err != nil {
+		return code, err
+	}
+	if err := continueLine(out, store, ui.LastSession()); err != nil {
+		_, _ = fmt.Fprintf(stderr, "zest: warning: %s\n", sanitizer.Sanitize(err.Error()))
+	}
+	return code, nil
+}
+
+func continueLine(out io.Writer, store *jsonl.Store, id string) error {
+	if id == "" {
+		return nil
+	}
+	saved, err := store.Exists(id)
+	if err != nil || !saved {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "Continue: zest --resume %s\n", id); err != nil {
+		return fmt.Errorf("printing how to continue the session: %w", err)
+	}
+	return nil
 }
 
 type uiSessions struct {

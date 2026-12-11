@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - `zest update` installs the newest release over the `zest` you run: it downloads the archive for your machine and the release's `SHA256SUMS` from GitHub, checks them as the install script does, and replaces the binary in place, or prints the install command when it can't write in its folder. The notice of a newer release now says to type `/update` or run `zest update`.
 - Zest supports [Agent Skills](docs/reference/skills.md): it finds skills in `~/.agents/skills/` and the project's `.agents/skills/`, tells the model each one's name and description, and lets it load a skill's instructions and files with a new `skill` tool that only reads, so it doesn't ask. `/skills` lists what was found and any problem; your skill wins over a project's skill of the same name.
+- Quitting the session prints `Continue: zest --resume <id>` as the last line when the session was saved.
 - `/update` in the session installs the newest release, as `zest update` does, without leaving the session.
 - Typing `/` during a run opens the command list too, with a note that the commands are available when Claude finishes.
 - A resumed session shows its first prompt as you typed it, without the `AGENTS.md` text and skills list Zest sent in front of it.

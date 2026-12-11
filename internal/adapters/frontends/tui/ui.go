@@ -79,6 +79,7 @@ type UI struct {
 	done      chan struct{}
 	approvals atomic.Uint64
 	forced    atomic.Bool
+	last      string
 }
 
 func New(cfg Config) *UI {
@@ -151,6 +152,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}
 	closeSession(m.session)
+	u.last = m.session.Info.ID
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
 		return agentdomain.ExitInterrupted, nil
 	}
@@ -161,6 +163,10 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		return code, fmt.Errorf("terminal UI: %w", runErr)
 	}
 	return code, nil
+}
+
+func (u *UI) LastSession() string {
+	return u.last
 }
 
 func (u *UI) ForceQuit() {

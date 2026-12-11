@@ -72,6 +72,21 @@ func (s *Store) paths(id string) (string, string, error) {
 	return filepath.Join(s.dir, id+journalSuffix), filepath.Join(s.dir, id+lockSuffix), nil
 }
 
+func (s *Store) Exists(id string) (bool, error) {
+	path, _, err := s.paths(id)
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("checking the journal of session %s: %w", id, err)
+	}
+	return info.Mode().IsRegular(), nil
+}
+
 func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 	path, lockPath, err := s.paths(h.SessionID)
 	if err != nil {
