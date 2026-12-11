@@ -1364,6 +1364,48 @@ drivers:
             ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        sd-fixture:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              kind=$1; d=$2;
+              case $d in '' | /* | *..*) echo "sd-fixture: $d must stay under the run folder" >&2; exit 2;; esac;
+              case $kind in
+              hardlink) mkdir -p "$d/.git";
+              printf 'Hard-linked guidance %s.\n' "$d" >"$d.shared";
+              ln "$d.shared" "$d/AGENTS.md";
+              printf 'links %s\n' "$(ls -l "$d/AGENTS.md" | awk '{print $2}')";;
+              *) echo "sd-fixture: unknown fixture $kind" >&2; exit 2;;
+              esac
+            - sd-fixture
+          kind: act
+          targets: [agentsmd]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 30s
+        sd-lock-writer:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              cfg=$1; entry=$2; release=$3;
+              case "$cfg:$release" in /* | *:/* | *..*) echo "sd-lock-writer: paths must stay under the run folder" >&2; exit 2;; esac;
+              body='printf "lock held\n"; cp "$1" "$1.snapshot"; while [ ! -e "$3" ]; do sleep 0.1; done; sed "\$d" "$1.snapshot" >"$1.next"; printf "  %s,\n]\n" "$2" >>"$1.next"; mv "$1.next" "$1"; rm -f "$1.snapshot"; printf "written\n"';
+              if command -v flock >/dev/null 2>&1; then exec flock "$cfg.lock" sh -c "$body" sd-lock-body "$cfg" "$entry" "$release"; fi;
+              exec perl -MFcntl=:flock -e 'open(my $f, ">>", shift) or die "open: $!"; flock($f, LOCK_EX) or die "flock: $!"; exit(system(@ARGV) == 0 ? 0 : 1)' "$cfg.lock" sh -c "$body" sd-lock-body "$cfg" "$entry" "$release"
+            - sd-lock-writer
+          kind: act
+          targets: [fixtures]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 60s
+          grace: 5s
+          start: true
+          fixed_env:
+            PATH: "/usr/local/bin:/usr/bin:/bin"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

@@ -77,3 +77,5 @@ specifications:
     path: specs/session-service.yaml
   - id: approval-effects
     path: specs/approval-effects.yaml
+  - id: small-decisions
+    path: specs/small-decisions.yaml

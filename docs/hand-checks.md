@@ -250,6 +250,15 @@ These need Docker, so they sit outside `proctor/specs/session-service.yaml`, whi
 - Steps: in a scratch project, (a) start `zest --isolate`, have the model run `mkdir -p sub/.git && echo planted`, and quit; (b) run `zest --continue`; (c) run `zest --isolate --continue` and ask the model what its last command printed.
 - Expected: (a) the run ends with an error naming `sub/.git` and `sub/zest-quarantined-git-<call ID>`; the session file's header has `"shell_runner":"container"`, and the call's `tool_completed` record has `status` `completed`, `is_error` true and a `content` holding `planted` and `isolation stopped`. (b) exits 2 with `session <id> uses the runner container, and a session's runner is fixed, so shell.runner = "local" can't be used to resume it; start Zest with --isolate to resume it`, starts no UI and leaves the session file as it was. (c) resumes, and the model's answer names `planted` and the isolation error.
 
+## AGENTS.md checks
+
+Creating a file another user owns needs root, which a Proctor run doesn't have, so this one is by hand.
+
+### HC-38: A `.git` another user owns above the session root still marks the project root (AGM-01)
+
+- Steps: in a scratch folder `A` you own, create `A/AGENTS.md` and `A/sub/AGENTS.md` with different text, and `A/.git` as a folder, then `sudo chown nobody A/.git`. From `A/sub`, with a fresh `ZEST_HOME`, `ANTHROPIC_API_KEY=dummy` and `ANTHROPIC_BASE_URL=http://127.0.0.1:9/`, run `zest --print "check the root"`.
+- Expected: the run ends with a connection error, and nothing on stderr mentions the repository or its owner. The session file's `user_message` record holds a `<project-instructions>` block naming `A/AGENTS.md` first and `A/sub/AGENTS.md` second, each with its text. Remove the folder with `sudo rm -rf A` afterwards.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
