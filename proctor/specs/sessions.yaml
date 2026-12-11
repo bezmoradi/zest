@@ -248,7 +248,7 @@ scenarios:
         with: { root: state, path: sessions/f21-open.jsonl, format: lines }
         expect:
           equal: { $.exists: true }
-          length: { $.lines: 7 }
+          length: { $.lines: 8 }
       - id: recent-kept
         do: files.read
         with: { root: state, path: sessions/f31-v1.jsonl }

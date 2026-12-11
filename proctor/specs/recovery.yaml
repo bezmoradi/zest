@@ -102,12 +102,12 @@ tables:
           equal: { $.exists: false }
     columns: [case, session, call, calls, result, lines, marker]
     rows:
-      - [s15f-tool-requested, f15f-requested, toolu_f15f_requested_1, 1, "Not run (interrupted)", 11, mf15f_requested]
-      - [s15f-approval-resolved, f15f-approved, toolu_f15f_approved_1, 1, "Not run (interrupted)", 12, mf15f_approved]
-      - [s15f-tool-started, f15f-started, toolu_f15f_started_1, 1, "Not run (interrupted)", 13, mf15f_started]
-      - [s15f-tool-launched, f15f-launched, toolu_f15f_launched_1, 1, "Outcome unknown", 14, mf15f_launched]
-      - [s15f-tool-completed, f15f-completed, toolu_f15f_completed_1, 1, "exit code: 0", 14, mf15f_completed]
-      - [s15f-half-recovered, f15f-half, toolu_f15f_half_1, 2, "fixture recovery record for call one", 11, mf15f_half_two]
+      - [s15f-tool-requested, f15f-requested, toolu_f15f_requested_1, 1, "Not run (interrupted)", 13, mf15f_requested]
+      - [s15f-approval-resolved, f15f-approved, toolu_f15f_approved_1, 1, "Not run (interrupted)", 14, mf15f_approved]
+      - [s15f-tool-started, f15f-started, toolu_f15f_started_1, 1, "Not run (interrupted)", 15, mf15f_started]
+      - [s15f-tool-launched, f15f-launched, toolu_f15f_launched_1, 1, "Outcome unknown", 16, mf15f_launched]
+      - [s15f-tool-completed, f15f-completed, toolu_f15f_completed_1, 1, "exit code: 0", 16, mf15f_completed]
+      - [s15f-half-recovered, f15f-half, toolu_f15f_half_1, 2, "fixture recovery record for call one", 13, mf15f_half_two]
 
 scenarios:
   - id: s15a-assistant-turn-only
@@ -150,11 +150,12 @@ scenarios:
         do: files.read
         with: { root: state, path: sessions/f15a-assistant.jsonl, format: lines }
         expect:
-          length: { $.lines: 8 }
+          length: { $.lines: 9 }
           matches:
             "$.lines[3]": '\{"seq":3,.*"type":"recovery".*"call_id":"toolu_f15a_1".*'
             "$.lines[4]": '\{"seq":4,.*"type":"recovery".*"call_id":"toolu_f15a_2".*'
-            "$.lines[5]": '\{"seq":5,.*"type":"user_message".*'
+            "$.lines[5]": '\{"seq":5,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[6]": '\{"seq":6,.*"type":"user_message".*'
       - id: first-not-run
         do: files.read
         with: { root: project, path: m15a-one }
@@ -387,10 +388,11 @@ scenarios:
         do: files.read
         with: { root: state, path: sessions/f15e-torn.jsonl, format: lines }
         expect:
-          length: { $.lines: 7 }
+          length: { $.lines: 8 }
           matches:
             "$.lines[3]": '\{"seq":3,"id":"e3",.*"type":"run_completed",.*\}'
-            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"e3","time":"[^"]+","type":"user_message",.*\}'
+            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"e3","time":"[^"]+","type":"policy_changed","trigger":"resume",.*\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"user_message",.*\}'
       - id: resume-again
         do: zest.run
         with: { command: print-yes-resume, args: [f15e-torn, "Resume the torn session again ${run.id}"] }

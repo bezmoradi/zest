@@ -274,10 +274,11 @@ scenarios:
         do: files.read
         with: { root: state, path: sessions/fui-resume.jsonl, format: lines }
         expect:
-          length: { $.lines: 7 }
+          length: { $.lines: 8 }
           matches:
-            "$.lines[4]": '\{"seq":4,.*"type":"user_message",.*"text":"Go on with the fixture ${run.id}".*'
-            "$.lines[6]": '\{"seq":6,.*"type":"run_completed".*'
+            "$.lines[4]": '\{"seq":4,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[5]": '\{"seq":5,.*"type":"user_message",.*"text":"Go on with the fixture ${run.id}".*'
+            "$.lines[7]": '\{"seq":7,.*"type":"run_completed".*'
 
   - id: uis-04-sessions-and-resume
     name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, and /help lists both commands
@@ -423,9 +424,10 @@ scenarios:
         do: files.read
         with: { root: state, path: sessions/fui-switch-b.jsonl, format: lines }
         expect:
-          length: { $.lines: 7 }
+          length: { $.lines: 8 }
           matches:
-            "$.lines[4]": '\{"seq":4,.*"type":"user_message",.*"text":"Talk in switch b ${run.id}".*'
+            "$.lines[4]": '\{"seq":4,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[5]": '\{"seq":5,.*"type":"user_message",.*"text":"Talk in switch b ${run.id}".*'
 
   - id: uis-05-crash-terminate
     name: after a crash, an interactive resume shows the still-running command with its process group, terminating it means its marker never appears, and the model gets outcome unknown
@@ -488,8 +490,9 @@ scenarios:
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
-          length: { $.lines: 9 }
+          length: { $.lines: 10 }
           matches:
+            "$.lines[9]": '\{"seq":9,.*"type":"policy_changed","trigger":"resume",.*'
             "$.lines[7]": '\{"seq":7,.*"type":"tool_launched",.*'
             "$.lines[8]": '\{"seq":8,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"same","decided_by":"user","choice":"terminate",.*"status":"outcome_unknown".*'
       - id: never-ran
@@ -649,8 +652,9 @@ scenarios:
         expect:
           matches:
             "$.lines[8]": '\{"seq":8,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"(?:same|unconfirmed)","decided_by":"user","choice":"carry_on",.*"status":"outcome_unknown".*'
-            "$.lines[11]": '\{"seq":11,.*"type":"tool_requested",.*'
-            "$.lines[12]": '\{"seq":12,.*"type":"approval_resolved",.*"allowed":false,"source":"user".*'
+            "$.lines[9]": '\{"seq":9,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[12]": '\{"seq":12,.*"type":"tool_requested",.*'
+            "$.lines[13]": '\{"seq":13,.*"type":"approval_resolved",.*"allowed":false,"source":"user".*'
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
