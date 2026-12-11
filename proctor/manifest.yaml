@@ -117,3 +117,5 @@ specifications:
     path: specs/mcp.yaml
   - id: agent-env
     path: specs/agent-env.yaml
+  - id: unasked
+    path: specs/unasked.yaml

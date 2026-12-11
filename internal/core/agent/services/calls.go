@@ -152,6 +152,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
+	rn.unasked = domain.AddUnasked(rn.unasked, prepared.Action.Kind, decision)
 	if rn.ctx.Err() != nil {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}

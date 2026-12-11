@@ -96,6 +96,7 @@ type run struct {
 	budget          *domain.Budget
 	maxOutputTokens int
 	noChannel       int
+	unasked         []domain.Unasked
 	sentBack        int
 }
 
@@ -119,10 +120,12 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	end := body(rn)
 	r.setLastEnd(end.Reason.String())
 	end.NoChannelDenials = rn.noChannel
+	end.Unasked = rn.unasked
 	end.ExitCode = domain.ExitCodeFor(end)
 	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
 		end = journalEnd(err)
 		end.NoChannelDenials = rn.noChannel
+		end.Unasked = rn.unasked
 		end.ExitCode = domain.ExitCodeFor(end)
 	}
 	if err := r.emit(domain.Event{Kind: domain.EventRunEnd, End: end}); err != nil && end.Reason != domain.EndCancelled {
@@ -130,6 +133,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 			Reason:           domain.EndError,
 			Message:          fmt.Sprintf("writing output: %v", err),
 			NoChannelDenials: rn.noChannel,
+			Unasked:          rn.unasked,
 		}
 		end.ExitCode = domain.ExitCodeFor(end)
 	}

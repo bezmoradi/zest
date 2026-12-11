@@ -45,6 +45,7 @@ type RunEnd struct {
 	Limit            LimitKind
 	Message          string
 	NoChannelDenials int
+	Unasked          []Unasked
 	ExitCode         int
 }
 

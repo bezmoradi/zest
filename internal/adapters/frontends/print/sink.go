@@ -73,6 +73,9 @@ func (s *Sink) end(end domain.RunEnd) error {
 		}
 		s.progress(line)
 	}
+	if line := domain.UnaskedLine(end.Unasked); line != "" {
+		s.progress("zest: " + line)
+	}
 	if s.final == "" {
 		return nil
 	}

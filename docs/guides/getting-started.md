@@ -127,6 +127,8 @@ Approvals in `--print`:
 - Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run, and so do edits under `--accept-edits`.
 - `--yes` approves every call. Never use it on input you don't control, such as issue or pull request text: it is the same as running that text as a script, with your key readable.
 
+When anything ran without asking, the run ends with a line that counts it by kind and reason, such as `zest: ran without asking: 3 commands (allowlist), 2 edits (accept edits)`, on stderr in `--print` and at the end of the run in the session. The reasons are the allowlist, accepted edits, `--yes` and `--isolate`; reads that never ask, such as loading a skill, aren't counted.
+
 `--output jsonl` writes the run as JSON Lines on stdout, a stable format for scripts, described in [JSONL output](../reference/jsonl.md). `--resume <id>` and `--continue` work with `--print` too. The exit code says how the run ended; [Commands](../reference/commands.md#exit-codes) lists them.
 
 ## Isolated commands

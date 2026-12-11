@@ -1,0 +1,185 @@
+scenarios:
+  - id: una-01-allowlist-and-accept-edits
+    name: in --print, a run where an allowlisted command and an accepted edit ran without asking ends with one stderr line counting them by kind and reason
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/u01-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"touch\", \"u01-${run.id}-made\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "u01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "u01-${run.id}-made" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch u01-${run.id}-made" } } }
+                  - { tool_use: { name: edit, input: { path: "u01-${run.id}-note.txt", old_text: "", new_text: "note-${run.id}\n" } } }
+            - { anthropic: { text: "Both ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--accept-edits, "Run both for ${run.id}"], env: { ZEST_HOME: "${state}/u01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Both ran for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: ran without asking: 1 command (allowlist), 1 edit (accept edits)\n" }
+      - id: made
+        do: files.read
+        with: { root: project, path: "u01-${run.id}-made" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: edited
+        do: files.read
+        with: { root: project, path: "u01-${run.id}-note.txt" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "note-${run.id}" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: una-02-yes-counts
+    name: in --print with --yes, two commands that ran end with the line naming --yes, counted in the plural
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo first-u02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo second-u02-${run.id}" } } }
+            - { anthropic: { text: "Yes ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--yes, "Run with yes for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Yes ran for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: ran without asking: 2 commands (--yes)\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: una-03-nothing-unasked
+    name: in --print, a run where the only call needed an answer and had none prints no ran-without-asking line
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo asked-u03-${run.id}" } } } }
+            - { anthropic: { text: "Nothing ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Ask first for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Nothing ran for ${run.id}.\n" }
+          excludes: { $.stderr_text: "ran without asking" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: una-04-ui-line
+    name: in the session, a run where an allowlisted command ran without asking ends with the ran-without-asking line on the screen
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/u04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"echo\", \"u04-${run.id}\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "u04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "u04-${run.id}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo u04-${run.id}" } } } }
+            - { anthropic: { text: "Listed-u04-${run.id}" } }
+            - { anthropic: { text: "Plain-u04-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/u04-${run.id}", TERM: xterm-256color }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "First-u04-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: line-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Listed-u04-${run.id}.*ran without asking: 1 command \(allowlist\).*' }
+      - id: second
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second-u04-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: plain-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Plain-u04-${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }

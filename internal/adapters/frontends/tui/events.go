@@ -212,6 +212,13 @@ func (m *model) commitNotice(text string) {
 }
 
 func (m *model) commitEnd(end agentdomain.RunEnd) {
+	m.commitEndReason(end)
+	if line := agentdomain.UnaskedLine(end.Unasked); line != "" {
+		m.commitInfo([]span{{line, m.th.muted}})
+	}
+}
+
+func (m *model) commitEndReason(end agentdomain.RunEnd) {
 	message := m.sanitize(end.Message)
 	switch end.Reason {
 	case agentdomain.EndFinished:
