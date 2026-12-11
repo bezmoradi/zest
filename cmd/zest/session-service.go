@@ -1,0 +1,125 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/shells/local"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
+)
+
+func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cfg configs.Config, lazy bool) *sessionservices.Sessions {
+	return sessionservices.NewSessions(sessionservices.SessionsConfig{
+		Store: store,
+		Inspector: func(root string) executionports.ProcessInspector {
+			return isolateInspector(iso, cfg, root, local.NewInspector())
+		},
+		Files:         newFileEditor(),
+		RetentionDays: cfg.RetentionDays,
+		CreateLazily:  lazy,
+	})
+}
+
+func findSession(sessions sessionports.Sessions, opts options, cfg configs.Config, cwd string) (sessionports.Opened, int, error) {
+	model := session.Choice{}
+	if opts.model != "" {
+		model = session.Choice{Value: opts.model, Given: "--model " + opts.model}
+	}
+	opened, err := sessions.Find(session.FindRequest{
+		ID:       opts.resume,
+		Continue: opts.cont,
+		Root:     cwd,
+		Model:    model,
+		Runner:   runnerChoice(opts.isolateOptions, cfg),
+	})
+	if err == nil {
+		return opened, agentdomain.ExitSuccess, nil
+	}
+	err = withRunnerHint(err, cfg)
+	if _, fixed := errors.AsType[*session.FixedSettingError](err); fixed || errors.Is(err, session.ErrInvalidID) {
+		return sessionports.Opened{}, agentdomain.ExitUsage, usageError{err.Error()}
+	}
+	return sessionports.Opened{}, agentdomain.ExitError, err
+}
+
+func runnerOf(iso isolateOptions) string {
+	if iso.isolate {
+		return session.RunnerContainer
+	}
+	return session.RunnerLocal
+}
+
+func runnerChoice(iso isolateOptions, cfg configs.Config) session.Choice {
+	given := fmt.Sprintf("shell.runner = %q", cfg.ShellRunner)
+	switch {
+	case iso.isolateSet && iso.isolate:
+		given = "--isolate"
+	case iso.isolateSet:
+		given = "--isolate=false"
+	}
+	return session.Choice{Value: runnerOf(iso), Given: given}
+}
+
+func withRunnerHint(err error, cfg configs.Config) error {
+	fixed, ok := errors.AsType[*session.FixedSettingError](err)
+	if !ok || fixed.Setting != session.SettingRunner {
+		return err
+	}
+	switch {
+	case fixed.Recorded == session.RunnerContainer:
+		fixed.Hint = "start Zest with --isolate to resume it"
+	case cfg.ShellRunner == configs.RunnerContainer:
+		fixed.Hint = "start Zest with --isolate=false to resume it"
+	default:
+		fixed.Hint = "start Zest without --isolate to resume it"
+	}
+	return err
+}
+
+func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
+	return agentservices.SessionSettings{
+		Model:           cfg.Model,
+		Provider:        cfg.Provider,
+		MaxOutputTokens: cfg.MaxOutputTokens,
+		Limits: agentdomain.Limits{
+			MaxTurns:           cfg.MaxTurns,
+			MaxToolCalls:       cfg.MaxToolCalls,
+			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
+		},
+		OutputCapBytes:   cfg.MaxOutputBytes,
+		Runner:           runnerOf(iso),
+		EvalOff:          off.names,
+		Snapshot:         snapshotSettings(cfg, yes),
+		ReadInstructions: off.keeps(switchAgentsMD),
+	}
+}
+
+func newWorkspace(iso isolateOptions, sh shell, tools agentports.ToolRegistry) agentports.Workspace {
+	return agentports.Workspace{Tools: tools, OS: promptOS(iso), ShellPath: sh.info.Path, ShellVersion: sh.info.Version}
+}
+
+type fixedWorkspace agentports.Workspace
+
+var _ agentports.Workspaces = fixedWorkspace{}
+
+func (w fixedWorkspace) For(context.Context, string) (agentports.Workspace, error) {
+	return agentports.Workspace(w), nil
+}
+
+type instructionsFor struct {
+	sink agentports.EventSink
+}
+
+var _ agentports.ProjectInstructions = instructionsFor{}
+
+func (i instructionsFor) Load(ctx context.Context, root string) string {
+	return projectInstructions(ctx, root, true, i.sink)
+}

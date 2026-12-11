@@ -129,11 +129,12 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
 	}
 	var hookErr error
+	started := false
 	launched := func(l execution.Launch) error {
-		if hooks.Launched == nil {
-			return nil
+		if hooks.Launched != nil {
+			hookErr = hooks.Launched(l)
 		}
-		hookErr = hooks.Launched(l)
+		started = hookErr == nil
 		return hookErr
 	}
 	res, err := t.cfg.Runner.Run(ctx, execution.RunOptions{
@@ -148,7 +149,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("bash tool: launch hook: %w", hookErr)
 	}
 	if errors.Is(err, execution.ErrIsolationBroken) {
-		return domain.Outcome{}, fmt.Errorf("bash tool: %w", err)
+		if !started {
+			return domain.Outcome{}, fmt.Errorf("bash tool: %w", err)
+		}
+		out := t.outcome(res)
+		out.IsError = true
+		out.Content += "\n" + t.cfg.Sanitizer.Sanitize(err.Error())
+		return out, fmt.Errorf("bash tool: %w", err)
 	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{

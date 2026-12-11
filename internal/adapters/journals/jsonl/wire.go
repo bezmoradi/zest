@@ -10,6 +10,7 @@ type wireHeader struct {
 	Provider      string     `json:"provider"`
 	ShellPath     string     `json:"shell_path"`
 	ShellVersion  string     `json:"shell_version"`
+	ShellRunner   string     `json:"shell_runner"`
 	ZestVersion   string     `json:"zest_version"`
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`

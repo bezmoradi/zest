@@ -29,35 +29,29 @@ type RecoveryConfig struct {
 	Chooser   ports.RecoveryChooser
 }
 
-type RecoveryReport struct {
-	Resumed   domain.Resumed
-	Recovered []domain.Entry
-	Blocked   *domain.RunningCall
-}
-
-func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (RecoveryReport, error) {
+func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (domain.RecoveryReport, error) {
 	resumed, err := domain.Rebuild(entries)
 	if err != nil {
-		return RecoveryReport{}, err
+		return domain.RecoveryReport{}, err
 	}
-	report := RecoveryReport{Resumed: resumed}
+	report := domain.RecoveryReport{Resumed: resumed}
 	if len(resumed.Pending) == 0 {
 		return report, nil
 	}
 	if cfg.Journal == nil || cfg.Inspector == nil {
-		return RecoveryReport{}, errors.New("recovery: journal or process inspector not configured")
+		return domain.RecoveryReport{}, errors.New("recovery: journal or process inspector not configured")
 	}
 	all := append([]domain.Entry(nil), entries...)
 	for _, p := range resumed.Pending {
 		rec, blocked, err := decide(ctx, cfg, p)
 		if err != nil {
-			return RecoveryReport{}, err
+			return domain.RecoveryReport{}, err
 		}
 		entry := domain.RecoveryEntry(p, rec)
 		if blocked != nil {
 			if !domain.SamePending(p.Last, entry.Recovery) {
 				if err := cfg.Journal.AppendSync(entry); err != nil {
-					return RecoveryReport{}, fmt.Errorf("recording the recovery of call %s: %w", p.Call.ID, err)
+					return domain.RecoveryReport{}, fmt.Errorf("recording the recovery of call %s: %w", p.Call.ID, err)
 				}
 				report.Recovered = append(report.Recovered, entry)
 			}
@@ -65,17 +59,17 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (R
 			return report, nil
 		}
 		if err := cfg.Journal.AppendSync(entry); err != nil {
-			return RecoveryReport{}, fmt.Errorf("recording the recovery of call %s: %w", p.Call.ID, err)
+			return domain.RecoveryReport{}, fmt.Errorf("recording the recovery of call %s: %w", p.Call.ID, err)
 		}
 		report.Recovered = append(report.Recovered, entry)
 		all = append(all, entry)
 	}
 	resumed, err = domain.Rebuild(all)
 	if err != nil {
-		return RecoveryReport{}, err
+		return domain.RecoveryReport{}, err
 	}
 	if len(resumed.Pending) > 0 {
-		return RecoveryReport{}, fmt.Errorf("recovery left call %s without a result", resumed.Pending[0].Call.ID)
+		return domain.RecoveryReport{}, fmt.Errorf("recovery left call %s without a result", resumed.Pending[0].Call.ID)
 	}
 	report.Resumed = resumed
 	return report, nil

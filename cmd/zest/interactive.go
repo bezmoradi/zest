@@ -8,23 +8,19 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/charmbracelet/x/term"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
-	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
-	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
-	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
 )
 
 const (
@@ -68,23 +64,25 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
 	}
-	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, kills: kills, sanitizer: sanitizer, logger: logger, tools: map[string]rootTools{}}
+	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
+	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, tools: map[string]rootTools{}}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	root, keep := cwd, ""
 	if opts.resume != "" || opts.cont {
-		old, code, err := openForResume(store, opts, cwd)
+		old, code, err := findSession(lifecycle, opts, cfg, cwd)
 		if err != nil {
 			return code, err
 		}
-		if err := evalSessionRefused(old.header, sanitizer); err != nil {
-			_ = old.journal.Close()
+		h := old.Loaded.Header
+		if err := evalSessionRefused(h, sanitizer); err != nil {
+			_ = old.Journal.Close()
 			return agentdomain.ExitUsage, err
 		}
 		sessions.first = &old
-		root, keep = old.header.Root, old.header.SessionID
-		cfg.Model = old.header.Model
-		cfg.Provider = old.header.Provider
+		root, keep = h.Root, h.SessionID
+		cfg.Model = h.Model
+		cfg.Provider = h.Provider
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
@@ -97,11 +95,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	sessions.provider = provider
 	if _, err := sessions.toolsFor(root); err != nil {
 		return agentdomain.ExitError, err
 	}
-	applyRetention(ctx, store, cfg, keep, logger, &notes)
+	applyRetention(ctx, lifecycle, cfg, keep, logger, &notes)
 
 	var notices []string
 	if text, ok := takeFirstRunNotice(cfg.Paths); ok {
@@ -143,9 +140,19 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Reload:    reload.reload,
 	})
 	kills.onForce(ui.ForceQuit)
-	sessions.sink = ui.Sink()
 	sessions.chooser = ui.Chooser()
 	sessions.approver = services.NewPolicy(policyConfig(opts.yes, allowlist), ui.Prompter())
+	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
+		Sessions:     lifecycle,
+		Workspaces:   sessions,
+		Instructions: instructionsFor{sink: ui.Sink()},
+		Provider:     provider,
+		Approver:     isolateApprover(opts.isolateOptions, sessions.approver),
+		Sink:         ui.Sink(),
+	}, agentservices.SessionConfig{
+		ZestVersion:     VERSION,
+		AcceptEditsFlag: opts.accept,
+	})
 	return ui.Run(ctx, release.showIn(sessions, ui.Sink()))
 }
 
@@ -161,21 +168,24 @@ type uiSessions struct {
 	accept    bool
 	cwd       string
 	store     *jsonl.Store
+	lifecycle sessionports.Sessions
+	core      *agentservices.Sessions
 	kills     *killSwitch
-	provider  conversationports.Provider
 	sanitizer contracts.Sanitizer
-	sink      agentports.EventSink
 	chooser   sessionports.RecoveryChooser
 	approver  *services.Policy
 	logger    contracts.Logger
 
 	mu    sync.Mutex
-	first *resumed
+	first *sessionports.Opened
 	tools map[string]rootTools
 	isolateOptions
 }
 
-var _ tui.Sessions = (*uiSessions)(nil)
+var (
+	_ tui.Sessions          = (*uiSessions)(nil)
+	_ agentports.Workspaces = (*uiSessions)(nil)
+)
 
 func (s *uiSessions) releaseFirst() {
 	s.mu.Lock()
@@ -183,7 +193,7 @@ func (s *uiSessions) releaseFirst() {
 	s.first = nil
 	s.mu.Unlock()
 	if first != nil {
-		closeJournal(s.ctx, first.journal, s.logger)
+		closeJournal(s.ctx, first.Journal, s.logger)
 	}
 }
 
@@ -206,6 +216,14 @@ func (s *uiSessions) toolsFor(root string) (rootTools, error) {
 	return rt, nil
 }
 
+func (s *uiSessions) For(_ context.Context, root string) (agentports.Workspace, error) {
+	rt, err := s.toolsFor(root)
+	if err != nil {
+		return agentports.Workspace{}, err
+	}
+	return newWorkspace(s.isolateOptions, rt.shell, rt.registry), nil
+}
+
 func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 	s.mu.Lock()
 	first := s.first
@@ -217,72 +235,44 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 	return s.New(ctx, s.cfg.Model)
 }
 
-func (s *uiSessions) New(_ context.Context, model string) (tui.Session, error) {
-	rt, err := s.toolsFor(s.cwd)
+func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error) {
+	cfg := s.cfg
+	cfg.Model = model
+	settings := sessionSettings(cfg, s.yes, s.isolateOptions, evalOff{})
+	started, err := s.core.Create(ctx, s.cwd, settings)
 	if err != nil {
 		return tui.Session{}, err
 	}
-	started := time.Now()
-	header := session.Header{
-		SchemaVersion: session.SchemaVersion,
-		SessionID:     newSessionID(started),
-		Created:       started,
-		Root:          s.cwd,
-		Model:         model,
-		Provider:      s.cfg.Provider,
-		ShellPath:     rt.shell.info.Path,
-		ShellVersion:  rt.shell.info.Version,
-		ZestVersion:   VERSION,
-		System: agentdomain.SystemPrompt(agentdomain.PromptFacts{
-			OS:             promptOS(s.isolateOptions),
-			ShellPath:      rt.shell.info.Path,
-			ShellVersion:   rt.shell.info.Version,
-			SessionRoot:    s.cwd,
-			StartedAt:      started,
-			OutputCapBytes: s.cfg.MaxOutputBytes,
-		}),
-		Tools: rt.registry.Specs(),
-	}
-	cfg := s.cfg
-	cfg.Model = model
-	journal := &lazyJournal{store: s.store, header: header, first: configSnapshot(cfg, s.yes)}
-	s.logger.Info(s.ctx, "session started", "session", header.SessionID, "model", model)
-	logged, runner := s.runner(header, rt, journal, session.Resumed{})
-	return tui.Session{
-		Info:     s.info(header, rt),
-		Runner:   logged,
-		EditMode: runner,
-		Limits:   runner,
-		Close:    journal.Close,
-	}, nil
+	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
+	return s.session(started, settings, false, nil), nil
 }
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
 	if !session.ValidSessionID(id) {
 		return tui.Session{}, fmt.Errorf("%q is %w", s.sanitizer.Reveal(id), session.ErrInvalidID)
 	}
-	loaded, journal, err := s.store.Open(id)
+	opened, err := s.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(s.isolateOptions, s.cfg)})
 	if err != nil {
-		return tui.Session{}, err
+		return tui.Session{}, withRunnerHint(err, s.cfg)
 	}
-	return s.resume(ctx, resumed{header: loaded.Header, journal: journal, loaded: loaded})
+	return s.resume(ctx, opened)
 }
 
 func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
 
-func (s *uiSessions) resume(ctx context.Context, r resumed) (tui.Session, error) {
-	opened, err := s.recover(ctx, r)
+func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
+	resumed, err := s.recover(ctx, opened)
 	if err != nil {
-		closeJournal(s.ctx, r.journal, s.logger)
+		closeJournal(s.ctx, opened.Journal, s.logger)
 		return tui.Session{}, err
 	}
-	return opened, nil
+	return resumed, nil
 }
 
-func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error) {
-	h := r.header
+func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
+	h := opened.Loaded.Header
 	id := s.sanitizer.Reveal(h.SessionID)
 	if h.Provider != s.cfg.Provider {
 		return tui.Session{}, fmt.Errorf("session %s uses the provider %s, which this session of Zest isn't set up for", id, s.sanitizer.Reveal(h.Provider))
@@ -295,82 +285,37 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 		notices = append(notices, fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
-	if note, ok := droppedNote(r, s.sanitizer); ok {
+	if note, ok := droppedNote(opened, s.sanitizer); ok {
 		notices = append(notices, note)
 	}
-	report, err := sessionservices.Recover(ctx, sessionservices.RecoveryConfig{
-		Journal:   r.journal,
-		Inspector: isolateInspector(s.isolateOptions, s.cfg, h.Root, local.NewInspector()),
-		Chooser:   s.chooser,
-		Files:     newFileEditor(),
-	}, r.loaded.Entries)
-	if err != nil {
-		return tui.Session{}, fmt.Errorf("recovering session %s: %w", id, err)
-	}
-	if b := report.Blocked; b != nil {
-		return tui.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d",
-			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
-	}
-	notices = append(notices, recoveredNotes(r, report, s.sanitizer)...)
-	if report.Resumed.AcceptEdits {
-		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
-	}
-	rt, err := s.toolsFor(h.Root)
+	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err
 	}
+	if b := started.Recovery.Blocked; b != nil {
+		return tui.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d",
+			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
+	}
+	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
+	if started.State.AcceptEdits {
+		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
+	}
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", h.Model)
-	logged, runner := s.runner(h, rt, r.journal, report.Resumed)
+	return s.session(started, sessionSettings(s.cfg, s.yes, s.isolateOptions, evalOff{}), true, notices), nil
+}
+
+func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) tui.Session {
+	runner := s.core.Runner(s.ctx, started, settings)
 	return tui.Session{
-		Info:     s.info(h, rt),
-		Runner:   logged,
+		Info:     started.Info,
+		Runner:   loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
 		EditMode: runner,
 		Limits:   runner,
-		Resumed:  true,
-		History:  report.Resumed.History,
+		Resumed:  resumed,
+		History:  started.State.History,
 		Notices:  notices,
-		Close:    r.journal.Close,
-	}, nil
-}
-
-func (s *uiSessions) info(h session.Header, rt rootTools) agentdomain.SessionInfo {
-	return agentdomain.SessionInfo{
-		ID:           h.SessionID,
-		Model:        h.Model,
-		Provider:     h.Provider,
-		Root:         h.Root,
-		ZestVersion:  VERSION,
-		ShellPath:    rt.shell.info.Path,
-		ShellVersion: rt.shell.info.Version,
+		Close:    started.Journal.Close,
 	}
-}
-
-func (s *uiSessions) runner(h session.Header, rt rootTools, journal sessionports.Journal, state session.Resumed) (loggedRunner, *agentservices.Runner) {
-	runner := agentservices.NewRunner(agentservices.Deps{
-		Provider: s.provider,
-		Tools:    rt.registry,
-		Approver: isolateApprover(s.isolateOptions, s.approver),
-		Sink:     s.sink,
-		Journal:  journal,
-	}, agentservices.Config{
-		Model:           h.Model,
-		System:          h.System,
-		MaxOutputTokens: s.cfg.MaxOutputTokens,
-		Limits: agentdomain.Limits{
-			MaxTurns:           s.cfg.MaxTurns,
-			MaxToolCalls:       s.cfg.MaxToolCalls,
-			MaxRunCostMicroUSD: s.cfg.MaxRunCostMicroUSD,
-		},
-		SessionRoot:     h.Root,
-		Tools:           h.Tools,
-		History:         state.History,
-		AskAgain:        state.Unknown,
-		AcceptEdits:     state.AcceptEdits,
-		AcceptEditsFlag: s.accept,
-		LastEnd:         state.LastEnd,
-		Instructions:    projectInstructions(s.ctx, h.Root, len(state.History) == 0, s.sink),
-	})
-	return loggedRunner{runner: runner, logger: s.logger, session: h.SessionID}, runner
 }
 
 type loggedRunner struct {

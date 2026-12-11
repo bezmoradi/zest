@@ -241,6 +241,14 @@ On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends,
 
 - Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
 - Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key: ...`. All three exit 0. Note how many pages the list took.
+## Session runner checks
+
+These need Docker, so they sit outside `proctor/specs/session-service.yaml`, which runs on every platform.
+
+### HC-37: An isolated session keeps its runner, and a call that broke isolation is recorded as run (SES-01, ISO-02)
+
+- Steps: in a scratch project, (a) start `zest --isolate`, have the model run `mkdir -p sub/.git && echo planted`, and quit; (b) run `zest --continue`; (c) run `zest --isolate --continue` and ask the model what its last command printed.
+- Expected: (a) the run ends with an error naming `sub/.git` and `sub/zest-quarantined-git-<call ID>`; the session file's header has `"shell_runner":"container"`, and the call's `tool_completed` record has `status` `completed`, `is_error` true and a `content` holding `planted` and `isolation stopped`. (b) exits 2 with `session <id> uses the runner container, and a session's runner is fixed, so shell.runner = "local" can't be used to resume it; start Zest with --isolate to resume it`, starts no UI and leaves the session file as it was. (c) resumes, and the model's answer names `planted` and the isolation error.
 
 ## Results
 

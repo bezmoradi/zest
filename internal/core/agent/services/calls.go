@@ -143,6 +143,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}
+		if out.Status != 0 {
+			return out, &halt{end: end, rest: domain.NotRunInterrupted}
+		}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	if rn.ctx.Err() != nil {

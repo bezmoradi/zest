@@ -1,0 +1,166 @@
+package services
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+type SessionDeps struct {
+	Sessions     sessionports.Sessions
+	Workspaces   ports.Workspaces
+	Instructions ports.ProjectInstructions
+	Provider     conversationports.Provider
+	Approver     permissionports.Approver
+	Sink         ports.EventSink
+}
+
+type SessionConfig struct {
+	ZestVersion           string
+	ResendInterruptedOnce bool
+	AcceptEditsFlag       bool
+}
+
+type SessionSettings struct {
+	Model            string
+	Provider         string
+	MaxOutputTokens  int
+	Limits           domain.Limits
+	OutputCapBytes   int
+	Runner           string
+	EvalOff          []string
+	Snapshot         []session.Setting
+	ReadInstructions bool
+}
+
+type Session struct {
+	Header    session.Header
+	Info      domain.SessionInfo
+	Journal   sessionports.Journal
+	State     session.Resumed
+	Recovery  session.RecoveryReport
+	workspace ports.Workspace
+}
+
+type Sessions struct {
+	deps SessionDeps
+	cfg  SessionConfig
+}
+
+func NewSessions(deps SessionDeps, cfg SessionConfig) *Sessions {
+	return &Sessions{deps: deps, cfg: cfg}
+}
+
+func (s *Sessions) Create(ctx context.Context, root string, settings SessionSettings) (Session, error) {
+	ws, err := s.deps.Workspaces.For(ctx, root)
+	if err != nil {
+		return Session{}, err
+	}
+	started := time.Now()
+	header := session.Header{
+		SchemaVersion: session.SchemaVersion,
+		SessionID:     newSessionID(started),
+		Created:       started,
+		Root:          root,
+		Model:         settings.Model,
+		Provider:      settings.Provider,
+		ShellPath:     ws.ShellPath,
+		ShellVersion:  ws.ShellVersion,
+		ShellRunner:   settings.Runner,
+		ZestVersion:   s.cfg.ZestVersion,
+		EvalOff:       settings.EvalOff,
+		System: domain.SystemPrompt(domain.PromptFacts{
+			OS:             ws.OS,
+			ShellPath:      ws.ShellPath,
+			ShellVersion:   ws.ShellVersion,
+			SessionRoot:    root,
+			StartedAt:      started,
+			OutputCapBytes: settings.OutputCapBytes,
+		}),
+		Tools: ws.Tools.Specs(),
+	}
+	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
+	if err != nil {
+		return Session{}, err
+	}
+	return s.session(header, ws, journal, session.Resumed{}), nil
+}
+
+func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, chooser sessionports.RecoveryChooser) (Session, error) {
+	h := opened.Loaded.Header
+	report, err := s.deps.Sessions.Recover(ctx, opened, chooser)
+	if err != nil {
+		return Session{}, fmt.Errorf("recovering session %s: %w", h.SessionID, err)
+	}
+	if report.Blocked != nil {
+		return Session{Header: h, Journal: opened.Journal, Recovery: report}, nil
+	}
+	ws, err := s.deps.Workspaces.For(ctx, h.Root)
+	if err != nil {
+		return Session{}, err
+	}
+	resumed := s.session(h, ws, opened.Journal, report.Resumed)
+	resumed.Recovery = report
+	return resumed, nil
+}
+
+func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings) *Runner {
+	instructions := ""
+	if len(sess.State.History) == 0 && settings.ReadInstructions {
+		instructions = s.deps.Instructions.Load(ctx, sess.Header.Root)
+	}
+	return NewRunner(Deps{
+		Provider: s.deps.Provider,
+		Tools:    sess.workspace.Tools,
+		Approver: s.deps.Approver,
+		Sink:     s.deps.Sink,
+		Journal:  sess.Journal,
+	}, Config{
+		Model:                 sess.Header.Model,
+		System:                sess.Header.System,
+		MaxOutputTokens:       settings.MaxOutputTokens,
+		Limits:                settings.Limits,
+		SessionRoot:           sess.Header.Root,
+		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
+		Tools:                 sess.Header.Tools,
+		History:               sess.State.History,
+		AskAgain:              sess.State.Unknown,
+		Instructions:          instructions,
+		AcceptEdits:           sess.State.AcceptEdits,
+		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
+		LastEnd:               sess.State.LastEnd,
+	})
+}
+
+func (s *Sessions) session(h session.Header, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {
+	return Session{
+		Header: h,
+		Info: domain.SessionInfo{
+			ID:           h.SessionID,
+			Model:        h.Model,
+			Provider:     h.Provider,
+			Root:         h.Root,
+			ZestVersion:  s.cfg.ZestVersion,
+			ShellPath:    ws.ShellPath,
+			ShellVersion: ws.ShellVersion,
+		},
+		Journal:   journal,
+		State:     state,
+		workspace: ws,
+	}
+}
+
+func newSessionID(now time.Time) string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
+}

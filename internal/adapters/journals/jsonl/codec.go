@@ -128,6 +128,13 @@ func decodeStrict(line []byte, v any) error {
 }
 
 func encodeHeader(h domain.Header) ([]byte, error) {
+	runner := h.ShellRunner
+	if runner == "" {
+		runner = domain.RunnerLocal
+	}
+	if !domain.ValidRunner(runner) {
+		return nil, fmt.Errorf("the header names an unknown shell runner %q", runner)
+	}
 	w := wireHeader{
 		SchemaVersion: domain.SchemaVersion,
 		Type:          typeHeader,
@@ -138,6 +145,7 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		Provider:      h.Provider,
 		ShellPath:     h.ShellPath,
 		ShellVersion:  h.ShellVersion,
+		ShellRunner:   runner,
 		ZestVersion:   h.ZestVersion,
 		System:        h.System,
 		Tools:         []wireTool{},
@@ -179,6 +187,13 @@ func decodeHeader(line []byte) (domain.Header, error) {
 	if w.SessionID == "" || w.Root == "" || w.Model == "" || w.Provider == "" {
 		return domain.Header{}, errors.New("the header lacks its session ID, root, model or provider")
 	}
+	runner := w.ShellRunner
+	if runner == "" {
+		runner = domain.RunnerLocal
+	}
+	if !domain.ValidRunner(runner) {
+		return domain.Header{}, fmt.Errorf("the header names an unknown shell runner %q", w.ShellRunner)
+	}
 	h := domain.Header{
 		SchemaVersion: w.SchemaVersion,
 		SessionID:     w.SessionID,
@@ -188,6 +203,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		Provider:      w.Provider,
 		ShellPath:     w.ShellPath,
 		ShellVersion:  w.ShellVersion,
+		ShellRunner:   runner,
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
 		EvalOff:       w.EvalOff,

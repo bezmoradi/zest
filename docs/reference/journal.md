@@ -20,6 +20,7 @@ The first line is the header:
 | `root` | canonical session root |
 | `model`, `provider` | as first used |
 | `shell_path`, `shell_version` | the resolved shell |
+| `shell_runner` | where the session's commands run: `local` on this machine, or `container` under `--isolate` or `shell.runner = "container"`. A resumed session keeps it (below). A version 1 header without it is a `local` session |
 | `zest_version` | the writing binary's version |
 | `system`, `tools` | the exact system prompt and tool specs as first sent; resume reuses them unchanged. Each tool is `name`, `description`, `input_schema` (the schema's JSON text, as a string) and `native` (`shell`, `text_editor`, or absent) |
 
@@ -38,7 +39,7 @@ Every later line starts with `seq` (1 for the first record, then each one more t
 | `tool_started` | after approval, before the process starts or the file is written | **yes** | `call_id` |
 | `tool_launched` | after the launch gate starts, before Zest writes `go` | **yes** | `call_id`, `pgid` (the process group, above 1), `start_time` (the leader's start time, RFC 3339 with the precision the OS gives) |
 | `edit_writing` | for an edit, after its last check and immediately before the file is written | **yes** | `call_id`, `before_sha256` (the SHA-256 of the file as read, `""` for a new file) and `after_sha256` (of the content about to be written) |
-| `tool_completed` | after the action ends | **yes** | `call_id`, `result`; for a command, the capped and sanitized output the model gets |
+| `tool_completed` | after the action ends | **yes** | `call_id`, `result`; for a command, the capped and sanitized output the model gets. When isolation stops after an isolated command ran (a `.git` appeared, [isolation.md](isolation.md)), the result is the command's output followed by the error, with `is_error` true, and the run ends |
 | `not_run` | for a call that never started | no | `call_id`, `result` with `not_run_reason` (`limit`, `cancelled`, `denied`, `no-approval-channel`, `interrupted`) |
 | `edit_mode_changed` | when the session's accept-edits mode changes (`/accept-edits`, or `e` at an edit prompt); `--accept-edits` lasts one invocation and is never recorded here | no | `accept_edits` (`true` or `false`); the last one in the file is the mode a resumed session starts with |
 | `run_completed`, `run_failed`, `run_cancelled` | at a run's terminal event | no | `reason` (the JSONL `run_end` reasons), `limit`, `exit_code`, `message`. A run that finished or stopped at a limit is `run_completed`, a cancelled one `run_cancelled`, every other `run_failed` |
@@ -50,6 +51,8 @@ A `result` is `status` (`completed`, `rejected`, `failed`, `timed_out`, `cancell
 A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fields (`text`; or `call_id`, `name` and `input`, the input's exact text), and `provider` with `raw`, the exact JSON text the provider sent, as a string. An `input` or `raw` that isn't valid UTF-8 is kept byte for byte as `input_base64` or `raw_base64` instead. A block without `raw` is rebuilt by the provider adapter from its typed fields.
 
 ## Reading and recovery
+
+Resuming or continuing a session with a different model (`--model`) or a different runner (`--isolate`, `--isolate=false` or `shell.runner`) is refused with exit code 2 before anything is recovered, sent or run, and the file is left as it was.
 
 Zest reads a journal only under its lock, and strictly: unknown fields, repeated keys, invalid UTF-8, an unknown record type or a record without its required fields make a line corrupt.
 
@@ -78,7 +81,7 @@ Strings are written with every control character, DEL and non-ASCII character as
 
 ## Versions
 
-Any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
+`shell_runner` joined version 1 before Zest's first release, so a version 1 header may lack it. From the first release on, any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
 
 ## Listing
 

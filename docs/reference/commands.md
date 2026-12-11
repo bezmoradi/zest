@@ -27,8 +27,8 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 | `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
 | `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session keeps its own model, and `--model` with a different one is refused. |
-| `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. |
-| `--continue` | Resume the latest session for the current folder. Can't be used with `--resume`. |
+| `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. |
+| `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
 | `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error. |
 | `-h`, `--help` | Print help. |
 

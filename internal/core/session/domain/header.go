@@ -20,6 +20,7 @@ type Header struct {
 	Provider      string
 	ShellPath     string
 	ShellVersion  string
+	ShellRunner   string
 	ZestVersion   string
 	System        string
 	Tools         []conversation.ToolSpec
