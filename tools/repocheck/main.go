@@ -11,12 +11,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir>")
+		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root>")
 		os.Exit(2)
 	}
 	var problems []string
@@ -34,6 +36,12 @@ func main() {
 			os.Exit(2)
 		}
 		problems, err = checkTags(os.Args[2])
+	case "pins":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck pins <root>")
+			os.Exit(2)
+		}
+		problems, err = checkPins(os.Args[2])
 	default:
 		fmt.Fprintf(os.Stderr, "repocheck: unknown check %q\n", os.Args[1])
 		os.Exit(2)
@@ -193,5 +201,66 @@ func checkTags(dir string) ([]string, error) {
 		return nil, fmt.Errorf("no Go file found under %s", dir)
 	}
 	fmt.Fprintf(os.Stderr, "repocheck tags: %d file(s) checked\n", checked)
+	return problems, nil
+}
+
+var (
+	actionSHA   = regexp.MustCompile(`@([0-9a-f]{40})\b`)
+	sha256Hex   = regexp.MustCompile(`\b([0-9a-f]{64})\b`)
+	makeVersion = regexp.MustCompile(`(?m)^[A-Z_]+_VERSION[ \t]*:=[ \t]*(\S+)`)
+)
+
+func checkPins(root string) ([]string, error) {
+	doc, err := os.ReadFile(filepath.Join(root, "docs", "development.md"))
+	if err != nil {
+		return nil, err
+	}
+	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil {
+		return nil, err
+	}
+	sources := map[string][]*regexp.Regexp{}
+	for _, w := range workflows {
+		sources[w] = []*regexp.Regexp{actionSHA, sha256Hex}
+	}
+	sources[filepath.Join(root, "Makefile")] = []*regexp.Regexp{makeVersion, sha256Hex}
+	for _, f := range []string{
+		filepath.Join("proctor", "environments", "image", "Dockerfile"),
+		filepath.Join("proctor", "environments", "compose.yaml"),
+		filepath.Join("configs", "configs.go"),
+	} {
+		sources[filepath.Join(root, f)] = []*regexp.Regexp{sha256Hex}
+	}
+	var problems []string
+	pins := 0
+	for path, patterns := range sources {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		for _, re := range patterns {
+			for _, m := range re.FindAllSubmatch(data, -1) {
+				pin := string(m[1])
+				if seen[pin] {
+					continue
+				}
+				seen[pin] = true
+				pins++
+				if !strings.Contains(string(doc), pin) {
+					problems = append(problems, fmt.Sprintf("%s: %s is pinned here but not listed in docs/development.md", rel, pin))
+				}
+			}
+		}
+	}
+	if pins == 0 {
+		return nil, fmt.Errorf("no pinned version found under %s", root)
+	}
+	sort.Strings(problems)
+	fmt.Fprintf(os.Stderr, "repocheck pins: %d pin(s) checked\n", pins)
 	return problems, nil
 }

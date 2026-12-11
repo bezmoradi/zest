@@ -9,7 +9,7 @@ This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rul
 
 ```text
 make build        build ./zest
-make check        gofmt, go vet, golangci-lint, the comment check, the tag check and go-arch-lint
+make check        gofmt, go vet, golangci-lint, the comment check, the tag check, go-arch-lint and the pin check
 make cross-build  build and vet for every release target (linux and darwin, amd64 and arm64)
 make vuln         govulncheck on every Go module
 make audit        file hygiene, workflow lint, shellcheck, offline links and the secret scan; needs Docker
@@ -38,6 +38,11 @@ These reasons used to live in comments, which the project doesn't allow.
   - lychee, offline, on every tracked `*.md`, checking that each relative link and `#anchor` resolves;
   - gitleaks on the whole history with `.gitleaks.toml`, which adds a rule for Claude OAuth tokens and allows only the specs' dummy key, `proctor-dummy-key-not-a-secret`.
 - **CODEOWNERS covers the gates themselves**: `Makefile`, `.golangci.yml`, `.go-arch-lint.yml`, `.gitleaks.toml`, `tools/` and `scripts/`, as well as `proctor/`, `proctor-docker/` and `.github/`, so a change that weakens a gate needs the owner's review.
+- **The workflow guard** (`.github/workflows/workflow-guard.yml`, a required check) fails a pull request that changes `.github/`, `scripts/`, `tools/`, either Proctor suite, the `Makefile`, a linter config or `.gitleaks.toml`, until the owner adds the `review-override` label after the latest push. It runs on `pull_request_target`, so it always runs `main`'s copy of itself, reads only the pull request's file list and labels through the API, and never checks out the pull request's code; `.github/zizmor.yml` tells zizmor that this trigger is intended for this one file. A pull request that adds the guard isn't checked by it, since `main` doesn't have it yet.
+- **Proctor protects `proctor-docker/` as well** (`protected_paths` in `proctor/proctor.yaml`), so a change to the Docker suite is a protected change in `proctor diff` and needs the owner's approval in the `Proctor approval` job, like a change to `proctor/`.
+- **`make pins`** (part of `make check`) fails when an action SHA, a SHA-256 in a workflow, a `*_VERSION` or image digest in the `Makefile`, or a digest in the test image's Dockerfile, the simulators' Compose file or `configs/configs.go` isn't listed in this page. A bump that forgets this page fails CI.
+- **Dependabot** (`.github/dependabot.yml`) opens one grouped pull request a week for each of: the workflow actions, the three Go modules (Zest, `tools/repocheck`, `proctor/tools/jsonlcheck`) and the test image's base image, each waiting 7 days after a release. It doesn't bump the `go run …@version` pins or the images in the `Makefile`. Each of its pull requests needs this page updated (`make pins` fails until it is) and, when it touches a guarded path, the owner's label.
+- **The rulesets are saved** in `.github/rulesets/` (`main.json`, `tags.json`), in the shape GitHub's rulesets API returns them. GitHub doesn't read these files: they record the live settings for review, and a change to either is made in both places.
 - **`setup-go` reads `go-version-file: go.mod` with `check-latest: true`**, so CI builds with exactly the version in `go.mod`, which is raised with each Go security patch.
 
 ## Pinned versions
@@ -66,6 +71,13 @@ Workflow actions are pinned by commit SHA:
 | `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 (release workflow only) |
 
 Update a SHA and its row here together.
+
+The Docker suite's VM downloads are pinned by SHA-256 in `.github/workflows/proctor.yml`:
+
+| Download | SHA-256 |
+|---|---|
+| Ubuntu 24.04 cloud image, `release-20261017` (`VM_IMAGE_URL`) | `04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94` |
+| Docker 28.5.2 static binaries for `x86_64` (`VM_DOCKER_VERSION`) | `ea90cfd12e1eeb12aa1c971741adb8bd4ed88e2a574eaac13f5029a1dbc6300d` |
 
 Container images are pinned by digest:
 
@@ -103,7 +115,7 @@ The macOS job runs the main suite on loopback; macOS runners have no Docker. On 
 
 Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. The no-`--yes` specs expect no approval channel: Proctor 0.15.1 and later start every command without a controlling terminal, also in a run started from one, which is why `proctor/proctor.yaml` requires 0.15.1. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
 
-Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`) and a `review-override` label. The `main` ruleset requires the `verify`, `Proctor verdict`, `Proctor Docker suite (VM, not authoritative)` and `Proctor on macOS (loopback, not authoritative)` checks.
+Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`) and a `review-override` label, added again after each push, since the approval covers one head. The `main` ruleset (`.github/rulesets/main.json`) requires the `verify`, `Proctor verdict`, `Proctor Docker suite (VM, not authoritative)`, `Proctor on macOS (loopback, not authoritative)` and `Workflow guard` checks.
 
 ## Releasing
 

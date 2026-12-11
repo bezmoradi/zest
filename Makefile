@@ -8,7 +8,7 @@ LYCHEE_IMAGE := docker.io/lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f2
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags vuln check cross-build files workflows shell links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags pins vuln check cross-build files workflows shell links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -33,6 +33,9 @@ arch-check: tags
 tags:
 	@go run -C tools/repocheck . tags "$(CURDIR)/internal/core"
 
+pins:
+	@go run -C tools/repocheck . pins "$(CURDIR)"
+
 vuln:
 	@go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	@cd tools/repocheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
@@ -43,7 +46,7 @@ check:
 	@go vet ./...
 	@go vet -C tools/repocheck ./...
 	@go vet -C proctor/tools/jsonlcheck ./...
-	@$(MAKE) --no-print-directory lint arch-check
+	@$(MAKE) --no-print-directory lint arch-check pins
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \
