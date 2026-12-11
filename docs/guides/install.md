@@ -91,13 +91,15 @@ On its first run Zest prints a notice on what it can do with your permissions (s
 
 ## Update
 
-Run the install command again. Each time the interactive UI starts, Zest checks in the background whether a newer release exists, and when one does, shows one line inside the UI as soon as the answer arrives:
+Run `zest update`, or type `/update` in the session. It downloads the newest release for your machine from GitHub, checks it against the release's `SHA256SUMS` as the install script does, and replaces the `zest` you ran in place; the new version runs from the next start. When Zest can't write in the folder that holds it, it prints the install command to run instead; running the install command again always works too. [`zest update`](../reference/release.md#zest-update) has the details.
+
+Each time the interactive UI starts, Zest checks in the background whether a newer release exists, and when one does, shows one line inside the UI as soon as the answer arrives:
 
 ```text
-! Zest v1.2.0 is available (you have v1.1.0): https://github.com/bezmoradi/zest/releases/tag/v1.2.0
+! Zest v1.2.0 is available (you have v1.1.0): type /update to install it, or run zest update. Release notes: https://github.com/bezmoradi/zest/releases/tag/v1.2.0
 ```
 
-The check sends one request to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with no version, identifier or key, never delays a run, gives up silently after 3 seconds, and never downloads or installs anything. It doesn't run with `--print`, for `zest version`, `zest sessions` or the other subcommands, or when standard input or output isn't a terminal. GitHub learns your IP address and that you run Zest.
+The check sends one request to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with no version, identifier or key, never delays a run, gives up silently after 3 seconds, and never downloads or installs anything itself. It doesn't run with `--print`, for `zest version`, `zest sessions` or the other subcommands, or when standard input or output isn't a terminal. GitHub learns your IP address and that you run Zest.
 
 To turn it off, add this to the config file (`zest config path` prints where it is):
 

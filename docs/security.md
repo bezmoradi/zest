@@ -21,7 +21,7 @@ An approved command doing harm is how Zest works. These are security bugs:
 - terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
 - the API key appearing in a command's environment, a log, a session journal, the output or an error;
 - Zest reading a `.env` file or any configuration from the project folder;
-- a network request other than to the model endpoint and the release check, or a release check that sends more than the bare request;
+- a network request other than to the model endpoint, the release check and `zest update`, or a release check that sends more than the bare request;
 - a crash-recovery path that runs a command a second time.
 
 [Container isolation](reference/isolation.md) explains what `--isolate` does and doesn't contain, and [Install](guides/install.md#check-a-release-first) how to check that a release came from this repository's release workflow.
@@ -29,6 +29,6 @@ An approved command doing harm is how Zest works. These are security bugs:
 Two more things to know:
 
 - **The allowlist is a convenience, not a security boundary.** Commands on the allowlist in your config file run without asking, with your permissions. Many common commands run code the project controls: `git status` runs programs set in the repository's `.git/config`, `find -exec` and `rg --pre` run commands, and `make`, `go test` and `npm test` run project code. With accepted edits on, the model can write files that an allowlisted command then runs. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](reference/config.md#the-allowlist-is-a-convenience-not-a-security-boundary) lists the known traps.
-- **The release check is Zest's only request apart from the model endpoint.** Each time the interactive UI starts, Zest asks `api.github.com` in the background whether a newer release exists, with no version, identifier or key, and never with `--print`. GitHub learns your IP address and that you run Zest. Set `updates.check = false` in the config file to turn it off; it is also off whenever `CI` or `GITHUB_ACTIONS` is set. See [The release check](reference/release.md).
+- **The release check and `zest update` are Zest's only requests apart from the model endpoint.** Each time the interactive UI starts, Zest asks `api.github.com` in the background whether a newer release exists, with no version, identifier or key, and never with `--print`. GitHub learns your IP address and that you run Zest. Set `updates.check = false` in the config file to turn it off; it is also off whenever `CI` or `GITHUB_ACTIONS` is set. Only `zest update` or `/update` downloads a release, and only GitHub's own assets, checked against the release's `SHA256SUMS`. See [The release check](reference/release.md).
 
 Your config, key and sessions live in folders only your account can read; a session holds your prompts, the model's replies, every command's output and every edit, so it can hold secrets. [Where Zest keeps its files](reference/files.md) gives the paths and how long sessions are kept.

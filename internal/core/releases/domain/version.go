@@ -67,6 +67,10 @@ func (v Version) NewerThan(other Version) bool {
 	return v.pre == "" && other.pre != ""
 }
 
+func (v Version) Number() string {
+	return strings.TrimPrefix(v.String(), "v")
+}
+
 func (v Version) String() string {
 	text := "v" + strconv.Itoa(v.major) + "." + strconv.Itoa(v.minor) + "." + strconv.Itoa(v.patch)
 	if v.pre != "" {

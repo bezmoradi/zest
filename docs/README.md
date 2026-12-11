@@ -20,7 +20,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
-- [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, and how to turn it off.
+- [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
 
 ## For contributors

@@ -2,7 +2,7 @@
 
 Zest reads one config file: `config.toml` in its config folder (CFG-01; `$ZEST_HOME/config.toml` when `ZEST_HOME` is set), or the file `--config <path>` names instead. It reads no config from the project: not `.zest/`, `zest.toml`, `.zest.toml`, a project `config.toml` or `.env`. No file means the built-in defaults; a `--config` file that doesn't exist is an error.
 
-Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the release check's source, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). `ANTHROPIC_BASE_URL` belongs to the `anthropic` provider: its adapter reads it, and it overrides only `provider.anthropic.base_url`. Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
+Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). `ANTHROPIC_BASE_URL` belongs to the `anthropic` provider: its adapter reads it, and it overrides only `provider.anthropic.base_url`. Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
 
 ## Every key
 
@@ -75,7 +75,7 @@ theme = "default"
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last record is older than that, except the session it opened, one in use and one it can't read. |
 | `isolate.image` | `docker.io/library/buildpack-deps:trixie@sha256:53cc1464…de48fb` | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
-| `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)). |
+| `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)); `zest update` still works. |
 | `ui.theme` | `"default"` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. [Themes](themes.md) describes the theme files, `/theme` and `/reload`. |
 
 `[provider]` holds `name` and one `[provider.<name>]` table per provider. Zest keeps each of those tables as it is and lets the provider it names check it, so a table for a provider this Zest doesn't have is an error. Each provider also owns its defaults and its environment variables: for `anthropic`, the endpoint `https://api.anthropic.com`, the key variable `ANTHROPIC_API_KEY` and the override `ANTHROPIC_BASE_URL`. The `zest config show` lines under `provider.<name>.` show what the selected provider settled on.

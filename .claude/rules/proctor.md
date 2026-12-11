@@ -17,6 +17,7 @@ Proctor is Zest's only automated test. Specs are an agreement: when one fails, f
 - A `respond` step or a route file can break a stream (`stream: {pause, stop_after, error | drop}`) and send tool input as text. Thinking and compaction blocks need hand-written SSE bodies, which skip the simulator's validator: review them carefully.
 - JSONL output is checked line by line by `proctor/tools/jsonlcheck` against `proctor/schemas/jsonl-v1.strict.schema.json`; keep that schema generated together with `docs/reference/jsonl.schema.json`.
 - Proctor starts every command in a session of its own, without a controlling terminal, also when `proctor run` starts from one; a no-`--yes` spec relies on that, since it expects no approval channel. That needs Proctor 0.15.1 or later; `requires.proctor` is `0.16`.
+- The GitHub simulator serves a stand-in release v999.0.0 for `zest update` from `proctor/environments/sims/github/v999.0.0/`, made by `proctor/env/release-archives.sh`: its `zest` is a script that prints `zest v999.0.0`. To change those files, run the script on that folder again and commit what it writes, never edit them by hand.
 - Request bodies are kept only up to 64 KiB, so keep spec conversations short and assert with `match.anthropic` or `body_paths`.
 
 ```text

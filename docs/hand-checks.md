@@ -277,6 +277,15 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-fable-5-2`, then ask a follow-up about the same files. Then `/model claude-opus-5-5` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
 - Expected: no request fails. The session file holds `thinking` blocks in the first `assistant_message` and a `model_changed` record for each switch; the follow-ups answer on topic; `/status` and the status line name the model each request used; `--continue` shows the model last chosen and its request names it, and `--continue --model` says it switched and its request names the new model; the cost of each reply matches the price of the model that wrote it. If a request is rejected, note the status, `error_code` and message, and whether it was the thinking blocks or the compaction block that the API refused.
 
+## Update checks
+
+`proctor/specs/update.yaml` runs `zest update` against the GitHub simulator over http, which serves stand-in archives and answers each asset download with a redirect to its own host. GitHub's real asset host, its TLS and a real Zest binary are covered only here.
+
+### HC-41: `zest update` against GitHub
+
+- Steps (after a release newer than the build is published): on macOS and Linux, install an older release with its `install.sh` into `~/.local/bin`, then run `~/.local/bin/zest update` as an ordinary user, with no `ZEST_RELEASES_URL` and with `HTTPS_PROXY` unset, then again through a proxy. Run it once more. Then install the older release with `ZEST_INSTALL_DIR=$HOME/zest-ro`, make that folder read-only (`chmod 0555`), run `$HOME/zest-ro/zest update`, and remove the folder.
+- Expected: the first run prints `Updated Zest from <old> to <new>; the new version runs from the next start.`, `zest version` then prints the new version, the file keeps its mode, and `~/.local/bin` holds no `.zest-update-*` file; the second says Zest is up to date. If GitHub's asset download redirects to a host other than `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, the update stops naming the host: add it to the adapter's list only after checking it is GitHub's. Through the read-only folder it prints the install command and changes nothing.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

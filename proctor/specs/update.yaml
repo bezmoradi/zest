@@ -1,0 +1,419 @@
+scenarios:
+  - id: upd-01-installs-newer
+    name: zest update downloads the newer release's SHA256SUMS and the archive for this machine through the asset host's redirect, checks the archive, replaces the zest it runs as in place with the file's mode kept and nothing else left behind, and the replaced zest reports the new version; updates.check = false doesn't stop it
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config-off
+        do: zest.run
+        with: { command: release-file, args: ["u01-${run.id}", config-off] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u01-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u01-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].type": file, "$.entries[0].mode": "0700" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u01-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches:
+            $.stdout_text: 'Updated Zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\.\n'
+            $.stderr_text: 'using the release source https?://[^ ]+/repos/bezmoradi/zest/releases/latest \(from ZEST_RELEASES_URL\)\n'
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].path": /repos/bezmoradi/zest/releases/latest
+            "$.entries[1].route": download
+            "$.entries[1].method": GET
+            "$.entries[1].path": /bezmoradi/zest/releases/download/v999.0.0/SHA256SUMS
+            "$.entries[1].status": 302
+            "$.entries[1].body_bytes": 0
+            "$.entries[1].query": {}
+            "$.entries[1].headers.user-agent": [zest]
+            "$.entries[2].route": asset_sums
+            "$.entries[2].status": 200
+            "$.entries[3].route": download
+            "$.entries[3].status": 302
+            "$.entries[3].headers.user-agent": [zest]
+            "$.entries[4].status": 200
+          matches:
+            "$.entries[3].path": '/bezmoradi/zest/releases/download/v999\.0\.0/zest-999\.0\.0-(linux|darwin)-(amd64|arm64)\.tar\.gz'
+            "$.entries[4].path": '/release-assets/v999\.0\.0/zest-999\.0\.0-(linux|darwin)-(amd64|arm64)\.tar\.gz'
+            "$.entries[4].route": 'asset_(linux|darwin)_(amd64|arm64)'
+          absent:
+            - "$.entries[1].headers.authorization"
+            - "$.entries[1].headers.cookie"
+            - "$.entries[3].headers.authorization"
+            - "$.entries[3].headers.cookie"
+      - id: replaced
+        do: files.tree
+        with: { root: state, path: "update/u01-${run.id}", sha256: true }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].path": zest
+            "$.entries[0].type": file
+            "$.entries[0].mode": "0700"
+            "$.entries[0].sha256": 2402e6da5550ac0733e248dce603de9180bd1d519db4f99a274d093488d0faf8
+      - id: new-version
+        do: zest.run
+        with: { command: update-version, args: ["u01-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest v999.0.0\n" }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "release/u01-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[updates]\ncheck = false\n" }
+
+  - id: upd-02-through-a-link
+    name: when the zest that runs is a symbolic link, zest update replaces the file the link leads to and leaves the link as it was
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u02-${run.id}", link] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u02-${run.id}", sha256: true }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[0].path": real
+            "$.entries[1].path": real/zest
+            "$.entries[1].type": file
+            "$.entries[2].path": zest
+            "$.entries[2].type": symlink
+            "$.entries[2].target": real/zest
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u02-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'Updated Zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\.\n' }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0, "$.entries[4].status": 200 }
+      - id: replaced
+        do: files.tree
+        with: { root: state, path: "update/u02-${run.id}", sha256: true }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[0].path": real
+            "$.entries[1].path": real/zest
+            "$.entries[1].type": file
+            "$.entries[1].mode": "0700"
+            "$.entries[1].sha256": 2402e6da5550ac0733e248dce603de9180bd1d519db4f99a274d093488d0faf8
+            "$.entries[2].path": zest
+            "$.entries[2].type": symlink
+            "$.entries[2].target": real/zest
+      - id: new-version
+        do: zest.run
+        with: { command: update-version, args: ["u02-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest v999.0.0\n" }
+
+  - id: upd-03-up-to-date
+    name: with no newer release, zest update says Zest is up to date, downloads nothing and leaves the zest it runs as unchanged
+    steps:
+      - id: older
+        do: github.respond
+        as: older
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v0.0.1, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u03-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u03-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u03-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'Zest v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* is up to date \(the latest release is v0\.0\.1\)\.\n' }
+      - id: asked-only
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u03-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
+
+  - id: upd-04-checksum-mismatch
+    name: an archive whose SHA-256 isn't the one the release's SHA256SUMS lists is never unpacked or installed, the zest it runs as is unchanged and no temporary file is left
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: wrong-sums
+        do: github.respond
+        as: wrong
+        with:
+          route: asset_sums
+          answers:
+            - text: "0000000000000000000000000000000000000000000000000000000000000000  zest-999.0.0-darwin-amd64.tar.gz\n0000000000000000000000000000000000000000000000000000000000000000  zest-999.0.0-darwin-arm64.tar.gz\n0000000000000000000000000000000000000000000000000000000000000000  zest-999.0.0-linux-amd64.tar.gz\n0000000000000000000000000000000000000000000000000000000000000000  zest-999.0.0-linux-arm64.tar.gz\n"
+          then: keep
+        expect: { equal: { $.active: true } }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u04-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u04-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u04-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest-999\.0\.0-(linux|darwin)-(amd64|arm64)\.tar\.gz doesn''t match the SHA-256 the release''s SHA256SUMS lists.*wasn''t changed.*' }
+          excludes: { $.stderr_text: [Updated] }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0, "$.entries[2].route": asset_sums, "$.entries[4].status": 200 }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u04-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
+      - id: old-version
+        do: zest.run
+        with: { command: update-version, args: ["u04-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\n' }
+          excludes: { $.stdout_text: [v999] }
+
+  - id: upd-05-foreign-redirect
+    name: a release asset download that redirects to a host other than the release source's is refused without following it, and nothing changes
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: elsewhere
+        do: github.respond
+        as: elsewhere
+        with:
+          route: download
+          answers: [{ status: 302, headers: { Location: "https://assets.example.test/zest/SHA256SUMS" } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u05-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u05-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u05-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*SHA256SUMS.*redirected to assets\.example\.test, which isn''t where the release source serves its assets.*wasn''t changed.*' }
+      - id: not-followed
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].path": /bezmoradi/zest/releases/download/v999.0.0/SHA256SUMS
+            "$.entries[1].status": 302
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u05-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
+
+  - id: upd-06-second-redirect
+    name: a release asset download that redirects a second time is refused without following it, and nothing changes
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: again
+        do: github.respond
+        as: again
+        with:
+          route: asset_sums
+          answers: [{ status: 302, headers: { Location: /release-assets/v999.0.0/SHA256SUMS } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u06-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u06-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u06-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*SHA256SUMS.*redirected more than once.*wasn''t changed.*' }
+      - id: not-followed
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0, "$.entries[2].route": asset_sums, "$.entries[2].status": 302 }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u06-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
+
+  - id: upd-07-folder-not-writable
+    name: when the folder of the zest that runs isn't writable, zest update prints the install command instead, downloads nothing and changes nothing
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u07-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u07-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u07-${run.id}", locked] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*can''t write in [^\n]*/update/u07-[^\n]*, so zest update can''t replace [^\n]*/zest.*Install Zest v999\.0\.0 with the install command instead:\n  curl -fsSL https://github\.com/bezmoradi/zest/releases/latest/download/install\.sh \| sh\n.*' }
+      - id: asked-only
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u07-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
+
+tables:
+  - id: upd-08-refused-in-ci
+    name: with CI or GITHUB_ACTIONS set, zest update refuses with exit code 2, asks nothing and changes nothing
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["${row.dir}-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/${row.dir}-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["${row.dir}-${run.id}", writable], env: { CI: "${row.ci}", GITHUB_ACTIONS: "${row.gha}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest update doesn't run when CI or GITHUB_ACTIONS is set" }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/${row.dir}-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
+    columns: [case, dir, ci, gha]
+    rows:
+      - [upd-08-ci, u08-ci, "true", ""]
+      - [upd-08-github-actions, u08-gha, "", "true"]

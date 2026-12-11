@@ -9,6 +9,7 @@ zest config show|path|check show, locate or check the config file
 zest config set <key> <value>  set one key in the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
+zest update                 replace this zest with the newest release, if there is one
 zest version                print Zest's version
 zest help [command]         print help for a command; --help or -h works on every command too
 ```
@@ -84,6 +85,10 @@ Zest reads the API key from its key file, `api-key` in the config folder, if tha
 | `zest sessions rm <id>` | Delete a saved session. A session another Zest process is using isn't deleted. |
 
 `zest sessions` alone prints its help.
+
+## `zest update`
+
+Asks GitHub for the latest release and, when it is newer than the running Zest, downloads the archive for this machine and the release's `SHA256SUMS`, checks the archive as the install script does, and replaces the `zest` that runs in place. It prints `Updated Zest from vX to vY; the new version runs from the next start.`, or `Zest vX is up to date (the latest release is vY).`, and exits 0. Any failure leaves the old `zest` unchanged and exits 1; when the folder that holds `zest` isn't writable, it prints the install command instead. With `CI` or `GITHUB_ACTIONS` set it refuses with exit code 2. [`zest update`](release.md#zest-update) has the details.
 
 ## `zest version`
 
@@ -167,7 +172,7 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 | `ANTHROPIC_BASE_URL` | Send model requests to this endpoint instead of `https://api.anthropic.com`. Zest shows the endpoint at startup when it isn't the default. |
 | `ZEST_HOME` | An absolute path; Zest keeps its config and state there instead of the standard folders. |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Move the config folder to `$XDG_CONFIG_HOME/zest` and the state folder to `$XDG_STATE_HOME/zest`, on Linux and macOS. |
-| `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off. |
-| `HTTPS_PROXY` | The release check uses this proxy. |
+| `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
+| `HTTPS_PROXY` | The release check and `zest update` use this proxy. |
 | `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
 | `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |

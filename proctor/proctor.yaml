@@ -640,6 +640,73 @@ drivers:
           timeout: 30s
           fixed_env:
             RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+        update-copy:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-copy: not a folder name: $1" >&2; exit 2;; esac;
+              d="$UPDATE_DIRS/$1"; mkdir -p "$d";
+              case $2 in
+              plain) cp "$(command -v zest)" "$d/zest";;
+              link) mkdir "$d/real"; cp "$(command -v zest)" "$d/real/zest"; ln -s real/zest "$d/zest";;
+              *) echo "update-copy: unknown layout $2" >&2; exit 2;;
+              esac;
+              echo "update-copy: $2 in $1"
+            - zest-update-copy
+          kind: act
+          targets: [releases]
+          extra_args: 2
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              d="$UPDATE_DIRS/$1";
+              case $2 in
+              writable) exec "$d/zest" update;;
+              locked) chmod 0500 "$d"; rc=0; "$d/zest" update || rc=$?; chmod 0700 "$d"; exit "$rc";;
+              *) echo "update: unknown folder mode $2" >&2; exit 2;;
+              esac
+            - zest-update
+          kind: act
+          targets: [releases]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [CI, GITHUB_ACTIONS]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-version:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-version: not a folder name: $1" >&2; exit 2;; esac;
+              exec "$UPDATE_DIRS/$1/zest" version
+            - zest-update-version
+          kind: observe
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
         agentsmd-fixture:
           program: /bin/sh
           args:

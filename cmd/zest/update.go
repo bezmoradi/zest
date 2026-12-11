@@ -1,0 +1,103 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"runtime"
+
+	"github.com/spf13/cobra"
+
+	"github.com/bezmoradi/zest/internal/adapters/releases/executable"
+	"github.com/bezmoradi/zest/internal/adapters/releases/github"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	releasedomain "github.com/bezmoradi/zest/internal/core/releases/domain"
+	releaseservices "github.com/bezmoradi/zest/internal/core/releases/services"
+)
+
+const installCommand = "curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | sh"
+
+var errUpdateInCI = errors.New("zest update doesn't run when CI or GITHUB_ACTIONS is set; install a release with the install script instead")
+
+func newUpdateCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
+	return &cobra.Command{
+		Use:   "update",
+		Short: "Replace this zest with the newest release, if there is one",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			notify := func(notice string) error {
+				_, err := fmt.Fprintln(stderr, notice)
+				return err
+			}
+			text, err := updateZest(cmd.Context(), os.Getenv, notify)
+			if err != nil {
+				switch {
+				case errors.Is(err, errUpdateInCI):
+					*exitCode = agentdomain.ExitUsage
+				case cmd.Context().Err() != nil:
+					*exitCode = agentdomain.ExitInterrupted
+				default:
+					*exitCode = agentdomain.ExitError
+				}
+				return err
+			}
+			_, err = fmt.Fprintln(stdout, text)
+			return err
+		},
+	}
+}
+
+func updateZest(ctx context.Context, getenv func(string) string, notify func(string) error) (string, error) {
+	if inCI(getenv) {
+		return "", errUpdateInCI
+	}
+	current, ok := releasedomain.ParseVersion(VERSION)
+	if !ok {
+		return "", fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", VERSION)
+	}
+	rawURL, override := releaseSourceURL(getenv)
+	if override != "" {
+		if err := notify(releaseSourceNotice(override)); err != nil {
+			return "", err
+		}
+	}
+	source, err := github.New(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", releasesURLEnv, err)
+	}
+	assets, err := github.NewAssets(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", releasesURLEnv, err)
+	}
+	sanitizer := newSanitizer()
+	running, err := os.Executable()
+	if err != nil {
+		return "", errors.New(sanitizer.Reveal("can't find the zest that runs: " + err.Error()))
+	}
+	program, err := executable.New(running)
+	if err != nil {
+		return "", errors.New(sanitizer.Reveal("can't find the zest that runs: " + err.Error()))
+	}
+	platform := releasedomain.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	outcome, err := releaseservices.NewUpdater(source, assets, program, current, platform).Update(ctx)
+	switch {
+	case errors.Is(err, releasedomain.ErrNotWritable):
+		return "", fmt.Errorf("can't write in %s, so zest update can't replace %s (%s). Install Zest %s with the install command instead:\n  %s",
+			sanitizer.Reveal(program.Folder()), sanitizer.Reveal(program.Path()), sanitizer.Reveal(writeFailure(err)), outcome.Latest, installCommand)
+	case err != nil:
+		return "", fmt.Errorf("%s; %s wasn't changed", sanitizer.Reveal(err.Error()), sanitizer.Reveal(program.Path()))
+	case !outcome.Newer:
+		return fmt.Sprintf("Zest %s is up to date (the latest release is %s).", outcome.Current, outcome.Latest), nil
+	}
+	return fmt.Sprintf("Updated Zest from %s to %s; the new version runs from the next start.", outcome.Current, outcome.Latest), nil
+}
+
+func writeFailure(err error) string {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err.Error()
+	}
+	return err.Error()
+}

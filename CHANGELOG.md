@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest update` installs the newest release over the `zest` you run: it downloads the archive for your machine and the release's `SHA256SUMS` from GitHub, checks them as the install script does, and replaces the binary in place, or prints the install command when it can't write in its folder. The notice of a newer release now says to type `/update` or run `zest update`.
 - `zest setup` asks, one question at a time, for the API key, the default model (Claude Opus 5.5, Sonnet 5.5 or Haiku 5.5, with their prices), the spending limit per run and the effort level, and writes each answer you change. Plain `zest` on a terminal with no API key offers to run it instead of only failing.
 - `zest config set <key> <value>` sets one key in the config file, with the same checks as loading, keeping every other byte of the file, comments included.
 - `/model save` in the session makes the session's current model the default for new sessions, by writing it as `model.id`.

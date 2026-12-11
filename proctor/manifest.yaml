@@ -41,6 +41,8 @@ specifications:
     path: specs/keys.yaml
   - id: release
     path: specs/release.yaml
+  - id: update
+    path: specs/update.yaml
   - id: agentsmd
     path: specs/agentsmd.yaml
   - id: m3-resume

@@ -84,7 +84,7 @@ GITHUB_SIM_PUBLISH=127.0.0.1::8443
 if [ "$root" != "$home" ]; then
 	mkdir -p "$root/sims" "$root/routes"
 	cp "$SIMS_DIR/proctor-sim" "$root/sims/proctor-sim"
-	cp "$suite/environments/sims/"*.yaml "$root/routes/"
+	cp -R "$suite/environments/sims/." "$root/routes/"
 	SIMS_DIR="$home/sims"
 	ZEST_SIM_ROUTES="$home/routes"
 	port=$((ZEST_VM_PORT_BASE + 2 * (index - 1)))
