@@ -378,7 +378,7 @@ scenarios:
               - "ui.theme = \"default\"\n"
               - "permissions.allow = [{ prefix = [\"ls\"] }, [\"git\", \"status\", \"--porcelain\"]]\n"
               - "API key: from $ANTHROPIC_API_KEY (key source env)\n"
-          matches: { $.stdout_text: '(?s)(?:.*\n)?provider\.anthropic\.base_url = "http://127\.0\.0\.1:[0-9]+" \(from ANTHROPIC_BASE_URL[^\n]*\)\n.*' }
+          matches: { $.stdout_text: '(?s)(?:.*\n)?provider\.anthropic\.base_url = "(?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443)" \(from ANTHROPIC_BASE_URL[^\n]*\)\n.*' }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
 
   - id: cfg-09-check-lint
@@ -456,7 +456,7 @@ scenarios:
         with: { command: cfg, args: ["c12-${run.id}", config-base, "Use the configured endpoint for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Configured endpoint for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s).*zest: using the API endpoint http://127\.0\.0\.1:[0-9]+ \(from the config file\).*' }
+          matches: { $.stderr_text: '(?s).*zest: using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from the config file\).*' }
       - id: request
         do: anthropic.received
         with: { after: "${mark}" }
