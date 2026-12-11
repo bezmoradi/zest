@@ -41,6 +41,9 @@ type hookAction struct {
 	File     string  `json:"file,omitzero"`
 	Offset   int     `json:"offset,omitzero"`
 	Limit    int     `json:"limit,omitzero"`
+	Server   string  `json:"server,omitzero"`
+	Name     string  `json:"name,omitzero"`
+	Args     string  `json:"arguments,omitzero"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -136,6 +139,8 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionRead:
 		r := a.Read
 		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
+	case permission.ActionMCP:
+		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
 	}
 	return nil, fmt.Errorf("encoding the before_tool hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
 }

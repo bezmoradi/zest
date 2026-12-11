@@ -820,3 +820,59 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].text": "lint failed for hk11" }
+
+  - id: hk-12-before-tool-mcp
+    name: a before_tool hook runs before an MCP call too and gets the action as the journal records it, kind mcp with the server, the tool's name on its server and the exact arguments; a hook that exits 0 lets the call go on, so under --yes the server answers
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/hk12-${run.id}/config.toml", 'schema_version = 1\n\n[[hooks]]\nevent = "before_tool"\ncommand = ["/bin/sh", "-c", "cat > hk12-${run.id}.json"]\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/hk12-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "hook hk12-${run.id}" } } } }
+            - { anthropic: { text: "Echoed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--yes, "Echo through the hook for ${run.id}"], env: { ZEST_HOME: "${state}/hk12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: hook_run, event: before_tool, status: passed }
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 1 }
+        save: { call: "$.stdout_json.records[?@.type=='action_requested'].action_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "echo: hook hk12-${run.id}"
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: input
+        do: files.read
+        with: { root: project, path: "hk12-${run.id}.json" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '^\{"hook_event_name":"before_tool","session_id":"[0-9]{8}-[0-9]{6}-[0-9a-f]{8}","cwd":"/[^"]*","tool_name":"fake__echo","tool_use_id":"${call}","tool_input":\{"text":"hook hk12-${run.id}"\},"action":\{"kind":"mcp","server":"fake","name":"echo","arguments":"\{\\"text\\":\\"hook hk12-${run.id}\\"\}"\}\}\n$' }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "hk12-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "call echo" }
