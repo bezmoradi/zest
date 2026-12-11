@@ -44,6 +44,7 @@ type Config struct {
 	AcceptEdits           bool
 	AcceptEditsFlag       bool
 	LastEnd               string
+	StopRepeats           bool
 }
 
 type Runner struct {
@@ -94,6 +95,7 @@ type run struct {
 	ctx             context.Context
 	id              string
 	budget          *domain.Budget
+	repeats         *domain.RepeatWatch
 	maxOutputTokens int
 	noChannel       int
 	unasked         []domain.Unasked

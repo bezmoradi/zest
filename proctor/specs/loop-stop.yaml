@@ -1,0 +1,388 @@
+scenarios:
+  - id: ls-01-same-call-stops
+    name: under --yes, when the model asks six times for the same bash call with the same input and the first five all got the same result, the sixth doesn't run and gets one not-run (limit) result, and the run ends at the repeated_tool_call limit with exit code 4, a message naming the tool and the count, and the same end in the journal
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls01-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls01-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls01-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls01-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls01-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls01-${run.id}-marks" } } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Repeat one call for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": repeated_tool_call
+            "$.stdout_json.records[-1].exit_code": 4
+            "$.stdout_json.records[-1].message": "the run stopped because the model asked for the same \"bash\" call with the same input 6 times within 10 tool calls, and the first 5 all got the same result; the last one didn't run"
+          count:
+            $.stdout_json.types: { where: { $: action_result }, is: 6 }
+            $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 1 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: five-ran
+        do: files.read
+        with: { root: project, path: "ls01-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["x", "x", "x", "x", "x"] }
+      - id: no-follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"not_run",[^\n]*"not_run_reason":"limit"[^\n]*\}\n\{"seq":[0-9]+,[^\n]*"type":"run_completed",[^\n]*"reason":"limit","limit":"repeated_tool_call","exit_code":4,"message":"the run stopped because the model asked for the same \\"bash\\" call with the same input 6 times within 10 tool calls, and the first 5 all got the same result; the last one didn''t run"\}\n$'
+
+  - id: ls-02-print-says-why
+    name: with --print in text mode, the repeated-call stop ends the run with exit code 4 and a stderr line that names the repeated_tool_call limit, the tool and the count, and the sixth call doesn't run
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls02-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls02-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls02-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls02-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls02-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls02-${run.id}-marks" } } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Repeat one call for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: limit (repeated_tool_call): the run stopped because the model asked for the same \"bash\" call with the same input 6 times within 10 tool calls, and the first 5 all got the same result; the last one didn't run\n" }
+      - id: five-ran
+        do: files.read
+        with: { root: project, path: "ls02-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["x", "x", "x", "x", "x"] }
+      - id: no-follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+
+  - id: ls-03-different-inputs-run
+    name: six bash calls that each get the same result but differ in their input all run, and the run finishes normally
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 1 >> ls03-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 2 >> ls03-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 3 >> ls03-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 4 >> ls03-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 5 >> ls03-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 6 >> ls03-${run.id}-marks" } } } }
+            - { anthropic: { text: "Six different calls for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Make six different calls for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 6 }
+      - id: six-ran
+        do: files.read
+        with: { root: project, path: "ls03-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["1", "2", "3", "4", "5", "6"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+
+  - id: ls-04-same-input-new-results-run
+    name: six bash calls with the same input whose result changes each time all run, because the model isn't stuck while what it sees changes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls04-${run.id}-marks && wc -l < ls04-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls04-${run.id}-marks && wc -l < ls04-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls04-${run.id}-marks && wc -l < ls04-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls04-${run.id}-marks && wc -l < ls04-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls04-${run.id}-marks && wc -l < ls04-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> ls04-${run.id}-marks && wc -l < ls04-${run.id}-marks" } } } }
+            - { anthropic: { text: "The count grew for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Count up for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 6 }
+      - id: six-ran
+        do: files.read
+        with: { root: project, path: "ls04-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["x", "x", "x", "x", "x", "x"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+
+  - id: ls-05-window-of-ten-stops
+    name: five identical calls, four different ones, then the first call again make six identical calls within ten, so the tenth call doesn't run and the run ends at the repeated_tool_call limit
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b1 >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b2 >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b3 >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b4 >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls05-${run.id}-marks" } } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Come back to one call for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": repeated_tool_call
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 1 }
+      - id: nine-ran
+        do: files.read
+        with: { root: project, path: "ls05-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["a", "a", "a", "a", "a", "b1", "b2", "b3", "b4"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 10, $.unmatched: 0 }
+
+  - id: ls-06-window-slides-past
+    name: five identical calls, five different ones, then the first call again leave only four of its copies within the last ten calls, so it runs and the run finishes normally
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b1 >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b2 >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b3 >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b4 >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo b5 >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo a >> ls06-${run.id}-marks" } } } }
+            - { anthropic: { text: "Back to a for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Come back later to one call for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 11 }
+      - id: all-ran
+        do: files.read
+        with: { root: project, path: "ls06-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["a", "a", "a", "a", "a", "b1", "b2", "b3", "b4", "b5", "a"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 12, $.unmatched: 0 }
+
+  - id: ls-07-eval-off
+    name: --eval-off repeat-stop switches the repeated-call stop off for an eval, so six identical calls with the same result all run, stderr says the switch is off, and the journal header records it
+    steps:
+      - id: dir
+        do: zest.run
+        with: { command: fixture, args: [path, "project/ls07-${run.id}/.git", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
+            - { anthropic: { text: "No stop for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: eval-off, args: ["ls07-${run.id}", --eval-off, repeat-stop, "Repeat freely for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 6 }
+          contains: { $.stderr_text: "eval switches off for this session: repeat-stop" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: six-ran
+        do: files.read
+        with: { root: project, path: "ls07-${run.id}/marks", format: lines }
+        expect:
+          equal: { $.lines: ["x", "x", "x", "x", "x", "x"] }
+      - id: header
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"eval_off":\["repeat-stop"\].*\}' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+
+  - id: ls-08-ui-stops
+    name: in the UI, a reply with six identical commands allowed together with b and y runs only five of them, and the UI says the run stopped at the repeated_tool_call limit, naming the tool and the count
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo x >> ls08-${run.id}-marks" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >> ls08-${run.id}-marks" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >> ls08-${run.id}-marks" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >> ls08-${run.id}-marks" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >> ls08-${run.id}-marks" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >> ls08-${run.id}-marks" } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Repeat one command for ${run.id}"], env: { ZEST_HOME: "${state}/ls08-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 6.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "b" }
+        expect: { equal: { $.closed: false } }
+      - id: batch-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Allow these 6 calls?", "allow these 6"] }
+      - id: allow
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["stopped at a limit (repeated_tool_call): the run stopped because the model asked for the same \"bash\" call with the same input 6 times"] }
+      - id: five-ran
+        do: files.read
+        with: { root: project, path: "ls08-${run.id}-marks", format: lines }
+        expect:
+          equal: { $.lines: ["x", "x", "x", "x", "x"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

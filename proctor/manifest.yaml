@@ -119,3 +119,5 @@ specifications:
     path: specs/agent-env.yaml
   - id: unasked
     path: specs/unasked.yaml
+  - id: loop-stop
+    path: specs/loop-stop.yaml

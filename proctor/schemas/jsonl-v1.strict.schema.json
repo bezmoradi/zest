@@ -448,7 +448,8 @@
           "enum": [
             "max_turns",
             "max_tool_calls",
-            "max_run_cost_usd"
+            "max_run_cost_usd",
+            "repeated_tool_call"
           ]
         },
         "exit_code": {

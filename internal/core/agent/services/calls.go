@@ -54,6 +54,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			out = notRun(h.rest)
 		} else {
 			out, h = rn.call(resp, call, calls[i+1:])
+			rn.noteRepeat(call, out)
 		}
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -77,6 +78,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	}
 	if kind := rn.budget.BeforeToolCall(); kind != domain.LimitNone {
 		return notRun(domain.NotRunLimit), &halt{end: rn.limitEnd(kind), rest: domain.NotRunLimit}
+	}
+	if h := rn.repeatStop(call); h != nil {
+		return notRun(domain.NotRunLimit), h
 	}
 	rn.budget.CountToolCall()
 

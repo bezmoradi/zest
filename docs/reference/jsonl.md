@@ -225,7 +225,7 @@ These are the values version 1 writes. Expect new ones.
 
 | Value | Meaning |
 |---|---|
-| `limit` | a turn, action or cost limit was reached first |
+| `limit` | a turn, action or cost limit was reached first, or the call repeated an earlier one too often (`repeated_tool_call`) |
 | `cancelled` | the run was cancelled first |
 | `denied` | the action was denied |
 | `no-approval-channel` | nobody could be asked for approval |
@@ -253,3 +253,4 @@ These are the values version 1 writes. Expect new ones.
 | `max_turns` | the run reached its maximum number of model replies |
 | `max_tool_calls` | the run reached its maximum number of actions |
 | `max_run_cost_usd` | the run's cost reached its budget |
+| `repeated_tool_call` | the model asked for the same tool call, with the same input, a 6th time within its last 10 tool calls, after the first 5 all got the same result; the 6th didn't run, and `message` names the tool |

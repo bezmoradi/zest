@@ -198,7 +198,7 @@ With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once 
 | 1 | A runtime or provider error, a broken response, or a reply that hit the output limit. |
 | 2 | A usage or config error, such as an unknown flag, an invalid config file or no API key. |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or `--yes`). |
-| 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file). |
+| 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run). |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
 | 130 | Interrupted, with Ctrl+C. |
 

@@ -41,6 +41,7 @@ type SessionSettings struct {
 	EvalOff          []string
 	Snapshot         []session.Setting
 	ReadInstructions bool
+	StopRepeats      bool
 }
 
 type Session struct {
@@ -151,6 +152,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		AcceptEdits:           sess.State.AcceptEdits,
 		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
 		LastEnd:               sess.State.LastEnd,
+		StopRepeats:           settings.StopRepeats,
 	}), nil
 }
 

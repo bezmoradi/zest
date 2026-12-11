@@ -94,6 +94,7 @@ func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalO
 		EvalOff:          off.names,
 		Snapshot:         snapshotSettings(cfg, yes),
 		ReadInstructions: off.keeps(switchAgentsMD),
+		StopRepeats:      off.keeps(switchRepeatStop),
 	}
 }
 

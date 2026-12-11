@@ -9,7 +9,7 @@ The types under `internal/core/*/domain` and the ports in `*.interface.go` are t
 | `EndReason` | JSONL `reason` | Exit code | When |
 |---|---|---|---|
 | `EndFinished` | `finished` | 0, or 3 if any call was denied for lack of an approval channel | The model's final answer (`end_turn`, `stop_sequence`) |
-| `EndLimit` | `limit` | 4 | A turn, tool-call or cost limit (`RunEnd.Limit` names it) |
+| `EndLimit` | `limit` | 4 | A turn, tool-call or cost limit, or a tool call repeated too often (`RunEnd.Limit` names it; `LimitRepeats` is `repeated_tool_call`) |
 | `EndOutputLimit` | `output_limit` | 1 | Stop reason `max_tokens`: the response is discarded and no tool runs |
 | `EndRefused` | `refused` | 5 | Stop reason `refusal` |
 | `EndContextLimit` | `context_limit` | 5 | Stop reason `model_context_window_exceeded` (and, from M4, a failed compaction) |
