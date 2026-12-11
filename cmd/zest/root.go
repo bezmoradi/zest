@@ -68,7 +68,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 					}
 				}
 				check := releaseCheckForInteractive(cmd.Context(), opts.config, stdin, stdout)
-				defer check.finish(stderr, exitCode)
+				defer check.finish()
 				code, err := runInteractive(cmd.Context(), opts, prompt, check.notices(), stdin, stdout, stderr, kills)
 				*exitCode = code
 				return err

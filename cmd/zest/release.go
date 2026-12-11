@@ -111,7 +111,7 @@ func (c *releaseCheck) notices() releaseNotices {
 	return n
 }
 
-func (c *releaseCheck) finish(io.Writer, *int) {
+func (c *releaseCheck) finish() {
 	c.cancel()
 	<-c.done
 }
