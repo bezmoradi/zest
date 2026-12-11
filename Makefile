@@ -94,7 +94,11 @@ links:
 	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/input:ro" -w /input $(LYCHEE_IMAGE) --offline --include-fragments --no-progress
 
 secrets:
-	@docker run --rm --network none -v "$(CURDIR):/repo:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --no-banner --no-color .
+	@common=$$(cd "$$(git rev-parse --git-common-dir)" && pwd -P) && \
+	docker run --rm --network none -v "$(CURDIR):/repo:ro" -v "$$common:$$common:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --verbose --no-banner --no-color .
+	@tree=$$(mktemp -d) && trap 'rm -rf "$$tree"' EXIT && \
+	git ls-files -co --exclude-standard -z | xargs -0 sh -c 'for f; do [ -e "$$f" ] && printf "%s\0" "$$f"; done; true' sh | tar --null -T - -cf - | tar -xf - -C "$$tree" && \
+	docker run --rm --network none -v "$(CURDIR)/.gitleaks.toml:/gitleaks.toml:ro" -v "$$tree:/tree:ro" $(GITLEAKS_IMAGE) dir --config /gitleaks.toml --redact --verbose --no-banner --no-color /tree
 
 audit: files workflows shell markdown spelling links secrets
 
