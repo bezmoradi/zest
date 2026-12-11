@@ -49,6 +49,8 @@ specifications:
     path: specs/eval-off.yaml
   - id: compaction
     path: specs/compaction.yaml
+  - id: compaction-auto-on-demand
+    path: specs/compaction-auto-on-demand.yaml
   - id: retry
     path: specs/retry.yaml
   - id: themes

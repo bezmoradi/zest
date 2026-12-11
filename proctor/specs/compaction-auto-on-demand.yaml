@@ -1,0 +1,791 @@
+scenarios:
+  - id: ca-01-ui-compacts-again
+    name: after /compact, a reply whose input plus output tokens reach compact_at_tokens makes the UI send an on-demand compaction request before the next prompt's request, print that it compacted automatically, journal the compaction, and start the next request at the new block
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca01 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca01_a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary one ca01 for ${run.id}.","signature":"sig-ca01-a-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer ca01 for ${run.id}", usage: { input_tokens: 149500, output_tokens: 600 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca01_b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary two ca01 for ${run.id}.","signature":"sig-ca01-b-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":150100,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Third answer ca01 for ${run.id}" } }
+            - { anthropic: { text: "Fourth answer ca01 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca01-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ca01 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca01 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second question ca01 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer ca01 for ${run.id}.*' }
+          excludes: { $.stdout_text: "compacted automatically" }
+      - id: nothing-extra-yet
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+      - id: third-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Third question ca01 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: third-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*compacted automatically.*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer ca01 for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[3].body.compaction.type": summarize
+            "$.entries[3].body.messages[0].role": assistant
+            "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary one ca01 for ${run.id}.", signature: "sig-ca01-a-${run.id}" }]
+            "$.entries[3].body.messages[1].content[0].text": "Second question ca01 for ${run.id}"
+            "$.entries[3].body.messages[2].content[0].text": "Second answer ca01 for ${run.id}"
+            "$.entries[3].body.tools[0].name": bash
+            "$.entries[4].body.messages[0].role": assistant
+            "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary two ca01 for ${run.id}.", signature: "sig-ca01-b-${run.id}" }]
+            "$.entries[4].body.messages[1].role": user
+            "$.entries[4].body.messages[1].content[0].text": "Third question ca01 for ${run.id}"
+          length: { "$.entries[3].body.messages": 3, "$.entries[4].body.messages": 2 }
+          contains:
+            "$.entries[3].body.compaction.instructions": "Do not call any tools"
+            "$.entries[3].headers.anthropic-beta[0]": compact-2026-09-04
+            "$.entries[4].headers.anthropic-beta[0]": compact-2026-09-04
+          excludes:
+            "$.entries[3].body.messages": "Third question ca01"
+            "$.entries[4].body.messages": ["Summary one ca01", "Second question ca01", "Second answer ca01"]
+          absent: ["$.entries[3].body.context_management", "$.entries[4].body.compaction", "$.entries[4].body.context_management"]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Fourth question ca01 for ${run.id}"], env: { ZEST_HOME: "${state}/ca01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary two ca01 for ${run.id}.", signature: "sig-ca01-b-${run.id}" }]
+            "$.entries[5].body.messages[1].content[0].text": "Third question ca01 for ${run.id}"
+            "$.entries[5].body.messages[2].content[0].text": "Third answer ca01 for ${run.id}"
+            "$.entries[5].body.messages[3].content[0].text": "Fourth question ca01 for ${run.id}"
+          length: { "$.entries[5].body.messages": 4 }
+          absent: ["$.entries[5].body.compaction"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca01-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"type":"compaction"', "sig-ca01-a-${run.id}", "sig-ca01-b-${run.id}", "Second question ca01 for ${run.id}"] }
+
+  - id: ca-02-print-resumed-between-tool-calls
+    name: in a resumed --print session that starts with a /compact block, a tool-use reply whose input, cache and output tokens together reach compact_at_tokens makes Zest send an on-demand compaction request before the tool result's request, report it in JSONL usage and on stderr, journal it, and send the next request starting at the new block
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca02 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca02_a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary a ca02 for ${run.id}.","signature":"sig-ca02-a-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca02_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"cache_read_input_tokens":120000,"cache_creation_input_tokens":29970,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_hand_ca02_1","name":"bash","input":{}}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"echo ca02-${run.id}\"}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca02_b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary b ca02 for ${run.id}.","signature":"sig-ca02-b-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":150000,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Final answer ca02 for ${run.id}." } }
+            - { anthropic: { text: "Resumed answer ca02 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ca02 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca02 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Second question ca02 for ${run.id}"], env: { ZEST_HOME: "${state}/ca02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, compactions: 1, input_tokens: 150000, output_tokens: 40 }
+          contains: { $.stderr_text: "compacted automatically" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary a ca02 for ${run.id}.", signature: "sig-ca02-a-${run.id}" }]
+            "$.entries[3].body.compaction.type": summarize
+            "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca02 for ${run.id}.", signature: "sig-ca02-a-${run.id}" }]
+            "$.entries[3].body.messages[1].content[0].text": "Second question ca02 for ${run.id}"
+            "$.entries[3].body.messages[2].content[0].type": tool_use
+            "$.entries[3].body.messages[3].content[0].type": tool_result
+            "$.entries[3].body.messages[3].content[0].tool_use_id": toolu_hand_ca02_1
+            "$.entries[4].body.messages[0].role": assistant
+            "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary b ca02 for ${run.id}.", signature: "sig-ca02-b-${run.id}" }]
+          length: { "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 1 }
+          contains:
+            "$.entries[3].headers.anthropic-beta[0]": compact-2026-09-04
+            "$.entries[4].headers.anthropic-beta[0]": compact-2026-09-04
+          absent: ["$.entries[2].body.compaction", "$.entries[3].body.context_management", "$.entries[4].body.compaction", "$.entries[4].body.context_management"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca02-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"type":"compaction"', "sig-ca02-a-${run.id}", "sig-ca02-b-${run.id}", "toolu_hand_ca02_1"] }
+      - id: resume-again
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Third question ca02 for ${run.id}"], env: { ZEST_HOME: "${state}/ca02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          excludes: { $.stderr_text: "compacted automatically" }
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary b ca02 for ${run.id}.", signature: "sig-ca02-b-${run.id}" }]
+            "$.entries[5].body.messages[1].content[0].text": "Final answer ca02 for ${run.id}."
+            "$.entries[5].body.messages[2].content[0].text": "Third question ca02 for ${run.id}"
+          length: { "$.entries[5].body.messages": 3 }
+          absent: ["$.entries[5].body.compaction"]
+
+  - id: ca-03-print-below-then-at-trigger
+    name: after /compact, a reply 1 token below compact_at_tokens sends nothing extra, and the next reply that reaches it exactly is followed by an on-demand compaction request
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca03 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca03_a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary a ca03 for ${run.id}.","signature":"sig-ca03-a-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-one-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 999 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-two-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 1000 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca03_b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary b ca03 for ${run.id}.","signature":"sig-ca03-b-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":150000,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Final answer ca03 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ca03 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca03 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Second question ca03 for ${run.id}"], env: { ZEST_HOME: "${state}/ca03-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            $.unmatched: 0
+            "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca03 for ${run.id}.", signature: "sig-ca03-a-${run.id}" }]
+            "$.entries[4].body.compaction.type": summarize
+            "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary b ca03 for ${run.id}.", signature: "sig-ca03-b-${run.id}" }]
+          length: { "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 6, "$.entries[5].body.messages": 1 }
+          absent: ["$.entries[3].body.compaction", "$.entries[3].body.context_management", "$.entries[5].body.compaction"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca03-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"type":"compaction"', "sig-ca03-b-${run.id}", "Final answer ca03 for ${run.id}."] }
+
+  - id: ca-04-off-sends-nothing-extra
+    name: with context.compaction = "off", a resumed session after /compact whose replies reach compact_at_tokens sends no compaction request, and once the setting is back to "auto" the same session compacts on demand
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config-off
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ca04-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompaction = \"off\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-off-written
+        do: files.read
+        with: { root: state, path: "ca04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'compaction = "off"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca04 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca04_a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary a ca04 for ${run.id}.","signature":"sig-ca04-a-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca04-${run.id}" } }, usage: { input_tokens: 160000, output_tokens: 100 } } }
+            - { anthropic: { text: "Off answer ca04 for ${run.id}.", usage: { input_tokens: 160200, output_tokens: 100 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca04-again-${run.id}" } }, usage: { input_tokens: 160400, output_tokens: 100 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca04_b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary b ca04 for ${run.id}.","signature":"sig-ca04-b-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":160500,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Auto answer ca04 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ca04 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca04 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume-off
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Second question ca04 for ${run.id}"], env: { ZEST_HOME: "${state}/ca04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          excludes: { $.stderr_text: "compacted automatically" }
+      - id: off-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca04 for ${run.id}.", signature: "sig-ca04-a-${run.id}" }]
+          length: { "$.entries[3].body.messages": 4 }
+          absent: ["$.entries[2].body.compaction", "$.entries[3].body.compaction", "$.entries[3].body.context_management"]
+      - id: config-auto
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ca04-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompaction = \"auto\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-auto-written
+        do: files.read
+        with: { root: state, path: "ca04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'compaction = "auto"' } }
+      - id: resume-auto
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Third question ca04 for ${run.id}"], env: { ZEST_HOME: "${state}/ca04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          contains: { $.stderr_text: "compacted automatically" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: auto-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 7
+            $.unmatched: 0
+            "$.entries[5].body.compaction.type": summarize
+            "$.entries[6].body.messages[0].content": [{ type: compaction, content: "Summary b ca04 for ${run.id}.", signature: "sig-ca04-b-${run.id}" }]
+          length: { "$.entries[4].body.messages": 6, "$.entries[5].body.messages": 8, "$.entries[6].body.messages": 1 }
+          absent: ["$.entries[4].body.compaction", "$.entries[6].body.compaction"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca04-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["sig-ca04-a-${run.id}", "sig-ca04-b-${run.id}", "Off answer ca04 for ${run.id}."] }
+
+  - id: ca-05-no-summary-carries-on
+    name: an automatic on-demand compaction that comes back without a summary is journaled as a failed compaction, shown as a warning naming the summarizer's stop reason, and the run carries on with the history unchanged
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca05 for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca05_a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary a ca05 for ${run.id}.","signature":"sig-ca05-a-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca05-${run.id}" } }, usage: { input_tokens: 155000, output_tokens: 100 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_ca05_none","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ca05 for ${run.id}"}},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":155000,"output_tokens":0}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Uncompacted answer ca05 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ca05 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca05 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "Second question ca05 for ${run.id}"], env: { ZEST_HOME: "${state}/ca05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+          contains: { $.stderr_text: ["automatic compaction", "without a summary", "refusal", "declined ca05 for ${run.id}"] }
+          excludes: { $.stderr_text: "compacted automatically" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[3].body.compaction.type": summarize
+            "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary a ca05 for ${run.id}.", signature: "sig-ca05-a-${run.id}" }]
+            "$.entries[4].body.messages[1].content[0].text": "Second question ca05 for ${run.id}"
+            "$.entries[4].body.messages[3].content[0].type": tool_result
+          length: { "$.entries[4].body.messages": 4 }
+          absent: ["$.entries[4].body.compaction", "$.entries[4].body.context_management"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca05-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"type":"compaction"', '"reason":"compaction_failed"', "declined ca05 for ${run.id}", "Uncompacted answer ca05 for ${run.id}."] }
