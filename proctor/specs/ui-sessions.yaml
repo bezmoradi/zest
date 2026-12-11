@@ -181,14 +181,13 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: uis-03-resume-id
-    name: zest --resume <id> opens the UI on that session with a sanitized summary and its own system prompt, and a different --model is a usage error that changes nothing
+    name: zest --resume <id> opens the UI on that session with a sanitized summary and its own system prompt, and a different --model switches the resumed session to that model from the next request
     steps:
       - id: before
         do: files.read
         with: { root: state, path: sessions/fui-resume.jsonl }
         expect:
           equal: { $.exists: true }
-        save: { sum: $.sha256 }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -196,30 +195,9 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { text: "Resumed the fixture in the UI for ${run.id}." } }
+            - { anthropic: { text: "Switched the fixture for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: start-other-model
-        do: zest.start
-        as: other
-        with: { command: ui-resume-model, args: [fui-resume, "Never sent with another model ${run.id}"] }
-        expect: { equal: { $.started: true } }
-      - id: other-model-refused
-        do: zest.output
-        on: other
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          equal: { $.exited: true, $.exit_code: 2 }
-          contains: { $.stdout_text: [fui-resume, claude-fixture-other-model, "a session's model is fixed"] }
-      - id: unchanged
-        do: files.read
-        with: { root: state, path: sessions/fui-resume.jsonl }
-        expect:
-          equal: { $.exists: true, $.sha256: "${sum}" }
-      - id: nothing-sent
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 0 }
       - id: start
         do: zest.start
         as: zest
@@ -279,6 +257,52 @@ scenarios:
             "$.lines[4]": '\{"seq":4,.*"type":"policy_changed","trigger":"resume",.*'
             "$.lines[5]": '\{"seq":5,.*"type":"user_message",.*"text":"Go on with the fixture ${run.id}".*'
             "$.lines[7]": '\{"seq":7,.*"type":"run_completed".*'
+      - id: start-other-model
+        do: zest.start
+        as: other
+        with: { command: ui-resume-model, args: [fui-resume, "Sent with another model ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: other-model-switched
+        do: zest.output
+        on: other
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: [fui-resume, claude-fixture-other-model] }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+fui-resume(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-fixture-other-model.*◆(?:\x1b\[[0-9;:]*m|[ ])*Switched the fixture for ${run.id}\..*' }
+      - id: other-exit
+        do: zest.stdin
+        on: other
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: other-exited
+        do: zest.output
+        on: other
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: switched-journal
+        do: files.read
+        with: { root: state, path: sessions/fui-resume.jsonl, format: lines }
+        expect:
+          length: { $.lines: 13 }
+          matches:
+            "$.lines[8]": '\{"seq":8,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[9]": '\{"seq":9,.*"type":"model_changed",.*"model":"claude-fixture-other-model".*'
+            "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Sent with another model ${run.id}".*'
+      - id: sent-with-other-model
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.model": claude-fixture-other-model
+            "$.entries[1].body.system[0].text": Fixture system prompt for fui-resume.
+            "$.entries[1].body.messages[2].content[0].text": "Go on with the fixture ${run.id}"
+            "$.entries[1].body.messages[4].content[0].text": "Sent with another model ${run.id}"
+          length: { "$.entries[1].body.messages": 5 }
 
   - id: uis-04-sessions-and-resume
     name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, and /help lists both commands
@@ -848,10 +872,10 @@ scenarios:
           second: { from: $.stdout_text, capture: 'new session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
       - id: first-released
         do: zest.run
-        with: { command: print-resume-model, args: ["${first}", "Never sent with another model ${run.id}"] }
+        with: { command: print-isolate-resume, args: ["${first}", "Never sent with another runner ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "a session's model is fixed" }
+          contains: { $.stderr_text: "a session's runner is fixed" }
           excludes: { $.stderr_text: in use by another Zest process }
       - id: second-prompt
         do: zest.stdin

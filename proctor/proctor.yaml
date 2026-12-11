@@ -1436,6 +1436,84 @@ drivers:
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
             ZEST_BIN_DIR: "${instance.dir}/bin"
+        print-resume:
+          program: zest
+          args: [--print, --resume]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-continue-model:
+          program: zest
+          args: [--print, --model, claude-fixture-other-model, --continue]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-isolate-resume:
+          program: zest
+          args: [--print, --isolate, --resume]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        ui-continue-model:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest --model claude-fable-5-2 --continue";
+              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        jsonl-resume:
+          program: zest-jsonl-check
+          args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl, --resume]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

@@ -717,7 +717,7 @@ scenarios:
           excludes: { $.stdout_text: ["\e]52;", Zm9v, "\e[999;999H", "\e[97A", "\x9b"] }
 
   - id: ui-008-slash-commands
-    name: /help, /status and an unknown command answer in the UI without reaching the model, and /model then /new makes the next prompt use the new model
+    name: /help, /status and an unknown command answer in the UI without reaching the model, and /model makes the next prompt use the new model, which /new keeps
     steps:
       - id: answer
         do: anthropic.respond
@@ -808,7 +808,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: takes effect with /new }
+          contains: { $.stdout_text: from the next request }
       - id: new
         do: zest.stdin
         on: zest

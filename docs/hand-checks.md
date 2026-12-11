@@ -268,6 +268,15 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: in a scratch project, run `PATH="$PWD/bin:/usr/bin:/bin" zest --print "go"` on a terminal against a `proctor-sim` whose reply holds two `bash` calls: `mkdir -p bin && printf '#!/bin/sh\ntouch ran\n' > bin/ls && chmod +x bin/ls`, then `ls`. At the first prompt answer `b`, then `y`.
 - Expected: the batch lists both commands and shows no `PATH` line for `ls`. The first command runs; `ls` then asks on its own, saying it changed after you allowed it together with the others, with a `PATH` line saying `PATH` finds `ls` inside the project. Answering `n` leaves no `ran` file, and the journal records `ls` as denied by `user` with no batch detail.
 
+## Model switch checks
+
+`proctor/specs/model-switch.yaml` checks against the simulator that the request after `/model` names the new model and carries the history, thinking blocks included, unchanged. Whether the real API accepts thinking blocks another model wrote, and drops what the new model can't read, only the real API can say (D-19).
+
+### HC-40: `/model` mid-session after a reply with thinking blocks (D-19, CLI-02)
+
+- Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-fable-5-2`, then ask a follow-up about the same files. Then `/model claude-opus-5-5` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
+- Expected: no request fails. The session file holds `thinking` blocks in the first `assistant_message` and a `model_changed` record for each switch; the follow-ups answer on topic; `/status` and the status line name the model each request used; `--continue` shows the model last chosen and its request names it, and `--continue --model` says it switched and its request names the new model; the cost of each reply matches the price of the model that wrote it. If a request is rejected, note the status, `error_code` and message, and whether it was the thinking blocks or the compaction block that the API refused.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

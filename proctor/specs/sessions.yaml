@@ -299,7 +299,7 @@ scenarios:
           length: { "$.entries[0].body.messages": 3, "$.entries[0].body.tools": 1 }
 
   - id: s01-resume-other-model
-    name: resuming a session with --model set to another model is a usage error that sends nothing and leaves the journal as it was
+    name: resuming a session with --model set to another model switches the session to it from the next request, says so on stderr and records the switch
     steps:
       - id: answer
         do: anthropic.respond
@@ -307,31 +307,40 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "Never asked for ${run.id}." } }
+            - { anthropic: { text: "Started on the default model for ${run.id}." } }
+            - { anthropic: { text: "Answered by another model for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: before
-        do: files.read
-        with: { root: state, path: sessions/f31-v1.jsonl }
+      - id: first
+        do: zest.run
+        with: { command: jsonl, args: ["Start on the default model ${run.id}"] }
         expect:
-          equal: { $.exists: true }
-        save: { sum: $.sha256 }
+          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-5 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
       - id: run
         do: zest.run
-        with: { command: print-resume-model, args: [f31-v1, "Another model ${run.id}"] }
+        with: { command: print-resume-model, args: ["${sid}", "Another model ${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Answered by another model for ${run.id}.\n" }
           contains: { $.stderr_text: [claude-fixture-other-model, claude-opus-5-5] }
-      - id: unchanged
+      - id: journal
         do: files.read
-        with: { root: state, path: sessions/f31-v1.jsonl }
+        with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
-          equal: { $.exists: true, $.sha256: "${sum}" }
-      - id: nothing-sent
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\{[^\n]*"type":"model_changed"[^\n]*"model":"claude-fixture-other-model"[^\n]*\}\n[^\n]*"type":"user_message"[^\n]*"text":"Another model ${run.id}".*' }
+      - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 0 }
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[1].body.model": claude-fixture-other-model
+            "$.entries[1].body.messages[0].content[0].text": "Start on the default model ${run.id}"
+            "$.entries[1].body.messages[2].content[0].text": "Another model ${run.id}"
+          length: { "$.entries[1].body.messages": 3 }
 
   - id: s06-sessions-list-and-rm
     name: sessions list shows the ID, root, model and the first prompt's first line sanitized, and sessions rm deletes the journal
