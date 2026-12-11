@@ -18,7 +18,7 @@ package = "The package pattern, such as ./internal/... or ./cmd/zest"
 
 | Key | Default | Accepted values |
 |---|---|---|
-| `name` | none: required | 1 to 64 lowercase letters, digits, underscores and hyphens, starting with a letter. It can't be `bash`, `edit` or `skill`, the names of Zest's own tools, and it can't hold a double underscore (`__`), which Zest keeps for MCP tools, named `<server>__<tool>`. Each tool's name must differ from the others' |
+| `name` | none: required | 1 to 64 lowercase letters, digits, underscores and hyphens, starting with a letter. It can't be `bash`, `edit`, `read` or `skill`, the names of Zest's own tools, and it can't hold a double underscore (`__`), which Zest keeps for MCP tools, named `<server>__<tool>`. Each tool's name must differ from the others' |
 | `description` | none: required | What the tool does and when to use it, for Claude. Not empty |
 | `command` | none: required | The program and its arguments as an array of strings. An argument that is exactly `{name}` is replaced by the value of the input `name`; the program itself can't be an input, and an input can't be part of a longer argument, such as `"--pkg={package}"`. A command given as one string is refused: Zest never runs a command tool through a shell |
 | `inputs` | none | A table of input names (1 to 64 lowercase letters, digits and underscores, starting with a letter) and their descriptions. Every input is a required string, and every input must be used in `command` |

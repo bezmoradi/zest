@@ -8,7 +8,7 @@ import (
 
 var (
 	toolName      = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
-	reservedTools = []string{"bash", "edit", "skill"}
+	reservedTools = []string{"bash", "edit", "read", "skill"}
 )
 
 type ToolArg struct {

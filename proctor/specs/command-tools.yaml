@@ -245,6 +245,20 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["tools entry 1:", "\"bash\"", "Zest's own"] }
+      - id: config-read
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-read/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"read\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-read
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-read/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-read
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-read" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "\"read\"", "Zest's own"] }
       - id: config-mcp
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-mcp/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"files__read\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
