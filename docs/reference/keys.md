@@ -4,7 +4,7 @@ Zest needs an Anthropic API key. It reads it from one of two places (KEY-01, D-3
 
 | Source | Where | Notes |
 |---|---|---|
-| `file` | `api-key` in Zest's config folder (`$ZEST_HOME/api-key` when `ZEST_HOME` is set) | Plain text, one line. `zest key set` writes it. |
+| `file` | `api-key` in Zest's config folder (`$ZEST_HOME/api-key` when `ZEST_HOME` is set) | Plain text, one line. `zest key set` and `zest setup` write it. |
 | `env` | The `ANTHROPIC_API_KEY` environment variable | Zest says once per state folder that it is using the variable. |
 
 When no source is configured, Zest uses the key file if it exists, else the variable. A key file that exists but can't be used stops Zest with an error; Zest never falls back to the variable past a key file it refused, so a broken or public key file is always noticed.
@@ -21,7 +21,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 
 - `key_source` is `"file"` or `"env"`. When it is set, Zest uses only that source: with `"file"` and no key file, Zest stops with exit code 2 even if the variable is set, and with `"env"` it ignores the key file. Unset (the default), Zest uses the key file if it exists, else the variable, as above.
 - `api_key_env` names the variable the `env` source reads. Default: `ANTHROPIC_API_KEY`. It must be a variable name: letters, digits and underscores, not starting with a digit.
-- `zest key set` and `zest key rm` work only on the key file, so with `key_source = "env"` they say the source can't store a key.
+- `zest key set`, `zest setup` and `zest key rm` work only on the key file, so with `key_source = "env"` they say the source can't store a key, and plain `zest` never offers to run setup.
 - `zest key status` and `zest config show` say which source is in use; neither prints the key.
 
 ## The key file is plain text

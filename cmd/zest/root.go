@@ -101,8 +101,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	addEvalOffFlag(flags, &opts.evalOff)
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))
+	sources := func() configs.Sources { return configSources(opts.config) }
 	root.AddCommand(newKeyCommand(stdout, exitCode, load))
-	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate))
+	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate, sources))
+	root.AddCommand(newSetupCommand(exitCode, load, sources))
 	return root
 }
 

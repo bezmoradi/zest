@@ -43,6 +43,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	cfg, code, err := offerSetup(ctx, opts.config, cfg)
+	if err != nil {
+		return code, err
+	}
 	themes := newThemeFiles(cfg.Paths)
 	theme, err := loadTheme(themes, cfg.Theme)
 	if err != nil {
@@ -144,6 +148,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Theme:     theme,
 		Themes:    themes,
 		Reload:    reload.reload,
+		SaveModel: reload.saveModel,
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()

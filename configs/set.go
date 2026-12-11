@@ -1,0 +1,377 @@
+package configs
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/pelletier/go-toml/v2/unstable"
+)
+
+type valueKind int
+
+const (
+	kindText valueKind = iota
+	kindWhole
+	kindDollars
+	kindBool
+)
+
+var valueKinds = map[string]valueKind{
+	"model.max_output_tokens":   kindWhole,
+	"agent.max_turns":           kindWhole,
+	"agent.max_tool_calls":      kindWhole,
+	"agent.max_run_cost_usd":    kindDollars,
+	"shell.timeout_seconds":     kindWhole,
+	"shell.max_output_bytes":    kindWhole,
+	"context.compact_at_tokens": kindWhole,
+	"sessions.retention_days":   kindWhole,
+	"updates.check":             kindBool,
+}
+
+const (
+	schemaKey = "schema_version"
+	allowKey  = "permissions.allow"
+)
+
+type KeyError struct{ Problem string }
+
+func (e *KeyError) Error() string { return e.Problem }
+
+type ValueError struct{ Problem string }
+
+func (e *ValueError) Error() string { return e.Problem }
+
+type EditError struct {
+	Path    string
+	Problem string
+}
+
+func (e *EditError) Error() string {
+	return fmt.Sprintf("%s in %s, which zest can't change safely; edit it by hand", e.Problem, e.Path)
+}
+
+type Change struct {
+	Path    string
+	Literal string
+}
+
+func SettableKeys(src Sources) []string {
+	names := []string{DefaultProvider}
+	for _, name := range sortedKeys(src.Providers) {
+		if name != DefaultProvider {
+			names = append(names, name)
+		}
+	}
+	var keys []string
+	for _, name := range names {
+		for _, s := range (Config{Provider: name}).Settings() {
+			if s.Key != allowKey && !slices.Contains(keys, s.Key) {
+				keys = append(keys, s.Key)
+			}
+		}
+	}
+	return keys
+}
+
+func SetValue(src Sources, key, value string) (Change, error) {
+	if err := checkKey(src, key); err != nil {
+		return Change{}, err
+	}
+	literal, want, err := parseValue(key, value)
+	if err != nil {
+		return Change{}, err
+	}
+	return edit(src, key, &literal, want)
+}
+
+func UnsetValue(src Sources, key string) (Change, error) {
+	if err := checkKey(src, key); err != nil {
+		return Change{}, err
+	}
+	return edit(src, key, nil, nil)
+}
+
+func checkKey(src Sources, key string) error {
+	switch key {
+	case schemaKey:
+		return &KeyError{Problem: "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it"}
+	case allowKey:
+		return &KeyError{Problem: "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand"}
+	}
+	keys := SettableKeys(src)
+	if slices.Contains(keys, key) {
+		return nil
+	}
+	for _, k := range append([]string{schemaKey, allowKey}, keys...) {
+		if strings.EqualFold(k, key) {
+			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
+		}
+	}
+	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config set takes %s", key, plainList(keys))}
+}
+
+func parseValue(key, value string) (string, any, error) {
+	refuse := func(what string) error {
+		return &ValueError{Problem: fmt.Sprintf("%s takes %s, got %q; nothing was written", key, what, value)}
+	}
+	switch valueKinds[key] {
+	case kindWhole:
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return "", nil, refuse("a whole number")
+		}
+		return strconv.FormatInt(n, 10), n, nil
+	case kindDollars:
+		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
+			return strconv.FormatInt(n, 10), n, nil
+		}
+		f, err := strconv.ParseFloat(value, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return "", nil, refuse("a number of dollars")
+		}
+		literal := strconv.FormatFloat(f, 'f', -1, 64)
+		if !strings.Contains(literal, ".") {
+			literal += ".0"
+		}
+		return literal, f, nil
+	case kindBool:
+		if value != "true" && value != "false" {
+			return "", nil, refuse("true or false")
+		}
+		return value, value == "true", nil
+	}
+	if !utf8.ValidString(value) {
+		return "", nil, refuse("UTF-8 text")
+	}
+	return Quote(value), value, nil
+}
+
+func edit(src Sources, key string, literal *string, want any) (Change, error) {
+	paths, err := Locate(src)
+	if err != nil {
+		return Change{}, err
+	}
+	path := paths.UserConfig()
+	change := Change{Path: path}
+	if literal != nil {
+		change.Literal = *literal
+	}
+	target, err := resolveTarget(path)
+	if err != nil {
+		return Change{}, err
+	}
+	unlock, err := lockFile(target)
+	if err != nil {
+		return Change{}, err
+	}
+	defer unlock()
+	mode, data, err := currentFile(target)
+	if err != nil {
+		return Change{}, err
+	}
+	if data == nil && literal == nil {
+		return change, nil
+	}
+	parts := strings.Split(key, ".")
+	updated, err := candidate(path, data, parts, literal)
+	if err != nil {
+		return Change{}, err
+	}
+	if err := holds(src, paths, path, updated, parts, want); err != nil {
+		return Change{}, fmt.Errorf("%w; nothing was written", err)
+	}
+	if bytes.Equal(updated, data) {
+		return change, nil
+	}
+	if err := writeAtomic(target, updated, mode); err != nil {
+		return Change{}, err
+	}
+	written, err := readUserFile(path)
+	if err != nil {
+		return Change{}, fmt.Errorf("reading %s again: %w", path, err)
+	}
+	if err := holds(src, paths, path, written, parts, want); err != nil {
+		return Change{}, fmt.Errorf("%s changed after it was written: %w", path, err)
+	}
+	return change, nil
+}
+
+func candidate(path string, data []byte, parts []string, literal *string) ([]byte, error) {
+	if data == nil {
+		return newFileWith(nil, parts, *literal), nil
+	}
+	doc, err := decodeDoc(path, data)
+	if err != nil {
+		return nil, err
+	}
+	if len(doc) == 0 && literal != nil {
+		return newFileWith(data, parts, *literal), nil
+	}
+	updated, err := editValue(data, parts, literal)
+	if ee, ok := errors.AsType[*EditError](err); ok {
+		ee.Path = path
+	}
+	return updated, err
+}
+
+func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any) error {
+	user, err := DecodeUser(path, data)
+	if err != nil {
+		return err
+	}
+	user.Found = true
+	if _, err := settle(src, paths, user); err != nil {
+		return err
+	}
+	doc, err := decodeDoc(path, data)
+	if err != nil {
+		return err
+	}
+	got, ok := lookup(doc, parts)
+	if want == nil && !ok {
+		return nil
+	}
+	if want == nil || !ok || got != want {
+		return fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
+	}
+	return nil
+}
+
+func lookup(doc map[string]any, parts []string) (any, bool) {
+	var node any = doc
+	for _, p := range parts {
+		table, ok := node.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if node, ok = table[p]; !ok {
+			return nil, false
+		}
+	}
+	return node, true
+}
+
+func newFileWith(data []byte, parts []string, literal string) []byte {
+	block := fmt.Sprintf("schema_version = %d\n\n[%s]\n%s = %s\n", UserSchemaVersion, strings.Join(parts[:len(parts)-1], "."), parts[len(parts)-1], literal)
+	return appendBlock(data, []byte(block))
+}
+
+type valueSite struct {
+	found      bool
+	valueStart int
+	valueEnd   int
+	lineStart  int
+	lineEnd    int
+	hasTable   bool
+	tableEnd   int
+}
+
+func editValue(data []byte, parts []string, literal *string) ([]byte, error) {
+	table := parts[:len(parts)-1]
+	site, err := locateValue(data, parts)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	switch {
+	case site.found && literal == nil:
+		b.Write(data[:site.lineStart])
+		b.Write(data[site.lineEnd:])
+	case site.found:
+		b.Write(data[:site.valueStart])
+		b.WriteString(*literal)
+		b.Write(data[site.valueEnd:])
+	case literal == nil:
+		return data, nil
+	case site.hasTable:
+		b.Write(data[:site.tableEnd])
+		if site.tableEnd > 0 && data[site.tableEnd-1] != '\n' {
+			b.WriteByte('\n')
+		}
+		fmt.Fprintf(&b, "%s = %s\n", parts[len(parts)-1], *literal)
+		b.Write(data[site.tableEnd:])
+	default:
+		return appendBlock(data, fmt.Appendf(nil, "\n[%s]\n%s = %s\n", strings.Join(table, "."), parts[len(parts)-1], *literal)), nil
+	}
+	return b.Bytes(), nil
+}
+
+func locateValue(data []byte, parts []string) (valueSite, error) {
+	var site valueSite
+	key := strings.Join(parts, ".")
+	table := parts[:len(parts)-1]
+	header := "[" + strings.Join(table, ".") + "]"
+	p := unstable.Parser{}
+	p.Reset(data)
+	var current []string
+	for p.NextExpression() {
+		expr := p.Expression()
+		switch expr.Kind {
+		case unstable.Table:
+			current = keyParts(expr.Key())
+			if slices.Equal(current, table) {
+				site.hasTable = true
+				site.tableEnd = lineEnd(data, keyEnd(expr.Key()))
+			}
+		case unstable.ArrayTable:
+			current = append(keyParts(expr.Key()), "[]")
+		case unstable.KeyValue:
+			own := keyParts(expr.Key())
+			full := append(slices.Clone(current), own...)
+			end := int(expr.Raw.Offset + expr.Raw.Length)
+			switch {
+			case slices.Equal(full, parts):
+				if len(own) > 1 {
+					return site, &EditError{Problem: key + " is written as a dotted key"}
+				}
+				value := expr.Value()
+				switch value.Kind {
+				case unstable.String, unstable.Integer, unstable.Float, unstable.Bool:
+				default:
+					return site, &EditError{Problem: key + " doesn't hold a single value"}
+				}
+				site.found = true
+				site.valueStart = int(value.Raw.Offset)
+				site.valueEnd = site.valueStart + int(value.Raw.Length)
+				site.lineStart = bytes.LastIndexByte(data[:expr.Raw.Offset], '\n') + 1
+				site.lineEnd = lineEnd(data, end)
+			case len(full) < len(parts) && slices.Equal(full, parts[:len(full)]):
+				if expr.Value().Kind == unstable.InlineTable {
+					return site, &EditError{Problem: key + " is inside an inline table"}
+				}
+				return site, &EditError{Problem: strings.Join(full, ".") + " isn't a table"}
+			case len(current) < len(table) && len(full) > len(table) && slices.Equal(full[:len(table)], table):
+				return site, &EditError{Problem: "the " + header + " table is written with dotted keys"}
+			}
+			if slices.Equal(current, table) {
+				site.tableEnd = lineEnd(data, end)
+			}
+		}
+	}
+	if err := p.Error(); err != nil {
+		return site, err
+	}
+	return site, nil
+}
+
+func keyEnd(it unstable.Iterator) int {
+	end := 0
+	for it.Next() {
+		n := it.Node()
+		end = int(n.Raw.Offset + n.Raw.Length)
+	}
+	return end
+}
+
+func lineEnd(data []byte, from int) int {
+	if i := bytes.IndexByte(data[from:], '\n'); i >= 0 {
+		return from + i + 1
+	}
+	return len(data)
+}

@@ -121,7 +121,7 @@ func lockFile(target string) (func(), error) {
 		}
 		if time.Now().After(deadline) {
 			_ = f.Close()
-			return nil, fmt.Errorf("%s is locked by another process, probably another Zest adding an allowlist entry, and was still locked after %s (lock file %s)", target, lockWait, name)
+			return nil, fmt.Errorf("%s is locked by another process, probably another Zest writing to it, and was still locked after %s (lock file %s)", target, lockWait, name)
 		}
 		time.Sleep(lockPoll)
 	}

@@ -116,11 +116,15 @@ func Load(src Sources) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	cfg := Defaults(paths)
 	user, err := loadUserFile(paths.UserConfig(), src.File != "")
 	if err != nil {
 		return Config{}, err
 	}
+	return settle(src, paths, user)
+}
+
+func settle(src Sources, paths Paths, user User) (Config, error) {
+	cfg := Defaults(paths)
 	cfg.User = user
 	cfg.apply(user)
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {

@@ -4,6 +4,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest setup` asks, one question at a time, for the API key, the default model (Claude Opus 5.5, Sonnet 5.5 or Haiku 5.5, with their prices), the spending limit per run and the effort level, and writes each answer you change. Plain `zest` on a terminal with no API key offers to run it instead of only failing.
+- `zest config set <key> <value>` sets one key in the config file, with the same checks as loading, keeping every other byte of the file, comments included.
+- `/model save` in the session makes the session's current model the default for new sessions, by writing it as `model.id`.
 - Replies from Claude Sonnet 5.5 and Claude Haiku 5.5 are now counted at their own list prices, Haiku's higher prices for prompts over 100,000 tokens included, instead of at the highest price Zest knows, which made runs on them reach `agent.max_run_cost_usd` too early.
 
 ## 0.1.0 (2026-12-11)

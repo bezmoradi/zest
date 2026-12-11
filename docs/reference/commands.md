@@ -4,7 +4,9 @@ Every command, flag and slash command in Zest, as `zest --help`, each subcommand
 
 ```text
 zest [flags] [prompt]       open the interactive session, or run once with --print
+zest setup                  set up the API key, model, spending limit and effort
 zest config show|path|check show, locate or check the config file
+zest config set <key> <value>  set one key in the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
 zest version                print Zest's version
@@ -17,7 +19,7 @@ zest help [command]         print help for a command; --help or -h works on ever
 zest [flags] [prompt]
 ```
 
-Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
+Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first asks `No API key is set up yet. Run setup now? [Y/n]`: Enter or `y` runs [`zest setup`](#zest-setup) and then opens the session, and `n` exits with code 2 and the no-key error, as before. It never asks once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
 
 | Flag | What it does |
 |---|---|
@@ -43,8 +45,24 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest config show` | Print the effective config, every key with its value after defaults, the file and the environment, and which key source is in use. It never prints the key. |
 | `zest config path` | Print the config file and the folders Zest uses: config folder, key file, themes, state folder, sessions and logs. Works even when the config file is missing or invalid. |
 | `zest config check` | Check the config file, and print a `warning:` line for each allowlist entry that can run code the project controls. Exits 0 for a valid file or no file, 2 for an invalid one. |
+| `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, or nothing is written and it exits 2 with the problem. It refuses `schema_version` and `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add ([details](config.md#changing-the-file-with-zest-config-set)). |
 
 `zest config` alone prints its help.
+
+## `zest setup`
+
+```text
+zest setup
+```
+
+Asks four questions on the terminal and writes each answer you change, as `zest config set` and `zest key set` would. Enter keeps what is set now.
+
+1. **API key.** When a key is available, it says where it comes from and asks `Replace it? [y/N]`. With no key, or `y`, it reads one hidden and stores it in the key file, as `zest key set` does. When `key_source` is `env`, it leaves the key to you.
+2. **Default model** (`model.id`): Claude Opus 5.5 (the most capable), Sonnet 5.5 (balanced) or Haiku 5.5 (the fastest and cheapest), each with its price per million input and output tokens.
+3. **Spending limit per run** (`agent.max_run_cost_usd`), in US dollars; `0` means no limit. An answer the config file wouldn't accept is refused with the reason, and asked again.
+4. **Effort level** (`provider.anthropic.effort`): `low`, `medium`, `high`, or `default`, which removes the key's line, a comment on that line included, so the model's own default applies.
+
+It ends with what it set and where. It needs a terminal and exits 2 without one. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
 ## `zest key`
 
@@ -82,6 +100,7 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/sessions` | List this folder's saved sessions, newest first. |
 | `/resume <id>` | Switch to a saved session. |
 | `/model` | Show the session's model, and the one a reloaded `model.id` waits to use at `/new`, if any. |
+| `/model save` | Write the session's current model as `model.id` in the config file in use, so new sessions start with it; the current session already uses it. `save` is reserved here, so it can't be a model ID. A file it can't change safely is reported in one line and the session goes on. |
 | `/model <id>` | Switch the model from the next request, in the same session. The conversation so far, thinking blocks included, is sent to the new model unchanged; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it (`--model` when resuming switches it the same way), and each reply is priced at the model that wrote it. Refused while a run is active. An ID the API doesn't know fails the next request, as any bad model does; `/model` with a known ID then carries on. |
 | `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. Tokens and cost, here and in the status line, cover the whole session: a resumed session starts from what its journal recorded, compactions included. The run cost limit (`agent.max_run_cost_usd`) still counts only the current run. |
 | `/compact` | Summarize the conversation so far to free context. |

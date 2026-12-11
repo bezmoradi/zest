@@ -1,0 +1,298 @@
+scenarios:
+  - id: cs-01-set-keeps-every-other-byte
+    name: zest config set replaces a value in place, adds a missing key at the end of its table and a missing table at the end of the file, keeps every other byte and the file's mode, and the file still loads
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs01-${run.id}/config.toml", "# Zest config for cs01-${run.id}\nschema_version = 1\n\n[model]\n# the model to use\nid = \"claude-old-cs01\"   # trailing note\nmax_output_tokens = 2000\n\n[agent]\nmax_turns = 9 # keep\n\n[permissions]\nallow = [\n  [\"ls\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.mode: "0644" }, contains: { $.text: "cs01-${run.id}" } }
+      - id: set-model
+        do: zest.run
+        with: { command: config-set, args: [model.id, claude-haiku-5-5], env: { ZEST_HOME: "${state}/cfg/cs01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set model.id = \"claude-haiku-5-5\" in ${state}/cfg/cs01-${run.id}/config.toml.\n" }
+      - id: set-cost
+        do: zest.run
+        with: { command: config-set, args: [agent.max_run_cost_usd, "2.5"], env: { ZEST_HOME: "${state}/cfg/cs01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set agent.max_run_cost_usd = 2.5 in ${state}/cfg/cs01-${run.id}/config.toml.\n" }
+      - id: set-check
+        do: zest.run
+        with: { command: config-set, args: [updates.check, "false"], env: { ZEST_HOME: "${state}/cfg/cs01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set updates.check = false in ${state}/cfg/cs01-${run.id}/config.toml.\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/cs01-${run.id}/config.toml" }
+        expect:
+          equal:
+            $.mode: "0644"
+            $.text: "# Zest config for cs01-${run.id}\nschema_version = 1\n\n[model]\n# the model to use\nid = \"claude-haiku-5-5\"   # trailing note\nmax_output_tokens = 2000\n\n[agent]\nmax_turns = 9 # keep\nmax_run_cost_usd = 2.5\n\n[permissions]\nallow = [\n  [\"ls\"],\n]\n\n[updates]\ncheck = false\n"
+      - id: no-leftovers
+        do: files.tree
+        with: { root: state, path: "cfg/cs01-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 2, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "/cfg/cs01-${run.id}/config.toml\n"
+              - "model.id = \"claude-haiku-5-5\"\n"
+              - "model.max_output_tokens = 2000\n"
+              - "agent.max_turns = 9\n"
+              - "agent.max_run_cost_usd = 2.5\n"
+              - "updates.check = false\n"
+
+  - id: cs-02-set-creates-the-file
+    name: zest config set with no config file creates one holding schema_version = 1 and the key's table, with mode 0600, writes a provider key in its own table, and quotes a string so it reads back unchanged
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: none
+        do: files.read
+        with: { root: state, path: "cfg/cs02-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: set-retention
+        do: zest.run
+        with: { command: config-set, args: [sessions.retention_days, "30"], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set sessions.retention_days = 30 in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+      - id: set-effort
+        do: zest.run
+        with: { command: config-set, args: [provider.anthropic.effort, high], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set provider.anthropic.effort = \"high\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+      - id: set-shell
+        do: zest.run
+        with: { command: config-set, args: [shell.executable, "/opt/cs02 \"bash\" \\ ${run.id}"], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set shell.executable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/cs02-${run.id}/config.toml" }
+        expect:
+          equal:
+            $.mode: "0600"
+            $.text: "schema_version = 1\n\n[sessions]\nretention_days = 30\n\n[provider.anthropic]\neffort = \"high\"\n\n[shell]\nexecutable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "/cfg/cs02-${run.id}/config.toml\n"
+              - "sessions.retention_days = 30\n"
+              - "provider.anthropic.effort = \"high\"\n"
+              - "shell.executable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
+
+  - id: cs-06-set-config-flag
+    name: zest config set --config writes the file --config names and leaves config.toml in the config folder alone
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs06-${run.id}/other.toml", "schema_version = 1\n\n[model]\nid = \"claude-cs06-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-written
+        do: files.read
+        with: { root: state, path: "cfg/cs06-${run.id}/other.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-cs06-${run.id}" } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: ["--config=${state}/cfg/cs06-${run.id}/other.toml", context.compaction, "off"], env: { ZEST_HOME: "${state}/cfg/cs06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set context.compaction = \"off\" in ${state}/cfg/cs06-${run.id}/other.toml.\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/cs06-${run.id}/other.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-cs06-${run.id}\"\n\n[context]\ncompaction = \"off\"\n" }
+      - id: default-untouched
+        do: files.read
+        with: { root: state, path: "cfg/cs06-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: cs-07-set-waits-for-the-lock
+    name: zest config set waits while another process holds the config file's lock, then reads the file again, so the other writer's change and the new value are both kept
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs07-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-cs07-${run.id}\"\n\n[permissions]\nallow = [\n  [\"ls\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-cs07-${run.id}" } }
+      - id: hold
+        do: zest.start
+        as: writer
+        with: { command: sd-lock-writer, args: ["zest-home/cfg/cs07-${run.id}/config.toml", "[\"pwd\", \"cs07-${run.id}\"]", "zest-home/cfg/cs07-${run.id}/release"] }
+        expect: { equal: { $.started: true } }
+      - id: held
+        do: zest.output
+        on: writer
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "lock held" }
+      - id: set
+        do: zest.start
+        as: setter
+        with: { command: config-set, args: [model.id, claude-haiku-5-5], env: { ZEST_HOME: "${state}/cfg/cs07-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: waiting
+        do: zest.output
+        on: setter
+        wait: 1500ms
+        expect:
+          equal: { $.exited: false, $.stdout_text: "" }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs07-${run.id}/release", "go"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: zest.output
+        on: writer
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "written" }
+      - id: set-done
+        do: zest.output
+        on: setter
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "Set model.id = \"claude-haiku-5-5\" in ${state}/cfg/cs07-${run.id}/config.toml.\n" }
+      - id: both
+        do: files.read
+        with: { root: state, path: "cfg/cs07-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-haiku-5-5\"\n\n[permissions]\nallow = [\n  [\"ls\"],\n  [\"pwd\", \"cs07-${run.id}\"],\n]\n" }
+
+tables:
+  - id: cs-03-set-refuses-invalid-values
+    name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs03-${run.id}-${row.key}/config.toml", "schema_version = 1\n\n# kept for cs03-${run.id}\n[agent]\nmax_turns = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs03-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "cs03-${run.id}" } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: ["${row.name}", "${row.value}"], env: { ZEST_HOME: "${state}/cfg/cs03-${run.id}-${row.key}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${row.says}", "nothing was written"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/cs03-${run.id}-${row.key}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n# kept for cs03-${run.id}\n[agent]\nmax_turns = 3\n" }
+    columns: [case, key, name, value, says]
+    rows:
+      - [cs-03-turns-zero, turns-zero, agent.max_turns, "0", "agent.max_turns must be a whole number of model replies from 1 to 10000, got 0"]
+      - [cs-03-turns-word, turns-word, agent.max_turns, many, "agent.max_turns takes a whole number, got \"many\""]
+      - [cs-03-cost-word, cost-word, agent.max_run_cost_usd, lots, "agent.max_run_cost_usd takes a number of dollars, got \"lots\""]
+      - [cs-03-cost-huge, cost-huge, agent.max_run_cost_usd, "20000", "agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000, got 20000"]
+      - [cs-03-check-yes, check-yes, updates.check, "yes", "updates.check takes true or false, got \"yes\""]
+      - [cs-03-model-spaced, model-spaced, model.id, "claude opus", "model.id must have no spaces or control characters"]
+      - [cs-03-runner, runner, shell.runner, vm, "shell.runner must be \"local\" or \"container\", got \"vm\""]
+      - [cs-03-key-source, key-source, provider.anthropic.key_source, keychain, "provider.anthropic.key_source must be one of"]
+      - [cs-03-base-url, base-url, provider.anthropic.base_url, "http://example.com", "provider.anthropic.base_url is not usable"]
+      - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
+
+  - id: cs-04-set-refuses-unknown-keys
+    name: zest config set refuses an unknown key with exit 2 naming the keys it takes, hints at the right case, refuses schema_version and permissions.allow saying why, and creates no file
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: ["${row.name}", "cs04-${run.id}"], env: { ZEST_HOME: "${state}/cfg/cs04-${run.id}-${row.key}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "${row.says}" }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "cfg/cs04-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, name, says]
+    rows:
+      - [cs-04-case, case, Model.Id, "unknown key \"Model.Id\"; keys are case-sensitive: did you mean \"model.id\"?"]
+      - [cs-04-unknown, unknown, model.name, "unknown key \"model.name\"; zest config set takes model.id, model.max_output_tokens, provider.name, provider.anthropic.api_key_env, provider.anthropic.key_source, provider.anthropic.base_url, provider.anthropic.effort, agent.max_turns"]
+      - [cs-04-table, table, agent, "unknown key \"agent\"; zest config set takes "]
+      - [cs-04-provider-case, provider-case, provider.anthropic.Effort, "did you mean \"provider.anthropic.effort\"?"]
+      - [cs-04-provider-other, provider-other, provider.other.effort, "unknown key \"provider.other.effort\""]
+      - [cs-04-schema, schema, schema_version, "schema_version is the config file's format version, which Zest writes itself"]
+      - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session"]
+
+  - id: cs-05-set-refuses-what-it-cant-edit-safely
+    name: zest config set refuses, with exit 2 and a message to edit the file by hand, a key written as a dotted key or inside an inline table, and a table defined by dotted keys, and leaves the file as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs05-${run.id}-${row.key}/config.toml", "${row.toml}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs05-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: ["${row.name}", "${row.value}"], env: { ZEST_HOME: "${state}/cfg/cs05-${run.id}-${row.key}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${row.says}", "edit it by hand", "cs05-${run.id}-${row.key}/config.toml"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/cs05-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.text: "${row.toml}" } }
+    columns: [case, key, name, value, says, toml]
+    rows:
+      - [cs-05-dotted, dotted, model.id, claude-haiku-5-5, "model.id is written as a dotted key", "schema_version = 1\nmodel.id = \"claude-dotted-cs05\"\n"]
+      - [cs-05-inline, inline, agent.max_turns, "6", "agent.max_turns is inside an inline table", "schema_version = 1\nagent = { max_turns = 5 }\n"]
+      - [cs-05-provider-dotted, provider-dotted, provider.anthropic.effort, high, "provider.anthropic.effort is written as a dotted key", "schema_version = 1\n\n[provider]\nanthropic.effort = \"low\"\n"]
+      - [cs-05-table-dotted, table-dotted, model.id, claude-haiku-5-5, "the [model] table is written with dotted keys", "schema_version = 1\nmodel.max_output_tokens = 100\n"]

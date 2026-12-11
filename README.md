@@ -39,10 +39,10 @@ The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`
 
 ## Quick start
 
-Store your Anthropic API key once; `zest key set` reads it from the terminal without echo. Instead, you can set `ANTHROPIC_API_KEY`.
+Set Zest up once: `zest setup` asks for your Anthropic API key, reading it without echo, then the default model, the spending limit per run and the effort level. Enter keeps the default. Plain `zest` offers to run it when no key is set up yet. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`.
 
 ```sh
-zest key set
+zest setup
 ```
 
 Zest has no undo, so commit or stash your work first. Then start Zest in your project folder:

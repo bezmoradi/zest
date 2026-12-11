@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -37,12 +38,12 @@ func keySourceNames() []string {
 	return []string{file.New("").Source(), env.New("").Source()}
 }
 
-func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator) *cobra.Command {
+func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Show, locate or check the config file",
+		Short: "Show, locate, check or change the config file",
 		Long:  "Zest reads one config file: config.toml in its config folder, or the file --config names. It never reads config from the project.",
-		Args:  noKeyArgs("zest config takes show, path or check"),
+		Args:  noKeyArgs("zest config takes show, path, check or set"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -71,7 +72,47 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
 		},
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "set <key> <value>",
+		Short: "Set one key in the config file",
+		Long:  "zest config set sets one key that zest config show lists and that holds one value, such as model.id or agent.max_run_cost_usd. The new file must pass the same checks as loading, or nothing is written. Put -- before a value that starts with -.",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 2 {
+				return usageError{"zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"}
+			}
+			return nil
+		},
+		RunE: func(_ *cobra.Command, args []string) error {
+			return setConfig(stdout, exitCode, sources(), args[0], args[1])
+		},
+	})
 	return cmd
+}
+
+func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+	sanitizer := newSanitizer()
+	if _, err := configs.Locate(src); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	change, err := configs.SetValue(src, key, value)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	_, err = fmt.Fprintf(stdout, "Set %s = %s in %s.\n", key, sanitizer.Reveal(change.Literal), sanitizer.Reveal(change.Path))
+	return err
+}
+
+func configWriteExit(err error) int {
+	_, isKey := errors.AsType[*configs.KeyError](err)
+	_, isValue := errors.AsType[*configs.ValueError](err)
+	_, isEdit := errors.AsType[*configs.EditError](err)
+	_, isConfig := errors.AsType[*configs.UserConfigError](err)
+	if isKey || isValue || isEdit || isConfig {
+		return agentdomain.ExitUsage
+	}
+	return agentdomain.ExitError
 }
 
 func loaded(exitCode *int, load configLoader) (configs.Config, error) {

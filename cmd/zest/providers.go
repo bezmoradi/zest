@@ -25,10 +25,26 @@ type providerWiring struct {
 	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error)
 	keyEnv  string
 	baseURL string
+	models  func() []modelChoice
+}
+
+type modelChoice struct {
+	id       string
+	name     string
+	strength string
+	price    string
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL},
+	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels},
+}
+
+func anthropicModels() []modelChoice {
+	var choices []modelChoice
+	for _, c := range anthropic.ModelChoices() {
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price})
+	}
+	return choices
 }
 
 type modelLister interface {

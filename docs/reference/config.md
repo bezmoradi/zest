@@ -99,14 +99,29 @@ When a release removes a mechanism, its keys stay accepted for the rest of that 
 zest config show    print the effective config: every key with its value after defaults, file, environment
 zest config path    print the config file and the folders Zest uses
 zest config check   check the config file, warn about risky allowlist entries, and check model.id against the provider's model list
+zest config set <key> <value>   set one key, keeping every other byte of the file
 ```
 
-All three take `--config <path>` like every other command.
+All four take `--config <path>` like every other command. `zest setup` asks for the API key, `model.id`, `agent.max_run_cost_usd` and `provider.anthropic.effort` one question at a time and writes them the same way ([Commands](commands.md#zest-setup)), and `/model save` in the session writes the session's model as `model.id`.
 
 - `zest config show` prints one `key = value` line per key, with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder. It works even when the config file is missing or invalid.
 - `zest config check` exits 0 and says the file is valid (or that there is none), followed by one `warning:` line per allowlist entry whose first word runs code the project or its settings control: `git`; `find` and `rg`; commands that run their arguments (`xargs`, `env`, `command`, `exec`, `eval`, `nice`, `nohup`, `time`, `timeout`, `sudo`, `sh`, `bash`, `zsh`); build tools, test runners, package managers and interpreters (`make`, `gmake`, `just`, `task`, `go`, `cargo`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, `deno`, `node`, `python`, `python3`, `pip`, `pip3`, `uv`, `poetry`, `pytest`, `tox`, `ruby`, `bundle`, `rake`, `perl`, `php`, `composer`, `gradle`, `gradlew`, `mvn`, `mvnw`, `dotnet`, `swift`); and `docker`. The list is incomplete; any allowlisted command is a risk you take on. When the allowlist has entries, it also warns about each `PATH` entry that is empty, relative, or inside the folder you run it in, since a program there can stand in for an allowlisted command (see the traps below). An invalid file exits 2 with the problem on stderr.
 - `zest config check` also asks the provider for its model list (`GET /v1/models` for `anthropic`, every page) with the API key, and warns when `model.id` isn't in it: `warning: model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `warning: model.id "<id>" wasn't checked against the provider's model list: <why>` instead. A valid file still exits 0 either way. Only `zest config check` makes this request; starting Zest never does.
+
+## Changing the file with `zest config set`
+
+```sh
+zest config set model.id claude-sonnet-5-5
+zest config set agent.max_run_cost_usd 5
+zest config set provider.anthropic.effort high
+```
+
+It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check` and `ui.theme`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, and `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to.
+
+The value is read by the key's type: a whole number for the token, turn, call, byte, second and day counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `updates.check`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
+
+It writes the way [the allowlist](#the-allowlist) entries are written: under the lock, after reading the file again, atomically, keeping the file's mode (0600 for a new file). If another process still holds the lock after 10 seconds, nothing is written and it exits 1. It replaces the value in place and keeps every other byte, comments included, a comment on the same line too. A missing key goes at the end of its table, and a missing table at the end of the file; with no file, it creates one starting with `schema_version = 1`. The new file must pass every check loading makes, the provider's included, or nothing is written: it exits 2 with the problem, as a run would show it. A key written as a dotted key (`model.id = ...` at the top), inside an inline table (`agent = { max_turns = 5 }`), or in a table written with dotted keys, is refused with exit code 2 and a message to edit it by hand. It makes no network request.
 
 ## The allowlist
 

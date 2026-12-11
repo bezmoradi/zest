@@ -60,6 +60,7 @@ func (m *model) commitHelp() {
 			row("/sessions", "list this folder's saved sessions", 23),
 			row("/resume <id>", "switch to a saved session", 23),
 			row("/model <id>", "switch the model from the next request", 23),
+			row("/model save", "make this session's model the default for new sessions", 23),
 			row("/status", "session, model, tokens and cost", 23),
 			row("/compact", "summarize the conversation so far to free context", 23),
 			row("/retry", "send the request whose answer was discarded again", 23),
@@ -118,11 +119,31 @@ func (m *model) modelCommand(args []string) {
 			row = append(row, span{"; next ", m.th.muted}, span{m.reveal(m.next), m.th.plain}, span{" takes effect with /new", m.th.muted})
 		}
 		m.commitInfo(row)
+	case len(args) == 1 && args[0] == "save":
+		m.saveModel()
 	case len(args) == 1:
 		m.switchModel(args[0])
 	default:
-		m.commitInfo([]span{{"usage: /model <id>, with one model ID", m.th.danger}})
+		m.commitInfo([]span{{"usage: /model <id>, with one model ID, or /model save", m.th.danger}})
 	}
+}
+
+func (m *model) saveModel() {
+	if m.cfg.SaveModel == nil {
+		m.commitError("the model can't be saved from this session")
+		return
+	}
+	id := m.session.Info.Model
+	path, err := m.cfg.SaveModel(id)
+	if err != nil {
+		m.commitError("couldn't save the model as the default: " + m.sanitize(err.Error()))
+		return
+	}
+	m.next = ""
+	m.commitInfo(
+		[]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" is now the default for new sessions, and this session already uses it", m.th.muted}},
+		[]span{{"saved as model.id in ", m.th.muted}, {m.reveal(path), m.th.plain}},
+	)
 }
 
 func (m *model) switchModel(id string) {

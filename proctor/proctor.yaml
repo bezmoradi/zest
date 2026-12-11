@@ -1361,6 +1361,80 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        config-set:
+          program: zest
+          args: [config, set]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          grace: 5s
+          start: true
+          step_env: [ZEST_HOME]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+        setup-cmd:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest setup "$@"', setup-cmd]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        setup-tty:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "exec zest setup" /dev/null; fi;
+              exec script -q /dev/null zest setup
+            - zest-setup-tty
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        ui-nokey:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest";
+              i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui-nokey
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

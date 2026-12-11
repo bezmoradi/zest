@@ -59,6 +59,7 @@ type Config struct {
 	Theme     Theme
 	Themes    Themes
 	Reload    func() (Reloaded, error)
+	SaveModel func(id string) (string, error)
 }
 
 type UI struct {

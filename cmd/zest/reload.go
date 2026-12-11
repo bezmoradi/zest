@@ -168,6 +168,15 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
+func (r *reloader) saveModel(id string) (string, error) {
+	change, err := configs.SetValue(configSources(r.configFile), "model.id", id)
+	if err != nil {
+		return "", err
+	}
+	r.fileModel = id
+	return change.Path, nil
+}
+
 func (r *reloader) reloadAllowlist(list permission.Allowlist) (bool, error) {
 	old := r.allowlist.Current()
 	if reflect.DeepEqual(old, list) {

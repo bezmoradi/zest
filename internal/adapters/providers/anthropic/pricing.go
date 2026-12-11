@@ -1,7 +1,9 @@
 package anthropic
 
 import (
+	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -83,6 +85,49 @@ func highestPrice() price {
 		}
 	}
 	return hi
+}
+
+type ModelChoice struct {
+	ID       string
+	Name     string
+	Strength string
+	Price    string
+}
+
+func ModelChoices() []ModelChoice {
+	choices := []ModelChoice{
+		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "the most capable"},
+		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "balanced"},
+		{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5", Strength: "the fastest and cheapest"},
+	}
+	for i, c := range choices {
+		m := priceTable[c.ID]
+		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(m.standard.input), dollars(m.standard.output))
+		if m.longOver > 0 {
+			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", dollars(m.longPrompt.input), dollars(m.longPrompt.output), grouped(m.longOver))
+		}
+	}
+	return choices
+}
+
+func dollars(perMillionMicroUSD int64) string {
+	whole, frac := perMillionMicroUSD/microUSD, perMillionMicroUSD%microUSD
+	if frac == 0 {
+		return fmt.Sprintf("$%d", whole)
+	}
+	digits := strings.TrimRight(fmt.Sprintf("%06d", frac), "0")
+	for len(digits) < 2 {
+		digits += "0"
+	}
+	return fmt.Sprintf("$%d.%s", whole, digits)
+}
+
+func grouped(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 func priced(model string, u domain.Usage) domain.Usage {
