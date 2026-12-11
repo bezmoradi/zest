@@ -596,6 +596,36 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
             RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+        update-ui:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-ui: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              mkdir -p "$ZEST_HOME";
+              z="$UPDATE_DIRS/$1/zest"; export z;
+              cmd='stty cols 200 rows 50; exec "$z"';
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-update-ui
+          kind: act
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [CI, GITHUB_ACTIONS]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
         release-print:
           program: sh
           args:

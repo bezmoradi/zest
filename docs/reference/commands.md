@@ -120,6 +120,7 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
 | `/theme` | List the built-in theme and the theme files, and mark the current one. |
 | `/theme <name>` | Use that theme for this session ([Themes](themes.md)). |
+| `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does, without leaving the session; the new version runs from the next start. A failure leaves Zest unchanged and the session goes on. |
 | `/reload` | Read `config.toml` and the theme again. |
 | `/exit` | Quit. |
 

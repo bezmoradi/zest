@@ -156,6 +156,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Reload:    reload.reload,
 		SaveModel: reload.saveModel,
 		Effort:    effortSwitch(provider),
+		Update:    func(notify func(string) error) (string, error) { return updateZest(ctx, os.Getenv, notify) },
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()

@@ -374,6 +374,72 @@ scenarios:
         expect:
           equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
 
+  - id: upd-09-in-session
+    name: /update in the session installs the newer release over the zest that runs, shows the same result line zest update prints, and the session goes on
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u09-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: update-ui, args: ["u09-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: notice
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Zest v999\.0\.0 is available.*type /update to install it.*' }
+      - id: update
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/update\r" }
+        expect: { equal: { $.closed: false } }
+      - id: updated
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Updated Zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\..*' }
+          excludes: { $.stdout_text: [unknown command] }
+      - id: replaced
+        do: zest.run
+        with: { command: update-version, args: ["u09-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest v999.0.0\n" }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest, "$.entries[-1].status": 200 }
+          matches: { "$.entries[-1].route": 'asset_(linux|darwin)_(amd64|arm64)' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
 tables:
   - id: upd-08-refused-in-ci
     name: with CI or GITHUB_ACTIONS set, zest update refuses with exit code 2, asks nothing and changes nothing

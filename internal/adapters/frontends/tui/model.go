@@ -144,6 +144,7 @@ type model struct {
 	menuSel    int
 	menuTop    int
 	menuClosed string
+	updating   bool
 
 	history []string
 	histPos int
@@ -324,6 +325,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(cmd, m.afterRun(msg.end.Reason == agentdomain.EndFinished))
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+	case updateDoneMsg:
+		m.onUpdateDone(msg)
+		return nil
 	case historyMsg:
 		m.onHistory(msg)
 		return nil

@@ -47,6 +47,8 @@ func (m *model) slash(line string) tea.Cmd {
 		m.effortCommand(args)
 	case "/export":
 		m.exportCommand(args)
+	case "/update":
+		return m.updateCommand(args)
 	default:
 		word := m.sanitize(name)
 		m.commitInfo([]span{{"unknown command ", m.th.danger}, {word, m.th.strong}, {"; /help lists commands", m.th.muted}})
@@ -84,6 +86,7 @@ var slashCommands = []slashCommand{
 	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
 	{"/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "list the themes, or use one for this session", "/theme"},
+	{"/update", "install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "read config.toml and the theme again", "/reload"},
 	{"/exit", "quit", "/exit"},
 }

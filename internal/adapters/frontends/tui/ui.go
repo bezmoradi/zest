@@ -69,6 +69,7 @@ type Config struct {
 	Reload    func() (Reloaded, error)
 	SaveModel func(id string) (string, error)
 	Effort    EffortSwitch
+	Update    func(notify func(string) error) (string, error)
 }
 
 type UI struct {
