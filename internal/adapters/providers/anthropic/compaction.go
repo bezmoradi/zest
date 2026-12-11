@@ -73,6 +73,14 @@ func carriesOnDemandBlock(messages []domain.Message) bool {
 	return len(v) > 0 && onDemandBlock(v[0])
 }
 
+func (a *Adapter) compactDue(req domain.Request, u domain.Usage) bool {
+	return !a.autoOff && carriesOnDemandBlock(req.Messages) && contextTokens(u) >= int64(a.compactAt)
+}
+
+func contextTokens(u domain.Usage) int64 {
+	return u.InputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.OutputTokens
+}
+
 func failedCompaction(m domain.Message) bool {
 	for _, b := range m.Blocks {
 		if c, ok := readCompaction(b); ok && !c.summary {

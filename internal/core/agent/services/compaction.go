@@ -10,7 +10,10 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-const compactedNotice = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+const (
+	compactedNotice     = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	autoCompactedNotice = "the conversation was compacted automatically to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+)
 
 var (
 	ErrNothingToRetry   = errors.New("nothing to retry: the last request got a complete answer, or no request was sent yet")
@@ -36,7 +39,15 @@ func autoCompactionMessage(stop conversation.StopReason) string {
 }
 
 func onDemandFailedMessage(stop conversation.StopReason) string {
-	msg := "the compaction came back without a summary"
+	return "the compaction came back without a summary" + noSummaryDetail(stop) + "; the conversation is unchanged. Carry on, or start a new session (/new)"
+}
+
+func autoOnDemandFailedMessage(stop conversation.StopReason) string {
+	return "automatic compaction came back without a summary" + noSummaryDetail(stop) + "; the conversation goes on uncompacted"
+}
+
+func noSummaryDetail(stop conversation.StopReason) string {
+	msg := ""
 	if stop.Raw != "" {
 		msg += fmt.Sprintf(" (stop reason %s", stop.Raw)
 		if stop.Detail != "" {
@@ -46,7 +57,7 @@ func onDemandFailedMessage(stop conversation.StopReason) string {
 	} else if stop.Detail != "" {
 		msg += " (" + stop.Detail + ")"
 	}
-	return msg + "; the conversation is unchanged. Carry on, or start a new session (/new)"
+	return msg
 }
 
 func refusedEnd(err error) domain.RunEnd {
@@ -82,11 +93,18 @@ func (r *Runner) CanCompact() error {
 	if len(r.messages) == 0 {
 		return ErrNothingToCompact
 	}
-	last := r.messages[len(r.messages)-1]
-	if last.Role == conversation.RoleAssistant && len(last.ToolCalls()) > 0 {
+	if callsPending(r.messages) {
 		return ErrCallsPending
 	}
 	return nil
+}
+
+func callsPending(messages []conversation.Message) bool {
+	if len(messages) == 0 {
+		return false
+	}
+	last := messages[len(messages)-1]
+	return last.Role == conversation.RoleAssistant && len(last.ToolCalls()) > 0
 }
 
 func (r *Runner) Compact(ctx context.Context) domain.RunEnd {
@@ -103,15 +121,19 @@ func (r *Runner) Compact(ctx context.Context) domain.RunEnd {
 	return end
 }
 
-func (rn *run) compact() domain.RunEnd {
-	req := conversation.Request{
+func (rn *run) compactionRequest() conversation.Request {
+	return conversation.Request{
 		Model:           rn.cfg.Model,
 		System:          rn.cfg.System,
 		Tools:           rn.tools,
 		Messages:        append([]conversation.Message(nil), rn.messages...),
 		MaxOutputTokens: rn.maxOutputTokens,
 	}
-	resp, err := rn.deps.Provider.Compact(rn.ctx, req)
+}
+
+func (rn *run) compact() domain.RunEnd {
+	rn.compactDue = false
+	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest())
 	if err != nil {
 		var perr *conversation.ProviderError
 		if errors.As(err, &perr) && perr.Usage != (conversation.Usage{}) {
@@ -144,6 +166,50 @@ func (rn *run) compact() domain.RunEnd {
 	rn.lastEnd = ""
 	rn.mu.Unlock()
 	return domain.RunEnd{Reason: domain.EndFinished}
+}
+
+func (rn *run) compactIfDue() (domain.RunEnd, bool) {
+	if !rn.compactDue || rn.ctx.Err() != nil || callsPending(rn.messages) || rn.budget.BeforeRequest() != domain.LimitNone {
+		return domain.RunEnd{}, true
+	}
+	rn.compactDue = false
+	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest())
+	if err != nil {
+		var perr *conversation.ProviderError
+		isProvider := errors.As(err, &perr)
+		if isProvider && perr.Usage != (conversation.Usage{}) {
+			if err := rn.countUsage(perr.Usage); err != nil {
+				return outputError(err), false
+			}
+		}
+		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
+			return cancelledEnd(), false
+		}
+		return rn.autoCompactNotice("automatic compaction failed: " + err.Error() + "; the conversation goes on uncompacted")
+	}
+	if err := rn.countUsage(resp.Usage); err != nil {
+		return outputError(err), false
+	}
+	if resp.Stop.Kind != conversation.StopCompacted {
+		if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+			return journalEnd(err), false
+		}
+		return rn.autoCompactNotice(autoOnDemandFailedMessage(resp.Stop))
+	}
+	if err := rn.record(compactionRecord(resp, "")); err != nil {
+		return journalEnd(err), false
+	}
+	rn.mu.Lock()
+	rn.messages = append(rn.messages, resp.Message)
+	rn.mu.Unlock()
+	return rn.autoCompactNotice(autoCompactedNotice)
+}
+
+func (rn *run) autoCompactNotice(text string) (domain.RunEnd, bool) {
+	if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
+		return outputError(err), false
+	}
+	return domain.RunEnd{}, true
 }
 
 func compactionRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {

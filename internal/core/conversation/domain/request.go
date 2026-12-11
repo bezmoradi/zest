@@ -24,10 +24,11 @@ type Request struct {
 }
 
 type Response struct {
-	Message   Message
-	Stop      StopReason
-	Usage     Usage
-	RequestID string
+	Message           Message
+	Stop              StopReason
+	Usage             Usage
+	RequestID         string
+	CompactBeforeNext bool
 }
 
 type TextDelta struct {

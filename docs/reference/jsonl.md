@@ -134,7 +134,7 @@ Tokens and cost of one model reply.
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
-| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction, CTX-03): how many times. The token counts and cost include the compaction's own tokens |
+| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction, CTX-03): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
 
 Costs are Zest's estimate from list prices, not the bill.
 

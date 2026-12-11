@@ -48,6 +48,7 @@ type Runner struct {
 	tools            []conversation.ToolSpec
 	messages         []conversation.Message
 	priceNoticeShown bool
+	compactDue       bool
 
 	mu              sync.Mutex
 	acceptEdits     bool
@@ -133,6 +134,9 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 	if len(rn.messages) == 0 {
 		sent = domain.FirstMessage(rn.cfg.Instructions, prompt)
 	}
+	if end, ok := rn.compactIfDue(); !ok {
+		return end
+	}
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent}); err != nil {
 		return journalEnd(err)
 	}
@@ -145,6 +149,9 @@ func (rn *run) loop(prompt string) domain.RunEnd {
 
 func (rn *run) turns() domain.RunEnd {
 	for {
+		if end, ok := rn.compactIfDue(); !ok {
+			return end
+		}
 		resp, end, ok := rn.request()
 		if !ok {
 			return end
@@ -231,6 +238,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {
+			rn.compactDue = resp.CompactBeforeNext
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false

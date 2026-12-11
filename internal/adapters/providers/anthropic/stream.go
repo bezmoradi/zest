@@ -42,6 +42,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if resp.Stop.Kind == domain.StopContextLimit && a.compactionOff.Load() {
 		resp.Stop.Detail = rejectedDetail
 	}
+	resp.CompactBeforeNext = a.compactDue(req, resp.Usage)
 	return resp, nil
 }
 
