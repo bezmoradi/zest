@@ -5,7 +5,7 @@ This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rul
 ## Setup
 
 - Go at the version in `go.mod` (1.27.5). With `GOTOOLCHAIN=auto`, an older Go downloads it on first build.
-- git, and for the specs, Proctor 0.15.1 or a later 0.15 release (`proctor version`) and Docker.
+- git, and for the specs, a Proctor 0.16 release (`proctor version`) and Docker.
 - For `make audit`, Docker and [typos](https://github.com/crate-ci/typos/releases) 1.53.0 on your `PATH`; `make spelling` refuses another version, so it agrees with CI.
 
 ```text
@@ -67,7 +67,7 @@ These reasons used to live in comments, which the project doesn't allow.
 | gitleaks | v8.30.1 | `Makefile` (image below) |
 | markdownlint-cli2 | v0.24.2 | `Makefile` (image below) |
 | typos | 1.53.0 | `Makefile` (`TYPOS_VERSION`) and `.github/workflows/ci.yml`, whose download for `x86_64-unknown-linux-musl` has SHA-256 `e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681` |
-| Proctor | 0.15.1 (CI installs the newest 0.15 release) | `proctor/proctor.yaml`, `.github/workflows/proctor.yml` |
+| Proctor | 0.16 (`requires.proctor` in both suites; CI installs the newest 0.16 release) | `proctor/proctor.yaml`, `proctor-docker/proctor.yaml`, `.github/workflows/proctor.yml` |
 
 Workflow actions are pinned by commit SHA:
 
@@ -77,7 +77,7 @@ Workflow actions are pinned by commit SHA:
 | `actions/setup-go` | `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | v7.1.0 |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
 | `actions/download-artifact` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | v8.0.2 |
-| `bezmoradi/proctor/actions/setup-proctor` | `a5a6e051a477c5affd93fedb296d3d02114267a7` | v0.15.0 (the commit the `v0.15.0` tag points to) |
+| `bezmoradi/proctor/actions/setup-proctor` | `3abe94248f240b0d442f2b4f3876fe50d0f425e5` | v0.16.0 (the commit the `v0.16.0` tag points to) |
 | `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 (release workflow only) |
 
 Update a SHA and its row here together.
@@ -124,7 +124,7 @@ That job keeps Docker away from the runner: it boots a throwaway VM on the runne
 
 The macOS job runs the main suite on loopback; macOS runners have no Docker. On a Mac, `make proctor-docker` runs the Docker suite with Docker Desktop, whose file sharing shows a folder a container set to `0311` as `0711`, so `ish-10` fails there; it passes where the modes are real.
 
-Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. The no-`--yes` specs expect no approval channel: Proctor 0.15.1 and later start every command without a controlling terminal, also in a run started from one, which is why `proctor/proctor.yaml` requires 0.15.1. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
+Proctor can't check JSON Lines against a schema, so `proctor/tools/jsonlcheck` (its own Go module) wraps `zest --output jsonl`, validates every line against `proctor/schemas/jsonl-v1.strict.schema.json`, and prints one JSON summary for the specs to assert on. The test image has bash (the bash tool needs it) and util-linux `script`, and the zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet. The no-`--yes` specs expect no approval channel: Proctor 0.15.1 and later start every command without a controlling terminal, also in a run started from one, so the suites need at least that; they require the 0.16 series. The suite takes about seven minutes, because two specs wait out the 120 s command timeout and the 90 s stream-silence limit.
 
 Authoritative runs need CODEOWNERS on the base branch (`.github/CODEOWNERS`) and a `review-override` label, added again after each push, since the approval covers one head. The `main` ruleset (`.github/rulesets/main.json`) requires the `verify`, `Proctor verdict`, `Proctor Docker suite (VM, not authoritative)`, `Proctor on macOS (loopback, not authoritative)`, `Workflow guard`, `Linked issue` and `Breaking label` checks.
 
