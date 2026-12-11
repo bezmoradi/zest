@@ -357,7 +357,7 @@ def minimum_detectable_drop(tasks: dict[str, tuple[str, list[bool]]]) -> float |
         return None
     variance = 0.0
     for _, outcomes in tasks.values():
-        p = sum(outcomes) / len(outcomes)
+        p = (sum(outcomes) + 0.5) / (len(outcomes) + 1)
         variance += 2 * p * (1 - p) / len(outcomes)
     se = math.sqrt(variance) / len(tasks)
     return (Z_ALPHA + Z_POWER) * se

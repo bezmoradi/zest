@@ -101,12 +101,18 @@ job["agents"] = [{"name": "oracle"}]
 job["n_samples"] = 1
 json.dump(job, open(sys.argv[1], "w"), indent=2)
 PY
-	"$venv/bin/harbor" run -c "$out/job.json" -y
+	harbor_status=0
+	"$venv/bin/harbor" run -c "$out/job.json" -y || harbor_status=$?
 	"$venv/bin/python" - "$out/jobs/$job" <<'PY'
 import json, sys
 from pathlib import Path
 failed = []
-for path in sorted(Path(sys.argv[1]).glob("*/result.json")):
+for trial in sorted(p.parent for p in Path(sys.argv[1]).glob("*/config.json")):
+    path = trial / "result.json"
+    if not path.is_file():
+        print(f"{trial.name}: no result")
+        failed.append(trial.name)
+        continue
     result = json.loads(path.read_text())
     rewards = (result.get("verifier_result") or {}).get("rewards") or {}
     reward = rewards.get("reward", next(iter(rewards.values()), None))
@@ -116,7 +122,7 @@ for path in sorted(Path(sys.argv[1]).glob("*/result.json")):
         failed.append(result["task_name"])
 print(f"eval-oracle: {len(failed)} task(s) where the reference solution doesn't pass under the eval's network policy: {', '.join(failed) or 'none'}")
 PY
-	exit 0
+	exit "$harbor_status"
 fi
 set -- --zest "$here/build/zest-host" --model "${model#*/}" --out "$out/probe.json"
 [ -z "$count_tokens" ] || set -- "$@" "$count_tokens"
@@ -127,6 +133,11 @@ for name in $eval_off; do
 	set -- "$@" --eval-off "$name"
 done
 "$venv/bin/python" -m zest_harbor.probe "$@"
-"$venv/bin/harbor" run -c "$out/job.json" -y
+harbor_status=0
+"$venv/bin/harbor" run -c "$out/job.json" -y || harbor_status=$?
 "$venv/bin/python" -m zest_harbor.report report --run "$out" --probe "$out/probe.json"
 echo "eval: report in $out/report.md"
+if [ "$harbor_status" -ne 0 ]; then
+	echo "eval: harbor run exited with status $harbor_status; the report covers the trials it wrote" >&2
+	exit "$harbor_status"
+fi

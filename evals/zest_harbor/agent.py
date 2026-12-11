@@ -149,11 +149,13 @@ class ZestAgent(BaseInstalledAgent):
 
     async def _check_answer_sources_blocked(self, environment: BaseEnvironment) -> dict:
         reached = []
+        exit_codes = {}
         for host in self._blocked_hosts:
             probe = await environment.exec(
                 command=f"curl -sS -o /dev/null -m 8 https://{shlex.quote(host)}/",
                 timeout_sec=30,
             )
+            exit_codes[host] = probe.return_code
             if probe.return_code == 0:
                 reached.append(host)
         if reached:
@@ -163,6 +165,7 @@ class ZestAgent(BaseInstalledAgent):
         history = await environment.exec(command=GIT_HISTORY_CHECK, timeout_sec=60)
         return {
             "blocked_hosts_checked": list(self._blocked_hosts),
+            "probe_exit_codes": exit_codes,
             "commits_after_head": (history.stdout or "").strip(),
         }
 
