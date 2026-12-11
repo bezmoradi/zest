@@ -251,9 +251,13 @@ def seconds(timing: dict | None) -> float | None:
 
 def collect(job_dir: Path, manifest: dict) -> list[dict]:
     trials = []
-    for result_path in sorted(job_dir.glob("*/result.json")):
-        result = json.loads(result_path.read_text(encoding="utf-8"))
-        trial_dir = result_path.parent
+    for trial_dir in sorted(p.parent for p in job_dir.glob("*/config.json")):
+        result_path = trial_dir / "result.json"
+        if result_path.is_file():
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+        else:
+            config = json.loads((trial_dir / "config.json").read_text(encoding="utf-8"))
+            result = {"task_id": config.get("task") or {}, "exception_info": {"exception_type": "NoResult"}}
         agent_dir = trial_dir / "agent"
         task_path = (result.get("task_id") or {}).get("path")
         task = Path(task_path).name if task_path else result.get("task_name", "").split("/")[-1]
