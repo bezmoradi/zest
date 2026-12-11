@@ -17,7 +17,8 @@ Zest is a small coding agent for the terminal, written in Go: one binary, `zest`
 make build        build ./zest
 make check        gofmt, go vet, golangci-lint, the comment check, the tag check and go-arch-lint
 make vuln         govulncheck
-make proctor      build, then run the Proctor specifications on this machine
+make proctor      build, then run the main Proctor suite on this machine
+make proctor-docker  run the Docker suite (the isolation specs) in containers; needs Docker
 ```
 
 Run `make check` before every commit; CI runs the same checks.

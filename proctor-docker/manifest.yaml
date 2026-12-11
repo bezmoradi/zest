@@ -1,0 +1,5 @@
+specifications:
+  - id: isolation
+    path: specs/isolation.yaml
+  - id: isolation-hardening
+    path: specs/isolation-hardening.yaml

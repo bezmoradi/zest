@@ -12,7 +12,18 @@ index=${PROCTOR_INSTANCE:?PROCTOR_INSTANCE is not set}
 checkout=$(cd "${PROCTOR_CHECKOUT:?PROCTOR_CHECKOUT is not set}" && pwd -P)
 here=$(cd "$(dirname "$0")" && pwd -P)
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
-compose() { docker compose --project-name "$name" --file "$here/../environments/compose.yaml" "$@"; }
+suite=${ZEST_SUITE_DIR:-$here/..}
+case ${ZEST_DOCKER_SOCKET:-} in
+'' | 1) ;;
+*) fail "ZEST_DOCKER_SOCKET is '$ZEST_DOCKER_SOCKET'; it must be 1 or unset" ;;
+esac
+compose() {
+	if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
+		docker compose --project-name "$name" --file "$here/../environments/compose.yaml" --file "$here/../environments/compose.docker.yaml" "$@"
+	else
+		docker compose --project-name "$name" --file "$here/../environments/compose.yaml" "$@"
+	fi
+}
 
 missing=
 for tool in curl docker proctor; do
@@ -60,17 +71,20 @@ cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
 ln -sf /usr/local/bin/zest "$root/bin/zest"
 ln -sf /usr/local/bin/zest-jsonl-check "$root/bin/zest-jsonl-check"
-docker_gid=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
+if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
+	ZEST_DOCKER_GID=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
+	export ZEST_DOCKER_GID
+fi
 "$here/fixtures.sh" "$run/zest-home/sessions" "$home/run/project"
 printf 'ANTHROPIC_BASE_URL=https://anthropic-sim:8443/decoy\n' >"$run/hostile/.env"
 SIMS_DIR=$(proctor sims download --platform "linux/$(docker version --format '{{.Server.Arch}}')") || fail "proctor sims download found no Linux simulator"
-ZEST_SIM_ROUTES="$here/../environments/sims"
+ZEST_SIM_ROUTES="$suite/environments/sims"
 ANTHROPIC_SIM_PUBLISH=127.0.0.1::8443
 GITHUB_SIM_PUBLISH=127.0.0.1::8443
 if [ "$root" != "$home" ]; then
 	mkdir -p "$root/sims" "$root/routes"
 	cp "$SIMS_DIR/proctor-sim" "$root/sims/proctor-sim"
-	cp "$here/../environments/sims/"*.yaml "$root/routes/"
+	cp "$suite/environments/sims/"*.yaml "$root/routes/"
 	SIMS_DIR="$home/sims"
 	ZEST_SIM_ROUTES="$home/routes"
 	port=$((ZEST_VM_PORT_BASE + 2 * (index - 1)))
@@ -83,8 +97,7 @@ ZEST_USER=$SIM_USER
 ZEST_IMAGE=$image
 ZEST_RUN_DIR=$home/run
 PROCTOR_INSTANCE_DIR=$home
-ZEST_DOCKER_GID=$docker_gid
-export SIMS_DIR SIM_USER ZEST_USER ZEST_IMAGE ZEST_RUN_DIR PROCTOR_INSTANCE_DIR ZEST_DOCKER_GID ZEST_SIM_ROUTES ANTHROPIC_SIM_PUBLISH GITHUB_SIM_PUBLISH
+export SIMS_DIR SIM_USER ZEST_USER ZEST_IMAGE ZEST_RUN_DIR PROCTOR_INSTANCE_DIR ZEST_SIM_ROUTES ANTHROPIC_SIM_PUBLISH GITHUB_SIM_PUBLISH
 
 compose up --detach --wait --wait-timeout 60 anthropic-sim
 port=$(compose port anthropic-sim 8443 | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
@@ -121,14 +134,20 @@ running=$(docker inspect --format '{{.Image}}' "$cid") || fail "can't read the i
 [ "$running" = "$built" ] || fail "the zest container runs $running, not $built"
 version=$(docker exec "$cid" zest version) || fail "zest doesn't run in its container"
 docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check' >/dev/null || fail "the test image has no bash or no zest-jsonl-check"
-docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
+if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
+	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
+fi
 
+values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest" }'
+if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
+	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443" }'
+fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
-    values: { ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest" }
+    values: $values
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
   files:

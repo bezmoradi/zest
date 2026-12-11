@@ -83,7 +83,7 @@ Proctor can't stop Zest between `edit_writing` and `tool_completed`, so this use
 
 ## Container isolation checks
 
-These cover what `proctor/specs/isolation.yaml` can't: it runs on one machine with Docker Desktop, and it can't mount a filesystem or crash Zest mid-command and drive the recovery prompt. See [isolation.md](reference/isolation.md).
+These cover what `proctor-docker/specs/isolation.yaml` can't: it runs on one machine with Docker Desktop, and it can't mount a filesystem or crash Zest mid-command and drive the recovery prompt. See [isolation.md](reference/isolation.md).
 
 ### HC-14: Start time per call (ISO-07)
 
@@ -94,7 +94,7 @@ These cover what `proctor/specs/isolation.yaml` can't: it runs on one machine wi
 
 Podman isn't installed where the specs run, so its paths were built from its documentation only.
 
-- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor/specs/isolation.yaml` by hand (`zest --print --isolate` with `[isolate] image = "debian:bookworm-slim"` in the config file); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
+- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor-docker/specs/isolation.yaml` by hand (`zest --print --isolate` with `[isolate] image = "debian:bookworm-slim"` in the config file); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
 - Expected: the startup line names Podman; files the command creates belong to you; `.git` folders found at startup are read-only; no network; no API key in `env`; Ctrl+C leaves no container (`podman ps -a --filter label=zest.call`).
 
 ### HC-16: A filesystem mounted beneath the project, on Linux (ISO-02)
@@ -162,7 +162,7 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256
 
 ## Isolation hardening checks
 
-These cover what `proctor/specs/isolation-hardening.yaml` can't: CI runs it only on Docker on Linux and the maintainer on Docker Desktop, and it can't hang a runtime, drive the terminal UI's force quit, or keep one session open across a stopped run. See [isolation.md](reference/isolation.md).
+These cover what `proctor-docker/specs/isolation-hardening.yaml` can't: CI runs it only on Docker on Linux and the maintainer on Docker Desktop, and it can't hang a runtime, drive the terminal UI's force quit, or keep one session open across a stopped run. See [isolation.md](reference/isolation.md).
 
 ### HC-25: Session-root guard and git protections on every runtime (ISO-02)
 
@@ -261,7 +261,7 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 
 ## Batch approval checks
 
-`proctor/specs/batch-approval.yaml` covers allowing, denying and answering one at a time in both prompts, an edit whose file an earlier call changed, protected paths and the allowlist; `--isolate` is `ba-10` in `proctor/specs/isolation.yaml`, which needs Docker. Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand.
+`proctor/specs/batch-approval.yaml` covers allowing, denying and answering one at a time in both prompts, an edit whose file an earlier call changed, protected paths and the allowlist; `--isolate` is `ba-10` in `proctor-docker/specs/isolation.yaml`, which needs Docker. Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand.
 
 ### HC-39: A command allowed in a batch asks again when an earlier call put a program for it on `PATH` (PRM-11, PRM-04)
 

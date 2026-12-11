@@ -39,7 +39,6 @@ services:
     tmpfs: [/tmp]
     command: [tail, -f, /dev/null]
     networks: [isolated]
-    group_add: ["${ZEST_DOCKER_GID:?set ZEST_DOCKER_GID to the group of the daemon's Docker socket}"]
     environment:
       SSL_CERT_FILE: /ca/ca.pem
       SSL_CERT_DIR: /github-ca
@@ -48,4 +47,3 @@ services:
       - ${PROCTOR_INSTANCE_DIR:?}/github-ca:/github-ca:ro
       - ${ZEST_RUN_DIR:?}:${ZEST_RUN_DIR:?}
       - ${PROCTOR_INSTANCE_DIR:?}/bin:${PROCTOR_INSTANCE_DIR:?}/bin:ro
-      - /var/run/docker.sock:/var/run/docker.sock

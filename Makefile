@@ -2,7 +2,7 @@ GOLANGCI_LINT_VERSION := v2.15.0
 GO_ARCH_LINT_VERSION := v1.19.3
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: build run lint comments arch-check tags vuln check proctor
+.PHONY: build run lint comments arch-check tags vuln check proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -37,7 +37,10 @@ check:
 	@$(MAKE) --no-print-directory lint arch-check
 
 proctor: build
-	@proctor run
+	@proctor run --config proctor/proctor.yaml
+
+proctor-docker:
+	@proctor run --config proctor-docker/proctor.yaml
 
 .PHONY: eval-setup eval-build eval eval-selftest
 

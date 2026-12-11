@@ -43,8 +43,6 @@ specifications:
     path: specs/agentsmd.yaml
   - id: m3-resume
     path: specs/m3-resume.yaml
-  - id: isolation
-    path: specs/isolation.yaml
   - id: eval-off
     path: specs/eval-off.yaml
   - id: compaction
@@ -69,8 +67,6 @@ specifications:
     path: specs/cli-hardening.yaml
   - id: approval-hardening
     path: specs/approval-hardening.yaml
-  - id: isolation-hardening
-    path: specs/isolation-hardening.yaml
   - id: provider-config
     path: specs/provider-config.yaml
   - id: session-service

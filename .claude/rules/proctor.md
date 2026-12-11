@@ -1,6 +1,7 @@
 ---
 paths:
   - "proctor/**"
+  - "proctor-docker/**"
   - ".github/workflows/proctor.yml"
 ---
 
@@ -8,7 +9,8 @@ paths:
 
 Proctor is Zest's only automated test. Specs are an agreement: when one fails, fix Zest, never the spec, unless the requirement itself changed. Never loosen an assertion, a timeout or a route to make a run pass.
 
-- Zest runs as a `cli` driver with a `container` binding in CI (authoritative mode) and on loopback locally. On loopback on macOS the simulator speaks http; in containers it speaks https with its own test CA, which Zest trusts through `SSL_CERT_FILE`.
+- There are two suites. `proctor/` is the main one, authoritative in CI. `proctor-docker/` holds only the specs that need Docker (the isolation family), since Proctor refuses an authoritative run whose Zest container can reach a Docker socket (MODE-06); it runs non-authoritatively in a VM in CI. A spec that needs Docker goes in `proctor-docker/`; every other spec goes in `proctor/`.
+- Zest runs as a `cli` driver with a `container` binding in CI and on loopback locally. On loopback on macOS the simulator speaks http; in containers it speaks https with its own test CA, which Zest trusts through `SSL_CERT_FILE`.
 - Every run uses a dummy key with key source `env`, `ANTHROPIC_BASE_URL` pointing at the simulator, and a fresh `ZEST_HOME`. Never a real key.
 - Environment scripts find the repository through `$PROCTOR_CHECKOUT`, not their own path.
 - Proctor has no PTY: interactive specs drive Zest through `script(1)`, which the test image provides.
@@ -18,7 +20,8 @@ Proctor is Zest's only automated test. Specs are an agreement: when one fails, f
 - Request bodies are kept only up to 64 KiB, so keep spec conversations short and assert with `match.anthropic` or `body_paths`.
 
 ```text
-proctor validate                                   check the specs
+proctor validate                                   check the main suite
+proctor validate -c proctor-docker/proctor.yaml    check the Docker suite
 make proctor                                       build and run locally
 proctor diff --base origin/main --working-tree     see what a change does to the specs
 ```

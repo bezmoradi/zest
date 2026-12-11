@@ -811,108 +811,6 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
             COLORTERM: truecolor
-        print-isolate:
-          program: /bin/sh
-          args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', print-isolate]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
-            ZEST_BIN: "${instance.dir}/bin/zest"
-        print-isolate-start:
-          program: /bin/sh
-          args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', print-isolate-start]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          grace: 5s
-          start: true
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
-            ZEST_BIN: "${instance.dir}/bin/zest"
-        jsonl-isolate:
-          program: /bin/sh
-          args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN-jsonl-check" --schema "$JSONL_SCHEMA" -- --config "$f" --print --isolate --output jsonl "$@"', jsonl-isolate]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
-            ZEST_BIN: "${instance.dir}/bin/zest"
-            JSONL_SCHEMA: "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"
-        isolate-no-runtime:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              kind=$1; prompt=$2;
-              d="${instance.dir}/run/no-runtime-$kind";
-              rm -rf "$d"; mkdir -p "$d";
-              ln -s "$(command -v bash)" "$d/bash";
-              case $kind in
-              none) ;;
-              broken) printf '%s\n' '#!/bin/sh' 'echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2' 'exit 1' >"$d/docker"; chmod +x "$d/docker";;
-              silent) printf '%s\n' '#!/bin/sh' 'case $1 in info) echo "29.0.0|[]";; esac' 'exit 0' >"$d/docker"; chmod +x "$d/docker";;
-              *) echo "isolate-no-runtime: unknown kind $kind" >&2; exit 2;;
-              esac;
-              f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
-              PATH=$d exec "${instance.dir}/bin/zest" --config "$f" --print --isolate "$prompt"
-            - zest-no-runtime
-          kind: act
-          targets: [model]
-          extra_args: 2
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
-        containers:
-          program: /bin/sh
-          args:
-            - -c
-            - exec docker ps --all --format "{{.Names}}" --filter "$1"
-            - zest-containers
-          kind: observe
-          extra_args: 1
-          timeout: 30s
-          fixed_env:
-            HOME: "${instance.dir}/run/home"
-        owner:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              owner=$(ls -lnd -- "$1" | awk '{print $3}');
-              if [ "$owner" = "$(id -u)" ]; then echo owner=host-user; else echo "owner=$owner user=$(id -u)"; fi
-            - zest-owner
-          kind: observe
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 10s
         help:
           program: zest
           args: [--help]
@@ -1231,68 +1129,6 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-        isolate-at:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              name=$1; mode=$2; prompt=$3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "isolate-at: not a folder name: $name" >&2; exit 64;; esac;
-              base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD; f="$base/$name.isolate.toml";
-              case $mode in
-              plain) ;;
-              home) HOME=$here;;
-              parent) HOME=$here/inner/home; mkdir -p "$HOME";;
-              below-home) HOME=$base;;
-              zest-home) ZEST_HOME=$here/.zest;;
-              config) f=$here/isolate.toml;;
-              case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
-              *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
-              esac;
-              export HOME ZEST_HOME PWD;
-              printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
-              exec "$ZEST_BIN" --config "$f" --print --isolate "$prompt"
-            - zest-isolate-at
-          kind: act
-          targets: [isolation]
-          extra_args: 3
-          dir: "${instance.dir}/run/hostile"
-          timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ZEST_BIN: "${instance.dir}/bin/zest"
-        isolate-slow-removal:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              name=$1; prompt=$2;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "isolate-slow-removal: not a folder name: $name" >&2; exit 64;; esac;
-              real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name" "$shim";
-              printf '%s\n' '#!/bin/sh' 'case $1 in rm | kill) sleep 6;; esac' "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
-              f="$base/$name.isolate.toml";
-              printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
-              cd "$name"; PATH="$shim:$PATH"; export PATH;
-              exec "$ZEST_BIN" --config "$f" --print --isolate "$prompt"
-            - zest-isolate-slow-removal
-          kind: act
-          targets: [isolation]
-          extra_args: 2
-          dir: "${instance.dir}/run/hostile"
-          timeout: 120s
-          grace: 5s
-          start: true
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ZEST_BIN: "${instance.dir}/bin/zest"
         session-at:
           program: /bin/sh
           args:
@@ -1446,24 +1282,6 @@ drivers:
           start: true
           fixed_env:
             PATH: "/usr/local/bin:/usr/bin:/bin"
-        tty-isolate:
-          program: /bin/sh
-          args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; PATH="$ZEST_BIN_DIR:$PATH"; export PATH; exec "$ZEST_TTY" --config "$f" --print --isolate "$@"', tty-isolate]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          grace: 5s
-          start: true
-          env: [ANTHROPIC_BASE_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
-            ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
-            ZEST_BIN_DIR: "${instance.dir}/bin"
         print-resume:
           program: zest
           args: [--print, --resume]
@@ -1561,10 +1379,6 @@ relations:
       - { driver: github, target: routes }
       - { driver: files, target: root/state }
   - act: { driver: zest, target: agentsmd }
-    shows:
-      - { driver: anthropic, target: routes }
-      - { driver: files, target: root/hostile }
-  - act: { driver: zest, target: isolation }
     shows:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/hostile }

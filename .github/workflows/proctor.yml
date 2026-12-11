@@ -115,12 +115,74 @@ jobs:
     name: Proctor run
     needs: [approval, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
     outputs:
       proctor-version: ${{ steps.proctor.outputs.version }}
+    steps:
+      - name: Check the runner
+        run: |
+          echo "Docker Engine $(docker version --format '{{.Server.Version}}'), $(nproc) CPUs, $(uname -m)"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+      - name: Set up Proctor
+        id: proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: proctor-image
+          path: ${{ runner.temp }}/image
+      - name: Check and load the build job's test image
+        env:
+          IMAGE_SHA256: ${{ needs.build.outputs.image_sha256 }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+        run: |
+          tarball="$RUNNER_TEMP/image/image.tar"
+          echo "$IMAGE_SHA256  $tarball" | sha256sum --strict -c -
+          loaded=$(docker load -i "$tarball")
+          echo "$loaded"
+          if [ "$loaded" != "Loaded image: $TEST_IMAGE" ]; then
+            echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
+            exit 1
+          fi
+          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          rm -f "$tarball"
+      - name: Run the specifications against the base commit's environment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
+          APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+        run: |
+          set --
+          if [ -n "$APPROVED_HEAD" ]; then
+            set -- --approved-head "$APPROVED_HEAD"
+          fi
+          "$PROCTOR_BIN/proctor" run --authoritative --github-event --config proctor/proctor.yaml --no-progress \
+            --environment-var "ZEST_IMAGE=$TEST_IMAGE" --environment-var "ZEST_BUILT_DIGEST=$IMAGE_ID" \
+            --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: proctor-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
+          retention-days: 14
+          if-no-files-found: error
+
+  docker:
+    name: Proctor Docker suite (VM, not authoritative)
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
     env:
       VM_IMAGE_URL: https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img
       VM_IMAGE_SHA256: 04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94
@@ -150,7 +212,6 @@ jobs:
           test "$ok" = 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
@@ -334,23 +395,15 @@ jobs:
           echo "the runner's own Docker runs no container and holds no test image; the tested code's Docker is the VM's at $DOCKER_HOST"
           EOF
           sh "$guard"
-      - name: Run the specifications against the base commit's environment, with Zest's containers in the VM
+      - name: Run the Docker suite, with Zest's containers in the VM
         env:
           DOCKER_HOST: unix://${{ runner.temp }}/vm/docker.sock
-          GITHUB_TOKEN: ${{ github.token }}
-          PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
-          APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
-          IMAGE_ID: ${{ needs.build.outputs.image_id }}
+          ZEST_IMAGE: ${{ env.TEST_IMAGE }}
+          ZEST_BUILT_DIGEST: ${{ needs.build.outputs.image_id }}
+          ZEST_VM_SHARE: ${{ runner.temp }}/vm-share
+          ZEST_VM_PORT_BASE: ${{ env.VM_PORT_BASE }}
         run: |
-          set --
-          if [ -n "$APPROVED_HEAD" ]; then
-            set -- --approved-head "$APPROVED_HEAD"
-          fi
-          "$PROCTOR_BIN/proctor" run --authoritative --github-event --config proctor/proctor.yaml --no-progress \
-            --environment-var "ZEST_IMAGE=$TEST_IMAGE" --environment-var "ZEST_BUILT_DIGEST=$IMAGE_ID" \
-            --environment-var "ZEST_VM_SHARE=$RUNNER_TEMP/vm-share" --environment-var "ZEST_VM_PORT_BASE=$VM_PORT_BASE" \
-            --environment-var "SIM_BASE_IMAGE=$SIM_BASE_IMAGE" \
-            --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
+          proctor run --config proctor-docker/proctor.yaml --no-progress --report "$RUNNER_TEMP/docker-report-$GITHUB_RUN_ATTEMPT.json"
       - name: Check again that the runner's own Docker runs nothing
         if: always()
         env:
@@ -361,8 +414,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: proctor-report-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
+          name: proctor-docker-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/docker-report-${{ github.run_attempt }}.json
           retention-days: 14
           if-no-files-found: error
 
@@ -417,9 +470,7 @@ jobs:
         uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
         with:
           version: ${{ env.PROCTOR_SERIES }}
-      - name: Build Zest and run the specifications on loopback, except the isolation family, which needs Docker
+      - name: Build Zest and run the main suite on loopback
         run: |
-          only=$(sed -n 's/^  - id: //p' proctor/manifest.yaml | grep -v -x -e isolation -e isolation-hardening | paste -s -d , -)
-          test -n "$only"
           make build
-          proctor run --only "$only"
+          proctor run --config proctor/proctor.yaml
