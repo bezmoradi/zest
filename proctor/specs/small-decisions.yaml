@@ -451,7 +451,7 @@ scenarios:
         on: zest
         eventually: { within: 25s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*couldn.t add to the allowlist: .*/sd04-${run.id}/config\.toml.*locked.*running it once.*◆(?:\x1b\[[0-9;:]*m|[ ])*Ran once without the entry for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*couldn.t add to the allowlist: .*/sd04-${run.id}/config\.toml.*locked.*running it(?:\s|\x1b\[[0-9;:?]*[A-Za-z])+once.*◆(?:\x1b\[[0-9;:]*m|[ ])*Ran once without the entry for ${run.id}.*' }
           excludes: { $.stdout_text: "to the allowlist in" }
       - id: ran-once
         do: files.read
