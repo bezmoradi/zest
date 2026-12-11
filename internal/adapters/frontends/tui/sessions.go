@@ -94,7 +94,9 @@ func (m *model) resumeCommand(args []string) tea.Cmd {
 func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if msg.open != m.opening {
 		if msg.err == nil {
-			closeSession(msg.session)
+			if err := closeSession(msg.session); err != nil {
+				m.commitError("couldn't close the journal of a session opened after you moved on: " + m.sanitize(err.Error()))
+			}
 		}
 		return nil
 	}
@@ -114,7 +116,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.mcpCalls = nil
 	m.editsOn = msg.session.EditMode != nil && msg.session.EditMode.AcceptingEdits()
 	if o.purpose != openFirst {
-		if err := closeSessionErr(old); err != nil {
+		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
 		}
 	}
@@ -164,7 +166,7 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 	return nil
 }
 
-func closeSessionErr(s Session) error {
+func closeSession(s Session) error {
 	if s.Close == nil {
 		return nil
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -89,8 +90,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		}
 		h := old.Loaded.Header
 		if err := evalSessionRefused(h, sanitizer); err != nil {
-			_ = old.Journal.Close()
-			return agentdomain.ExitUsage, err
+			return agentdomain.ExitUsage, errors.Join(err, old.Journal.Close())
 		}
 		sessions.first = &old
 		root, keep = h.Root, h.SessionID

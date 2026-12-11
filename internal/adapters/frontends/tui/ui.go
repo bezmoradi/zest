@@ -150,22 +150,29 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 			waitFor(m.run.done, shutdownGrace)
 		}
 	}
+	var closeErr error
 	if o := m.opening; o != nil {
 		o.cancel()
 		if waitFor(o.done, shutdownGrace) && o.result != nil {
-			closeSession(*o.result)
+			closeErr = closeSession(*o.result)
 		}
 	}
-	closeSession(m.session)
+	closeErr = errors.Join(closeErr, closeSession(m.session))
+	if closeErr != nil {
+		closeErr = fmt.Errorf("close the session journal: %w", closeErr)
+	}
 	u.last = m.session.Info.ID
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
-		return agentdomain.ExitInterrupted, nil
+		return agentdomain.ExitInterrupted, closeErr
 	}
 	if runErr != nil {
+		runErr = fmt.Errorf("terminal UI: %w", runErr)
+	}
+	if err := errors.Join(runErr, closeErr); err != nil {
 		if code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}
-		return code, fmt.Errorf("terminal UI: %w", runErr)
+		return code, err
 	}
 	return code, nil
 }
@@ -208,11 +215,5 @@ func waitFor(done <-chan struct{}, d time.Duration) bool {
 		return true
 	case <-t.C:
 		return false
-	}
-}
-
-func closeSession(s Session) {
-	if s.Close != nil {
-		_ = s.Close()
 	}
 }
