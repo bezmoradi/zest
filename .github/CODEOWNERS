@@ -2,3 +2,9 @@
 /proctor-docker/ @bezmoradi
 /.github/ @bezmoradi
 /.github/CODEOWNERS @bezmoradi
+/Makefile @bezmoradi
+/.golangci.yml @bezmoradi
+/.go-arch-lint.yml @bezmoradi
+/.gitleaks.toml @bezmoradi
+/tools/ @bezmoradi
+/scripts/ @bezmoradi

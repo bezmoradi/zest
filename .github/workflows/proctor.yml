@@ -246,7 +246,8 @@ jobs:
         run: |
           vm="$RUNNER_TEMP/vm"
           share="$RUNNER_TEMP/vm-share"
-          mkdir -p -m 0700 "$share"
+          mkdir -p "$share"
+          chmod 0700 "$share"
           cd "$vm"
           ssh-keygen -q -t ed25519 -N '' -C runner -f client-key
           ssh-keygen -q -t ed25519 -N '' -C zest-proctor-vm -f host-key

@@ -9,9 +9,12 @@ This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rul
 
 ```text
 make build        build ./zest
-make check        everything CI checks except govulncheck and the specs
-make vuln         govulncheck
-make proctor      build, then run the Proctor specs on this machine
+make check        gofmt, go vet, golangci-lint, the comment check, the tag check and go-arch-lint
+make cross-build  build and vet for every release target (linux and darwin, amd64 and arm64)
+make vuln         govulncheck on every Go module
+make audit        file hygiene, workflow lint, shellcheck, offline links and the secret scan; needs Docker
+make proctor      build, then run the main Proctor suite on this machine
+make proctor-docker  run the Docker suite in containers
 ```
 
 ## Why the build is set up this way
@@ -25,6 +28,16 @@ These reasons used to live in comments, which the project doesn't allow.
 - **The comment check** (`tools/repocheck comments`) reads Go files with Go's own scanner, so `//` inside a string isn't a comment. For YAML and TOML it treats `#` after whitespace and outside quotes as a comment; for the Makefile, shell scripts, `.gitignore` and Dockerfiles, `#` after whitespace or at the start of a line, apart from a `#!` first line. `go.mod` is skipped, because Go writes `// indirect` itself.
 - **The tag check** (`tools/repocheck tags`) fails on any struct tag under `internal/core`, not only `json`, because the core has no reason for tags at all.
 - **CI checks out with `persist-credentials: false`**, so the token isn't left in `.git/config` for later steps, and its workflow token is read-only.
+- **CI's `verify` job runs every gate** in this order: `make check`, `make cross-build`, `make vuln`, `make audit`, then a step that fails if any of them changed or added a file in the checkout. It runs on every pull request, every push to `main`, every Monday (so new advisories and lint rules reach code nobody touched) and by hand. All its steps are in one job, so the `main` ruleset's required `verify` check covers them.
+- **`make cross-build`** builds and vets for each release target, so code that compiles only on the developer's platform, such as `golang.org/x/sys` calls in the shell, journal and prompter adapters, fails in CI and not at release.
+- **`make vuln`** checks every Go module: Zest, `tools/repocheck` and `proctor/tools/jsonlcheck`, each with `GOWORK=off`.
+- **`make audit`** runs each tool from an image pinned by digest, with no network, apart from zizmor, which gets a read-only token in CI to look up action advisories and runs offline without `GH_TOKEN`:
+  - `scripts/check-files.sh`: no file over 512 KiB, no CRLF line endings, no merge-conflict markers, no two paths differing only by case, and no Go test file or `testdata` folder;
+  - actionlint and zizmor on `.github/`;
+  - shellcheck (warnings and errors) on every tracked `*.sh`;
+  - lychee, offline, on every tracked `*.md`, checking that each relative link and `#anchor` resolves;
+  - gitleaks on the whole history with `.gitleaks.toml`, which adds a rule for Claude OAuth tokens and allows only the specs' dummy key, `proctor-dummy-key-not-a-secret`.
+- **CODEOWNERS covers the gates themselves**: `Makefile`, `.golangci.yml`, `.go-arch-lint.yml`, `.gitleaks.toml`, `tools/` and `scripts/`, as well as `proctor/`, `proctor-docker/` and `.github/`, so a change that weakens a gate needs the owner's review.
 - **`setup-go` reads `go-version-file: go.mod` with `check-latest: true`**, so CI builds with exactly the version in `go.mod`, which is raised with each Go security patch.
 
 ## Pinned versions
@@ -34,6 +47,11 @@ These reasons used to live in comments, which the project doesn't allow.
 | golangci-lint | v2.15.0 | `Makefile` |
 | go-arch-lint | v1.19.3 | `Makefile` |
 | govulncheck | v1.10.0 | `Makefile` |
+| actionlint | 1.7.12 | `Makefile` (image below) |
+| zizmor | 1.32.0 | `Makefile` (image below) |
+| shellcheck | v0.11.0 | `Makefile` (image below) |
+| lychee | 0.24.2 | `Makefile` (image below) |
+| gitleaks | v8.30.1 | `Makefile` (image below) |
 | Proctor | 0.15.1 (CI installs the newest 0.15 release) | `proctor/proctor.yaml`, `.github/workflows/proctor.yml` |
 
 Workflow actions are pinned by commit SHA:
@@ -55,6 +73,11 @@ Container images are pinned by digest:
 |---|---|---|
 | `alpine:3.25` | `sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc` | `proctor/environments/image/Dockerfile` (the test image; `util-linux-misc` gives `script`) |
 | `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab` | `proctor/environments/compose.yaml` (the simulator) |
+| `docker.io/rhysd/actionlint:1.7.12` | `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | `Makefile` (`make workflows`) |
+| `ghcr.io/zizmorcore/zizmor:1.32.0` | `sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d` | `Makefile` (`make workflows`) |
+| `docker.io/koalaman/shellcheck:v0.11.0` | `sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d` | `Makefile` (`make shell`) |
+| `docker.io/lycheeverse/lychee:0.24.2` | `sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d` | `Makefile` (`make links`) |
+| `ghcr.io/gitleaks/gitleaks:v8.30.1` | `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` | `Makefile` (`make secrets`) |
 | `docker.io/library/buildpack-deps:trixie` | `sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb` | `configs/configs.go` (`DefaultIsolateImage`, the default `--isolate` image every user gets; a multi-platform index with `linux/amd64` and `linux/arm64`, checked 2026-12-10) |
 
 ## How a change is built

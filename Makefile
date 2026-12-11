@@ -1,8 +1,14 @@
 GOLANGCI_LINT_VERSION := v2.15.0
 GO_ARCH_LINT_VERSION := v1.19.3
 GOVULNCHECK_VERSION := v1.10.0
+ACTIONLINT_IMAGE := docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+ZIZMOR_IMAGE := ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d
+SHELLCHECK_IMAGE := docker.io/koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
+LYCHEE_IMAGE := docker.io/lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d
+GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags vuln check proctor proctor-docker
+.PHONY: build run lint comments arch-check tags vuln check cross-build files workflows shell links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -29,12 +35,41 @@ tags:
 
 vuln:
 	@go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	@cd tools/repocheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	@cd proctor/tools/jsonlcheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 check:
 	@unformatted="$$(gofmt -l . tools)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
 	@go vet ./...
 	@go vet -C tools/repocheck ./...
+	@go vet -C proctor/tools/jsonlcheck ./...
 	@$(MAKE) --no-print-directory lint arch-check
+
+cross-build:
+	@for t in $(CROSS_TARGETS); do \
+		echo "cross-build: $$t"; \
+		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 go build ./... && \
+		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 go vet ./... || exit 1; \
+	done
+
+files:
+	@sh scripts/check-files.sh
+
+workflows:
+	@docker run --rm --network none -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT_IMAGE)
+	@if [ -n "$$GH_TOKEN" ]; then net=bridge; offline=; else net=none; offline=--offline; fi; \
+	docker run --rm --network "$$net" -e GH_TOKEN -v "$(CURDIR):/repo:ro" -w /repo $(ZIZMOR_IMAGE) --strict-collection --no-progress --color never $$offline .github
+
+shell:
+	@git ls-files -z '*.sh' | xargs -0 docker run --rm --network none -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -S warning
+
+links:
+	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/input:ro" -w /input $(LYCHEE_IMAGE) --offline --include-fragments --no-progress
+
+secrets:
+	@docker run --rm --network none -v "$(CURDIR):/repo:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --no-banner --no-color .
+
+audit: files workflows shell links secrets
 
 proctor: build
 	@proctor run --config proctor/proctor.yaml
