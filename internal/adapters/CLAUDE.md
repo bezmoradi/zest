@@ -13,3 +13,4 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 - Adapters own every wire format. They decode model output with `encoding/json/v2` and reject unknown fields, duplicate keys and invalid UTF-8; never `encoding/json` v1 for anything the model wrote.
 - A provider adapter keeps its vendor's specifics to itself: caching, beta headers, API versions, retries, prices and effort settings never reach the core.
 - `cmd/` constructs each adapter and registers it with one line in the file for its concern.
+- Every child process Zest starts must be one the process cleanup knows about. Commands start only through `shells/local`, which tracks them. Start any other helper with `os/exec` and no `Setsid`, so it stays in Zest's own session. On Linux Zest is a child subreaper, and it kills every child outside its session that isn't a live local shell (SHL-04), so a helper started with `Setsid` elsewhere is killed as a leftover.

@@ -27,4 +27,3 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
 - [Evals](evals.md): the model-in-the-loop eval suite.
 - [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
-- [Security policy](../SECURITY.md): how to report a vulnerability, and what counts as one.

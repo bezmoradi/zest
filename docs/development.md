@@ -55,6 +55,10 @@ Container images are pinned by digest:
 | `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab` | `proctor/environments/compose.yaml` (the simulator) |
 | `docker.io/library/buildpack-deps:trixie` | `sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb` | `configs/configs.go` (`DefaultIsolateImage`, the default `--isolate` image every user gets; a multi-platform index with `linux/amd64` and `linux/arm64`, checked 2026-12-10) |
 
+## How a change is built
+
+Write the Proctor specs first, and run each new scenario against the build from before the change: it must fail for the reason it targets, which shows it tests something. Then write the code until the specs pass. Specs cover only the cases someone thought of, so each milestone ends with an adversarial review of what it built. The evidence behind this practice, from milestones M1 to M6: nearly every spec written first failed first, packages built this way had far fewer review findings than the one built code-first, and the review's most serious findings were in areas whose specs all passed.
+
 ## Running the specs
 
 `make proctor` builds Zest and runs the specs on this machine, with the simulator on loopback over http. `ZEST_PROCTOR_TOPOLOGY=container proctor run` runs them the way CI does: Zest in a long-lived container of the test image, the simulator over https with its own CA, which Zest trusts through `SSL_CERT_FILE`. In CI, the workflow builds the image once, passes it to the verify job by digest, and runs `proctor run --authoritative`; the environment scripts then refuse to build anything, so the tested commit's code never builds on the verify host. Both simulators speak https there, each with its own CA, since Zest refuses plain http to a release source that isn't loopback.

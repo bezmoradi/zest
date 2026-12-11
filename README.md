@@ -53,7 +53,17 @@ What that means in practice:
 - **Project content is untrusted.** Files, `AGENTS.md` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. Zest never reads a `.env` file or any Zest config from the project.
 - **The API key.** Zest keeps the key out of the environment of every command it runs. The key file is plain text, though: any program running as you can read it, including a command you approve.
 
-[SECURITY.md](SECURITY.md) says how to report a vulnerability. [Container isolation](docs/reference/isolation.md) explains what `--isolate` does and doesn't contain.
+An approved command doing harm is how Zest works. These are security bugs:
+
+- a command or edit that runs without your approval, outside the allowlist, accepted edits, `--isolate` and `--yes`;
+- an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
+- terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
+- the API key appearing in a command's environment, a log, a session journal, the output or an error;
+- Zest reading a `.env` file or any configuration from the project folder;
+- a network request other than to the model endpoint and the release check, or a release check that sends more than the bare request;
+- a crash-recovery path that runs a command a second time.
+
+[Container isolation](docs/reference/isolation.md) explains what `--isolate` does and doesn't contain, and [Install](docs/guides/install.md#check-a-release-first) how to check that a release came from this repository's release workflow.
 
 ## The allowlist is a convenience, not a security boundary
 
