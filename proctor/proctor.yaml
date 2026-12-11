@@ -1950,6 +1950,33 @@ drivers:
             PATH: "${instance.dir}/run/project/clip-bin:${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
             ZEST_TMUX_ID: "${instance.dir}"
             WAYLAND_DISPLAY: proctor-fake-wayland
+        ui-nocolor:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest";
+              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            NO_COLOR: "1"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

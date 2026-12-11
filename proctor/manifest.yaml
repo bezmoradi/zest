@@ -107,3 +107,5 @@ specifications:
     path: specs/hooks.yaml
   - id: images
     path: specs/images.yaml
+  - id: markdown
+    path: specs/markdown.yaml

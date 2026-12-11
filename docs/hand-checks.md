@@ -323,6 +323,15 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 - Steps: attach a JPEG photo from a phone, taken upright (EXIF orientation 6, about 4000x3000), with `@path` and with `--image`; then a 10 MB PNG screenshot; then a WebP larger than 2000 pixels a side. Run against the real API (owner only).
 - Expected: the photo is sent upright at 2000 pixels on its long side, the PNG at or under 2000 pixels and 3.75 MiB, and the API accepts both and describes them; the WebP is refused before anything is sent, saying to convert it.
 
+## Markdown in answers
+
+`proctor/specs/markdown.yaml` checks the layout in tmux and the escape codes Zest writes. How a real terminal shows italics, bold and the code colors needs a look by hand.
+
+### HC-64: Markdown and code colors in real terminals (REQ-177, REQ-204)
+
+- Steps: in iTerm2, Terminal.app and one Linux terminal, each with a light and a dark background, start `zest` against the simulator and have it answer with a heading, **bold**, *italic*, inline code, a nested list, a block quote, a link, a horizontal rule and fenced code blocks in Go, Python and shell. Repeat once with `NO_COLOR=1` and once with a theme file.
+- Expected: the markup characters are gone, italics show as italics (or, where a terminal has no italics, as plain text that still reads), the code colors are readable on both backgrounds and change with the theme, and with `NO_COLOR=1` nothing is colored while inline code keeps its backticks.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

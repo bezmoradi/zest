@@ -127,7 +127,7 @@ func (m *model) commitAssistant(text string, interrupted bool) {
 		return
 	}
 	m.commit(func() string {
-		lines := gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", wrapLines(text, m.width-2), m.th.plain)
+		lines := gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", renderMarkdown(text, m.th, m.width-2), m.th.plain)
 		if interrupted {
 			lines = append(lines, spans(span{"  ", m.th.plain}, span{"(interrupted)", m.th.warning}))
 		}

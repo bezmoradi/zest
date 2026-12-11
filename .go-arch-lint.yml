@@ -13,6 +13,7 @@ vendors:
   mvdan-sh:   { in: [mvdan.cc/sh/v3/syntax] }
   go-toml:    { in: [github.com/pelletier/go-toml/v2, github.com/pelletier/go-toml/v2/**] }
   udiff:      { in: github.com/aymanbagabas/go-udiff }
+  chroma:     { in: [github.com/alecthomas/chroma/v3, github.com/alecthomas/chroma/v3/**] }
   charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
 
 components:
@@ -128,7 +129,7 @@ deps:
     mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
   tui:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, instructions-domain, contracts]
-    canUse: [charm-ui, ansi]
+    canUse: [charm-ui, ansi, chroma]
   instructions:
     mayDependOn: [instructions-domain, instructions-ports]
   attachments:

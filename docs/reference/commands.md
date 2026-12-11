@@ -146,6 +146,12 @@ Dropping an image file into the terminal, or pasting its path, attaches the imag
 
 The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one.
 
+### Claude's answers
+
+The session draws the Markdown in Claude's answers, as the text streams in and once it is complete: headings in bold, `**strong**` in bold, `*emphasis*` in italics, inline code in the code color without its backticks, code blocks indented under the answer, bullet lists with `•` and numbered lists numbered from their first item, each nested under its parent, block quotes behind `│`, horizontal rules as a line, and links as their text followed by the address in parentheses. Long lines wrap inside their list or quote. A fenced code block whose fence names a language, such as ```` ```go ````, has its keywords, names, strings, numbers and comments in colors of the [theme](themes.md); a block with no language or one Zest doesn't know, a block over 16 KiB, and one that takes more than 50 ms to color stay in the code color. Tables, HTML, images, strikethrough and footnotes stay as Claude wrote them.
+
+Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its backticks and code blocks aren't colored; everything else still reads by its marks, bold and italics. Escape sequences in an answer are removed before it is drawn, so only Zest's own styling reaches the terminal. `zest --print`, `--output jsonl`, the journal and `/export` keep the Markdown exactly as Claude wrote it.
+
 ### At an approval prompt
 
 | Prompt | Keys |
