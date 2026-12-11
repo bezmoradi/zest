@@ -126,7 +126,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-003-approve
-    name: y at the approval prompt runs the command, which creates its marker, and the UI shows the prompt, exit 0 and the command's output
+    name: y at the approval prompt runs the command, which creates its marker, and the UI shows the prompt and exit 0 with the count of the command's output lines
     steps:
       - id: answer
         do: anthropic.respond
@@ -183,7 +183,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0.*made-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0 · 1 line.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made for ${run.id}.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

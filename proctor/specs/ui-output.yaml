@@ -1,0 +1,138 @@
+scenarios:
+  - id: uo-001-success-folds
+    name: a command that succeeds shows its command and a result line that counts its output lines, without the output itself
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'L%s-${run.id}\\n' 1 2 3 4 5 6 7 8 9 10" } } } }
+            - { anthropic: { text: "Printed ten lines for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Print ten lines for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["printf 'L%s-${run.id}\\n' 1 2 3 4 5 6 7 8 9 10", "Run this command?"] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: result-folded
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0 · 10 lines.*◆(?:\x1b\[[0-9;:]*m|[ ])*Printed ten lines for ${run.id}.*' }
+          excludes: { $.stdout_text: ["L1-${run.id}", "L6-${run.id}", "L10-${run.id}", "more line"] }
+      - id: model-got-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["L1-${run.id}", "L10-${run.id}"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: uo-002-failure-shows-tail
+    name: a command that fails shows its exit code, how many earlier lines were left out, and its last six output lines, with escape sequences in them removed, as contracts.md says for command output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'F%s-${run.id}\\n' 1 2 3 4 5 6 7 8 9 10; printf '\\033]52;c;T1VU\\007-tail-${run.id}\\n'; exit 3" } } } }
+            - { anthropic: { text: "The command failed for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Run the failing command for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["exit 3", "Run this command?"] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: tail-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 3.*… 5 earlier lines.*F6-${run.id}.*F7-${run.id}.*F8-${run.id}.*F9-${run.id}.*F10-${run.id}.*-tail-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*The command failed for ${run.id}.*' }
+          excludes: { $.stdout_text: ["F1-${run.id}", "F2-${run.id}", "F3-${run.id}", "F4-${run.id}", "F5-${run.id}", "\e]52;", "T1VU\a-tail", "T1VU-tail", 'T1VU\u0007-tail', "more line"] }
+      - id: model-got-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["F1-${run.id}", "F10-${run.id}", "exit code: 3"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }

@@ -172,6 +172,14 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 	for i, line := range output {
 		output[i] = expandTabs(m.sanitize(line))
 	}
+	shown, earlier := output, 0
+	if succeeded(o) {
+		text += separator + lineCount(len(output))
+		shown = nil
+	} else if len(shown) > shownOutputLines {
+		earlier = len(shown) - shownOutputLines
+		shown = shown[earlier:]
+	}
 	m.commit(func() string {
 		th := m.th
 		style := th.success
@@ -182,15 +190,11 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 			style = th.warning
 		}
 		lines := []string{spans(span{"  " + glyphResult + " ", th.muted}, span{fit(text, m.width-4), style})}
-		shown := output
-		if len(shown) > shownOutputLines {
-			shown = shown[:shownOutputLines]
+		if earlier > 0 {
+			lines = append(lines, spans(span{"    ", th.plain}, span{ellipsis + " " + plural(earlier, "earlier line", "earlier lines"), th.muted}))
 		}
 		for _, line := range shown {
 			lines = append(lines, spans(span{"    ", th.plain}, span{fit(line, m.width-4), th.faint}))
-		}
-		if rest := len(output) - len(shown); rest > 0 {
-			lines = append(lines, spans(span{"    ", th.plain}, span{ellipsis + " " + plural(rest, "more line", "more lines"), th.muted}))
 		}
 		return strings.Join(lines, "\n")
 	})

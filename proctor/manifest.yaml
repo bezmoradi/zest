@@ -25,6 +25,8 @@ specifications:
     path: specs/hostile.yaml
   - id: ui
     path: specs/ui.yaml
+  - id: ui-output
+    path: specs/ui-output.yaml
   - id: sessions
     path: specs/sessions.yaml
   - id: recovery
