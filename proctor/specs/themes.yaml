@@ -442,3 +442,85 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "Print without a theme for ${run.id}" }
+
+  - id: th-06-true-color
+    name: in a terminal with true color (COLORTERM=truecolor), the UI draws a theme file's colors in their exact #RGB and #RRGGBB values as 24-bit codes, never the nearest 256-color one
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th06-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"exact\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th06-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "th06-${run.id}/themes/exact.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"exact\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Exact answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home-truecolor, env: { ZEST_HOME: "${state}/th06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: header-accent
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;161;178;195mzest.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Draw in true color for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;18;52;86m◆(?:\x1b\[[0-9;:]*m|[ ])*Exact answer for ${run.id}.*' }
+      - id: user-colored
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*' }
+      - id: no-256-colors
+        do: zest.output
+        on: zest
+        expect:
+          excludes: { $.stdout_text: '38;5;' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Draw in true color for ${run.id}" }

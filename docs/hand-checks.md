@@ -149,7 +149,7 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256
 ### HC-23: Themes in real terminals (CFG-06, CLI-03)
 
 - Steps: in a terminal with a light background and one with a dark background, both with true color, open `zest` with no `ui.theme`; then with `ui.theme` naming a theme file whose `appearance` is `light`; then run `/theme default`, `/theme <file theme>` and `/reload` after editing the theme file's colors; repeat once with `NO_COLOR=1`.
-- Expected: with no theme, the light terminal gets the default's light variant and the dark one its dark variant; a theme file's colors are the same on both backgrounds, in the exact `#RRGGBB` values (true color, not the nearest 256-color one); each switch recolors the input box and status line at once and every line drawn after it, while earlier lines keep their colors; with `NO_COLOR=1` nothing is colored and every kind of line is still told apart by its glyph or label.
+- Expected: with no theme, the light terminal gets the default's light variant and the dark one its dark variant; a theme file's colors are the same on both backgrounds, in the exact `#RRGGBB` values (true color, not the nearest 256-color one; th-06 checks the 24-bit codes Zest writes under `COLORTERM=truecolor`, and this checks that real terminals report true color and show it); each switch recolors the input box and status line at once and every line drawn after it, while earlier lines keep their colors; with `NO_COLOR=1` nothing is colored and every kind of line is still told apart by its glyph or label.
 
 ## Config file checks
 
