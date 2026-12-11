@@ -96,7 +96,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	var journal sessionports.Journal
 	var state session.Resumed
 	if resuming {
-		report, ok, err := recoverSession(ctx, old, isolateInspector(opts.isolateOptions, cfg, old.header.Root, local.NewInspector(0)), sanitizer, stderr)
+		report, ok, err := recoverSession(ctx, old, isolateInspector(opts.isolateOptions, cfg, old.header.Root, local.NewInspector()), sanitizer, stderr)
 		if err != nil {
 			return agentdomain.ExitError, err
 		}

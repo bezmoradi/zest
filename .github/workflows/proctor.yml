@@ -227,5 +227,35 @@ jobs:
         uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
         with:
           version: ${{ env.PROCTOR_SERIES }}
-      - name: Build Zest and run the specifications on loopback
-        run: make proctor
+      - name: Build Zest and run the specifications on loopback, except the isolation family, which needs Docker
+        run: |
+          only=$(sed -n 's/^  - id: //p' proctor/manifest.yaml | grep -v -x -e isolation -e isolation-hardening | paste -s -d , -)
+          test -n "$only"
+          make build
+          proctor run --only "$only"
+
+  isolation:
+    name: Proctor isolation family on Linux with Docker (loopback, not authoritative)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check the runner
+        run: |
+          echo "Docker Engine $(docker version --format '{{.Server.Version}}'), $(nproc) CPUs, $(uname -m)"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Set up Proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@a5a6e051a477c5affd93fedb296d3d02114267a7
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - name: Build Zest and run the isolation specifications on loopback with the runner's Docker
+        run: |
+          make build
+          proctor run --only isolation,isolation-hardening

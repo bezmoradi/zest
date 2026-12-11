@@ -6,16 +6,24 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
+	"time"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
+const (
+	stoppingNotice      = "zest: stopping running commands and removing their containers..."
+	stoppingNoticeAfter = time.Second
+)
+
 type killSwitch struct {
-	mu    sync.Mutex
-	kills []func()
-	force func()
+	mu      sync.Mutex
+	kills   []func()
+	force   func()
+	pending []chan struct{}
 }
 
 func (k *killSwitch) onForce(force func()) {
@@ -43,10 +51,36 @@ func (k *killSwitch) add(kill func()) {
 
 func (k *killSwitch) fire() {
 	k.mu.Lock()
-	defer k.mu.Unlock()
-	for _, kill := range k.kills {
-		kill()
+	kills := slices.Clone(k.kills)
+	done := make(chan struct{})
+	k.pending = append(k.pending, done)
+	k.mu.Unlock()
+	go func() {
+		defer close(done)
+		for _, kill := range kills {
+			kill()
+		}
+	}()
+}
+
+func (k *killSwitch) wait(w io.Writer) {
+	k.mu.Lock()
+	pending := slices.Clone(k.pending)
+	k.mu.Unlock()
+	all := make(chan struct{})
+	go func() {
+		defer close(all)
+		for _, done := range pending {
+			<-done
+		}
+	}()
+	select {
+	case <-all:
+		return
+	case <-time.After(stoppingNoticeAfter):
 	}
+	_, _ = fmt.Fprintln(w, stoppingNotice)
+	<-all
 }
 
 func main() {
@@ -63,6 +97,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
 	kills := &killSwitch{}
+	defer kills.wait(stderr)
 	go func() {
 		received := 0
 		for range signals {
@@ -72,6 +107,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				if kills.forceQuit() {
 					continue
 				}
+				kills.wait(stderr)
 				_, _ = fmt.Fprintln(stderr, "zest: interrupted")
 				os.Exit(agentdomain.ExitInterrupted)
 			}

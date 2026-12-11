@@ -22,12 +22,12 @@ type InspectorConfig struct {
 	Inner       ports.ProcessInspector
 	SessionRoot string
 	Env         []string
-	Runtimes    []string
 }
 
 type Inspector struct {
 	cfg  InspectorConfig
-	once sync.Once
+	mu   sync.Mutex
+	done bool
 	rt   Runtime
 	err  error
 }
@@ -39,56 +39,62 @@ func NewInspector(cfg InspectorConfig) *Inspector {
 }
 
 func (i *Inspector) runtime(ctx context.Context) (Runtime, error) {
-	i.once.Do(func() {
-		root, err := canonical(i.cfg.SessionRoot)
-		if err != nil {
-			i.err = fmt.Errorf("resolve the session root: %w", err)
-			return
-		}
-		i.rt, i.err = detect(ctx, i.cfg.Runtimes, root, i.cfg.Env)
-	})
-	return i.rt, i.err
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.done {
+		return i.rt, i.err
+	}
+	root, err := canonical(i.cfg.SessionRoot)
+	if err != nil {
+		return Runtime{}, fmt.Errorf("resolve the session root: %w", err)
+	}
+	rt, err := detect(ctx, root, i.cfg.Env)
+	if err != nil && ctx.Err() != nil {
+		return Runtime{}, err
+	}
+	i.rt, i.err, i.done = rt, err, true
+	return rt, err
 }
 
-func (i *Inspector) Inspect(l domain.Launch) (domain.ProcessState, error) {
-	names, err := i.containers(context.Background(), l)
+func (i *Inspector) Inspect(ctx context.Context, l domain.Launch) (domain.ProcessState, error) {
+	_, names, err := i.containers(ctx, l)
 	if err != nil {
 		return 0, err
 	}
 	if len(names) > 0 {
 		return domain.ProcessSame, nil
 	}
-	return i.cfg.Inner.Inspect(l)
+	return i.cfg.Inner.Inspect(ctx, l)
 }
 
 func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
-	names, err := i.containers(ctx, l)
+	rt, names, err := i.containers(ctx, l)
 	if err != nil {
 		return err
 	}
 	for _, name := range names {
-		i.rt.control("kill", name)
-		i.rt.control("rm", "--force", name)
+		rt.control("kill", name)
+		rt.control("rm", "--force", name)
 	}
-	if left, err := i.containers(ctx, l); err != nil {
+	if _, left, err := i.containers(ctx, l); err != nil {
 		return err
 	} else if len(left) > 0 {
-		return fmt.Errorf("container %s is still running after %s was told to remove it", left[0], i.rt.Flavor)
+		return fmt.Errorf("container %s is still running after %s was told to remove it", left[0], rt.Flavor)
 	}
 	return i.cfg.Inner.Terminate(ctx, l)
 }
 
-func (i *Inspector) containers(ctx context.Context, l domain.Launch) ([]string, error) {
+func (i *Inspector) containers(ctx context.Context, l domain.Launch) (Runtime, []string, error) {
 	if !domain.ValidLaunch(l) {
-		return nil, fmt.Errorf("process group %d is not one Zest could have started", l.PGID)
+		return Runtime{}, nil, fmt.Errorf("process group %d is not one Zest could have started", l.PGID)
 	}
 	rt, err := i.runtime(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("can't look for the command's container: %w", err)
+		return Runtime{}, nil, fmt.Errorf("can't look for the command's container: %w", err)
 	}
 	out, err := rt.output(ctx, infoTimeout, "ps", "--filter", "label="+LabelGroup+"="+strconv.Itoa(l.PGID), "--format", "{{.Names}}")
 	if err != nil {
-		return nil, fmt.Errorf("can't look for the command's container: %w", err)
+		return Runtime{}, nil, fmt.Errorf("can't look for the command's container: %w", err)
 	}
 	var names []string
 	for name := range strings.FieldsSeq(out) {
@@ -98,13 +104,13 @@ func (i *Inspector) containers(ctx context.Context, l domain.Launch) ([]string, 
 		}
 		at, ok := parseCreated(strings.TrimSpace(created))
 		if !ok {
-			return nil, fmt.Errorf("can't read when container %s was created: %q", name, clean(created))
+			return Runtime{}, nil, fmt.Errorf("can't read when container %s was created: %q", name, clean(created))
 		}
 		if at.After(l.StartTime.Add(-createdBefore)) && at.Before(l.StartTime.Add(createdAfter)) {
 			names = append(names, name)
 		}
 	}
-	return names, nil
+	return rt, names, nil
 }
 
 func parseCreated(s string) (time.Time, bool) {

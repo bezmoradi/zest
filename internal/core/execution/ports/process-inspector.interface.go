@@ -7,6 +7,6 @@ import (
 )
 
 type ProcessInspector interface {
-	Inspect(launch domain.Launch) (domain.ProcessState, error)
+	Inspect(ctx context.Context, launch domain.Launch) (domain.ProcessState, error)
 	Terminate(ctx context.Context, launch domain.Launch) error
 }

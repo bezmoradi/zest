@@ -300,7 +300,7 @@ func (s *uiSessions) recover(ctx context.Context, r resumed) (tui.Session, error
 	}
 	report, err := sessionservices.Recover(ctx, sessionservices.RecoveryConfig{
 		Journal:   r.journal,
-		Inspector: isolateInspector(s.isolateOptions, s.cfg, h.Root, local.NewInspector(0)),
+		Inspector: isolateInspector(s.isolateOptions, s.cfg, h.Root, local.NewInspector()),
 		Chooser:   s.chooser,
 		Files:     newFileEditor(),
 	}, r.loaded.Entries)

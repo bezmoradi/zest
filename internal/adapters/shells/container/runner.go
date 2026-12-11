@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,18 +39,21 @@ type Config struct {
 	SessionRoot string
 	Env         []string
 	Host        ports.ShellRunner
-	Runtimes    []string
+	Guarded     []string
 }
 
 type Runner struct {
-	cfg     Config
-	root    string
-	rt      Runtime
-	fixed   []string
-	sources []string
-	info    domain.ShellInfo
-	liveMu  sync.Mutex
-	live    map[string]struct{}
+	cfg      Config
+	root     string
+	rt       Runtime
+	fixed    []string
+	sources  []string
+	gits     map[string]fs.FileMode
+	info     domain.ShellInfo
+	liveMu   sync.Mutex
+	live     map[string]struct{}
+	brokenMu sync.Mutex
+	broken   error
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -68,26 +72,34 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve the session root: %w", err)
 	}
+	if err := checkGuarded(cfg.SessionRoot, root, cfg.Guarded); err != nil {
+		return nil, err
+	}
 	if err := checkMountPath(root); err != nil {
 		return nil, err
 	}
-	rt, err := detect(ctx, cfg.Runtimes, root, cfg.Env)
+	scan := scanGit(root)
+	protected, err := protectedPaths(root, scan)
 	if err != nil {
 		return nil, err
 	}
-	gits := gitPaths(root)
-	for _, p := range gits {
+	parents := mountParents(root, protected)
+	for _, p := range slices.Concat(protected, parents) {
 		if err := checkMountPath(p); err != nil {
 			return nil, fmt.Errorf("can't protect a git folder: %w", err)
 		}
+	}
+	rt, err := detect(ctx, root, cfg.Env)
+	if err != nil {
+		return nil, err
 	}
 	submounts, err := mountsBeneath(root)
 	if err != nil {
 		return nil, err
 	}
-	r := &Runner{cfg: cfg, root: root, rt: rt, live: map[string]struct{}{}}
-	r.fixed = fixedArgs(rt, root, gits)
-	r.sources = append([]string{root}, gits...)
+	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, live: map[string]struct{}{}}
+	r.fixed = fixedArgs(rt, root, parents, protected)
+	r.sources = append([]string{root}, protected...)
 	info, err := r.probe(ctx, submounts)
 	if err != nil {
 		return nil, err
@@ -109,6 +121,9 @@ func (r *Runner) Describe(context.Context) (domain.ShellInfo, error) {
 }
 
 func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.RunResult, error) {
+	if err := r.stopped(); err != nil {
+		return domain.RunResult{}, err
+	}
 	dir, err := r.workdir(opts.Dir)
 	if err != nil {
 		return domain.RunResult{}, err
@@ -140,6 +155,10 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil || timedOut.Load() {
 		r.remove(name)
 	}
+	if breach := r.recheck(opts.CallID); breach != nil {
+		r.stop(breach)
+		return result, breach
+	}
 	if err != nil {
 		return result, err
 	}
@@ -164,6 +183,20 @@ func (r *Runner) KillActive() {
 		wg.Go(func() { r.remove(name) })
 	}
 	wg.Wait()
+}
+
+func (r *Runner) stopped() error {
+	r.brokenMu.Lock()
+	defer r.brokenMu.Unlock()
+	return r.broken
+}
+
+func (r *Runner) stop(err error) {
+	r.brokenMu.Lock()
+	defer r.brokenMu.Unlock()
+	if r.broken == nil {
+		r.broken = err
+	}
 }
 
 func (r *Runner) track(name string) {
@@ -272,7 +305,7 @@ func checkOwner(file string) error {
 	return nil
 }
 
-func fixedArgs(rt Runtime, root string, gits []string) []string {
+func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 	args := []string{
 		"--network", "none",
 		"--cap-drop", "ALL",
@@ -294,10 +327,43 @@ func fixedArgs(rt Runtime, root string, gits []string) []string {
 		args = append(args, "--user", strconv.Itoa(uid)+":"+strconv.Itoa(gid))
 	}
 	args = append(args, "--mount", bindMount(rt, root, false))
-	for _, p := range gits {
+	for _, p := range parents {
+		args = append(args, "--mount", bindMount(rt, p, false))
+	}
+	for _, p := range protected {
 		args = append(args, "--mount", bindMount(rt, p, true))
 	}
 	return args
+}
+
+func checkGuarded(given, root string, guarded []string) error {
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return fmt.Errorf("check the session root: %w", err)
+	}
+	roots := []string{root}
+	if abs, err := filepath.Abs(given); err == nil {
+		roots = append(roots, abs)
+	}
+	for _, g := range guarded {
+		g, err := filepath.Abs(g)
+		if err != nil {
+			return fmt.Errorf("check the folders isolated commands must not reach: %w", err)
+		}
+		holds := slices.ContainsFunc(roots, func(r string) bool { return within(r, g) })
+		for dir := g; !holds; dir = filepath.Dir(dir) {
+			if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
+				holds = true
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+		if holds {
+			return fmt.Errorf("the session root %s is or holds %s, and an isolated command must not reach your home folder or Zest's own files; start Zest in the project's own folder", root, g)
+		}
+	}
+	return nil
 }
 
 func bindMount(rt Runtime, path string, readOnly bool) string {

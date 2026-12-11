@@ -147,6 +147,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if hookErr != nil {
 		return domain.Outcome{}, fmt.Errorf("bash tool: launch hook: %w", hookErr)
 	}
+	if errors.Is(err, execution.ErrIsolationBroken) {
+		return domain.Outcome{}, fmt.Errorf("bash tool: %w", err)
+	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{
 			Status:  domain.StatusCancelled,

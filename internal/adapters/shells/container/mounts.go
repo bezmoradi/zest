@@ -3,90 +3,11 @@ package container
 import (
 	"bufio"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 )
-
-const maxGitFileBytes = 4096
-
-func gitPaths(root string) []string {
-	seen := map[string]bool{}
-	add := func(p string) {
-		if p != root && within(root, p) {
-			seen[p] = true
-		}
-	}
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if d != nil && d.IsDir() && path != root {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if d.Name() != ".git" || path == root {
-			return nil
-		}
-		switch {
-		case d.IsDir():
-			add(path)
-			return fs.SkipDir
-		case d.Type().IsRegular():
-			add(path)
-			if target, ok := gitdirOf(path); ok {
-				add(target)
-			}
-		case d.Type()&fs.ModeSymlink != 0:
-			if target, err := filepath.EvalSymlinks(path); err == nil {
-				add(target)
-			}
-		}
-		return nil
-	})
-	paths := make([]string, 0, len(seen))
-	for p := range seen {
-		if _, err := os.Lstat(p); err == nil {
-			paths = append(paths, p)
-		}
-	}
-	slices.SortFunc(paths, func(a, b string) int {
-		if len(a) != len(b) {
-			return len(a) - len(b)
-		}
-		return strings.Compare(a, b)
-	})
-	return paths
-}
-
-func gitdirOf(file string) (string, bool) {
-	f, err := os.Open(file)
-	if err != nil {
-		return "", false
-	}
-	defer func() { _ = f.Close() }()
-	buf := make([]byte, maxGitFileBytes)
-	n, _ := f.Read(buf)
-	line, _, _ := strings.Cut(string(buf[:n]), "\n")
-	dir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir:")
-	if !ok {
-		return "", false
-	}
-	dir = strings.TrimSpace(dir)
-	if dir == "" {
-		return "", false
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(filepath.Dir(file), dir)
-	}
-	resolved, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return "", false
-	}
-	return resolved, true
-}
 
 func checkMountPath(p string) error {
 	if strings.ContainsAny(p, ",\"\n\r\x00") {

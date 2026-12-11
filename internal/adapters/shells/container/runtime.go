@@ -43,12 +43,10 @@ const (
 	maxMessageBytes = 400
 )
 
-var defaultRuntimes = []string{"docker", "podman"}
+var runtimeNames = []string{"docker", "podman"}
 
-func detect(ctx context.Context, names []string, root string, env []string) (Runtime, error) {
-	if len(names) == 0 {
-		names = defaultRuntimes
-	}
+func detect(ctx context.Context, root string, env []string) (Runtime, error) {
+	names := runtimeNames
 	var problems []string
 	for _, name := range names {
 		found, err := exec.LookPath(name)

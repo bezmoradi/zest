@@ -37,13 +37,6 @@ func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
 	return iso
 }
 
-func (iso isolateOptions) isolateImage() string {
-	if iso.image != "" {
-		return iso.image
-	}
-	return configs.DefaultIsolateImage
-}
-
 func commandEnv(cfg configs.Config) []string {
 	return execution.ChildEnv(os.Environ(), cfg.APIKeyEnv, configs.DefaultAPIKeyEnv)
 }
@@ -57,11 +50,16 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	if _, err := host.Describe(ctx); err != nil {
 		return shell{}, fmt.Errorf(isolateRefusal, fmt.Errorf("finding the shell that starts the container client: %w", err))
 	}
+	guarded, err := isolateGuarded(cfg.Paths)
+	if err != nil {
+		return shell{}, fmt.Errorf(isolateRefusal, err)
+	}
 	runner, err := container.Start(ctx, container.Config{
-		Image:       iso.isolateImage(),
+		Image:       iso.image,
 		SessionRoot: root,
 		Env:         commandEnv(cfg),
 		Host:        host,
+		Guarded:     guarded,
 	})
 	if err != nil {
 		return shell{}, fmt.Errorf(isolateRefusal, err)
@@ -77,6 +75,18 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	return shell{runner: runner, info: info}, nil
 }
 
+func isolateGuarded(paths configs.Paths) ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("finding your home folder, which isolated commands must not reach: %w", err)
+	}
+	guarded := append(zestFolders(paths), home)
+	if real, ok := realPath(home); ok && real != home {
+		guarded = append(guarded, real)
+	}
+	return guarded, nil
+}
+
 func isolateNotice(runtime, image string) string {
 	return fmt.Sprintf(isolateNoticeFormat, runtime, image)
 }
@@ -85,7 +95,7 @@ func isolateNotices(iso isolateOptions) []string {
 	if !iso.isolate {
 		return nil
 	}
-	return []string{isolateNotice("Docker or Podman", iso.isolateImage())}
+	return []string{isolateNotice("Docker or Podman", iso.image)}
 }
 
 func isolateInspector(iso isolateOptions, cfg configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	defaultWaitEvery = 250 * time.Millisecond
+	waitEvery        = 250 * time.Millisecond
 	decidedByUser    = "user"
 	waitedDetail     = "It ended while Zest waited for it after the crash, but its output wasn't captured."
 	terminatedDetail = "After the crash the user had Zest stop it, so it may have stopped partway."
@@ -27,7 +27,6 @@ type RecoveryConfig struct {
 	Inspector executionports.ProcessInspector
 	Files     executionports.FileEditor
 	Chooser   ports.RecoveryChooser
-	WaitEvery time.Duration
 }
 
 type RecoveryReport struct {
@@ -95,7 +94,7 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 	if !execution.ValidLaunch(launch) {
 		return domain.Recovery{}, nil, fmt.Errorf("%w: call %s has no valid process group recorded", domain.ErrDamaged, p.Call.ID)
 	}
-	state, err := cfg.Inspector.Inspect(launch)
+	state, err := cfg.Inspector.Inspect(ctx, launch)
 	if err != nil {
 		return domain.Recovery{}, nil, fmt.Errorf("checking the process group of call %s: %w", p.Call.ID, err)
 	}
@@ -148,14 +147,10 @@ func checkEdit(cfg RecoveryConfig, p domain.PendingCall) domain.Result {
 }
 
 func waitGone(ctx context.Context, cfg RecoveryConfig, launch execution.Launch) error {
-	every := cfg.WaitEvery
-	if every <= 0 {
-		every = defaultWaitEvery
-	}
-	ticker := time.NewTicker(every)
+	ticker := time.NewTicker(waitEvery)
 	defer ticker.Stop()
 	for {
-		state, err := cfg.Inspector.Inspect(launch)
+		state, err := cfg.Inspector.Inspect(ctx, launch)
 		if err != nil {
 			return fmt.Errorf("checking process group %d: %w", launch.PGID, err)
 		}

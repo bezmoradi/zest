@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrIsolationBroken = errors.New("isolation stopped")
 
 type RunOptions struct {
 	CallID         string

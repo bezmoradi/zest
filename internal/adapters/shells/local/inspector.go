@@ -12,20 +12,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type Inspector struct {
-	grace time.Duration
-}
+type Inspector struct{}
 
 var _ ports.ProcessInspector = (*Inspector)(nil)
 
-func NewInspector(grace time.Duration) *Inspector {
-	if grace <= 0 {
-		grace = defaultGrace
-	}
-	return &Inspector{grace: grace}
+func NewInspector() *Inspector {
+	return &Inspector{}
 }
 
-func (i *Inspector) Inspect(l domain.Launch) (domain.ProcessState, error) {
+func (i *Inspector) Inspect(_ context.Context, l domain.Launch) (domain.ProcessState, error) {
 	if err := checkLaunch(l); err != nil {
 		return 0, err
 	}
@@ -49,16 +44,16 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if err := checkLaunch(l); err != nil {
 		return err
 	}
-	if done, err := i.stillOurs(l); done || err != nil {
+	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
 	}
 	if err := signalGroup(l.PGID, syscall.SIGTERM); err != nil {
 		return fmt.Errorf("send SIGTERM to process group %d: %w", l.PGID, err)
 	}
-	if waitGroupGone(ctx, l.PGID, time.Now().Add(i.grace)) {
+	if waitGroupGone(ctx, l.PGID, time.Now().Add(defaultGrace)) {
 		return nil
 	}
-	if done, err := i.stillOurs(l); done || err != nil {
+	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
 	}
 	if err := signalGroup(l.PGID, syscall.SIGKILL); err != nil {
@@ -73,8 +68,8 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	return fmt.Errorf("process group %d is still there after SIGKILL", l.PGID)
 }
 
-func (i *Inspector) stillOurs(l domain.Launch) (bool, error) {
-	state, err := i.Inspect(l)
+func (i *Inspector) stillOurs(ctx context.Context, l domain.Launch) (bool, error) {
+	state, err := i.Inspect(ctx, l)
 	switch {
 	case err != nil:
 		return true, err
