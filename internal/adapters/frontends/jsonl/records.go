@@ -44,6 +44,13 @@ type skillAction struct {
 	File string `json:"file,omitempty"`
 }
 
+type mcpAction struct {
+	Kind      string `json:"kind"`
+	Server    string `json:"server"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`

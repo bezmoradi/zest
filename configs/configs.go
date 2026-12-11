@@ -58,6 +58,7 @@ type Config struct {
 	UpdatesCheck       bool
 	Theme              string
 	Notify             string
+	MCPServers         []MCPServer
 	Paths              Paths
 	User               User
 }
@@ -183,6 +184,7 @@ func (c *Config) apply(u User) {
 	}
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)
+	c.MCPServers = u.MCPServers
 }
 
 func (c *Config) applyProvider(path string, u User, src Sources) error {

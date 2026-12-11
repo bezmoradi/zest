@@ -28,11 +28,17 @@ const (
 type Effect struct {
 	Kind  EffectKind
 	Entry Entry
+	Tool  string
 	Path  string
 	Err   error
 }
 
+const mcpAllowKey = "permissions.allow_mcp_tools"
+
 func (e Effect) Describe(path, reason string) string {
+	if e.Tool != "" {
+		return e.describeTool(path, reason)
+	}
 	switch e.Kind {
 	case EffectAllowlistAdded:
 		return "added " + e.Entry.String() + " to the allowlist in " + path
@@ -44,6 +50,18 @@ func (e Effect) Describe(path, reason string) string {
 		return AcceptEditsOnNotice
 	case EffectAcceptEditsFailed:
 		return "couldn't turn on accept edits, so only this edit applies: " + reason
+	}
+	return ""
+}
+
+func (e Effect) describeTool(path, reason string) string {
+	switch e.Kind {
+	case EffectAllowlistAdded:
+		return "added " + e.Tool + " to " + mcpAllowKey + " in " + path
+	case EffectAllowlistHad:
+		return e.Tool + " is already in " + mcpAllowKey + " in " + path
+	case EffectAllowlistFailed:
+		return "couldn't add " + e.Tool + " to " + mcpAllowKey + ": " + reason + "; calling it once"
 	}
 	return ""
 }

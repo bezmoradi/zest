@@ -130,6 +130,9 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 		}
 	case permission.ActionSkill:
 		rec.Action = skillAction{Kind: "skill", Name: s.exact(ev.Action.Skill.Name), File: s.exact(ev.Action.Skill.File)}
+	case permission.ActionMCP:
+		m := ev.Action.MCP
+		rec.Action = mcpAction{Kind: "mcp", Server: s.exact(m.Server), Name: s.exact(m.Tool), Arguments: s.exact(m.Arguments)}
 	default:
 		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
 	}

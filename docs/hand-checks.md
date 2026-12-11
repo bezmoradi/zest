@@ -357,6 +357,24 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: in a scratch repository, run `git config core.pager cat`, add `["git", "status", "--porcelain"]` to the allowlist, start `zest` against the simulator and have the model call `git status --porcelain`; then answer `y`. Next, `git clone --filter=blob:none` any repository you can reach, allowlist `["git", "show", "HEAD~5:README.md"]` (any file in an older commit) and have the model call it.
 - Expected: before the prompt, a warning says the repository's git config sets `core.pager` and that the allowlisted git command asks first; the prompt offers yes and no but not always allow, and `y` runs the command. In the partial clone the command runs without asking and fails, since git may not fetch the missing blob, where the same command approved by hand fetches it and prints the file.
+## MCP checks
+
+`proctor/specs/mcp.yaml` drives Zest against `proctor/tools/mcpfake`, a fake MCP server whose stdio and HTTP sides and OAuth flow are written for the specs. Real servers, a real browser, real OAuth providers and a working container are covered only here.
+
+### HC-69: A real stdio MCP server
+
+- Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask Claude to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
+- Expected: `zest mcp list` shows `files: connected` and its tools as `files__<tool>` (a first `npx` download may need `start_timeout_seconds` raised); each call shows `Call this MCP tool?` with the server, the tool and the arguments; `a` adds `files__<tool>` to `permissions.allow_mcp_tools`; after quitting, `ps` shows no `server-filesystem` process left.
+
+### HC-70: A real remote server with sign-in
+
+- Steps: add a remote server that supports dynamic client registration (`url` only) and one that doesn't, such as GitHub's MCP server with `client_id` of an OAuth app you registered; run `zest mcp login <server>` for each, sign in in the browser, run `zest mcp list`, then use one tool from a session. A day later, after the access token expires, use it again. Then `zest mcp logout <server>`.
+- Expected: the browser opens the provider's sign-in page; the terminal says `signed in to <server>`; `mcp-tokens.json` in the config folder has mode 0600 and the client secret is in it, never in `config.toml`; the later use renews the token without asking and the file holds the new one; after logout the server is off with `run zest mcp login <server>`.
+
+### HC-71: MCP under `--isolate`
+
+- Steps: with Docker running and an MCP server in the config file, run `zest --isolate` and `zest --print --isolate "say hi"` in a project.
+- Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash` and `edit` only.
 
 ## Results
 

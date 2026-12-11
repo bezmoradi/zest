@@ -1,0 +1,272 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
+)
+
+const (
+	Separator        = "__"
+	MaxToolNameBytes = 64
+	maxToolPages     = 50
+	maxTools         = 500
+	stderrTailBytes  = 4096
+)
+
+var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+type Server struct {
+	Name         string
+	Command      string
+	Args         []string
+	URL          string
+	ClientID     string
+	Tools        []string
+	StartTimeout time.Duration
+	CallTimeout  time.Duration
+}
+
+type Config struct {
+	Servers        []Server
+	Root           string
+	Env            []string
+	Tokens         *TokenFile
+	Sanitizer      contracts.Sanitizer
+	MaxOutputBytes int
+	Version        string
+}
+
+type State struct {
+	Server  Server
+	Tools   []*Tool
+	Skipped []string
+	Err     error
+}
+
+type Client struct {
+	cfg    Config
+	http   *http.Client
+	mu     sync.Mutex
+	states []State
+	conns  []*sdk.ClientSession
+}
+
+func Connect(ctx context.Context, cfg Config) *Client {
+	c := &Client{cfg: cfg, http: newHTTPClient(), states: make([]State, len(cfg.Servers))}
+	var wg sync.WaitGroup
+	for i, server := range cfg.Servers {
+		wg.Go(func() {
+			session, state := c.connect(ctx, server)
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.states[i] = state
+			if session != nil {
+				c.conns = append(c.conns, session)
+			}
+		})
+	}
+	wg.Wait()
+	return c
+}
+
+func (c *Client) States() []State {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]State(nil), c.states...)
+}
+
+func (c *Client) Close() error {
+	c.mu.Lock()
+	conns := c.conns
+	c.conns = nil
+	c.mu.Unlock()
+	errs := make([]error, len(conns))
+	var wg sync.WaitGroup
+	for i, conn := range conns {
+		wg.Go(func() { errs[i] = conn.Close() })
+	}
+	wg.Wait()
+	var out []error
+	for _, err := range errs {
+		if err != nil && !errors.Is(err, sdk.ErrConnectionClosed) && !isExit(err) {
+			out = append(out, err)
+		}
+	}
+	return errors.Join(out...)
+}
+
+func isExit(err error) bool {
+	_, ok := errors.AsType[*exec.ExitError](err)
+	return ok
+}
+
+func (c *Client) connect(ctx context.Context, server Server) (*sdk.ClientSession, State) {
+	state := State{Server: server}
+	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
+	defer cancel()
+	transport, stderr, err := c.transport(server)
+	if err != nil {
+		state.Err = err
+		return nil, state
+	}
+	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
+	session, err := client.Connect(start, transport, nil)
+	if err == nil {
+		state.Tools, state.Skipped, err = c.listTools(start, server, session)
+		if err != nil {
+			closeQuietly(session)
+			session = nil
+		}
+	}
+	if err != nil {
+		state.Err = startError(start, server, err, stderr)
+		return nil, state
+	}
+	return session, state
+}
+
+func closeQuietly(session *sdk.ClientSession) {
+	_ = session.Close()
+}
+
+func startError(ctx context.Context, server Server, err error, stderr *tail) error {
+	if signIn, ok := errors.AsType[*SignInError](err); ok {
+		return signIn
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("it didn't finish starting within %s", seconds(server.StartTimeout))
+	} else {
+		err = fmt.Errorf("it failed to start: %w", err)
+	}
+	if last := stderr.lastLine(); last != "" {
+		err = fmt.Errorf("%w; its last error output: %s", err, last)
+	}
+	return err
+}
+
+func (c *Client) transport(server Server) (sdk.Transport, *tail, error) {
+	stderr := &tail{}
+	if server.URL != "" {
+		handler, err := c.signIn(server)
+		if err != nil {
+			return nil, stderr, err
+		}
+		return &sdk.StreamableClientTransport{
+			Endpoint:             server.URL,
+			HTTPClient:           c.http,
+			OAuthHandler:         handler,
+			DisableStandaloneSSE: true,
+		}, stderr, nil
+	}
+	cmd := exec.Command(server.Command, server.Args...)
+	cmd.Dir = c.cfg.Root
+	cmd.Env = c.cfg.Env
+	cmd.Stderr = stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return &sdk.CommandTransport{Command: cmd}, stderr, nil
+}
+
+func (c *Client) listTools(ctx context.Context, server Server, session *sdk.ClientSession) ([]*Tool, []string, error) {
+	var tools []*Tool
+	var skipped []string
+	seen := map[string]bool{}
+	offered := map[string]bool{}
+	cursor := ""
+	for range maxToolPages {
+		page, err := session.ListTools(ctx, &sdk.ListToolsParams{Cursor: cursor})
+		if err != nil {
+			return nil, nil, fmt.Errorf("listing its tools: %w", err)
+		}
+		for _, t := range page.Tools {
+			if t == nil {
+				continue
+			}
+			offered[t.Name] = true
+			if len(server.Tools) > 0 && !slices.Contains(server.Tools, t.Name) {
+				continue
+			}
+			tool, problem := c.newTool(server, session, t)
+			if problem == "" && seen[tool.name] {
+				problem = "it has two tools of that name"
+			}
+			if problem == "" && len(tools) == maxTools {
+				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
+			}
+			if problem != "" {
+				skipped = append(skipped, fmt.Sprintf("left out its tool %s: %s", c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", t.Name)), problem))
+				continue
+			}
+			seen[tool.name] = true
+			tools = append(tools, tool)
+		}
+		if page.NextCursor == "" {
+			return tools, append(skipped, unoffered(server.Tools, offered)...), nil
+		}
+		cursor = page.NextCursor
+	}
+	return tools, append(skipped, fmt.Sprintf("left out the tools after the first %d pages of its list", maxToolPages)), nil
+}
+
+func unoffered(listed []string, offered map[string]bool) []string {
+	var out []string
+	for _, name := range listed {
+		if !offered[name] {
+			out = append(out, fmt.Sprintf("its tools list names %q, which the server doesn't offer", name))
+		}
+	}
+	return out
+}
+
+func ToolName(server, tool string) (string, string) {
+	name := server + Separator + tool
+	switch {
+	case !apiToolName.MatchString(tool):
+		return name, "a tool name may hold only letters, digits, _ and -"
+	case len(name) > MaxToolNameBytes:
+		return name, fmt.Sprintf("%s is longer than the %d characters a tool name may have", name, MaxToolNameBytes)
+	}
+	return name, ""
+}
+
+type tail struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if extra := len(t.buf) - stderrTailBytes; extra > 0 {
+		t.buf = t.buf[extra:]
+	}
+	return len(p), nil
+}
+
+func (t *tail) lastLine() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+func seconds(d time.Duration) string {
+	if d%time.Second == 0 {
+		return fmt.Sprintf("%d s", d/time.Second)
+	}
+	return d.String()
+}

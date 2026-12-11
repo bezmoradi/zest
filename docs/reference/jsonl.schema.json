@@ -130,6 +130,12 @@
             },
             "file": {
               "type": "string"
+            },
+            "server": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "string"
             }
           },
           "required": [

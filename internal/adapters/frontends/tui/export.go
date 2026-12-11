@@ -134,6 +134,11 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		fence(b, "", "New text:", s.Sanitize(a.NewText))
 		return
 	}
+	if a.Kind == session.ActionMCP {
+		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Sanitize(a.Tool), s.Sanitize(a.Server), s.Sanitize(a.Name))
+		fence(b, "json", "", s.Sanitize(a.Args))
+		return
+	}
 	fmt.Fprintf(b, "\n**%s**\n", s.Sanitize(a.Tool))
 	fence(b, "sh", "", s.Sanitize(a.Command))
 }

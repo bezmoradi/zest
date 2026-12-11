@@ -91,6 +91,8 @@ timeout_seconds = 300
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last record is older than that, except the session it opened, one in use and one it can't read. |
 | `isolate.image` | `docker.io/library/buildpack-deps:trixie@sha256:53cc1464…de48fb` | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
+| `permissions.allow_mcp_tools` | `[]` | MCP tools that run without asking, each as Claude sees it, `<server>__<tool>`: at most 64 letters, digits, `_` and `-`. `a` at an MCP approval prompt adds one. See [MCP servers](mcp.md#approval). |
+| `mcp.servers.<name>` | none | An MCP server Zest starts (`command`, `args`) or reaches (`url`, `client_id`), with `tools` (the server's tools Claude is offered; unset offers them all, and an empty list is refused), `start_timeout_seconds` (default 30) and `call_timeout_seconds` (default 120). `zest config show` shows each server's `tools`. See [MCP servers](mcp.md#setting-up-a-server). |
 | `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)); `zest update` still works. |
 | `ui.theme` | `"default"` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. [Themes](themes.md) describes the theme files, `/theme` and `/reload`. |
 | `tools` | none | [Command tools](command-tools.md): each `[[tools]]` entry has `name`, `description`, `command` and `inputs`. |

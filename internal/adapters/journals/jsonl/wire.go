@@ -39,6 +39,8 @@ type wireEntry struct {
 	Trigger     string        `json:"trigger,omitzero"`
 	Allow       *[]wireAllow  `json:"allow,omitzero"`
 	Added       *wireAllow    `json:"added,omitzero"`
+	MCPTools    []string      `json:"allow_mcp_tools,omitzero"`
+	AddedMCP    string        `json:"added_mcp_tool,omitzero"`
 	Text        *string       `json:"text,omitzero"`
 	Images      []wireImage   `json:"images,omitzero"`
 	Blocks      []wireBlock   `json:"blocks,omitzero"`
@@ -125,6 +127,9 @@ type wireAction struct {
 	NewText  *string `json:"new_text,omitzero"`
 	Skill    string  `json:"skill,omitzero"`
 	File     string  `json:"file,omitzero"`
+	Server   string  `json:"server,omitzero"`
+	Name     string  `json:"name,omitzero"`
+	Args     string  `json:"arguments,omitzero"`
 }
 
 type wireResult struct {

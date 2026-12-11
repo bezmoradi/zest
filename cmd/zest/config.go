@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
@@ -11,15 +12,36 @@ import (
 const allowlistOfferNotice = "Zest can run ls, pwd and git status --porcelain without asking; git also runs programs the repository's .git/config names. /allowlist-defaults shows them and asks before adding them."
 
 type userConfig struct {
-	path string
-	mu   sync.Mutex
-	list permission.Allowlist
+	path     string
+	mu       sync.Mutex
+	list     permission.Allowlist
+	mcpTools []string
 }
 
-var _ permissionports.AllowlistStore = (*userConfig)(nil)
+var (
+	_ permissionports.AllowlistStore    = (*userConfig)(nil)
+	_ permissionports.MCPAllowlistStore = (*userConfig)(nil)
+)
 
 func newUserConfig(cfg configs.Config) *userConfig {
-	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist()}
+	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
+}
+
+func (u *userConfig) MCPTools() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.mcpTools)
+}
+
+func (u *userConfig) AllowMCPTool(tool string) (bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	user, added, err := configs.AddMCPTool(u.path, tool)
+	if err != nil {
+		return false, err
+	}
+	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
+	return added, nil
 }
 
 func (u *userConfig) Current() permission.Allowlist {
@@ -39,7 +61,7 @@ func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	u.list = user.Allowlist()
+	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
 	return added, nil
 }
 

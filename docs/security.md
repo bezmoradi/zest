@@ -8,6 +8,7 @@ What that means in practice:
 
 - **Zest asks before each command and each edit**, except a command on your allowlist, an edit inside the project while accepted edits are on, and every call under `--yes`. The allowlist and `--yes` skip your review, like accepted edits do for edits. Under `--isolate`, `bash` commands run in a container without asking; edits still ask.
 - **Loading a skill doesn't ask.** The `skill` tool only reads files inside the folder of a skill you or the project installed, refusing `..`, absolute paths and links that lead out of it, and sends them to the model; it runs nothing. A skill's scripts run through `bash`, which asks. See [Skills](reference/skills.md).
+- **Each MCP call asks first**, except a tool you chose to always allow (`permissions.allow_mcp_tools`) and every call under `--yes`. MCP servers come only from your config file, and a program server runs as you, outside any sandbox, so under `--isolate` MCP is off. What a server does with a call, and what its tool results tell the model, is up to the server you set up. Remote sign-in tokens are kept in a private file like the key file. See [MCP servers](reference/mcp.md).
 - **`--yes` runs everything the model asks for, as you.** Never run `zest --yes` on input you don't control, such as issue or pull request text in CI: it is the same as running that text as a script, with your key readable.
 - **There is no undo.** Zest can't take back an approved command or edit, and under `--isolate` a command can still change or delete any file in the project. Commit or stash before you start.
 - **Stopping a command doesn't reach everything.** On timeout or Ctrl+C, Zest stops the command's process group, but on your machine a process that leaves the group, for example by calling `setsid()` as daemons do, keeps running.
@@ -17,13 +18,14 @@ What that means in practice:
 
 An approved command doing harm is how Zest works. These are security bugs:
 
-- a command or edit that runs without your approval, outside the allowlist, accepted edits, `--isolate` and `--yes`;
+- a command, edit or MCP call that runs without your approval, outside the allowlist, `permissions.allow_mcp_tools`, accepted edits, `--isolate` and `--yes`;
+- an MCP server starting under `--isolate`, or coming from anywhere but your config file;
 - the `skill` tool reading a file outside the folder of an installed skill;
 - an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
 - terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
 - the API key appearing in a command's environment, a log, a session journal, the output or an error;
 - Zest reading a `.env` file or any configuration from the project folder;
-- a network request other than to the model endpoint, the release check and `zest update`, or a release check that sends more than the bare request;
+- a network request other than to the model endpoint, the release check, `zest update` and the remote MCP servers in your config file (with their sign-in servers), or a release check that sends more than the bare request;
 - a crash-recovery path that runs a command a second time.
 
 [Container isolation](reference/isolation.md) explains what `--isolate` does and doesn't contain, and [Install](guides/install.md#check-a-release-first) how to check that a release came from this repository's release workflow.

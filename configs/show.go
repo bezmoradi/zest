@@ -34,11 +34,18 @@ func (c Config) Settings() []Setting {
 		retentionSetting(c),
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
 		{Key: "permissions.allow", Value: allowValue(c)},
+		{Key: "permissions.allow_mcp_tools", Value: quotedArray(c.User.AllowMCPTools)},
+		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
 		{Key: "ui.theme", Value: Quote(c.Theme)},
 		{Key: toolsKey, Value: toolsValue(c)},
 		{Key: hooksKey, Value: hooksValue(c)},
 		{Key: "ui.notify", Value: Quote(c.Notify)},
+	}
+	for _, server := range c.MCPServers {
+		if len(server.Tools) > 0 {
+			settings = append(settings, Setting{Key: "mcp.servers." + server.Name + ".tools", Value: quotedArray(server.Tools)})
+		}
 	}
 	return settings
 }
@@ -86,6 +93,25 @@ func allowValue(c Config) string {
 		entries[i] = e.String()
 	}
 	return "[" + strings.Join(entries, ", ") + "]"
+}
+
+func quotedArray(items []string) string {
+	quoted := make([]string, len(items))
+	for i, item := range items {
+		quoted[i] = Quote(item)
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+func mcpSetting(c Config) Setting {
+	if len(c.MCPServers) == 0 {
+		return Setting{Key: "mcp.servers", Note: "unset: no MCP servers"}
+	}
+	names := make([]string, len(c.MCPServers))
+	for i, server := range c.MCPServers {
+		names[i] = server.Name
+	}
+	return Setting{Key: "mcp.servers", Value: quotedArray(names), Note: "zest mcp list shows each server and its tools"}
 }
 
 func FormatUSD(micro int64) string {

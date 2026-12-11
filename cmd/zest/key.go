@@ -85,7 +85,7 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
 	}
 	defer func() { _ = tty.Close() }()
-	value, err := readHidden(ctx, tty)
+	value, err := readHidden(ctx, tty, keyPrompt)
 	if errors.Is(err, errKeyInterrupted) {
 		*exitCode = agentdomain.ExitInterrupted
 		return err
@@ -114,7 +114,7 @@ type keyLine struct {
 	err  error
 }
 
-func readHidden(ctx context.Context, tty *os.File) (string, error) {
+func readHidden(ctx context.Context, tty *os.File, prompt string) (string, error) {
 	fd := int(tty.Fd())
 	saved, err := unix.IoctlGetTermios(fd, getTermios)
 	if err != nil {
@@ -127,7 +127,7 @@ func readHidden(ctx context.Context, tty *os.File) (string, error) {
 		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
 	}
 	defer func() { _ = unix.IoctlSetTermios(fd, setTermios, saved) }()
-	if _, err := io.WriteString(tty, keyPrompt); err != nil {
+	if _, err := io.WriteString(tty, prompt); err != nil {
 		return "", err
 	}
 	lines := make(chan keyLine, 1)
@@ -148,7 +148,7 @@ func readHidden(ctx context.Context, tty *os.File) (string, error) {
 			return "", line.err
 		}
 		if len(line.text) > maxKeyLength {
-			return "", fmt.Errorf("the key is longer than %d bytes", maxKeyLength)
+			return "", fmt.Errorf("the answer is longer than %d bytes", maxKeyLength)
 		}
 		return strings.TrimSpace(line.text), nil
 	}

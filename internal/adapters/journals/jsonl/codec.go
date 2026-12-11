@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -307,6 +308,9 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionSkill {
 		w.Skill, w.File = a.Skill, a.File
 	}
+	if a.Kind == domain.ActionMCP {
+		w.Server, w.Name, w.Args = a.Server, a.Name, a.Args
+	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
 		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
@@ -321,6 +325,13 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, errors.New("a skill action without its skill")
 		}
 		a.Skill, a.File = w.Skill, w.File
+		return a, nil
+	}
+	if w.Kind == domain.ActionMCP {
+		if w.Server == "" || w.Name == "" || w.Args == "" {
+			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
+		}
+		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
 		return a, nil
 	}
 	if w.Kind != domain.ActionEdit {
@@ -517,6 +528,7 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 	if len(p.Added.Words) > 0 {
 		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
 	}
+	w.MCPTools, w.AddedMCP = p.MCPTools, p.AddedMCPTool
 }
 
 func decodePolicy(w wireEntry) (domain.Policy, error) {
@@ -526,10 +538,13 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.Allow == nil || w.AcceptEdits == nil || w.Yes == nil {
 		return domain.Policy{}, errors.New("a policy_changed record without allow, accept_edits or yes")
 	}
-	if (w.Added != nil) != (w.Trigger == "always_allow") {
-		return domain.Policy{}, errors.New("a policy_changed record has added only when its trigger is always_allow, and always then")
+	if (w.Added != nil || w.AddedMCP != "") != (w.Trigger == "always_allow") || (w.Added != nil && w.AddedMCP != "") {
+		return domain.Policy{}, errors.New("a policy_changed record has one of added and added_mcp_tool only when its trigger is always_allow, and always then")
 	}
-	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}}
+	if w.AddedMCP != "" && !slices.Contains(w.MCPTools, w.AddedMCP) {
+		return domain.Policy{}, errors.New("a policy_changed record whose added_mcp_tool isn't in its allow_mcp_tools")
+	}
+	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")

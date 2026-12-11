@@ -6,6 +6,7 @@ const (
 	ActionCommand ActionKind = iota + 1
 	ActionEdit
 	ActionSkill
+	ActionMCP
 )
 
 type Location int
@@ -31,10 +32,17 @@ type SkillRead struct {
 	File string
 }
 
+type MCPCall struct {
+	Server    string
+	Tool      string
+	Arguments string
+}
+
 type Action struct {
 	Kind    ActionKind
 	Tool    string
 	Command string
 	Edit    EditChange
 	Skill   SkillRead
+	MCP     MCPCall
 }

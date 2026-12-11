@@ -138,6 +138,7 @@ type model struct {
 
 	edits       map[string]permission.EditChange
 	skillReads  map[string]permission.SkillRead
+	mcpCalls    map[string]permission.MCPCall
 	editsOn     bool
 	localPrompt uint64
 

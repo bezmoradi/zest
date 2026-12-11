@@ -115,6 +115,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newKeyCommand(stdout, exitCode, load))
 	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate, sources))
 	root.AddCommand(newSetupCommand(exitCode, load, sources))
+	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, load))
 	return root, nil
 }
 

@@ -79,7 +79,8 @@ func SamePending(last *Recovery, next Recovery) bool {
 func SameAction(a, b Action) bool {
 	return a.Kind == b.Kind && a.Tool == b.Tool && a.Command == b.Command &&
 		a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText &&
-		a.Skill == b.Skill && a.File == b.File
+		a.Skill == b.Skill && a.File == b.File &&
+		a.Server == b.Server && a.Name == b.Name && a.Args == b.Args
 }
 
 type RunningCall struct {

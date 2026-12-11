@@ -33,6 +33,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitEdit(ev.Action.Edit)
 		case permission.ActionSkill:
 			m.skillReads[ev.CallID] = ev.Action.Skill
+		case permission.ActionMCP:
+			m.commitMCPCall(ev.CallID, ev.Action.MCP)
 		default:
 			m.commitCommand(ev.Action.Command)
 		}
@@ -49,6 +51,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		if read, ok := m.skillReads[ev.CallID]; ok {
 			delete(m.skillReads, ev.CallID)
 			m.commitSkillRead(ev.Outcome, read)
+			return nil
+		}
+		if m.takeMCPResult(ev.CallID, ev.Outcome) {
 			return nil
 		}
 		m.commitResult(ev.Outcome)

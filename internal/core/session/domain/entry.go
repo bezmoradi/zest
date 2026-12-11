@@ -35,6 +35,7 @@ const (
 	ActionCommand = "command"
 	ActionEdit    = "edit"
 	ActionSkill   = "skill"
+	ActionMCP     = "mcp"
 )
 
 type Entry struct {
@@ -95,6 +96,9 @@ type Action struct {
 	NewText  string
 	Skill    string
 	File     string
+	Server   string
+	Name     string
+	Args     string
 }
 
 type EditHashes struct {
@@ -173,11 +177,13 @@ const (
 )
 
 type Policy struct {
-	Trigger     string
-	Allowlist   []AllowEntry
-	Added       AllowEntry
-	AcceptEdits bool
-	Yes         bool
+	Trigger      string
+	Allowlist    []AllowEntry
+	Added        AllowEntry
+	MCPTools     []string
+	AddedMCPTool string
+	AcceptEdits  bool
+	Yes          bool
 }
 
 type AllowEntry struct {

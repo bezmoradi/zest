@@ -104,6 +104,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, acceptEditsRefused()
 	}
 	sessions.cfg = cfg
+	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate}
+	defer sessions.mcp.close(ctx, logger)
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -125,6 +127,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, yesNotice)
 	}
 	notices = append(notices, isolateNotices(opts.isolateOptions)...)
+	if opts.isolate && len(cfg.MCPServers) > 0 {
+		notices = append(notices, mcpOffNotice)
+	}
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
@@ -214,11 +219,12 @@ type uiSessions struct {
 	kills     *killSwitch
 	sanitizer contracts.Sanitizer
 	chooser   sessionports.RecoveryChooser
-	allowlist permissionports.AllowlistStore
+	allowlist *userConfig
 	prompter  permissionports.Prompter
 	sink      agentports.EventSink
 	logger    contracts.Logger
 	modelFlag string
+	mcp       *uiMCP
 
 	mu     sync.Mutex
 	first  *sessionports.Opened
@@ -267,6 +273,9 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	}
 	ws := withHooks(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
 	if ws.Skills, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
+		return agentports.Workspace{}, err
+	}
+	if err := s.mcp.register(s.ctx, root, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
 	return ws, nil

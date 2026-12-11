@@ -2096,6 +2096,88 @@ drivers:
           targets: [model]
           extra_args: 1
           timeout: 10s
+        mcp-print:
+          program: /bin/sh
+          args: [-c, 'd=$1; shift; cd "$d" && exec zest --print "$@"', mcp-print]
+          kind: act
+          targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-print-start:
+          program: /bin/sh
+          args: [-c, "zest --print --yes \"$1\"; echo zest-exit=$?", sh]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-jsonl:
+          program: zest-jsonl-check
+          args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-isolate:
+          program: zest
+          args: [--print, --isolate]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/bin:/bin"
+        mcp-cmd:
+          program: zest
+          args: [mcp]
+          kind: act
+          targets: [mcp]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            BROWSER: zest-mcp-fake browse
+        mcp-http:
+          program: zest-mcp-fake
+          args: [http]
+          kind: act
+          targets: [mcp]
+          extra_args: 6
+          dir: "${instance.dir}/run/zest-home"
+          timeout: 170s
+          grace: 5s
+          start: true
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
@@ -2127,4 +2209,7 @@ relations:
     shows:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/hostile }
+      - { driver: files, target: root/state }
+  - act: { driver: zest, target: mcp }
+    shows:
       - { driver: files, target: root/state }

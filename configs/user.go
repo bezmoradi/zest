@@ -62,6 +62,8 @@ type User struct {
 	UpdatesCheck       *bool
 	Tools              []Tool
 	Hooks              []Hook
+	MCPServers         []MCPServer
+	AllowMCPTools      []string
 	Ignored            []string
 }
 
@@ -167,7 +169,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		return User{}, nil
 	}
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -177,7 +179,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks} {
+	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -449,8 +451,11 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "allow")
+	t, err := d.table(doc, "permissions", "allow", "allow_mcp_tools")
 	if err != nil || t == nil {
+		return err
+	}
+	if d.user.AllowMCPTools, err = d.mcpTools(t); err != nil {
 		return err
 	}
 	rawAllow, ok := t["allow"]

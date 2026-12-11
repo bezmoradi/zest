@@ -49,6 +49,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	logger, closeLog := newLogger(cfg.Paths, stderr)
 	defer closeLog()
+	if opts.isolate && len(cfg.MCPServers) > 0 {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", mcpOffNotice)
+	}
 
 	root, err := sessionRoot()
 	if err != nil {
@@ -116,6 +119,16 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if off.keeps(switchSkills) {
 		if workspace.Skills, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	if !opts.isolate && len(cfg.MCPServers) > 0 {
+		client := connectMCP(ctx, cfg, root, sanitizer)
+		defer closeMCP(ctx, client, logger)
+		if err := emitNotices(sink, mcpNotices(client)); err != nil {
+			return agentdomain.ExitError, err
+		}
+		if err := registerMCP(client, tools); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}

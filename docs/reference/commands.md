@@ -9,6 +9,7 @@ zest config show|path|check show, locate or check the config file
 zest config set <key> <value>  set one key in the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
+zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
 zest update                 replace this zest with the newest release, if there is one
 zest version                print Zest's version
 zest help [command]         print help for a command; --help or -h works on every command too
@@ -51,6 +52,16 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, or nothing is written and it exits 2 with the problem. It refuses `schema_version` and `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add ([details](config.md#changing-the-file-with-zest-config-set)). |
 
 `zest config` alone prints its help.
+
+## `zest mcp`
+
+| Command | What it does |
+|---|---|
+| `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names Claude sees and the tools left out, or why it is off. Exits 1 when a server is off. |
+| `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` in the server's table it asks for the client secret first, or reads it from stdin. |
+| `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
+
+A server name that isn't in the config file, or `login` for a server Zest starts, exits 2. [MCP servers](mcp.md) has the details.
 
 ## `zest setup`
 
@@ -158,6 +169,7 @@ Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its bac
 |---|---|
 | Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
 | Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
+| Call this MCP tool? | `y` or Enter call it, `a` always allow this tool (adds it to `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
 | Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
 | Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
 | Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
@@ -172,6 +184,7 @@ The prompt shows a command exactly as it will run. A line too long for the windo
 With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no. It offers the same extra choices as the UI, for the same calls:
 
 - `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Enter goes back to the first question.
+- `[a]lways allow this tool`, as `Allow? [y]es once / [a]lways allow this tool / [n]o`, for an [MCP](mcp.md) call. `a` adds the tool to `permissions.allow_mcp_tools` and calls it.
 - `accept [e]dits in the project`, as `Allow? [y]es once / accept [e]dits in the project / [n]o`, for an edit inside the project. `e` applies the edit and turns accepted edits on for the session, as `/accept-edits on` does.
 - `b`, when other calls in the reply also ask, which a line above the question names (`answer b to see all N and allow or deny them together`). `b` lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N / [o]ne at a time`, where Enter alone means no to all, and `o` goes back to the first call's own question.
 
@@ -201,6 +214,7 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Move the config folder to `$XDG_CONFIG_HOME/zest` and the state folder to `$XDG_STATE_HOME/zest`, on Linux and macOS. |
 | `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
 | `HTTPS_PROXY` | The release check and `zest update` use this proxy. |
+| `BROWSER` | The program `zest mcp login` opens the sign-in address with, split on spaces, with the address added as its last argument. Without it, `open` on macOS and `xdg-open` elsewhere. |
 | `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
 | `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `TMUX` | With `ui.notify = "auto"`, tell the session which terminal it runs in, to pick how it notifies you ([Desktop notifications](config.md#desktop-notifications)). |
 | `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |

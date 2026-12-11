@@ -72,19 +72,22 @@ The model asked for an action.
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
 | `tool` | string | the tool that would carry it out, such as `bash`, `edit` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, or `skill` for loading a skill ([Skills](skills.md)) |
+| `action.kind` | string | what kind of action: `command`, `edit`, `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit`, the absolute path of the file |
 | `action.location` | string | for `edit`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks, such as `.git/` or a `Makefile`) |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file |
 | `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file isn't read before approval, so it has none |
-| `action.name` | string | for `skill`, the skill's name |
+| `action.name` | string | for `skill`, the skill's name; for `mcp`, the tool's name on its server (`tool` is `<server>__<name>`) |
 | `action.file` | string, optional | for `skill`, the file to read, relative to the skill's folder; absent when the call loads the skill's `SKILL.md` |
+| `action.server` | string | for `mcp`, the server's name from the config file |
+| `action.arguments` | string | for `mcp`, the arguments as the exact JSON text the model sent |
 
 ```json
 {"schema_version":1,"type":"action_requested","action_id":"toolu_01","tool":"bash","action":{"kind":"command","command":"ls -la"}}
 {"schema_version":1,"type":"action_requested","action_id":"toolu_03","tool":"skill","action":{"kind":"skill","name":"write-docs","file":"references/style.md"}}
+{"schema_version":1,"type":"action_requested","action_id":"toolu_04","tool":"github__search_issues","action":{"kind":"mcp","server":"github","name":"search_issues","arguments":"{\"query\":\"is:open\"}"}}
 {"schema_version":1,"type":"action_requested","action_id":"toolu_02","tool":"edit","action":{"kind":"edit","path":"/work/proj/a.txt","location":"inside","create":false,"old_text":"one","new_text":"two","diff":"--- /work/proj/a.txt\n+++ /work/proj/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}}
 ```
 
@@ -187,7 +190,7 @@ These are the values version 1 writes. Expect new ones.
 | Value | Meaning |
 |---|---|
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
-| `allowlist` | an allowlist entry in the user's config matched |
+| `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools`; `detail` names the entry or the tool |
 | `accept-edits` | accepted edits were on and the edit was inside the project; `detail` is `--accept-edits` when the flag turned them on for this invocation, or `accept edits is on` for the session's mode |
 | `yes-flag` | the run was started with `--yes` |
 | `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
@@ -200,10 +203,10 @@ These are the values version 1 writes. Expect new ones.
 
 | Value | Meaning |
 |---|---|
-| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill, it was read |
+| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill, it was read; for an `mcp` call, the server answered, and `output` is its result, which may be the tool's own error |
 | `rejected` | the model's input was invalid or named an unknown tool, or an edit inside the project failed its checks before approval; nothing ran |
-| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill tool refused or couldn't read the file |
-| `timed_out` | the command ran past its timeout and was stopped |
+| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill tool refused or couldn't read the file; or the MCP server failed the call, sent a reply that isn't valid MCP, or stopped |
+| `timed_out` | the command ran past its timeout and was stopped; for an `mcp` call, the server didn't answer within `call_timeout_seconds`, and may still carry it out |
 | `cancelled` | the command was stopped because the run was cancelled |
 | `not_run` | the action never started; see `not_run_reason` |
 

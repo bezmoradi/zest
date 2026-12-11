@@ -113,3 +113,5 @@ specifications:
     path: specs/git-safety.yaml
   - id: notify
     path: specs/notify.yaml
+  - id: mcp
+    path: specs/mcp.yaml

@@ -233,6 +233,10 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.answer(permission.ChoiceAllowOnce)
 		}
 	case "a", "shift+a":
+		if m.mayApprove() && m.offersAlways() && m.approval.isMCP() {
+			m.answer(permission.ChoiceAlwaysAllow)
+			return nil
+		}
 		if m.mayApprove() && m.offersAlways() {
 			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
 			return m.resetApprovalView()

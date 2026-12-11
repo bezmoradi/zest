@@ -238,7 +238,7 @@ func (s *setupRun) key() error {
 		s.note("API key: none stored; %s", s.sanitizer.Reveal(writerErr.Error()))
 		return nil
 	}
-	value, err := readHidden(s.term.ctx, s.term.tty)
+	value, err := readHidden(s.term.ctx, s.term.tty, keyPrompt)
 	if errors.Is(err, errKeyInterrupted) {
 		return errSetupStopped
 	}

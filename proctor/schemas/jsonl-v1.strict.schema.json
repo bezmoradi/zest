@@ -175,6 +175,30 @@
                 "name"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "mcp"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "server",
+                "name",
+                "arguments"
+              ],
+              "additionalProperties": false
             }
           ]
         }

@@ -121,6 +121,8 @@ func actionRecord(a permission.Action) session.Action {
 		}
 	case permission.ActionSkill:
 		return session.Action{Kind: session.ActionSkill, Tool: a.Tool, Skill: a.Skill.Name, File: a.Skill.File}
+	case permission.ActionMCP:
+		return session.Action{Kind: session.ActionMCP, Tool: a.Tool, Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
 }

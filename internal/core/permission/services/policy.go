@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -26,6 +27,7 @@ var (
 type PolicyConfig struct {
 	Yes           bool
 	Allowlist     ports.AllowlistStore
+	MCPAllowlist  ports.MCPAllowlistStore
 	Classifier    ports.Classifier
 	GitConfig     ports.GitConfig
 	RootHoldsHome bool
@@ -67,6 +69,9 @@ func (p *Policy) record(ctx context.Context, change domain.PolicyChange) error {
 	change.Yes = p.cfg.Yes
 	if p.cfg.Allowlist != nil {
 		change.Allowlist = p.cfg.Allowlist.Current()
+	}
+	if p.cfg.MCPAllowlist != nil {
+		change.MCPTools = p.cfg.MCPAllowlist.MCPTools()
 	}
 	return p.recorder.RecordPolicy(ctx, change)
 }
@@ -131,6 +136,11 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 		}
 		decision.HardenGit = true
 		return decision, true
+	case domain.ActionMCP:
+		if p.cfg.MCPAllowlist == nil || !slices.Contains(p.cfg.MCPAllowlist.MCPTools(), req.Action.Tool) {
+			return domain.Decision{}, false
+		}
+		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
 	case domain.ActionEdit:
 		if req.Action.Edit.Location != domain.LocationInside || p.cfg.RootHoldsHome {
 			return domain.Decision{}, false
@@ -175,6 +185,11 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 		}
 	case domain.ActionEdit:
 		o.AcceptEdits = p.edits != nil && req.Action.Edit.Location == domain.LocationInside
+	case domain.ActionMCP:
+		if p.cfg.MCPAllowlist != nil {
+			o.AlwaysAllow = true
+			o.AllowlistPath = p.cfg.MCPAllowlist.Path()
+		}
 	}
 	return o
 }
@@ -204,6 +219,15 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		case domain.ChoiceDeny:
 			return userDecision(false), nil
 		case domain.ChoiceAlwaysAllow:
+			if req.Action.Kind == domain.ActionMCP {
+				if !req.Offer.AlwaysAllow {
+					return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+				}
+				if err := p.addMCPTool(ctx, req.Action.Tool); err != nil {
+					return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+				}
+				return userDecision(true), nil
+			}
 			if !req.Offer.AlwaysAllow || !answer.Entry.Matches(req.Shell.Words) || answer.Entry.Validate() != nil {
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
 			}
@@ -251,6 +275,22 @@ func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) error {
 		return nil
 	}
 	return p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, Added: entry, AcceptEdits: p.AcceptingEdits()})
+}
+
+func (p *Policy) addMCPTool(ctx context.Context, tool string) error {
+	effect := domain.Effect{Kind: domain.EffectAllowlistAdded, Tool: tool, Path: p.cfg.MCPAllowlist.Path()}
+	added, err := p.cfg.MCPAllowlist.AllowMCPTool(tool)
+	switch {
+	case err != nil:
+		effect.Kind, effect.Err = domain.EffectAllowlistFailed, err
+	case !added:
+		effect.Kind = domain.EffectAllowlistHad
+	}
+	p.prompter.Report(ctx, effect)
+	if effect.Kind != domain.EffectAllowlistAdded {
+		return nil
+	}
+	return p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, AddedMCPTool: tool, AcceptEdits: p.AcceptingEdits()})
 }
 
 func userDecision(allowed bool) domain.Decision {

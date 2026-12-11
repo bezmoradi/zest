@@ -113,6 +113,7 @@ var reloadKeys = map[string]reloadKey{
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
 	"Notify":             {"ui.notify", afterRestart},
+	"MCPServers":         {"mcp.servers", afterRestart},
 }
 
 var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}
@@ -139,7 +140,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist())
+	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist(), fresh.User.AllowMCPTools)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
@@ -160,9 +161,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		s.shells = map[string]shell{}
 	}
 	s.mu.Unlock()
-	if allowChanged {
-		out.NextRequest = append([]string{"permissions.allow"}, out.NextRequest...)
-	}
+	out.NextRequest = append(allowChanged, out.NextRequest...)
 	out.Theme = theme
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
@@ -182,24 +181,31 @@ func (r *reloader) saveModel(id string) (string, error) {
 	return change.Path, nil
 }
 
-func (r *reloader) reloadAllowlist(list permission.Allowlist) (bool, error) {
-	old := r.allowlist.Current()
-	if reflect.DeepEqual(old, list) {
-		return false, nil
+func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []string) ([]string, error) {
+	old, oldTools := r.allowlist.Current(), r.allowlist.MCPTools()
+	var changed []string
+	if !reflect.DeepEqual(old, list) {
+		changed = append(changed, "permissions.allow")
 	}
-	r.allowlist.replace(list)
+	if !slices.Equal(oldTools, tools) {
+		changed = append(changed, "permissions.allow_mcp_tools")
+	}
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	r.allowlist.replace(list, tools)
 	s := r.sessions
 	s.mu.Lock()
 	policy := s.policy
 	s.mu.Unlock()
 	if policy == nil {
-		return true, nil
+		return changed, nil
 	}
 	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
-		r.allowlist.replace(old)
-		return false, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
+		r.allowlist.replace(old, oldTools)
+		return nil, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
 	}
-	return true, nil
+	return changed, nil
 }
 
 func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
@@ -239,8 +245,9 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	return next, out
 }
 
-func (u *userConfig) replace(list permission.Allowlist) {
+func (u *userConfig) replace(list permission.Allowlist, tools []string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.list = list
+	u.mcpTools = slices.Clone(tools)
 }

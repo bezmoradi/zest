@@ -33,7 +33,7 @@ func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && len(a.req.Shell.Words) > 0
+	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isMCP())
 }
 
 func (m *model) offersBatch() bool {
@@ -68,6 +68,8 @@ func (m *model) promptTitle() string {
 		return "Always allow this command?"
 	case a.isEdit():
 		return "Apply this edit?"
+	case a.isMCP():
+		return "Call this MCP tool?"
 	}
 	return "Run this command?"
 }
@@ -94,6 +96,8 @@ func (m *model) approvalBody() []bodyLine {
 		add(span{"to    ", th.muted}, m.reveal(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)
+	case a.isMCP():
+		m.addMCPCall(add, a.req.Action.MCP)
 	default:
 		m.addCommand(add, a.req.Action.Command)
 		if trap := a.req.Shell.PathTrap; trap != "" {
@@ -225,7 +229,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	if a.req.OutcomeUnknownRepeat {
 		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+repeatNote, inner)))
 	}
-	if !a.isEdit() {
+	if !a.isEdit() && !a.isMCP() {
 		root := m.reveal(a.req.SessionRoot)
 		lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
 	}
@@ -391,6 +395,13 @@ func (m *model) promptKeys() []span {
 			groups = append(groups, key("e", "accept edits in the project"))
 		}
 		return join(withBatch(all, append(groups, key("n", "don't apply"), stop)...)...)
+	}
+	if a.isMCP() {
+		groups := [][]span{yes("call it")}
+		if m.offersAlways() {
+			groups = append(groups, key("a", "always allow this tool"))
+		}
+		return join(append(groups, key("n", "don't call"), stop)...)
 	}
 	groups := [][]span{yes("run it")}
 	if m.offersAlways() {
