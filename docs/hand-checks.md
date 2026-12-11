@@ -261,7 +261,7 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 
 ## Batch approval checks
 
-`proctor/specs/batch-approval.yaml` covers allowing, denying and answering one at a time in both prompts, an edit whose file an earlier call changed, protected paths, the allowlist and `--isolate`. Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand.
+`proctor/specs/batch-approval.yaml` covers allowing, denying and answering one at a time in both prompts, an edit whose file an earlier call changed, protected paths and the allowlist; `--isolate` is `ba-10` in `proctor/specs/isolation.yaml`, which needs Docker. Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand.
 
 ### HC-39: A command allowed in a batch asks again when an earlier call put a program for it on `PATH` (PRM-11, PRM-04)
 
