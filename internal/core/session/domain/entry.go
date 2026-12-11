@@ -26,6 +26,7 @@ const (
 	RecordConfigSnapshot   RecordType = "config_snapshot"
 	RecordEditModeChanged  RecordType = "edit_mode_changed"
 	RecordCompaction       RecordType = "compaction"
+	RecordPolicyChanged    RecordType = "policy_changed"
 )
 
 const (
@@ -53,6 +54,7 @@ type Entry struct {
 	End       RunEnd
 	Recovery  Recovery
 	Config    []Setting
+	Policy    Policy
 
 	AcceptEdits bool
 }
@@ -161,6 +163,19 @@ const (
 	ChoiceTerminate RecoveryChoice = "terminate"
 	ChoiceCarryOn   RecoveryChoice = "carry_on"
 )
+
+type Policy struct {
+	Trigger     string
+	Allowlist   []AllowEntry
+	Added       AllowEntry
+	AcceptEdits bool
+	Yes         bool
+}
+
+type AllowEntry struct {
+	Words  []string
+	Prefix bool
+}
 
 type Setting struct {
 	Name  string

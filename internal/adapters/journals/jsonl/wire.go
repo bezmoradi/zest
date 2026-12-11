@@ -36,6 +36,9 @@ type wireEntry struct {
 	Time        string        `json:"time"`
 	Type        string        `json:"type"`
 	RunID       string        `json:"run_id,omitzero"`
+	Trigger     string        `json:"trigger,omitzero"`
+	Allow       *[]wireAllow  `json:"allow,omitzero"`
+	Added       *wireAllow    `json:"added,omitzero"`
 	Text        *string       `json:"text,omitzero"`
 	Blocks      []wireBlock   `json:"blocks,omitzero"`
 	Stop        *wireStop     `json:"stop,omitzero"`
@@ -63,6 +66,12 @@ type wireEntry struct {
 	ExitCode    *int          `json:"exit_code,omitzero"`
 	Message     string        `json:"message,omitzero"`
 	Config      []wireSetting `json:"config,omitzero"`
+	Yes         *bool         `json:"yes,omitzero"`
+}
+
+type wireAllow struct {
+	Words  []string `json:"words"`
+	Prefix bool     `json:"prefix,omitzero"`
 }
 
 type wireBlock struct {

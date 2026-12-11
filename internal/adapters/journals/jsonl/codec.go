@@ -49,7 +49,10 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
 	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
+	domain.RecordPolicyChanged: true,
 }
+
+var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
 
 var callStates = map[domain.CallState]bool{
 	domain.StateNone: true, domain.StateToolRequested: true, domain.StateApprovalResolved: true,
@@ -258,6 +261,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		for _, s := range e.Config {
 			w.Config = append(w.Config, wireSetting{Name: s.Name, Value: s.Value})
 		}
+	case domain.RecordPolicyChanged:
+		encodePolicy(&w, e.Policy)
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -435,8 +440,52 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		for _, s := range w.Config {
 			e.Config = append(e.Config, domain.Setting{Name: s.Name, Value: s.Value})
 		}
+	case domain.RecordPolicyChanged:
+		p, err := decodePolicy(w)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Policy = p
 	}
 	return e, nil
+}
+
+func encodePolicy(w *wireEntry, p domain.Policy) {
+	allow := make([]wireAllow, 0, len(p.Allowlist))
+	for _, a := range p.Allowlist {
+		allow = append(allow, wireAllow{Words: a.Words, Prefix: a.Prefix})
+	}
+	accept, yes := p.AcceptEdits, p.Yes
+	w.Trigger, w.Allow, w.AcceptEdits, w.Yes = p.Trigger, &allow, &accept, &yes
+	if len(p.Added.Words) > 0 {
+		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
+	}
+}
+
+func decodePolicy(w wireEntry) (domain.Policy, error) {
+	if !policyTriggers[w.Trigger] {
+		return domain.Policy{}, fmt.Errorf("a policy_changed record with an unknown trigger %q", w.Trigger)
+	}
+	if w.Allow == nil || w.AcceptEdits == nil || w.Yes == nil {
+		return domain.Policy{}, errors.New("a policy_changed record without allow, accept_edits or yes")
+	}
+	if (w.Added != nil) != (w.Trigger == "always_allow") {
+		return domain.Policy{}, errors.New("a policy_changed record has added only when its trigger is always_allow, and always then")
+	}
+	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}}
+	for _, a := range *w.Allow {
+		if len(a.Words) == 0 {
+			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")
+		}
+		p.Allowlist = append(p.Allowlist, domain.AllowEntry{Words: a.Words, Prefix: a.Prefix})
+	}
+	if w.Added != nil {
+		if len(w.Added.Words) == 0 {
+			return domain.Policy{}, errors.New("a policy_changed record whose added entry has no words")
+		}
+		p.Added = domain.AllowEntry{Words: w.Added.Words, Prefix: w.Added.Prefix}
+	}
+	return p, nil
 }
 
 func needsCall(t domain.RecordType) bool {

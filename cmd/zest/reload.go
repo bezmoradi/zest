@@ -137,6 +137,10 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
+	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist())
+	if err != nil {
+		return tui.Reloaded{}, err
+	}
 	s := r.sessions
 	s.mu.Lock()
 	next, out := reloadedConfig(s.cfg, fresh)
@@ -151,9 +155,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		s.tools = map[string]rootTools{}
 	}
 	s.mu.Unlock()
-	list := fresh.User.Allowlist()
-	if !reflect.DeepEqual(r.allowlist.Current(), list) {
-		r.allowlist.replace(list)
+	if allowChanged {
 		out.NextRequest = append([]string{"permissions.allow"}, out.NextRequest...)
 	}
 	out.Theme = theme
@@ -164,6 +166,26 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		MaxRunCostMicroUSD: next.MaxRunCostMicroUSD,
 	}
 	return out, nil
+}
+
+func (r *reloader) reloadAllowlist(list permission.Allowlist) (bool, error) {
+	old := r.allowlist.Current()
+	if reflect.DeepEqual(old, list) {
+		return false, nil
+	}
+	r.allowlist.replace(list)
+	s := r.sessions
+	s.mu.Lock()
+	policy := s.policy
+	s.mu.Unlock()
+	if policy == nil {
+		return true, nil
+	}
+	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
+		r.allowlist.replace(old)
+		return false, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
+	}
+	return true, nil
 }
 
 func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {

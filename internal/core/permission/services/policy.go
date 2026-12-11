@@ -30,6 +30,7 @@ type Policy struct {
 	cfg      PolicyConfig
 	prompter ports.Prompter
 	edits    ports.EditModeSwitch
+	recorder ports.PolicyRecorder
 }
 
 var (
@@ -45,6 +46,25 @@ func (p *Policy) UseEditMode(edits ports.EditModeSwitch) {
 	p.edits = edits
 }
 
+func (p *Policy) UseRecorder(recorder ports.PolicyRecorder) {
+	p.recorder = recorder
+}
+
+func (p *Policy) Record(ctx context.Context, trigger domain.PolicyTrigger) error {
+	return p.record(ctx, domain.PolicyChange{Trigger: trigger, AcceptEdits: p.AcceptingEdits()})
+}
+
+func (p *Policy) record(ctx context.Context, change domain.PolicyChange) error {
+	if p.recorder == nil {
+		return nil
+	}
+	change.Yes = p.cfg.Yes
+	if p.cfg.Allowlist != nil {
+		change.Allowlist = p.cfg.Allowlist.Current()
+	}
+	return p.recorder.RecordPolicy(ctx, change)
+}
+
 func (p *Policy) AcceptingEdits() bool {
 	return p.edits != nil && !p.cfg.RootHoldsHome && p.edits.AcceptingEdits()
 }
@@ -55,6 +75,11 @@ func (p *Policy) SetEditMode(ctx context.Context, on bool) error {
 	}
 	if on && p.cfg.RootHoldsHome {
 		return domain.ErrAcceptEditsAtHome
+	}
+	if on && !p.AcceptingEdits() {
+		if err := p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAcceptEdits, AcceptEdits: true}); err != nil {
+			return err
+		}
 	}
 	return p.edits.SetEditMode(ctx, on)
 }
@@ -140,7 +165,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 			if !req.Offer.AlwaysAllow || !answer.Entry.Matches(req.Shell.Words) || answer.Entry.Validate() != nil {
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
 			}
-			p.addEntry(ctx, answer.Entry)
+			if err := p.addEntry(ctx, answer.Entry); err != nil {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			}
 			return userDecision(true), nil
 		case domain.ChoiceAcceptEdits:
 			if !req.Offer.AcceptEdits {
@@ -163,7 +190,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	}
 }
 
-func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) {
+func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) error {
 	effect := domain.Effect{Kind: domain.EffectAllowlistAdded, Entry: entry, Path: p.cfg.Allowlist.Path()}
 	added, err := p.cfg.Allowlist.Add([]domain.Entry{entry})
 	switch {
@@ -173,6 +200,10 @@ func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) {
 		effect.Kind = domain.EffectAllowlistHad
 	}
 	p.prompter.Report(ctx, effect)
+	if effect.Kind != domain.EffectAllowlistAdded {
+		return nil
+	}
+	return p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, Added: entry, AcceptEdits: p.AcceptingEdits()})
 }
 
 func userDecision(allowed bool) domain.Decision {

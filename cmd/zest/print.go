@@ -10,6 +10,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
@@ -135,6 +136,12 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	}
 	runner := sessions.Runner(ctx, started, settings, approver)
 	policy.UseEditMode(runner)
+	policy.UseRecorder(runner)
+	if resuming {
+		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
 	end := runner.Run(ctx, prompt)
 	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))

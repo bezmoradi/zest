@@ -18,6 +18,7 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -180,9 +181,10 @@ type uiSessions struct {
 	prompter  permissionports.Prompter
 	logger    contracts.Logger
 
-	mu    sync.Mutex
-	first *sessionports.Opened
-	tools map[string]rootTools
+	mu     sync.Mutex
+	first  *sessionports.Opened
+	policy *services.Policy
+	tools  map[string]rootTools
 	isolateOptions
 }
 
@@ -248,7 +250,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 		return tui.Session{}, err
 	}
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
-	return s.session(started, settings, false, nil), nil
+	return s.session(started, settings, false, nil)
 }
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
@@ -305,13 +307,22 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
 	}
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", h.Model)
-	return s.session(started, sessionSettings(s.cfg, s.yes, s.isolateOptions, evalOff{}), true, notices), nil
+	return s.session(started, sessionSettings(s.cfg, s.yes, s.isolateOptions, evalOff{}), true, notices)
 }
 
-func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) tui.Session {
+func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
 	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root)), s.prompter)
 	runner := s.core.Runner(s.ctx, started, settings, isolateApprover(s.isolateOptions, policy))
 	policy.UseEditMode(runner)
+	policy.UseRecorder(runner)
+	if resumed {
+		if err := policy.Record(s.ctx, permission.TriggerResume); err != nil {
+			return tui.Session{}, err
+		}
+	}
+	s.mu.Lock()
+	s.policy = policy
+	s.mu.Unlock()
 	return tui.Session{
 		Info:     started.Info,
 		Runner:   loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
@@ -322,7 +333,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Usage:    started.State.Usage,
 		Notices:  notices,
 		Close:    started.Journal.Close,
-	}
+	}, nil
 }
 
 type loggedRunner struct {

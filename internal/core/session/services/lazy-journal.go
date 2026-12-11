@@ -14,6 +14,7 @@ type lazyJournal struct {
 	store   ports.JournalStore
 	header  domain.Header
 	first   domain.Entry
+	waiting []domain.Entry
 	journal ports.Journal
 	closed  bool
 }
@@ -31,13 +32,16 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating the session journal: %w", err)
 	}
-	if err := journal.Append(j.first); err != nil {
-		_ = journal.Close()
-		if rmErr := j.store.Remove(j.header.SessionID); rmErr != nil {
-			return nil, fmt.Errorf("%w; removing the session file it began: %w", err, rmErr)
+	for _, e := range append([]domain.Entry{j.first}, j.waiting...) {
+		if err := journal.Append(e); err != nil {
+			_ = journal.Close()
+			if rmErr := j.store.Remove(j.header.SessionID); rmErr != nil {
+				return nil, fmt.Errorf("%w; removing the session file it began: %w", err, rmErr)
+			}
+			return nil, err
 		}
-		return nil, err
 	}
+	j.waiting = nil
 	j.journal = journal
 	return journal, nil
 }
@@ -45,6 +49,10 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 func (j *lazyJournal) Append(e domain.Entry) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.journal == nil && !j.closed && e.Type == domain.RecordPolicyChanged {
+		j.waiting = append(j.waiting, e)
+		return nil
+	}
 	journal, err := j.open()
 	if err != nil {
 		return err

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -87,7 +89,8 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		}),
 		Tools: ws.Tools.Specs(),
 	}
-	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
+	snapshot := append(slices.Clone(settings.Snapshot), session.Setting{Name: "accept_edits", Value: strconv.FormatBool(s.cfg.AcceptEditsFlag)})
+	journal, err := s.deps.Sessions.Create(header, snapshot)
 	if err != nil {
 		return Session{}, err
 	}
