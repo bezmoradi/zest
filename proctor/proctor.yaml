@@ -1,6 +1,7 @@
 project: zest
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
+protected_paths: [proctor-docker/]
 requires:
   proctor: "0.15.1"
 environment:
