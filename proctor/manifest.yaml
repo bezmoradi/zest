@@ -123,3 +123,5 @@ specifications:
     path: specs/loop-stop.yaml
   - id: compaction-context
     path: specs/compaction-context.yaml
+  - id: personal-agents
+    path: specs/personal-agents.yaml

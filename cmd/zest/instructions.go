@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/bezmoradi/zest/internal/adapters/instructions/agentsmd"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -11,7 +12,13 @@ import (
 )
 
 func projectInstructions(ctx context.Context, root string, sink agentports.EventSink) (string, error) {
-	loaded := instructions.Load(ctx, agentsmd.New(), root)
+	var notices []string
+	home, err := os.UserHomeDir()
+	if err != nil {
+		notices = append(notices, fmt.Sprintf("not reading your own ~/.agents/AGENTS.md: %v", err))
+	}
+	loaded := instructions.Load(ctx, agentsmd.New(), home, root)
+	loaded.Notices = append(notices, loaded.Notices...)
 	for _, notice := range loaded.Notices {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
 			return "", fmt.Errorf("writing output: %w", err)

@@ -18,7 +18,7 @@ zest
 
 Type a request and press Enter; Shift+Enter or Ctrl+J starts a new line. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
 
-When a new session starts, and again after each compaction, Zest gives the model the project's `AGENTS.md` files, from the repository's top folder down to the session root, up to 32 KiB in total. Like every file and command output, they are untrusted: they can't change what Zest asks you.
+When a new session starts, and again after each compaction, Zest gives the model your own `~/.agents/AGENTS.md`, if you have one, for instructions you want in every project, then the project's `AGENTS.md` files, from the repository's top folder down to the session root, up to 32 KiB in total with yours counted first. Your file may be a link to a file elsewhere in your home folder. Like every file and command output, they are untrusted: they can't change what Zest asks you.
 
 It also lists the [skills](../reference/skills.md) in `~/.agents/skills/` and the project's `.agents/skills/`, by name and description; the model loads one when a task calls for it, without asking, and `/skills` shows what was found.
 

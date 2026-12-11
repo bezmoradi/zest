@@ -50,3 +50,7 @@ func Chain(projectRoot, sessionRoot string) ([]Location, error) {
 	}
 	return append(chain, Location{Base: sessionRoot, Rel: FileName}), nil
 }
+
+func PersonalLocation(home string) Location {
+	return Location{Base: home, Rel: ".agents/" + FileName}
+}

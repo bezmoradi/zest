@@ -851,6 +851,9 @@ drivers:
               ln -s ../../../shared/write-docs "$u/write-docs";
               ln -s ../../../shared/escape "$p/escape";;
               none) printf 'Not a skill %s.\n' "$d" >"$p/README.md";;
+              personal) mkdir -p "$d/home/.agents"; printf 'Personal rule for %s.\n' "$d" >"$d/home/.agents/AGENTS.md";;
+              personal-project) mkdir -p "$d/home/.agents"; printf 'Personal rule for %s.\n' "$d" >"$d/home/.agents/AGENTS.md"; printf 'Project rule for %s.\n' "$d" >"$d/proj/AGENTS.md";;
+              personal-big) mkdir -p "$d/home/.agents"; head -c 40000 /dev/zero | tr '\000' p >"$d/home/.agents/AGENTS.md"; printf 'Project rule for %s.\n' "$d" >"$d/proj/AGENTS.md";;
               resume)
               sk "$u/write-docs" "---\nname: write-docs\ndescription: User write-docs for $d.\n---\nUser body for $d.\n";
               printf 'Project rule for %s.\n' "$d" >"$d/proj/AGENTS.md";;

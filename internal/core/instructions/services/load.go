@@ -18,7 +18,7 @@ func (l Loaded) Block() string {
 	return domain.Block(l.Files)
 }
 
-func Load(ctx context.Context, src ports.InstructionSource, sessionRoot string) Loaded {
+func Load(ctx context.Context, src ports.InstructionSource, home, sessionRoot string) Loaded {
 	var out Loaded
 	project, err := src.ProjectRoot(ctx, sessionRoot)
 	if err != nil {
@@ -31,7 +31,10 @@ func Load(ctx context.Context, src ports.InstructionSource, sessionRoot string) 
 		chain = []domain.Location{{Base: sessionRoot, Rel: domain.FileName}}
 	}
 	left := domain.MaxBytes
-	for _, loc := range chain {
+	if home != "" {
+		chain = append([]domain.Location{domain.PersonalLocation(home)}, chain...)
+	}
+	for i, loc := range chain {
 		path := loc.Path()
 		c, err := src.Read(ctx, loc, left)
 		switch {
@@ -47,7 +50,9 @@ func Load(ctx context.Context, src ports.InstructionSource, sessionRoot string) 
 			out.Notices = append(out.Notices, fmt.Sprintf("AGENTS.md files are capped at %d KiB in total, so %s was cut at the cap", domain.MaxBytes/1024, path))
 		}
 		left -= len(c.Data)
-		if f := domain.NewFile(path, c); !f.Empty() {
+		f := domain.NewFile(path, c)
+		f.Personal = home != "" && i == 0
+		if !f.Empty() {
 			out.Files = append(out.Files, f)
 		}
 	}
