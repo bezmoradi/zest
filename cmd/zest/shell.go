@@ -40,7 +40,7 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		Runner:         sh.runner,
 		Sanitizer:      sanitizer,
 		SessionRoot:    root,
-		Env:            execution.ChildEnv(os.Environ(), cfg.APIKeyEnv, configs.DefaultAPIKeyEnv),
+		Env:            execution.ChildEnv(os.Environ(), keyVariables(cfg)...),
 		Timeout:        cfg.ShellTimeout,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		ShellVersion:   sh.info.Version,

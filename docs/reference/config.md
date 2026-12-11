@@ -2,7 +2,7 @@
 
 Zest reads one config file: `config.toml` in its config folder (CFG-01; `$ZEST_HOME/config.toml` when `ZEST_HOME` is set), or the file `--config <path>` names instead. It reads no config from the project: not `.zest/`, `zest.toml`, `.zest.toml`, a project `config.toml` or `.env`. No file means the built-in defaults; a `--config` file that doesn't exist is an error.
 
-Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the release check's source, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
+Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the release check's source, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). `ANTHROPIC_BASE_URL` belongs to the `anthropic` provider: its adapter reads it, and it overrides only `provider.anthropic.base_url`. Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
 
 ## Every key
 
@@ -75,10 +75,10 @@ theme = "default"
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last record is older than that, except the session it opened, one in use and one it can't read. |
 | `isolate.image` | `docker.io/library/buildpack-deps:trixie@sha256:53cc1464…de48fb` | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
-| `updates.check` | `true` | `false` turns the daily release check off (see [The release check](release.md)). |
+| `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)). |
 | `ui.theme` | `"default"` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. [Themes](themes.md) describes the theme files, `/theme` and `/reload`. |
 
-`[provider]` holds `name` and one `[provider.<name>]` table per provider. Zest keeps each of those tables as it is and lets the provider it names check it, so a table for a provider this Zest doesn't have is an error.
+`[provider]` holds `name` and one `[provider.<name>]` table per provider. Zest keeps each of those tables as it is and lets the provider it names check it, so a table for a provider this Zest doesn't have is an error. Each provider also owns its defaults and its environment variables: for `anthropic`, the endpoint `https://api.anthropic.com`, the key variable `ANTHROPIC_API_KEY` and the override `ANTHROPIC_BASE_URL`. The `zest config show` lines under `provider.<name>.` show what the selected provider settled on.
 
 ## Strict loading
 
@@ -98,7 +98,7 @@ When a release removes a mechanism, its keys stay accepted for the rest of that 
 ```text
 zest config show    print the effective config: every key with its value after defaults, file, environment
 zest config path    print the config file and the folders Zest uses
-zest config check   check the config file and warn about risky allowlist entries
+zest config check   check the config file, warn about risky allowlist entries, and check model.id against the provider's model list
 ```
 
 All three take `--config <path>` like every other command.
@@ -106,6 +106,7 @@ All three take `--config <path>` like every other command.
 - `zest config show` prints one `key = value` line per key, with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder. It works even when the config file is missing or invalid.
 - `zest config check` exits 0 and says the file is valid (or that there is none), followed by one `warning:` line per allowlist entry whose first word runs code the project or its settings control: `git`; `find` and `rg`; commands that run their arguments (`xargs`, `env`, `command`, `exec`, `eval`, `nice`, `nohup`, `time`, `timeout`, `sudo`, `sh`, `bash`, `zsh`); build tools, test runners, package managers and interpreters (`make`, `gmake`, `just`, `task`, `go`, `cargo`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, `deno`, `node`, `python`, `python3`, `pip`, `pip3`, `uv`, `poetry`, `pytest`, `tox`, `ruby`, `bundle`, `rake`, `perl`, `php`, `composer`, `gradle`, `gradlew`, `mvn`, `mvnw`, `dotnet`, `swift`); and `docker`. The list is incomplete; any allowlisted command is a risk you take on. When the allowlist has entries, it also warns about each `PATH` entry that is empty, relative, or inside the folder you run it in, since a program there can stand in for an allowlisted command (see the traps below). An invalid file exits 2 with the problem on stderr.
+- `zest config check` also asks the provider for its model list (`GET /v1/models` for `anthropic`, every page) with the API key, and warns when `model.id` isn't in it: `warning: model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `warning: model.id "<id>" wasn't checked against the provider's model list: <why>` instead. A valid file still exits 0 either way. Only `zest config check` makes this request; starting Zest never does.
 
 ## The allowlist
 
@@ -133,7 +134,7 @@ The hints an approval prompt shows (`uses the network`, `deletes files`, `writes
 
 ## Compaction
 
-Every request asks the Anthropic API to compact the conversation once its input reaches `context.compact_at_tokens`: the API replaces the older turns with a summary it writes, and Zest keeps the summary block in the journal and sends it back unchanged. In the interactive session, `/compact` asks for a summary at once. A compaction that comes back without a summary changes nothing: an automatic one stops the run as `context_limit` (exit code 5), says that the compaction failed and offers a new session.
+Every request asks the Anthropic API to compact the conversation once its input reaches `context.compact_at_tokens`: the API replaces the older turns with a summary it writes, and Zest keeps the summary block in the journal and sends it back unchanged. From then on each request starts at the newest summary block and leaves out the messages before it, which the API would drop anyway (CTX-03), so requests stop growing across compactions; the journal still keeps every message. In the interactive session, `/compact` asks for a summary at once. A compaction that comes back without a summary changes nothing: an automatic one stops the run as `context_limit` (exit code 5), says that the compaction failed and offers a new session.
 
 `context.compaction = "off"` leaves the automatic request off, except on a request whose history already holds an automatic compaction block from earlier in the session, which the API needs sent with it; `/compact` still works.
 

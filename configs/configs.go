@@ -14,8 +14,6 @@ import (
 const (
 	DefaultModel           = "claude-opus-5-5"
 	DefaultProvider        = "anthropic"
-	DefaultAPIKeyEnv       = "ANTHROPIC_API_KEY"
-	DefaultBaseURL         = "https://api.anthropic.com"
 	DefaultMaxOutputTokens = 64000
 	DefaultMaxTurns        = 100
 	DefaultMaxToolCalls    = 100
@@ -31,16 +29,7 @@ const (
 	RunnerContainer        = "container"
 	CompactionAuto         = "auto"
 	CompactionOff          = "off"
-	BaseURLEnv             = "ANTHROPIC_BASE_URL"
 	microUSDPerUSD         = 1_000_000
-)
-
-type BaseURLSource int
-
-const (
-	BaseURLDefault BaseURLSource = iota
-	BaseURLFromFile
-	BaseURLFromEnv
 )
 
 type Config struct {
@@ -49,7 +38,7 @@ type Config struct {
 	APIKeyEnv          string
 	KeySource          string
 	BaseURL            string
-	BaseURLFrom        BaseURLSource
+	BaseURLFrom        string
 	Effort             string
 	MaxOutputTokens    int
 	MaxTurns           int
@@ -83,14 +72,15 @@ func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
-type ProviderSettings struct {
-	APIKeyEnv string
-	KeySource string
-	BaseURL   string
-	Effort    string
+type ProviderFacts struct {
+	APIKeyEnv   string
+	KeySource   string
+	BaseURL     string
+	BaseURLFrom string
+	Effort      string
 }
 
-type ProviderDecoder func(table map[string]any) (ProviderSettings, error)
+type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
 
 type Sources struct {
 	Getenv     func(string) string
@@ -136,10 +126,6 @@ func Load(src Sources) (Config, error) {
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
 		return Config{}, err
 	}
-	if base := src.getenv()(BaseURLEnv); base != "" {
-		cfg.BaseURL = base
-		cfg.BaseURLFrom = BaseURLFromEnv
-	}
 	return cfg, nil
 }
 
@@ -147,8 +133,6 @@ func Defaults(paths Paths) Config {
 	return Config{
 		Model:              DefaultModel,
 		Provider:           DefaultProvider,
-		APIKeyEnv:          DefaultAPIKeyEnv,
-		BaseURL:            DefaultBaseURL,
 		MaxOutputTokens:    DefaultMaxOutputTokens,
 		MaxTurns:           DefaultMaxTurns,
 		MaxToolCalls:       DefaultMaxToolCalls,
@@ -210,24 +194,22 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if name == c.Provider {
 			continue
 		}
-		if _, err := src.Providers[name](u.Providers[name]); err != nil {
+		if _, err := src.Providers[name](u.Providers[name], src.getenv()); err != nil {
 			return userError(path, "%v", err)
 		}
 	}
-	settings, err := decode(u.Providers[c.Provider])
+	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
 		return userError(path, "%v", err)
 	}
-	if settings.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, settings.KeySource) {
-		return userError(path, "provider.%s.key_source must be one of %s, got %q", c.Provider, quotedList(src.KeySources), settings.KeySource)
+	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
+		return userError(path, "provider.%s.key_source must be one of %s, got %q", c.Provider, quotedList(src.KeySources), facts.KeySource)
 	}
-	setString(&c.APIKeyEnv, settings.APIKeyEnv)
-	c.KeySource = settings.KeySource
-	c.Effort = settings.Effort
-	if settings.BaseURL != "" {
-		c.BaseURL = settings.BaseURL
-		c.BaseURLFrom = BaseURLFromFile
-	}
+	c.APIKeyEnv = facts.APIKeyEnv
+	c.KeySource = facts.KeySource
+	c.BaseURL = facts.BaseURL
+	c.BaseURLFrom = facts.BaseURLFrom
+	c.Effort = facts.Effort
 	return nil
 }
 

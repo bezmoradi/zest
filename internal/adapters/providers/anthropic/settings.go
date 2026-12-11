@@ -7,24 +7,28 @@ import (
 	"strings"
 )
 
-const Name = providerName
-
 const (
+	Name           = providerName
+	DefaultBaseURL = "https://api.anthropic.com"
+	APIKeyEnv      = "ANTHROPIC_API_KEY"
+	BaseURLEnv     = "ANTHROPIC_BASE_URL"
+	fromFile       = "the config file"
 	maxKeyEnvBytes = 128
 	maxEffortBytes = 32
 )
 
 type Settings struct {
-	APIKeyEnv string
-	KeySource string
-	BaseURL   string
-	Effort    string
+	APIKeyEnv   string
+	KeySource   string
+	BaseURL     string
+	BaseURLFrom string
+	Effort      string
 }
 
 var settingKeys = []string{"api_key_env", "key_source", "base_url", "effort"}
 
-func DecodeSettings(table map[string]any) (Settings, error) {
-	var s Settings
+func DecodeSettings(table map[string]any, getenv func(string) string) (Settings, error) {
+	s := Settings{APIKeyEnv: APIKeyEnv, BaseURL: DefaultBaseURL}
 	keys := make([]string, 0, len(table))
 	for k := range table {
 		keys = append(keys, k)
@@ -41,18 +45,28 @@ func DecodeSettings(table map[string]any) (Settings, error) {
 		}
 		return Settings{}, fmt.Errorf("unknown key %q in [provider.%s]; it takes api_key_env, key_source, base_url and effort", k, providerName)
 	}
-	var err error
-	if s.APIKeyEnv, err = setting(table, "api_key_env", keyEnvProblem); err != nil {
+	keyEnv, err := setting(table, "api_key_env", keyEnvProblem)
+	if err != nil {
 		return Settings{}, err
+	}
+	if keyEnv != "" {
+		s.APIKeyEnv = keyEnv
 	}
 	if s.KeySource, err = setting(table, "key_source", keySourceProblem); err != nil {
 		return Settings{}, err
 	}
-	if s.BaseURL, err = setting(table, "base_url", baseURLProblem); err != nil {
+	base, err := setting(table, "base_url", baseURLProblem)
+	if err != nil {
 		return Settings{}, err
+	}
+	if base != "" {
+		s.BaseURL, s.BaseURLFrom = base, fromFile
 	}
 	if s.Effort, err = setting(table, "effort", effortProblem); err != nil {
 		return Settings{}, err
+	}
+	if base := getenv(BaseURLEnv); base != "" {
+		s.BaseURL, s.BaseURLFrom = base, BaseURLEnv
 	}
 	return s, nil
 }

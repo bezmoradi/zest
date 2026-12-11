@@ -59,9 +59,9 @@ func holdsCompaction(m domain.Message) bool {
 	return false
 }
 
-func view(messages []domain.Message, summarize bool) []domain.Message {
+func view(messages []domain.Message) []domain.Message {
 	for i, m := range slices.Backward(messages) {
-		if onDemandBlock(m) || (summarize && holdsCompaction(m)) {
+		if holdsCompaction(m) {
 			return messages[i:]
 		}
 	}
@@ -69,7 +69,7 @@ func view(messages []domain.Message, summarize bool) []domain.Message {
 }
 
 func carriesOnDemandBlock(messages []domain.Message) bool {
-	v := view(messages, false)
+	v := view(messages)
 	return len(v) > 0 && onDemandBlock(v[0])
 }
 

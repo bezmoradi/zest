@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/providers"
@@ -11,6 +17,62 @@ import (
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
+
+const modelListTimeout = 10 * time.Second
+
+type providerWiring struct {
+	decode  configs.ProviderDecoder
+	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error)
+	keyEnv  string
+	baseURL string
+}
+
+var providerWirings = map[string]providerWiring{
+	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL},
+}
+
+type modelLister interface {
+	ListsModel(ctx context.Context, id string) (bool, error)
+}
+
+func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
+	s, err := anthropic.DecodeSettings(table, getenv)
+	if err != nil {
+		return configs.ProviderFacts{}, err
+	}
+	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort}, nil
+}
+
+func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
+	adapter, err := anthropic.New(anthropic.Config{
+		BaseURL:        cfg.BaseURL,
+		Keys:           keys,
+		Logger:         logger,
+		Effort:         cfg.Effort,
+		CompactAt:      cfg.CompactAtTokens,
+		AutoCompactOff: !cfg.AutoCompaction(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return adapter, nil
+}
+
+func providerDecoders() map[string]configs.ProviderDecoder {
+	decoders := make(map[string]configs.ProviderDecoder, len(providerWirings))
+	for name, w := range providerWirings {
+		decoders[name] = w.decode
+	}
+	return decoders
+}
+
+func keyVariables(cfg configs.Config) []string {
+	vars := []string{cfg.APIKeyEnv}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		vars = append(vars, providerWirings[name].keyEnv)
+	}
+	return vars
+}
 
 func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
 	provider, err := buildProvider(cfg, keys, logger)
@@ -24,18 +86,15 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 }
 
 func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
-	registry := providers.NewRegistry()
-	adapter, err := anthropic.New(anthropic.Config{
-		BaseURL:        cfg.BaseURL,
-		Keys:           keys,
-		Logger:         logger,
-		Effort:         cfg.Effort,
-		CompactAt:      cfg.CompactAtTokens,
-		AutoCompactOff: !cfg.AutoCompaction(),
-	})
+	wiring, ok := providerWirings[cfg.Provider]
+	if !ok {
+		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
+	}
+	adapter, err := wiring.build(cfg, keys, logger)
 	if err != nil {
 		return nil, err
 	}
+	registry := providers.NewRegistry()
 	if err := registry.Register(adapter); err != nil {
 		return nil, err
 	}
@@ -43,12 +102,39 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 }
 
 func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, bool) {
-	if cfg.BaseURL == configs.DefaultBaseURL {
+	if cfg.BaseURLFrom == "" || cfg.BaseURL == providerWirings[cfg.Provider].baseURL {
 		return "", false
 	}
-	source := configs.BaseURLEnv
-	if cfg.BaseURLFrom == configs.BaseURLFromFile {
-		source = "the config file"
+	return fmt.Sprintf("using the API endpoint %s (from %s)", sanitizer.Reveal(cfg.BaseURL), cfg.BaseURLFrom), true
+}
+
+func modelWarning(ctx context.Context, cfg configs.Config) string {
+	model := configs.Quote(cfg.Model)
+	notChecked := func(why string) string {
+		return fmt.Sprintf("model.id %s wasn't checked against the provider's model list: %s", model, why)
 	}
-	return fmt.Sprintf("using the API endpoint %s (from %s)", sanitizer.Reveal(cfg.BaseURL), source), true
+	store, err := newKeySources(cfg).selectStore(ctx, cfg)
+	if err != nil {
+		return notChecked("no API key: " + err.Error())
+	}
+	provider, err := buildProvider(cfg, store, nil)
+	if err != nil {
+		return notChecked(err.Error())
+	}
+	lister, ok := provider.(modelLister)
+	if !ok {
+		return notChecked(fmt.Sprintf("provider %q has no model list", cfg.Provider))
+	}
+	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
+	defer cancel()
+	listed, err := lister.ListsModel(ctx, cfg.Model)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return notChecked("the model list request timed out")
+	case err != nil:
+		return notChecked(err.Error())
+	case !listed:
+		return fmt.Sprintf("model.id %s isn't in the provider's model list", model)
+	}
+	return ""
 }

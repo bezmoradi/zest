@@ -13,7 +13,6 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
-	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
@@ -25,21 +24,13 @@ func configSources(path string) configs.Sources {
 	return configs.Sources{
 		Getenv:     os.Getenv,
 		File:       path,
-		Providers:  map[string]configs.ProviderDecoder{anthropic.Name: decodeAnthropic},
+		Providers:  providerDecoders(),
 		KeySources: keySourceNames(),
 	}
 }
 
 func loadConfig(path string) (configs.Config, error) {
 	return configs.Load(configSources(path))
-}
-
-func decodeAnthropic(table map[string]any) (configs.ProviderSettings, error) {
-	s, err := anthropic.DecodeSettings(table)
-	if err != nil {
-		return configs.ProviderSettings{}, err
-	}
-	return configs.ProviderSettings{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, Effort: s.Effort}, nil
 }
 
 func keySourceNames() []string {
@@ -74,10 +65,10 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
-		Short: "Check the config file and warn about risky allowlist entries",
+		Short: "Check the config file, warn about risky allowlist entries, and check model.id against the provider's model list",
 		Args:  noKeyArgs("zest config check takes no arguments"),
-		RunE: func(*cobra.Command, []string) error {
-			return checkConfig(stdout, exitCode, load)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return checkConfig(cmd.Context(), stdout, exitCode, load)
 		},
 	})
 	return cmd
@@ -148,7 +139,7 @@ func configPaths(stdout io.Writer, exitCode *int, locate configLocator) error {
 	return err
 }
 
-func checkConfig(stdout io.Writer, exitCode *int, load configLoader) error {
+func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := loaded(exitCode, load)
 	if err != nil {
 		return err
@@ -162,6 +153,9 @@ func checkConfig(stdout io.Writer, exitCode *int, load configLoader) error {
 		fmt.Fprintf(&b, "There is no config file at %s, so the built-in defaults are in use.\n", path)
 	}
 	for _, w := range configs.Lint(cfg) {
+		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
+	}
+	if w := modelWarning(ctx, cfg); w != "" {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	_, err = io.WriteString(stdout, b.String())

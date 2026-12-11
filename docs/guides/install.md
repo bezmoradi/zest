@@ -91,10 +91,10 @@ On its first run Zest prints a notice on what it can do with your permissions (s
 
 ## Update
 
-Run the install command again. In an interactive session, Zest checks at most once a day whether a newer release exists, and when one does, prints one line on stderr after the session ends:
+Run the install command again. Each time the interactive UI starts, Zest checks in the background whether a newer release exists, and when one does, shows one line inside the UI as soon as the answer arrives:
 
 ```text
-zest: Zest v1.2.0 is available (you have v1.1.0): https://github.com/bezmoradi/zest/releases/tag/v1.2.0
+! Zest v1.2.0 is available (you have v1.1.0): https://github.com/bezmoradi/zest/releases/tag/v1.2.0
 ```
 
 The check sends one request to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with no version, identifier or key, never delays a run, gives up silently after 3 seconds, and never downloads or installs anything. It doesn't run with `--print`, for `zest version`, `zest sessions` or the other subcommands, or when standard input or output isn't a terminal. GitHub learns your IP address and that you run Zest.

@@ -3,10 +3,9 @@ package domain
 import "errors"
 
 var (
-	ErrDraft        = errors.New("the latest release is a draft")
-	ErrPrerelease   = errors.New("the latest release is a prerelease")
-	ErrNotAVersion  = errors.New("the latest release's tag isn't a version vMAJOR.MINOR.PATCH")
-	ErrNoStampSaved = errors.New("couldn't record the time of the check")
+	ErrDraft       = errors.New("the latest release is a draft")
+	ErrPrerelease  = errors.New("the latest release is a prerelease")
+	ErrNotAVersion = errors.New("the latest release's tag isn't a version vMAJOR.MINOR.PATCH")
 )
 
 type Release struct {

@@ -79,7 +79,7 @@ Commands on the allowlist in your config file run without asking, with your perm
 | What | Linux and WSL | macOS |
 |---|---|---|
 | Config folder: `config.toml`, the key file `api-key`, `themes/` | `~/.config/zest`, or `$XDG_CONFIG_HOME/zest` | `~/Library/Application Support/zest`, or `$XDG_CONFIG_HOME/zest` |
-| State folder: `sessions/`, `logs/zest.log`, the release-check stamp | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
+| State folder: `sessions/`, `logs/zest.log` | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
 
 `ZEST_HOME`, when set to an absolute path, puts everything in that one folder. `zest config path` prints the exact paths on your machine.
 
@@ -87,7 +87,7 @@ Zest creates these folders with mode 0700, and the key file and session files wi
 
 ## The release check
 
-In an interactive session, Zest asks GitHub at most once a day whether a newer release exists, and when one does, prints one line after the session ends. It sends one request to `api.github.com` with no version, identifier or key, gives up after 3 seconds, and never downloads or installs anything. It never runs with `--print`. GitHub learns your IP address and that you run Zest. Apart from the model endpoint, it is Zest's only network request.
+Each time the interactive UI starts, Zest asks GitHub in the background whether a newer release exists, and when one does, shows one line inside the UI as soon as the answer arrives. It sends one request to `api.github.com` with no version, identifier or key, gives up after 3 seconds, and never downloads or installs anything. It never runs with `--print`. GitHub learns your IP address and that you run Zest. Apart from the model endpoint, it is Zest's only network request.
 
 To turn it off, set this in the config file, `config.toml` in the config folder:
 

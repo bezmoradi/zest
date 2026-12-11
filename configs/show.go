@@ -49,11 +49,8 @@ func keySourceSetting(provider string, c Config) Setting {
 
 func baseURLSetting(provider string, c Config) Setting {
 	s := Setting{Key: provider + "base_url", Value: Quote(c.BaseURL)}
-	switch c.BaseURLFrom {
-	case BaseURLFromEnv:
-		s.Note = "from " + BaseURLEnv + ", not the default"
-	case BaseURLFromFile:
-		s.Note = "from the config file, not the default"
+	if c.BaseURLFrom != "" {
+		s.Note = "from " + c.BaseURLFrom + ", not the default"
 	}
 	return s
 }

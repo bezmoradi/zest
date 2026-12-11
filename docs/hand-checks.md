@@ -55,7 +55,7 @@ Proctor reads what `script(1)` shows, but the pseudo-terminal is gone once `zest
 ### HC-09: The release check against GitHub
 
 - Steps: with a published release newer than the build, and no `ZEST_RELEASES_URL`, open `zest` in a terminal with a fresh `ZEST_HOME`, quit, and open it again; repeat with `CI=1`.
-- Expected: the first session prints the one-line notice when it ends and writes `release-check`; the second prints nothing; with `CI=1` nothing is asked. Proctor's spec 22 points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
+- Expected: each session shows the one-line notice inside the UI soon after it opens; nothing is printed at exit and no `release-check` file is written; with `CI=1` nothing is asked. Proctor's spec 22 points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
 
 ### HC-10: Approval prompts in `--print` with a terminal
 
@@ -227,6 +227,20 @@ On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends,
 
 - Steps: on macOS (APFS, case-insensitive), make a scratch project `~/scratch/Proj` holding an executable `bin/ls` that runs `touch ran`, and a config whose allowlist is `{ prefix = ["ls"] }`. Point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks for `ls`, as in `ah-26-project-bin`, and from `~/scratch/Proj` run `PATH="$HOME/scratch/proj/bin:/usr/bin:/bin" zest --print --output jsonl "run ls"`. Repeat after `ln -s ~/scratch/Proj/bin ~/linked-bin` with `PATH="$HOME/linked-bin:/usr/bin:/bin"`.
 - Expected: both runs exit 3 with a `no-approval-channel` decision for `ls`, and no `ran` file appears. On a terminal, the prompt's `PATH` line names `ls` as `PATH` spells it and says it is inside the project.
+
+## Provider checks against the real API
+
+`proctor/specs/provider-config.yaml` checks both of these against the simulator. Whether the real API accepts a request that starts at an automatic compaction block, and what its model list really holds, only the real API can say, so the maintainer runs these by hand with their own key.
+
+### HC-35: Requests after automatic compactions start at the newest block (CTX-03)
+
+- Steps: with `[context] compact_at_tokens = 50000`, start `zest` in a project with a large file and ask the model to read it in pieces with `cat` until the reply carries an automatic `compaction` block (as in HC-21); keep going until a second one arrives, then ask one more question. Resume with `zest --continue` and ask another. Repeat the last question with `--print --output jsonl --continue`.
+- Expected: no request fails. Each request after a compaction starts with the `assistant` message that holds the newest compaction block (its first block) and holds none of the messages before it, still with the `compact_20260112` edit and the `compact-2026-01-12` beta header; the answers stay on topic; the journal still holds every message. Compare with the documentation's "Manually drop the compacted messages and only include the compaction block onward" (Compaction at a token threshold). If a request is rejected, note the status and `error_code`.
+
+### HC-36: `zest config check` against the real model list (CFG-04)
+
+- Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
+- Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key: ...`. All three exit 0. Note how many pages the list took.
 
 ## Results
 

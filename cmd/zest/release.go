@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
+	"sync"
 
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/releases/github"
-	"github.com/bezmoradi/zest/internal/adapters/releases/stampfile"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	releasedomain "github.com/bezmoradi/zest/internal/core/releases/domain"
 	releaseservices "github.com/bezmoradi/zest/internal/core/releases/services"
@@ -25,8 +26,13 @@ var releaseCheckOffEnv = []string{"CI", "GITHUB_ACTIONS"}
 type releaseCheck struct {
 	cancel context.CancelFunc
 	done   chan struct{}
-	notice string
+	newer  chan string
 	source string
+}
+
+type releaseNotices struct {
+	start []string
+	newer <-chan string
 }
 
 func releaseNotice(outcome releasedomain.Outcome) string {
@@ -44,8 +50,9 @@ func releaseCheckEnabled(getenv func(string) string) bool {
 }
 
 func noReleaseCheck() *releaseCheck {
-	check := &releaseCheck{cancel: func() {}, done: make(chan struct{})}
+	check := &releaseCheck{cancel: func() {}, done: make(chan struct{}), newer: make(chan string)}
 	close(check.done)
+	close(check.newer)
 	return check
 }
 
@@ -67,19 +74,19 @@ func startReleaseCheck(ctx context.Context, getenv func(string) string, configFi
 		closeLog()
 		return noReleaseCheck()
 	}
-	check := &releaseCheck{done: make(chan struct{})}
+	check := &releaseCheck{done: make(chan struct{}), newer: make(chan string, 1)}
 	if override != "" {
 		check.source = fmt.Sprintf("using the release source %s (from %s)", newSanitizer().Reveal(override), releasesURLEnv)
 	}
 	ctx, check.cancel = context.WithTimeout(ctx, github.Timeout)
 	go func() {
 		defer close(check.done)
+		defer close(check.newer)
 		defer closeLog()
-		checker := releaseservices.NewChecker(source, stampfile.New(cfg.Paths.State), current, time.Now)
-		outcome, err := checker.Check(ctx)
+		outcome, err := releaseservices.NewChecker(source, current).Check(ctx)
 		logReleaseCheck(ctx, logger, outcome, err)
 		if err == nil && outcome.Newer {
-			check.notice = releaseNotice(outcome)
+			check.newer <- releaseNotice(outcome)
 		}
 	}()
 	return check
@@ -88,9 +95,7 @@ func startReleaseCheck(ctx context.Context, getenv func(string) string, configFi
 func logReleaseCheck(ctx context.Context, logger contracts.Logger, outcome releasedomain.Outcome, err error) {
 	switch {
 	case err != nil:
-		logger.Warn(ctx, "release check failed", "asked", outcome.Asked, "error", err.Error())
-	case !outcome.Asked:
-		return
+		logger.Warn(ctx, "release check failed", "error", err.Error())
 	case outcome.Newer:
 		logger.Info(ctx, "release check found a newer release", "latest", outcome.Latest.String(), "current", outcome.Current.String())
 	default:
@@ -98,23 +103,39 @@ func logReleaseCheck(ctx context.Context, logger contracts.Logger, outcome relea
 	}
 }
 
-func (c *releaseCheck) notices() []string {
-	if c.source == "" {
-		return nil
+func (c *releaseCheck) notices() releaseNotices {
+	n := releaseNotices{newer: c.newer}
+	if c.source != "" {
+		n.start = []string{c.source}
 	}
-	return []string{c.source}
+	return n
 }
 
-func (c *releaseCheck) finish(stderr io.Writer, exitCode *int) {
-	if *exitCode != agentdomain.ExitSuccess {
-		c.cancel()
-		return
-	}
-	<-c.done
+func (c *releaseCheck) finish(io.Writer, *int) {
 	c.cancel()
-	if c.notice != "" {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", c.notice)
-	}
+	<-c.done
+}
+
+type releaseNoticeSessions struct {
+	tui.Sessions
+	once  sync.Once
+	newer <-chan string
+	sink  agentports.EventSink
+}
+
+func (n releaseNotices) showIn(sessions tui.Sessions, sink agentports.EventSink) tui.Sessions {
+	return &releaseNoticeSessions{Sessions: sessions, newer: n.newer, sink: sink}
+}
+
+func (s *releaseNoticeSessions) Open(ctx context.Context) (tui.Session, error) {
+	s.once.Do(func() {
+		go func() {
+			if text, ok := <-s.newer; ok {
+				_ = s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: text})
+			}
+		}()
+	})
+	return s.Sessions.Open(ctx)
 }
 
 func releaseCheckForInteractive(ctx context.Context, configFile string, stdin io.Reader, stdout io.Writer) *releaseCheck {

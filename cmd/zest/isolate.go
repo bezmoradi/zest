@@ -38,7 +38,7 @@ func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
 }
 
 func commandEnv(cfg configs.Config) []string {
-	return execution.ChildEnv(os.Environ(), cfg.APIKeyEnv, configs.DefaultAPIKeyEnv)
+	return execution.ChildEnv(os.Environ(), keyVariables(cfg)...)
 }
 
 func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, notice io.Writer) (shell, error) {

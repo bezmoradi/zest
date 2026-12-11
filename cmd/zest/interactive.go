@@ -32,7 +32,7 @@ const (
 	yesNotice     = "--yes is on: every tool call runs without asking, so the model can run any command with your permissions."
 )
 
-func runInteractive(ctx context.Context, opts options, prompt string, startNotices []string, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+func runInteractive(ctx context.Context, opts options, prompt string, release releaseNotices, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
 	in, inOK := stdin.(*os.File)
 	out, outOK := stdout.(*os.File)
 	if !inOK || !outOK || !term.IsTerminal(in.Fd()) || !term.IsTerminal(out.Fd()) {
@@ -114,7 +114,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, startNotic
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
-	notices = append(notices, startNotices...)
+	notices = append(notices, release.start...)
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
 		if line = strings.TrimPrefix(line, "zest: "); line != "" {
 			notices = append(notices, sanitizer.Sanitize(line))
@@ -146,7 +146,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, startNotic
 	sessions.sink = ui.Sink()
 	sessions.chooser = ui.Chooser()
 	sessions.approver = services.NewPolicy(policyConfig(opts.yes, allowlist), ui.Prompter())
-	return ui.Run(ctx, sessions)
+	return ui.Run(ctx, release.showIn(sessions, ui.Sink()))
 }
 
 type rootTools struct {

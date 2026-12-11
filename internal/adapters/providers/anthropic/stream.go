@@ -25,7 +25,7 @@ type attemptResult struct {
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
-	auto := !a.compactionOff.Load() && (!a.autoOff || slices.ContainsFunc(view(req.Messages, false), holdsCompaction))
+	auto := !a.compactionOff.Load() && (!a.autoOff || slices.ContainsFunc(view(req.Messages), holdsCompaction))
 	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto), a.streamBetas(req, auto), onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !carriesOnDemandBlock(req.Messages) && errors.As(err, &pe) && compactionRejected(pe, code) {

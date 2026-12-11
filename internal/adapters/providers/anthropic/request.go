@@ -150,7 +150,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
 	}
-	for i, m := range view(req.Messages, opts.summarize) {
+	for i, m := range view(req.Messages) {
 		msg, err := wireMessage(m)
 		if err != nil {
 			return nil, fmt.Errorf("message %d: %w", i, err)
