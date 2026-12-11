@@ -83,7 +83,7 @@ var slashCommands = []slashCommand{
 	{"/status", "session, model, tokens and cost", "/status"},
 	{"/context", "how full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "the skills this session found, and any problem with them", "/skills"},
-	{"/compact", "summarize the conversation so far to free context", "/compact"},
+	{"/compact [<focus>]", "summarize the conversation so far to free context", "/compact"},
 	{"/retry", "send the request whose answer was discarded again", "/retry"},
 	{"/export [<file>]", "save the conversation as Markdown, by default in zest-<session>.md", "/export"},
 	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
