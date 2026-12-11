@@ -354,6 +354,7 @@ scenarios:
       - id: force
         do: zest.signal
         on: zest
+        wait: 1s
         with: { signal: INT }
         expect: { equal: { $.running: true } }
       - id: exited
