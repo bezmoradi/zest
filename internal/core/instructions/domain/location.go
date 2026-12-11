@@ -17,7 +17,6 @@ var (
 	ErrNotFound   = errors.New("no such file")
 	ErrOutside    = errors.New("it is a symbolic link that leads outside the folder it is read from, or an absolute one")
 	ErrNotRegular = errors.New("it is not a regular file")
-	ErrHardLinked = errors.New("it has more than one hard link, so it may be a file from outside the project")
 )
 
 type Location struct {

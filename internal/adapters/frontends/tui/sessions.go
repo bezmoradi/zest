@@ -107,7 +107,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	}
 	old := m.session
 	m.session = msg.session
-	m.usage = conversation.Usage{}
+	m.usage = msg.session.Usage
 	m.edits = map[string]permission.EditChange{}
 	m.editsOn = msg.session.EditMode != nil && msg.session.EditMode.AcceptingEdits()
 	if o.purpose != openFirst {

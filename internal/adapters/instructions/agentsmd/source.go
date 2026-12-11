@@ -3,7 +3,6 @@ package agentsmd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -24,11 +23,7 @@ func New() Source {
 
 func (Source) ProjectRoot(_ context.Context, sessionRoot string) (string, error) {
 	for dir := sessionRoot; ; {
-		info, err := os.Lstat(filepath.Join(dir, ".git"))
-		if err == nil {
-			if dir != sessionRoot && !ownedByUser(info) {
-				return sessionRoot, fmt.Errorf("the git repository at %s belongs to another user", dir)
-			}
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
@@ -74,9 +69,6 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (domain.Co
 	if !st.Mode().IsRegular() {
 		return domain.Content{}, domain.ErrNotRegular
 	}
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok && sys.Nlink > 1 {
-		return domain.Content{}, domain.ErrHardLinked
-	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return domain.Content{}, err
@@ -85,9 +77,4 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (domain.Co
 		return domain.Content{Data: data[:limit], Truncated: true}, nil
 	}
 	return domain.Content{Data: data}, nil
-}
-
-func ownedByUser(info fs.FileInfo) bool {
-	sys, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(sys.Uid) == os.Getuid()
 }

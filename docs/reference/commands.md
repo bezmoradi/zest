@@ -83,7 +83,7 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/resume <id>` | Switch to a saved session. |
 | `/model` | Show the session's model, and the next one if set. |
 | `/model <id>` | Choose the model for the next `/new`; a session's model is fixed. |
-| `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. |
+| `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. Tokens and cost, here and in the status line, cover the whole session: a resumed session starts from what its journal recorded, compactions included. The run cost limit (`agent.max_run_cost_usd`) still counts only the current run. |
 | `/compact` | Summarize the conversation so far to free context. |
 | `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |
 | `/accept-edits` | Show whether edits are accepted. |

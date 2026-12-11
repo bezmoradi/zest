@@ -319,6 +319,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Limits:   runner,
 		Resumed:  resumed,
 		History:  started.State.History,
+		Usage:    started.State.Usage,
 		Notices:  notices,
 		Close:    started.Journal.Close,
 	}

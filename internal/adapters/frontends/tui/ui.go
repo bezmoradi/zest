@@ -30,6 +30,7 @@ type Session struct {
 	EditMode agentports.EditModeSwitch
 	Resumed  bool
 	History  []conversation.Message
+	Usage    conversation.Usage
 	Notices  []string
 	Close    func() error
 	Limits   agentports.LimitsSwitch

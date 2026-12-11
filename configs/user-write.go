@@ -8,13 +8,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
+	"time"
 
 	"github.com/pelletier/go-toml/v2/unstable"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const entryIndent = "  "
+const (
+	entryIndent = "  "
+	lockWait    = 10 * time.Second
+	lockPoll    = 50 * time.Millisecond
+)
 
 func AddAllow(path string, entries []permission.Entry) (User, int, error) {
 	for _, e := range entries {
@@ -22,7 +28,16 @@ func AddAllow(path string, entries []permission.Entry) (User, int, error) {
 			return User{}, 0, fmt.Errorf("%s: %w", e, err)
 		}
 	}
-	target, mode, data, err := currentFile(path)
+	target, err := resolveTarget(path)
+	if err != nil {
+		return User{}, 0, err
+	}
+	unlock, err := lockFile(target)
+	if err != nil {
+		return User{}, 0, err
+	}
+	defer unlock()
+	mode, data, err := currentFile(target)
 	if err != nil {
 		return User{}, 0, err
 	}
@@ -72,31 +87,62 @@ func AddAllow(path string, entries []permission.Entry) (User, int, error) {
 	return reloaded, len(added), nil
 }
 
-func currentFile(path string) (string, fs.FileMode, []byte, error) {
+func resolveTarget(path string) (string, error) {
 	target := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		target = resolved
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", 0, nil, err
+		return "", err
 	}
+	if err := EnsureDir(filepath.Dir(target)); err != nil {
+		return "", fmt.Errorf("creating the config folder: %w", err)
+	}
+	return target, nil
+}
+
+func lockFile(target string) (func(), error) {
+	name := target + ".lock"
+	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("opening the lock file %s: %w", name, err)
+	}
+	deadline := time.Now().Add(lockWait)
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() {
+				_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+				_ = f.Close()
+			}, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			_ = f.Close()
+			return nil, fmt.Errorf("locking %s: %w", name, err)
+		}
+		if time.Now().After(deadline) {
+			_ = f.Close()
+			return nil, fmt.Errorf("%s is locked by another process, probably another Zest adding an allowlist entry, and was still locked after %s (lock file %s)", target, lockWait, name)
+		}
+		time.Sleep(lockPoll)
+	}
+}
+
+func currentFile(target string) (fs.FileMode, []byte, error) {
 	info, err := os.Lstat(target)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := EnsureDir(filepath.Dir(target)); err != nil {
-			return "", 0, nil, fmt.Errorf("creating the config folder: %w", err)
-		}
-		return target, newUserFileMode, nil, nil
+		return newUserFileMode, nil, nil
 	}
 	if err != nil {
-		return "", 0, nil, err
+		return 0, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return "", 0, nil, fmt.Errorf("%s is not a regular file", target)
+		return 0, nil, fmt.Errorf("%s is not a regular file", target)
 	}
 	data, err := readUserFile(target)
 	if err != nil {
-		return "", 0, nil, err
+		return 0, nil, err
 	}
-	return target, info.Mode().Perm(), data, nil
+	return info.Mode().Perm(), data, nil
 }
 
 func newUserFile(entries []permission.Entry) []byte {

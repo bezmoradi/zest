@@ -22,6 +22,7 @@ type Resumed struct {
 	Unknown     []Action
 	AcceptEdits bool
 	LastEnd     string
+	Usage       conversation.Usage
 }
 
 type turn struct {
@@ -88,6 +89,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
@@ -98,6 +100,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if !e.Assistant.Kept {
 				continue
 			}
