@@ -18,6 +18,7 @@ const (
 	SourceCancelled   Source = "cancelled"
 	SourceIsolated    Source = "isolated"
 	SourceReadOnly    Source = "read-only"
+	SourceHook        Source = "hook"
 )
 
 type Decision struct {

@@ -258,7 +258,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
-	ws := newWorkspace(s.isolateOptions, sh, registry)
+	ws := withHooks(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
 	if ws.Skills, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}

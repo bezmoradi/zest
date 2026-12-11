@@ -18,6 +18,7 @@ const (
 	EventUsage
 	EventNotice
 	EventRunEnd
+	EventHookRun
 )
 
 type SessionInfo struct {
@@ -42,4 +43,5 @@ type Event struct {
 	Usage           conversation.Usage
 	RunCostMicroUSD int64
 	End             RunEnd
+	Hook            HookRun
 }

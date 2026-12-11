@@ -212,7 +212,8 @@
             "no-approval-channel",
             "cancelled",
             "isolated",
-            "read-only"
+            "read-only",
+            "hook"
           ]
         },
         "detail": {
@@ -338,6 +339,62 @@
         "run_cost_usd",
         "estimated",
         "price_assumed"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "hook_run"
+        },
+        "event": {
+          "enum": [
+            "turn_end",
+            "before_tool"
+          ]
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "timed_out",
+            "not_started",
+            "killed",
+            "cancelled"
+          ]
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "output": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "event",
+        "command",
+        "status",
+        "truncated",
+        "output"
       ],
       "additionalProperties": false
     },

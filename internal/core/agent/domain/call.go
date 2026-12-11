@@ -10,6 +10,7 @@ type PreparedCall struct {
 	Tool   string
 	Action permission.Action
 	Edit   execution.EditPlan
+	Args   []string
 }
 
 type EditHashes struct {

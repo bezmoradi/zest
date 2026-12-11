@@ -100,6 +100,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
 	mode := rn.editMode()
+	if out, h, blocked := rn.beforeTool(call, prepared, mode); blocked {
+		return out, h
+	}
 	decision, err := rn.decide(call.ID, prepared, mode, later)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}

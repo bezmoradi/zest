@@ -54,6 +54,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitResult(ev.Outcome)
 	case agentdomain.EventUsage:
 		m.usage = m.usage.Add(ev.Usage)
+	case agentdomain.EventHookRun:
+		m.commitHook(ev.Hook)
 	case agentdomain.EventNotice:
 		m.commitNotice(m.sanitize(ev.Text))
 	case agentdomain.EventRunEnd:

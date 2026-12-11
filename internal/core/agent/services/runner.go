@@ -24,6 +24,7 @@ type Deps struct {
 	Approver permissionports.Approver
 	Sink     ports.EventSink
 	Journal  sessionports.Journal
+	Hooks    ports.HookRunner
 }
 
 type Config struct {
@@ -31,7 +32,9 @@ type Config struct {
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
+	SessionID             string
 	SessionRoot           string
+	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
@@ -93,6 +96,7 @@ type run struct {
 	budget          *domain.Budget
 	maxOutputTokens int
 	noChannel       int
+	sentBack        int
 }
 
 func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
@@ -164,7 +168,9 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
-			return domain.RunEnd{Reason: domain.EndFinished}
+			if end, again := rn.turnEnd(); !again {
+				return end
+			}
 		case conversation.StopToolUse:
 			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
 				return rn.discard(resp, session.DiscardRepeatedCallID, domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})

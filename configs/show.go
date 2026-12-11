@@ -36,6 +36,8 @@ func (c Config) Settings() []Setting {
 		{Key: "permissions.allow", Value: allowValue(c)},
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
 		{Key: "ui.theme", Value: Quote(c.Theme)},
+		{Key: toolsKey, Value: toolsValue(c)},
+		{Key: hooksKey, Value: hooksValue(c)},
 	}
 	return settings
 }

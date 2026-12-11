@@ -18,6 +18,8 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Where Zest keeps its files](reference/files.md): the config and state folders, their modes, what a session holds and how long it is kept.
 - [The API key](reference/keys.md): the key file and the variable, `key_source`, and `zest key`.
 - [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
+- [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.
+- [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, `/skills`, and how to add one.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).

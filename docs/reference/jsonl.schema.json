@@ -280,6 +280,51 @@
           "const": 1
         },
         "type": {
+          "const": "hook_run"
+        },
+        "event": {
+          "type": "string"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "status": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "output": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "event",
+        "command",
+        "status",
+        "truncated",
+        "output"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {

@@ -1726,6 +1726,61 @@ drivers:
           fixed_env:
             PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
             ZEST_TMUX_ID: "${instance.dir}"
+        ext-print:
+          program: /bin/sh
+          args: [-c, 'd=$1; shift; mkdir -p "$d" && cd "$d" && exec zest --print "$@"', ext-print]
+          kind: act
+          targets: [extensions]
+          extra_args: 4
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        ext-jsonl:
+          program: /bin/sh
+          args: [-c, 's=$1; d=$2; shift 2; mkdir -p "$d" && cd "$d" && exec zest-jsonl-check --schema "$s" -- --print --output jsonl "$@"', ext-jsonl, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          kind: act
+          targets: [extensions]
+          extra_args: 3
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        ext-ui:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              d=$1; shift; mkdir -p "$d"; cd "$d";
+              cmd="stty cols 200 rows 50; exec zest";
+              i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [extensions]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
@@ -1749,6 +1804,11 @@ relations:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/hostile }
   - act: { driver: zest, target: skills }
+    shows:
+      - { driver: anthropic, target: routes }
+      - { driver: files, target: root/hostile }
+      - { driver: files, target: root/state }
+  - act: { driver: zest, target: extensions }
     shows:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/hostile }

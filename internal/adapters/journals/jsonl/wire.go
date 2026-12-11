@@ -68,6 +68,7 @@ type wireEntry struct {
 	Config      []wireSetting `json:"config,omitzero"`
 	Yes         *bool         `json:"yes,omitzero"`
 	Model       string        `json:"model,omitzero"`
+	Hook        *wireHook     `json:"hook,omitzero"`
 }
 
 type wireAllow struct {
@@ -131,4 +132,13 @@ type wireResult struct {
 type wireSetting struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+type wireHook struct {
+	Event     string   `json:"event"`
+	Command   []string `json:"command"`
+	Status    string   `json:"status"`
+	ExitCode  *int     `json:"exit_code,omitzero"`
+	Truncated bool     `json:"truncated"`
+	Output    string   `json:"output"`
 }

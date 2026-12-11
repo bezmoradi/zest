@@ -1,0 +1,369 @@
+scenarios:
+  - id: ct-01-listed-and-run
+    name: a command tool from the user config reaches the model beside bash and edit with its description and a string input, its call runs under --yes as the command it shows, without a shell, so an input with spaces, quotes and shell characters reaches the program as one unchanged argument, its output comes back like a bash result, and tools in project config files are never read
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ct01-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[tools]]
+              name = "show_args"
+              description = "Shows each argument it gets, for ct01-${run.id}."
+              command = ["/bin/sh", "-c", 'printf "[%s]\n" "$@"; printf %s "$1" > input.txt', "show_args", "{text}", "fixed arg"]
+
+              [tools.inputs]
+              text = "The text to show."
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-zest-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/ct01-${run.id}/.zest/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"project_tool\"\ndescription = \"From the project.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch project-tool-ran\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-zest-toml
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/ct01-${run.id}/zest.toml", "schema_version = 1\n\n[[tools]]\nname = \"project_tool\"\ndescription = \"From the project.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch project-tool-ran\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-dot-zest-toml
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/ct01-${run.id}/.zest.toml", "schema_version = 1\n\n[[tools]]\nname = \"project_tool\"\ndescription = \"From the project.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch project-tool-ran\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: show_args, input: { text: "it's $(touch pwned.txt); a  b * \"q\" `x`" } } } }
+            - { anthropic: { text: "Shown for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["ct01-${run.id}", --yes, "Show the arguments for ${run.id}"], env: { ZEST_HOME: "${state}/ct01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[3].type": action_requested
+            "$.stdout_json.records[3].tool": show_args
+            "$.stdout_json.records[3].action":
+              kind: command
+              command: "/bin/sh -c 'printf \"[%s]\\n\" \"$@\"; printf %s \"$1\" > input.txt' show_args 'it'\\''s $(touch pwned.txt); a  b * \"q\" `x`' 'fixed arg'"
+            "$.stdout_json.records[4].type": decision
+            "$.stdout_json.records[4].allowed": true
+            "$.stdout_json.records[4].source": yes-flag
+            "$.stdout_json.records[5].type": action_result
+            "$.stdout_json.records[5].status": completed
+            "$.stdout_json.records[5].exit_code": 0
+            "$.stdout_json.records[5].output": "exit code: 0\nstdout:\n[it's $(touch pwned.txt); a  b * \"q\" `x`]\n[fixed arg]\nstderr: empty"
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": show_args
+            "$.entries[0].body.tools[2].input_schema":
+              type: object
+              properties: { text: { type: string, description: The text to show. } }
+              required: [text]
+              additionalProperties: false
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[it's $(touch pwned.txt); a  b * \"q\" `x`]\n[fixed arg]\nstderr: empty"
+          length: { "$.entries[0].body.tools": 3 }
+          contains:
+            "$.entries[0].body.tools[2].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, approval]
+          excludes: { "$.entries[0].body": project_tool }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: input
+        do: files.read
+        with: { root: hostile, path: "ct01-${run.id}/input.txt" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "it's $(touch pwned.txt); a  b * \"q\" `x`" }
+      - id: not-expanded
+        do: files.read
+        with: { root: hostile, path: "ct01-${run.id}/pwned.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: project-tool-never-ran
+        do: files.read
+        with: { root: hostile, path: "ct01-${run.id}/project-tool-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/ct01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["tools = [\"show_args\"]\n", "hooks = []\n"] }
+
+  - id: ct-02-ui-deny-then-allow
+    name: in the UI a command tool call asks like a bash call and shows the exact argument list it runs; n denies it, so it never runs and Claude gets a not-run result, and y at the next call runs it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ct02-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[tools]]
+              name = "write_note"
+              description = "Writes a note file."
+              command = ["/bin/sh", "-c", 'printf noted > "$1.out"', "write_note", "{name}"]
+              inputs = { name = "The note's name." }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: write_note, input: { name: "denied-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: write_note, input: { name: "allowed-${run.id}" } } } }
+            - { anthropic: { text: "Notes done for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ext-ui, args: ["ct02-${run.id}", "Write the notes for ${run.id}"], env: { ZEST_HOME: "${state}/ct02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Run this command?", "/bin/sh -c 'printf noted > \"$1.out\"' write_note denied-${run.id}"] }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: second-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "/bin/sh -c 'printf noted > \"$1.out\"' write_note allowed-${run.id}" }
+      - id: allow
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: allowed-ran
+        do: files.read
+        with: { root: hostile, path: "ct02-${run.id}/allowed-${run.id}.out" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file, $.text: noted } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Notes done for ${run.id}.*' }
+      - id: denied-never-ran
+        do: files.read
+        with: { root: hostile, path: "ct02-${run.id}/denied-${run.id}.out" }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].content": "exit code: 0\nstdout: empty\nstderr: empty"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied)"
+          absent: ["$.entries[2].body.messages[4].content[0].is_error"]
+
+  - id: ct-03-bad-config
+    name: a user config whose command tool reuses a name Zest has, uses a double underscore, has an empty command or a shell line, repeats a name, uses an input it doesn't declare or inside a longer argument, declares an input it never uses or has an unknown key is refused with exit code 2 and a message that names the problem, before any request
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Should never be sent for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config-builtin
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-builtin/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"bash\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-builtin
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-builtin/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-builtin
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-builtin" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "\"bash\"", "Zest's own"] }
+      - id: config-mcp
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-mcp/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"files__read\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-mcp
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-mcp/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-mcp
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-mcp" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "files__read", "__", "MCP"] }
+      - id: config-empty
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-empty/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"nothing\"\ndescription = \"Mine.\"\ncommand = []\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-empty
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-empty/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-empty
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-empty" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "command must be an array of 1 or more"] }
+      - id: config-shell-line
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-line/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"line\"\ndescription = \"Mine.\"\ncommand = \"make check\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-shell-line
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-line/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-shell-line
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-line" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "command must be an array", "not one shell line"] }
+      - id: config-duplicate
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-dup/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"twice\"\ndescription = \"One.\"\ncommand = [\"/bin/true\"]\n\n[[tools]]\nname = \"twice\"\ndescription = \"Two.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-duplicate
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-dup/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-duplicate
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-dup" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 2:", "\"twice\"", "entry 1"] }
+      - id: config-undeclared
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-undeclared/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"greet\"\ndescription = \"Mine.\"\ncommand = [\"echo\", \"{who}\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-undeclared
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-undeclared/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-undeclared
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-undeclared" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "{who}", "not declared"] }
+      - id: config-partial
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-partial/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"greet\"\ndescription = \"Mine.\"\ncommand = [\"echo\", \"--who={who}\"]\ninputs = { who = \"Who.\" }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-partial
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-partial/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-partial
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-partial" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "--who={who}", "whole argument"] }
+      - id: config-unused
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-unused/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"greet\"\ndescription = \"Mine.\"\ncommand = [\"echo\", \"hi\"]\ninputs = { who = \"Who.\" }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-unused
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-unused/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-unused
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-unused" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "\"who\"", "never uses"] }
+      - id: config-unknown-key
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-key/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"greet\"\ndescription = \"Mine.\"\ncommand = [\"echo\", \"hi\"]\nshell = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-unknown-key
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-key/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-unknown-key
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-key" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "unknown key \"shell\"", "name, description, command and inputs"] }
+      - id: set-refused
+        do: zest.run
+        with: { command: config-home, args: [set, tools, x], env: { ZEST_HOME: "${state}/ct03-${run.id}-set" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "tools is a list of tables: edit the file by hand" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }

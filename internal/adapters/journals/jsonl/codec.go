@@ -51,6 +51,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
+	domain.RecordHookRun:       true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -266,6 +267,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		}
 	case domain.RecordPolicyChanged:
 		encodePolicy(&w, e.Policy)
+	case domain.RecordHookRun:
+		encodeHook(&w, e)
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -464,6 +467,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Policy = p
+	case domain.RecordHookRun:
+		if err := decodeHook(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
 	}
 	return e, nil
 }

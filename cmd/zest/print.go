@@ -99,7 +99,7 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	}
 	showFirstRunNotice(cfg.Paths, stderr)
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
-	workspace := newWorkspace(opts.isolateOptions, shell, tools)
+	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if off.keeps(switchSkills) {
 		if workspace.Skills, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err

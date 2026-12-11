@@ -59,6 +59,8 @@ type User struct {
 	RetentionDays      int
 	IsolateImage       string
 	UpdatesCheck       *bool
+	Tools              []Tool
+	Hooks              []Hook
 	Ignored            []string
 }
 
@@ -164,7 +166,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		return User{}, nil
 	}
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -174,7 +176,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui} {
+	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}

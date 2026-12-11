@@ -132,9 +132,14 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil {
 		return domain.RunResult{}, err
 	}
+	program, marker, err := containerProgram(opts)
+	if err != nil {
+		return domain.RunResult{}, err
+	}
 	host := opts
 	host.Dir = dir
-	host.Command = r.commandLine(name, dir, opts.CallID, opts.Command)
+	host.Args = nil
+	host.Command = r.commandLine(name, dir, opts, program)
 
 	r.track(name)
 	defer r.untrack(name)
@@ -167,6 +172,11 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		result.Cancelled, result.TimedOut = true, false
 	case timedOut.Load() && !result.Cancelled:
 		result.TimedOut = true
+	}
+	if marker != "" {
+		if err := domain.StartFailure(result, marker); err != nil {
+			return domain.RunResult{}, err
+		}
 	}
 	return result, nil
 }
@@ -233,18 +243,40 @@ func (r *Runner) workdir(dir string) (string, error) {
 	return resolved, nil
 }
 
-func (r *Runner) commandLine(name, dir, callID, command string) string {
+func (r *Runner) commandLine(name, dir string, opts domain.RunOptions, program []string) string {
 	args := []string{"exec", quote(r.rt.Path), "run", "--rm", "--name", quote(name), "--pull=never"}
+	if opts.Stdin != nil {
+		args = append(args, "--interactive")
+	}
 	for _, a := range r.fixed {
 		args = append(args, quote(a))
 	}
 	args = append(args,
 		"--workdir", quote(dir),
-		"--label", quote(LabelCall+"="+safeID(callID)),
+		"--label", quote(LabelCall+"="+safeID(opts.CallID)),
 		"--label", `"`+LabelGroup+`=$$"`,
 		"--entrypoint", quote(r.info.Path),
-		quote(r.cfg.Image), "-c", "--", quote(command))
+		quote(r.cfg.Image))
+	for _, a := range program {
+		args = append(args, quote(a))
+	}
 	return strings.Join(args, " ")
+}
+
+func containerProgram(opts domain.RunOptions) ([]string, string, error) {
+	switch {
+	case opts.Command != "" && len(opts.Args) > 0:
+		return nil, "", errors.New("run command: both a command line and an argument list are set")
+	case len(opts.Args) > 0:
+		marker, err := domain.StartMarker()
+		if err != nil {
+			return nil, "", err
+		}
+		return append([]string{"-c", domain.ArgsScript, "zest", marker}, opts.Args...), marker, nil
+	case opts.Command != "":
+		return []string{"-c", "--", opts.Command}, "", nil
+	}
+	return nil, "", errors.New("run command: no command line or argument list is set")
 }
 
 func (r *Runner) probe(ctx context.Context, submounts []string) (domain.ShellInfo, error) {

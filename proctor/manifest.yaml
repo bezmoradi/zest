@@ -101,3 +101,7 @@ specifications:
     path: specs/help.yaml
   - id: skills
     path: specs/skills.yaml
+  - id: command-tools
+    path: specs/command-tools.yaml
+  - id: hooks
+    path: specs/hooks.yaml

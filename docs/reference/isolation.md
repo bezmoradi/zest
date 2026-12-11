@@ -46,6 +46,8 @@ Each `bash` call runs `docker run --rm` (or `podman run --rm`) with:
 | Logs | `--log-driver none`, so the runtime keeps no copy of the output |
 | Image | `--pull=never` after the probe, so no call pulls |
 
+A [command tool](command-tools.md) call and a [hook](hooks.md) run the same way, each in a new container: the container's `bash` starts the program with `exec` and its argument list as separate arguments, never as a shell line, and a hook gets its JSON input on stdin through `docker run --interactive`. A hook's container is named `zest-hook-<event>-...`, or `zest-<call ID>-hook-...` for a `before_tool` hook, and the `.git` checks below run after it too. Command tool calls run without asking, like `bash` calls.
+
 The working folder is the project folder. The runtime's own client (`docker`, `podman`) runs on your machine with your environment minus the API key, as a command without `--isolate` would.
 
 On timeout or Ctrl+C, Zest stops the container by name (`docker kill`) and removes it, because stopping the client doesn't reliably stop the processes inside. A second Ctrl+C removes every running container at once; when the runtime is slow to answer, Zest says it is stopping commands and removing their containers, and waits for that before it exits.

@@ -71,7 +71,7 @@ func SettableKeys(src Sources) []string {
 	var keys []string
 	for _, name := range names {
 		for _, s := range (Config{Provider: name}).Settings() {
-			if s.Key != allowKey && !slices.Contains(keys, s.Key) {
+			if !slices.Contains(listKeys, s.Key) && !slices.Contains(keys, s.Key) {
 				keys = append(keys, s.Key)
 			}
 		}
@@ -103,12 +103,14 @@ func checkKey(src Sources, key string) error {
 		return &KeyError{Problem: "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it"}
 	case allowKey:
 		return &KeyError{Problem: "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand"}
+	case toolsKey, hooksKey:
+		return &KeyError{Problem: key + " is a list of tables: edit the file by hand"}
 	}
 	keys := SettableKeys(src)
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey}, keys...) {
+	for _, k := range append([]string{schemaKey, allowKey, toolsKey, hooksKey}, keys...) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}

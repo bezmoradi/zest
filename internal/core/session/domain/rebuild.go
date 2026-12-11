@@ -110,6 +110,14 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordEditModeChanged:
 			r.AcceptEdits = e.AcceptEdits
+		case RecordHookRun:
+			if e.Text == "" {
+				continue
+			}
+			if err := closeTurn(e); err != nil {
+				return Resumed{}, err
+			}
+			r.History = append(r.History, conversation.UserText(e.Text))
 		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched, RecordEditWriting,
 			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
 			if err := applyCall(open, e, actions); err != nil {

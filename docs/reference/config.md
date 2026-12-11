@@ -53,6 +53,21 @@ check = true
 theme = "default"
 ```
 
+Two more kinds of entry are lists of tables that no default sets: `[[tools]]`, the [command tools](command-tools.md), and `[[hooks]]`, the [hooks](hooks.md). Each page lists its keys.
+
+```toml
+[[tools]]
+name = "go_test"
+description = "Runs the Go tests of one package."
+command = ["go", "test", "{package}"]
+inputs = { package = "The package pattern, such as ./internal/..." }
+
+[[hooks]]
+event = "turn_end"
+command = ["make", "check"]
+timeout_seconds = 300
+```
+
 | Key | Default | Accepted values |
 |---|---|---|
 | `schema_version` | none: required | `1` |
@@ -77,6 +92,8 @@ theme = "default"
 | `permissions.allow` | `[]` | The allowlist; see below. |
 | `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)); `zest update` still works. |
 | `ui.theme` | `"default"` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. [Themes](themes.md) describes the theme files, `/theme` and `/reload`. |
+| `tools` | none | [Command tools](command-tools.md): each `[[tools]]` entry has `name`, `description`, `command` and `inputs`. |
+| `hooks` | none | [Hooks](hooks.md): each `[[hooks]]` entry has `event`, `command` and `timeout_seconds`. |
 
 `[provider]` holds `name` and one `[provider.<name>]` table per provider. Zest keeps each of those tables as it is and lets the provider it names check it, so a table for a provider this Zest doesn't have is an error. Each provider also owns its defaults and its environment variables: for `anthropic`, the endpoint `https://api.anthropic.com`, the key variable `ANTHROPIC_API_KEY` and the override `ANTHROPIC_BASE_URL`. The `zest config show` lines under `provider.<name>.` show what the selected provider settled on.
 
@@ -104,7 +121,7 @@ zest config set <key> <value>   set one key, keeping every other byte of the fil
 
 All four take `--config <path>` like every other command. `zest setup` asks for the API key, `model.id`, `agent.max_run_cost_usd` and `provider.anthropic.effort` one question at a time and writes them the same way ([Commands](commands.md#zest-setup)), and `/model save` in the session writes the session's model as `model.id`.
 
-- `zest config show` prints one `key = value` line per key, with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
+- `zest config show` prints one `key = value` line per key (for `tools`, the command tools' names; for `hooks`, each hook's event, command and timeout), with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder. It works even when the config file is missing or invalid.
 - `zest config check` exits 0 and says the file is valid (or that there is none), followed by one `warning:` line per allowlist entry whose first word runs code the project or its settings control: `git`; `find` and `rg`; commands that run their arguments (`xargs`, `env`, `command`, `exec`, `eval`, `nice`, `nohup`, `time`, `timeout`, `sudo`, `sh`, `bash`, `zsh`); build tools, test runners, package managers and interpreters (`make`, `gmake`, `just`, `task`, `go`, `cargo`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, `deno`, `node`, `python`, `python3`, `pip`, `pip3`, `uv`, `poetry`, `pytest`, `tox`, `ruby`, `bundle`, `rake`, `perl`, `php`, `composer`, `gradle`, `gradlew`, `mvn`, `mvnw`, `dotnet`, `swift`); and `docker`. The list is incomplete; any allowlisted command is a risk you take on. When the allowlist has entries, it also warns about each `PATH` entry that is empty, relative, or inside the folder you run it in, since a program there can stand in for an allowlisted command (see the traps below). An invalid file exits 2 with the problem on stderr.
 - `zest config check` also asks the provider for its model list (`GET /v1/models` for `anthropic`, every page) with the API key, and warns when `model.id` isn't in it: `warning: model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `warning: model.id "<id>" wasn't checked against the provider's model list: <why>` instead. A valid file still exits 0 either way. Only `zest config check` makes this request; starting Zest never does.
@@ -117,7 +134,7 @@ zest config set agent.max_run_cost_usd 5
 zest config set provider.anthropic.effort high
 ```
 
-It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check` and `ui.theme`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, and `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to.
+It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check` and `ui.theme`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, and `tools` and `hooks`, lists of tables you edit by hand.
 
 The value is read by the key's type: a whole number for the token, turn, call, byte, second and day counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `updates.check`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
 

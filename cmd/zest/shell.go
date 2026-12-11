@@ -36,7 +36,22 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 
 func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
-	tool := bash.New(bash.Config{
+	if err := registry.Register(bash.New(bashConfig(cfg, root, sh, sanitizer))); err != nil {
+		return nil, err
+	}
+	if off.keeps(switchEdit) {
+		if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
+			return nil, err
+		}
+	}
+	if err := addCommandTools(registry, cfg, root, sh, sanitizer); err != nil {
+		return nil, err
+	}
+	return registry, nil
+}
+
+func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) bash.Config {
+	return bash.Config{
 		Runner:         sh.runner,
 		Sanitizer:      sanitizer,
 		SessionRoot:    root,
@@ -44,15 +59,5 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		Timeout:        cfg.ShellTimeout,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		ShellVersion:   sh.info.Version,
-	})
-	if err := registry.Register(tool); err != nil {
-		return nil, err
 	}
-	if !off.keeps(switchEdit) {
-		return registry, nil
-	}
-	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
-		return nil, err
-	}
-	return registry, nil
 }

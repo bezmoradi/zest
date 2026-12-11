@@ -73,6 +73,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.write(s.usage(ev))
 	case domain.EventRunEnd:
 		return s.runEnd(ev.End)
+	case domain.EventHookRun:
+		return s.hookRun(ev)
 	case domain.EventNotice:
 		_, _ = io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n")
 	}

@@ -122,6 +122,24 @@ A command that exits nonzero still has status `completed`; check `exit_code`.
 {"schema_version":1,"type":"action_result","action_id":"toolu_01","status":"completed","exit_code":0,"truncated":false,"output":"a\nb\n"}
 ```
 
+### `hook_run`
+
+A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes between its call's `action_requested` and `decision`; a `turn_end` hook's after the reply's `assistant_text`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `event` | string | `turn_end` or `before_tool` |
+| `action_id` | string, optional | with `before_tool`, the action the hook ran for |
+| `command` | array of strings | the hook's program and arguments, from the config |
+| `status` | string | how it ended (values below) |
+| `exit_code` | integer, optional | its exit code, when it has one |
+| `truncated` | boolean | `true` if its output was cut to the output cap |
+| `output` | string | its result as Claude gets it when it fails: exit code, stdout and stderr |
+
+```json
+{"schema_version":1,"type":"hook_run","event":"turn_end","command":["make","check"],"status":"failed","exit_code":2,"truncated":false,"output":"exit code: 2\nstdout:\nFAIL ./internal/...\nstderr: empty"}
+```
+
 ### `usage`
 
 Tokens and cost of one model reply.
@@ -176,6 +194,7 @@ These are the values version 1 writes. Expect new ones.
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
+| `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 
 `action_result.status`:
 
@@ -187,6 +206,17 @@ These are the values version 1 writes. Expect new ones.
 | `timed_out` | the command ran past its timeout and was stopped |
 | `cancelled` | the command was stopped because the run was cancelled |
 | `not_run` | the action never started; see `not_run_reason` |
+
+`hook_run.status`:
+
+| Value | Meaning |
+|---|---|
+| `passed` | the hook exited 0 |
+| `failed` | the hook exited non-zero; see `exit_code` |
+| `timed_out` | the hook ran past its `timeout_seconds` and was stopped |
+| `not_started` | the hook's program wasn't found or couldn't start |
+| `killed` | a signal ended the hook |
+| `cancelled` | the run was cancelled while the hook ran |
 
 `action_result.not_run_reason`:
 

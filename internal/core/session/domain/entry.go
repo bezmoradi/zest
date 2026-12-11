@@ -28,6 +28,7 @@ const (
 	RecordCompaction       RecordType = "compaction"
 	RecordPolicyChanged    RecordType = "policy_changed"
 	RecordModelChanged     RecordType = "model_changed"
+	RecordHookRun          RecordType = "hook_run"
 )
 
 const (
@@ -57,6 +58,7 @@ type Entry struct {
 	Recovery  Recovery
 	Config    []Setting
 	Policy    Policy
+	Hook      HookRecord
 
 	AcceptEdits bool
 	Model       string
@@ -180,6 +182,25 @@ type Policy struct {
 type AllowEntry struct {
 	Words  []string
 	Prefix bool
+}
+
+const (
+	HookStatusPassed     = "passed"
+	HookStatusFailed     = "failed"
+	HookStatusTimedOut   = "timed_out"
+	HookStatusNotStarted = "not_started"
+	HookStatusKilled     = "killed"
+	HookStatusCancelled  = "cancelled"
+)
+
+type HookRecord struct {
+	Event       string
+	Command     []string
+	Status      string
+	ExitCode    int
+	HasExitCode bool
+	Truncated   bool
+	Output      string
 }
 
 type Setting struct {

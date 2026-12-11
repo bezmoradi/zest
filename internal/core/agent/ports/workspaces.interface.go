@@ -12,6 +12,8 @@ type Workspace struct {
 	ShellPath    string
 	ShellVersion string
 	Skills       domain.Skills
+	Hooks        []domain.Hook
+	HookRunner   HookRunner
 }
 
 type Workspaces interface {
