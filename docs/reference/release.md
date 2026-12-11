@@ -1,6 +1,6 @@
 # The release check
 
-Zest tells you when a newer release exists, the way [gopamin](https://github.com/bezmoradi/gopamin) does (OBS-02). Apart from the model endpoint, it is Zest's only network request.
+Zest tells you when a newer release exists (OBS-02). Apart from the model endpoint, it is Zest's only network request.
 
 ## What it does
 
@@ -22,7 +22,7 @@ GitHub learns your IP address, that you run Zest, and how often you start it.
 ## Turning it off
 
 - `updates.check = false` in the [config file](config.md) turns it off.
-- It is also off whenever `CI` or `GITHUB_ACTIONS` is set to any non-empty value, as in gopamin.
+- It is also off whenever `CI` or `GITHUB_ACTIONS` is set to any non-empty value.
 - A `release-check` file in the state folder, which development builds before this change wrote, is ignored; you can delete it.
 
 ## `ZEST_RELEASES_URL`

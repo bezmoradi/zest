@@ -2,7 +2,7 @@
 
 Guides say how to do a task; reference pages list every option for lookup.
 
-- [README](../README.md): what Zest is, the install command, a quick start, the security model, supported platforms, where sessions and keys are kept, and the release check.
+- [README](../README.md): what Zest is, supported platforms, the install command, a quick start, and the security model.
 
 ## Guides
 
@@ -13,6 +13,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 
 - [Commands](reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
 - [The config file](reference/config.md): every key in `config.toml`, strict loading, `zest config`, and the allowlist with its caveats.
+- [Where Zest keeps its files](reference/files.md): the config and state folders, their modes, what a session holds and how long it is kept.
 - [The API key](reference/keys.md): the key file and the variable, `key_source`, and `zest key`.
 - [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
@@ -27,3 +28,5 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
 - [Evals](evals.md): the model-in-the-loop eval suite.
 - [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
+
+The rules for changing the code, for people and coding agents alike, are in [CLAUDE.md](../CLAUDE.md) and the rule files it links in [`.claude/rules/`](../.claude/rules/).

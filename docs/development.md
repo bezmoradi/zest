@@ -1,4 +1,6 @@
-# Developing Zest
+# Development
+
+This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rules every change follows, for people and coding agents alike.
 
 ## Setup
 

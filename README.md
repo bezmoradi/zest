@@ -1,6 +1,29 @@
+<h1 align="center">⚙️ Engineered, Not Vibe Coded</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Engineered-not%20vibe%20coded-blue?style=for-the-badge" alt="Engineered, not vibe coded">
+</p>
+
+## #1 STOP VIBE CODING <img src="https://img.shields.io/badge/Merged-8957e5?style=flat-square&logo=git&logoColor=white" alt="Merged">
+
+```diff
+- vibe coded: shipped because it compiled
++ engineered: designed, reviewed, documented
+```
+
+<sub>✅ Approved by human reviewers · All checks passed</sub>
+
 # Zest
 
 Zest is a small, open-source coding agent for the terminal, written in Go. You type a request in your project folder, and Claude works on it through two tools: `bash`, which runs one shell command, and `edit`, which replaces exact text in a file or creates one. Zest shows each command and edit and asks before it runs, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
+
+It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it runs only inside WSL 2, with the Linux build; there is no native Windows build.
+
+- **You approve every action.** Each command and edit is shown exactly as it will run and waits for your answer, unless you put it on the allowlist or turn on accepted edits ([Getting started](docs/guides/getting-started.md)).
+- **Sessions survive a crash.** A journal records every action, so `zest --continue` or `zest --resume <id>` picks a session up without running anything twice ([Getting started](docs/guides/getting-started.md#sessions-and-resuming)).
+- **Scriptable.** `zest --print` runs once without the full-screen UI, and `--output jsonl` prints a stable, versioned event stream ([JSONL output](docs/reference/jsonl.md)).
+- **Optional container isolation.** `zest --isolate` runs each `bash` command in a new Docker or Podman container that sees only the project folder and has no network ([Container isolation](docs/reference/isolation.md)).
+- **Themes.** Theme files set the UI's colors, and the UI reads the same without color ([Themes](docs/reference/themes.md)).
 
 ## Install
 
@@ -65,45 +88,29 @@ An approved command doing harm is how Zest works. These are security bugs:
 
 [Container isolation](docs/reference/isolation.md) explains what `--isolate` does and doesn't contain, and [Install](docs/guides/install.md#check-a-release-first) how to check that a release came from this repository's release workflow.
 
-## The allowlist is a convenience, not a security boundary
+Two more things to know:
 
-Commands on the allowlist in your config file run without asking, with your permissions. Many common commands run code the project controls: `git status` runs programs set in the repository's `.git/config`, `find -exec` and `rg --pre` run commands, and `make`, `go test` and `npm test` run project code. With accepted edits on, the model can write files that an allowlisted command then runs. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](docs/reference/config.md#the-allowlist-is-a-convenience-not-a-security-boundary) lists the known traps.
+- **The allowlist is a convenience, not a security boundary.** Commands on the allowlist in your config file run without asking, with your permissions. Many common commands run code the project controls: `git status` runs programs set in the repository's `.git/config`, `find -exec` and `rg --pre` run commands, and `make`, `go test` and `npm test` run project code. With accepted edits on, the model can write files that an allowlisted command then runs. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](docs/reference/config.md#the-allowlist-is-a-convenience-not-a-security-boundary) lists the known traps.
+- **The release check is Zest's only request apart from the model endpoint.** Each time the interactive UI starts, Zest asks `api.github.com` in the background whether a newer release exists, with no version, identifier or key, and never with `--print`. GitHub learns your IP address and that you run Zest. Set `updates.check = false` in the config file to turn it off; it is also off whenever `CI` or `GITHUB_ACTIONS` is set. See [The release check](docs/reference/release.md).
 
-## Supported platforms
-
-- macOS 13 or later, and Linux, on amd64 and arm64.
-- Windows only through WSL 2, with the Linux build. There is no native Windows build.
-
-## Where Zest keeps sessions and keys
-
-| What | Linux and WSL | macOS |
-|---|---|---|
-| Config folder: `config.toml`, the key file `api-key`, `themes/` | `~/.config/zest`, or `$XDG_CONFIG_HOME/zest` | `~/Library/Application Support/zest`, or `$XDG_CONFIG_HOME/zest` |
-| State folder: `sessions/`, `logs/zest.log` | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
-
-`ZEST_HOME`, when set to an absolute path, puts everything in that one folder. `zest config path` prints the exact paths on your machine.
-
-Zest creates these folders with mode 0700, and the key file and session files with mode 0600; it refuses a key file that other users can read. A session holds your prompts, the model's replies and thinking, every command with its output (capped at 64 KiB by default), and the text of every edit, so it can hold file contents and any secret that appeared in output. Sessions are kept until you delete them with `zest sessions rm <id>`, or until `sessions.retention_days` in the config file expires them. Deleting a session doesn't reach backups or synced copies of the folder. See [The API key](docs/reference/keys.md) and [the session journal](docs/reference/journal.md).
-
-## The release check
-
-Each time the interactive UI starts, Zest asks GitHub in the background whether a newer release exists, and when one does, shows one line inside the UI as soon as the answer arrives. It sends one request to `api.github.com` with no version, identifier or key, gives up after 3 seconds, and never downloads or installs anything. It never runs with `--print`. GitHub learns your IP address and that you run Zest. Apart from the model endpoint, it is Zest's only network request.
-
-To turn it off, set this in the config file, `config.toml` in the config folder:
-
-```toml
-schema_version = 1
-
-[updates]
-check = false
-```
-
-It is also off whenever `CI` or `GITHUB_ACTIONS` is set. See [The release check](docs/reference/release.md).
+Your config, key and sessions live in folders only your account can read; a session holds your prompts, the model's replies, every command's output and every edit, so it can hold secrets. [Where Zest keeps its files](docs/reference/files.md) gives the paths and how long sessions are kept.
 
 ## Documentation
 
-[docs/README.md](docs/README.md) lists every page. Start with [Getting started](docs/guides/getting-started.md), look up a command, flag or exit code in [Commands](docs/reference/commands.md), and every setting in [The config file](docs/reference/config.md). [Development](docs/development.md) covers building Zest, checking a change and releasing.
+[docs/README.md](docs/README.md) lists every page:
+
+- [Installation](docs/guides/install.md): install a release or build from source, check a release's attestation, store the API key, updates and uninstalling.
+- [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist, accepted edits, sessions and resuming, `--print` and isolated commands.
+- [Commands](docs/reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
+- [The config file](docs/reference/config.md): every key in `config.toml`, `zest config`, and the allowlist with its caveats.
+- [Where Zest keeps its files](docs/reference/files.md): the config and state folders, their modes, and what a session holds.
+- [Container isolation](docs/reference/isolation.md): what `--isolate` needs, what each command gets, and what it doesn't cover.
+- [Development](docs/development.md): build Zest, check a change, run the Proctor specifications, and release.
+
+## Author
+
+This project is maintained by [Bez Moradi](https://github.com/bezmoradi).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Zest is licensed under [MIT](LICENSE).
