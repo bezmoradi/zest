@@ -19,6 +19,7 @@ const (
 	EventNotice
 	EventRunEnd
 	EventHookRun
+	EventOutputLimitContinue
 )
 
 type SessionInfo struct {
@@ -45,4 +46,5 @@ type Event struct {
 	End             RunEnd
 	Hook            HookRun
 	Skill           string
+	Continue        OutputLimitContinue
 }

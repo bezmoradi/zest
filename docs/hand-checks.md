@@ -421,6 +421,15 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print` against the simulator and have the model call `read` on a file inside the project, then on `/etc/hostname`, then on a link inside the project that leads to a file outside it.
 - Expected: the file inside is read without asking; the other two are refused with `read refused: … is outside the project, and under --isolate the read tool reads only inside it`, without a prompt, also under `--yes`.
 
+## Output limit checks
+
+`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and Claude is asked to continue at most twice per run. The simulator doesn't check the order of messages, and after a cut-off reply Zest's message follows the user message that reply answered, so whether the real API accepts two user messages in a row, and what the model does with the message, are checked by hand.
+
+### HC-100: Continuing after the output limit against the real API
+
+- Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --yes "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
+- Expected: stderr shows `reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

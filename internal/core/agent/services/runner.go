@@ -36,6 +36,7 @@ type Config struct {
 	SessionRoot           string
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
+	ContinueOutputLimit   bool
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
@@ -110,6 +111,7 @@ type run struct {
 	noChannel       int
 	unasked         []domain.Unasked
 	sentBack        int
+	continued       int
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -205,7 +207,9 @@ func (rn *run) turns() domain.RunEnd {
 				return end
 			}
 		case conversation.StopOutputLimit:
-			return rn.discard(resp, session.DiscardOutputLimit, domain.RunEnd{Reason: domain.EndOutputLimit, Message: "output limit reached; no tool ran"})
+			if end, again := rn.outputLimit(resp); !again {
+				return end
+			}
 		case conversation.StopRefused:
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:

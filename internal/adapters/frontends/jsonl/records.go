@@ -105,3 +105,9 @@ type runEndRecord struct {
 	ExitCode int    `json:"exit_code"`
 	Message  string `json:"message,omitempty"`
 }
+
+type outputLimitContinueRecord struct {
+	header
+	Try      int `json:"try"`
+	MaxTries int `json:"max_tries"`
+}

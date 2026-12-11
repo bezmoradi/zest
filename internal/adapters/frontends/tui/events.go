@@ -74,6 +74,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitHook(ev.Hook)
 	case agentdomain.EventNotice:
 		m.commitNotice(m.sanitize(ev.Text))
+	case agentdomain.EventOutputLimitContinue:
+		m.commitNotice(ev.Continue.Notice())
 	case agentdomain.EventRunEnd:
 		m.commitInterrupted()
 		m.commitEnd(ev.End)

@@ -88,7 +88,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Cut off for ${run.id}"] }
+        with: { command: eval-off-zest, args: [--print, --yes, --eval-off, output-limit-continue, "Cut off for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
       - id: resume

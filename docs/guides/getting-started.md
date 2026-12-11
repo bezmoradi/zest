@@ -143,6 +143,6 @@ When anything ran without asking, the run ends with a line that counts it by kin
 
 - `/status` shows the session, model, tokens, cost, approval mode and accepted edits.
 - `/compact` summarizes the conversation so far to free context, and `/compact <focus>` says what the summary must keep; Zest also compacts automatically, by default at 150,000 input tokens.
-- `/retry` sends a request again after its answer was discarded, for example when it hit the output limit.
+- `/retry` sends a request again after its answer was discarded, for example when the run ended at the output limit.
 - `/theme` and `/reload` change the colors and read the config file again ([Themes](../reference/themes.md)).
 - [The config file](../reference/config.md) sets the model, limits, timeouts, the allowlist and more. `zest config set <key> <value>` changes one key without opening the file, `zest setup` asks for the key, model, spending limit and effort again, and `/model save` makes the session's model the default for new sessions.

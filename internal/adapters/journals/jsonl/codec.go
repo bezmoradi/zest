@@ -48,7 +48,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolRejected: true, domain.RecordApprovalResolved: true, domain.RecordToolStarted: true,
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
-	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
+	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
 	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
@@ -281,6 +281,9 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
+	case domain.RecordOutputLimitContinue:
+		text := e.Text
+		w.Text = &text
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -540,6 +543,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err := decodeHook(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
+	case domain.RecordOutputLimitContinue:
+		if w.Text == nil || *w.Text == "" || w.CallID != "" {
+			return domain.Entry{}, errors.New("an output_limit_continue record whose text is missing or empty, or that names a tool call")
+		}
+		e.Text = *w.Text
 	}
 	return e, nil
 }

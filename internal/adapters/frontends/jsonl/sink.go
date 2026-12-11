@@ -75,6 +75,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.runEnd(ev.End)
 	case domain.EventHookRun:
 		return s.hookRun(ev)
+	case domain.EventOutputLimitContinue:
+		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventNotice:
 		_, _ = io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n")
 	}

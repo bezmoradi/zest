@@ -128,8 +128,8 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/<skill> [<arguments>]` | Start a [skill](skills.md#starting-a-skill-yourself) yourself: Zest sends its instructions, with your arguments, as your message. During a run it waits in the queue like a prompt. |
 | `/compact` | Summarize the conversation so far to free context. The next message Zest sends holds your `AGENTS.md` files and the skills list again ([Compaction](config.md#compaction)). Refused while a run is active. |
 | `/compact <focus>` | The same, with the text after `/compact` added to the summary's instructions for this compaction only, such as `/compact keep the failing test names and the plan for the parser`. Control characters are removed, and the text can be at most 10,000 characters. |
-| `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |
-| `/export [<file>]` | Write the conversation as Markdown: your prompts, Claude's answers, each tool call and its result, with escape sequences removed and control characters shown as escapes. The file is `zest-<session-id>.md` in the current folder unless you name one; it gets mode 0600, and an existing file is never overwritten. Before the session's first prompt there is nothing to export. |
+| `/retry` | Send the request whose answer was discarded again, for example after the run ended at the output limit or the stream broke. A retry is a run of its own, so Zest again asks Claude to continue up to twice when a reply hits the output limit. |
+| `/export [<file>]` | Write the conversation as Markdown: your prompts, Claude's answers, each tool call and its result, and the messages a hook or Zest itself sent Claude, with escape sequences removed and control characters shown as escapes. The file is `zest-<session-id>.md` in the current folder unless you name one; it gets mode 0600, and an existing file is never overwritten. Before the session's first prompt there is nothing to export. |
 | `/accept-edits` | Show whether edits are accepted. |
 | `/accept-edits on\|off` | Apply edits inside the project without asking, except protected paths, or ask again. Kept with the session. Edits can't be undone, so commit or stash first. Refused when the session root is your home folder or holds it. |
 | `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
@@ -199,7 +199,7 @@ With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once 
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | A runtime or provider error, a broken response, or a reply that hit the output limit. |
+| 1 | A runtime or provider error, a broken response, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks Claude to continue in smaller steps, at most twice per run. |
 | 2 | A usage or config error, such as an unknown flag, an invalid config file or no API key. |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or `--yes`). |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run). |

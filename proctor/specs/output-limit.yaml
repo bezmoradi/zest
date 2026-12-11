@@ -1,0 +1,388 @@
+scenarios:
+  - id: ol-01-continue-once
+    name: a reply cut off at the output limit is discarded with none of its tool calls run, Claude is told so and asked to continue in smaller steps, and the run goes on to its final answer with exit 0; JSON Lines shows an output_limit_continue record
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "Partial words before the call." }
+                  - { tool_use: { name: bash, input: { command: "touch ol01-${run.id}" } } }
+                stop_reason: max_tokens
+            - { anthropic: { text: "Finished in smaller steps for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Write a long answer for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, user_message, usage, output_limit_continue, usage, assistant_text, run_end]
+            "$.stdout_json.records[3]": { schema_version: 1, type: output_limit_continue, try: 1, max_tries: 2 }
+            "$.stdout_json.records[5].text": "Finished in smaller steps for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 0
+          excludes: { $.stdout_text: "Partial words before the call." }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "ol01-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Write a long answer for ${run.id}" }] }
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[1].body.messages[1].content[0].type": text
+          length: { "$.entries[1].body.messages": 2, "$.entries[1].body.messages[1].content": 1 }
+          contains:
+            "$.entries[1].body.messages[1].content[0].text": ["output token limit", "discarded", "none of its tool calls ran", "smaller steps"]
+          excludes: { "$.entries[1].body.messages": [tool_use, "ol01-${run.id}", "Partial words before the call."] }
+
+  - id: s08-max-tokens
+    name: a reply cut off at the output limit for the third time in one run ends the run as output_limit with exit 1 after exactly 3 requests, and none of the three replies' tool calls ran
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "Partial words before the call." }
+                  - { tool_use: { name: bash, input: { command: "touch m09-maxtokens-${run.id}" } } }
+                stop_reason: max_tokens
+            - anthropic:
+                content:
+                  - { text: "Second partial words." }
+                  - { tool_use: { name: bash, input: { command: "touch m09-maxtokens-${run.id}" } } }
+                stop_reason: max_tokens
+            - anthropic:
+                content:
+                  - { text: "Third partial words." }
+                  - { tool_use: { name: bash, input: { command: "touch m09-maxtokens-${run.id}" } } }
+                stop_reason: max_tokens
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Stop with maxtokens for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.exit_code: 1
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, user_message, usage, output_limit_continue, usage, output_limit_continue, usage, run_end]
+            "$.stdout_json.records[3]": { schema_version: 1, type: output_limit_continue, try: 1, max_tries: 2 }
+            "$.stdout_json.records[5]": { schema_version: 1, type: output_limit_continue, try: 2, max_tries: 2 }
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": output_limit
+            "$.stdout_json.records[-1].exit_code": 1
+          none: { $.stdout_json.types: [action_requested, decision, action_result, assistant_text] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "m09-maxtokens-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content[0].text": "Stop with maxtokens for ${run.id}"
+            "$.entries[2].body.messages[1].role": user
+            "$.entries[2].body.messages[2].role": user
+          length: { "$.entries[0].body.messages": 1, "$.entries[1].body.messages": 2, "$.entries[2].body.messages": 3 }
+          contains:
+            "$.entries[2].body.messages[1].content[0].text": "smaller steps"
+            "$.entries[2].body.messages[2].content[0].text": "smaller steps"
+          excludes: { "$.entries[2].body.messages": [tool_use, "m09-maxtokens-${run.id}", "Partial words", "partial words"] }
+
+  - id: ol-02-eval-off
+    name: --eval-off output-limit-continue gives the old behavior, so the first reply cut off at the output limit ends the run as output_limit with exit 1 after one request and no notice
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ol02-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: eval-off-zest, args: [--print, --yes, --eval-off, output-limit-continue, "Cut off without continuing for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["eval switches off for this session: output-limit-continue", "zest: run ended: output_limit: output limit reached; no tool ran"] }
+          excludes: { $.stderr_text: ["smaller steps", "Never asked for ${run.id}."] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "ol02-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ol-03-print-notice
+    name: --print says on stderr each time a cut-off reply was discarded and Claude was asked to continue, numbering each try out of 2, and prints the final answer on stdout
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First cut words.", stop_reason: max_tokens } }
+            - { anthropic: { text: "Second cut words.", stop_reason: max_tokens } }
+            - { anthropic: { text: "Short answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Answer at length for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Short answer for ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*zest: reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(1 of 2\)\n.*zest: reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(2 of 2\)\n.*'
+          excludes: { $.stderr_text: "run ended" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: ol-04-session-notice
+    name: the session shows the notice when a cut-off reply was discarded and Claude was asked to continue, then the answer, and /export writes the message Zest sent Claude
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ol04-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { text: "Session answer ol04 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Cut off ol04 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (1 of 2)" }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session answer ol04 for ${run.id}.*' }
+          excludes: { $.stdout_text: ["Run this command?", "output limit reached; no tool ran"] }
+      - id: export
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/export ol04-${run.id}.md\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exported
+        do: files.read
+        with: { root: project, path: "ol04-${run.id}.md" }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["## You\n\nCut off ol04 for ${run.id}\n", "## Zest\n\nYour last reply hit the output token limit", "smaller steps", "## Claude\n\nSession answer ol04 for ${run.id}\n"] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "ol04-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ol-05-resume-same-history
+    name: the message asking Claude to continue is kept in the journal, so resuming the session sends the same conversation the model saw, without the discarded reply
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ol05-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { text: "First answer ol05 for ${run.id}." } }
+            - { anthropic: { text: "Resumed answer ol05 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Start ol05 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\n\{"seq":[0-9]+,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"output_limit_continue","run_id":"[0-9a-f]{16}","text":"Your last reply hit the output token limit[^"]*smaller steps[^"]*"\}\n.*' }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${sid}", "Resume ol05 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed answer ol05 for ${run.id}.\n" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "ol05-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[0]": { role: user, content: [{ type: text, text: "Start ol05 for ${run.id}" }] }
+            "$.entries[2].body.messages[1].role": user
+            "$.entries[2].body.messages[2].role": assistant
+            "$.entries[2].body.messages[2].content[0].text": "First answer ol05 for ${run.id}."
+            "$.entries[2].body.messages[3]": { role: user, content: [{ type: text, text: "Resume ol05 for ${run.id}" }] }
+          length: { "$.entries[1].body.messages": 2, "$.entries[2].body.messages": 4 }
+          contains:
+            "$.entries[2].body.messages[1].content[0].text": ["output token limit", "smaller steps"]
+          excludes: { "$.entries[2].body.messages": [tool_use, "ol05-${run.id}"] }
+        save: { sent: "$.entries[1].body.messages[1].content[0].text" }
+      - id: same-message
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { "$.entries[2].body.messages[1].content[0].text": "${sent}" }
+
+  - id: ol-06-turn-limit
+    name: each continue is a new request that counts toward agent.max_turns, so a turn limit reached after a cut-off reply ends the run at the limit with exit 4
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ol06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ol06-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 2" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First cut ol06.", stop_reason: max_tokens } }
+            - { anthropic: { text: "Second cut ol06.", stop_reason: max_tokens } }
+            - { anthropic: { text: "Past the limit for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Hit the turn limit for ${run.id}"], env: { ZEST_HOME: "${state}/ol06-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, user_message, usage, output_limit_continue, usage, run_end]
+            "$.stdout_json.records[3]": { schema_version: 1, type: output_limit_continue, try: 1, max_tries: 2 }
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_turns
+            "$.stdout_json.records[-1].exit_code": 4
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ol-07-cost-limit
+    name: a cut-off reply that takes the run past its spending limit isn't followed by a continue; the run ends at the limit with exit 4 after one request
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch ol07-${run.id}" } }
+                stop_reason: max_tokens
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Past the budget for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Spend past the budget ol07 for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, user_message, usage, run_end]
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_run_cost_usd
+            "$.stdout_json.records[-1].exit_code": 4
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "ol07-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

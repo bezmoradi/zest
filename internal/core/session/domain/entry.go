@@ -31,6 +31,8 @@ const (
 	RecordHookRun          RecordType = "hook_run"
 )
 
+const RecordOutputLimitContinue RecordType = "output_limit_continue"
+
 const (
 	ActionCommand = "command"
 	ActionEdit    = "edit"

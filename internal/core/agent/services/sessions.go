@@ -32,16 +32,17 @@ type SessionConfig struct {
 }
 
 type SessionSettings struct {
-	Model            string
-	Provider         string
-	MaxOutputTokens  int
-	Limits           domain.Limits
-	OutputCapBytes   int
-	Runner           string
-	EvalOff          []string
-	Snapshot         []session.Setting
-	ReadInstructions bool
-	StopRepeats      bool
+	Model               string
+	Provider            string
+	MaxOutputTokens     int
+	Limits              domain.Limits
+	OutputCapBytes      int
+	Runner              string
+	EvalOff             []string
+	Snapshot            []session.Setting
+	ReadInstructions    bool
+	StopRepeats         bool
+	ContinueOutputLimit bool
 }
 
 type Session struct {
@@ -142,6 +143,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		SessionRoot:           sess.Header.Root,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
+		ContinueOutputLimit:   settings.ContinueOutputLimit,
 		Tools:                 sess.Header.Tools,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,

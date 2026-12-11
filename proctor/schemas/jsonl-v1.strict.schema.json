@@ -462,6 +462,32 @@
           "const": 1
         },
         "type": {
+          "const": "output_limit_continue"
+        },
+        "try": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tries": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "try",
+        "max_tries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {

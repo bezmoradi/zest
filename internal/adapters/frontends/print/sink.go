@@ -48,6 +48,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		s.progress("⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe()))
 	case domain.EventNotice:
 		s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
+	case domain.EventOutputLimitContinue:
+		s.progress("zest: " + ev.Continue.Notice())
 	case domain.EventRunEnd:
 		return s.end(ev.End)
 	}

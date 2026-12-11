@@ -19,7 +19,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 - A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
-- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`.
+- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked Claude to continue after is followed by its `usage` and an `output_limit_continue` record.
 
 Every string is sanitized before it's written, so no record carries a terminal escape sequence:
 
@@ -145,6 +145,19 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 {"schema_version":1,"type":"hook_run","event":"turn_end","command":["make","check"],"status":"failed","exit_code":2,"truncated":false,"output":"exit code: 2\nstdout:\nFAIL ./internal/...\nstderr: empty"}
 ```
 
+### `output_limit_continue`
+
+A reply hit the output token limit, so Zest discarded it (none of its actions ran) and asked Claude to continue in smaller steps. Zest does this at most twice per run; the third time, the run ends with `output_limit`. Each continue is a new request, so it counts toward the run's turn and cost limits.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `try` | integer | which continue this is in the run, from 1 |
+| `max_tries` | integer | how many continues a run gets: 2 |
+
+```json
+{"schema_version":1,"type":"output_limit_continue","try":1,"max_tries":2}
+```
+
 ### `usage`
 
 Tokens and cost of one model reply.
@@ -240,7 +253,7 @@ These are the values version 1 writes. Expect new ones.
 |---|---|---|
 | `finished` | 0, or 3 if an action was denied because nobody could approve it | the model gave its final answer |
 | `limit` | 4 | a limit stopped the run; `limit` names it |
-| `output_limit` | 1 | the reply hit the output token limit; it was discarded and none of its actions ran |
+| `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks Claude to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
 | `context_limit` | 5 | the conversation no longer fits the model's context window, or the provider's automatic compaction came back without a summary (the reply was discarded, none of its actions ran, and `message` says which) |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
