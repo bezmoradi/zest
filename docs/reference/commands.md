@@ -202,4 +202,5 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 | `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
 | `HTTPS_PROXY` | The release check and `zest update` use this proxy. |
 | `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
+| `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `TMUX` | With `ui.notify = "auto"`, tell the session which terminal it runs in, to pick how it notifies you ([Desktop notifications](config.md#desktop-notifications)). |
 | `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |

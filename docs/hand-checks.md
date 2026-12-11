@@ -322,6 +322,24 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 - Steps: attach a JPEG photo from a phone, taken upright (EXIF orientation 6, about 4000x3000), with `@path` and with `--image`; then a 10 MB PNG screenshot; then a WebP larger than 2000 pixels a side. Run against the real API (owner only).
 - Expected: the photo is sent upright at 2000 pixels on its long side, the PNG at or under 2000 pixels and 3.75 MiB, and the API accepts both and describes them; the WebP is refused before anything is sent, saying to convert it.
+## Desktop notification checks
+
+`proctor/specs/notify.yaml` checks the escape code Zest writes for each terminal, the bell, focus reports and `ui.notify`. Whether the terminal shows a notification is up to the terminal and the operating system, so it needs a look by hand. Start `zest` against the simulator with a route that asks for one command, then switch to another window before the approval prompt appears, and again before the run ends.
+
+### HC-66: Desktop notifications on macOS
+
+- Steps: run the check in iTerm2, Ghostty, kitty and Terminal.app, each allowed to show notifications in System Settings. Repeat in iTerm2 with the window in front.
+- Expected: iTerm2, Ghostty and kitty each show `Zest needs your approval`, then `Zest finished`, with nothing else in the text; Terminal.app rings the bell or bounces its dock icon instead. With the window in front, no notification appears.
+
+### HC-67: Desktop notifications on Linux
+
+- Steps: run the check in kitty, foot and GNOME Terminal, and in kitty inside tmux.
+- Expected: kitty and foot each show `Zest needs your approval`, then `Zest finished`; GNOME Terminal and tmux ring the bell, which the terminal shows its own way, such as a marked tab or an urgent window. No escape code is printed as text.
+
+### HC-68: Notifications in Windows Terminal
+
+- Steps: run the check in Zest inside WSL 2, in Windows Terminal.
+- Expected: Windows Terminal isn't recognized, so Zest rings the bell: the taskbar button flashes or the bell sounds, as Windows Terminal's bell setting says. No escape code is printed as text.
 
 ## Markdown in answers
 

@@ -38,6 +38,7 @@ func (c Config) Settings() []Setting {
 		{Key: "ui.theme", Value: Quote(c.Theme)},
 		{Key: toolsKey, Value: toolsValue(c)},
 		{Key: hooksKey, Value: hooksValue(c)},
+		{Key: "ui.notify", Value: Quote(c.Notify)},
 	}
 	return settings
 }

@@ -134,6 +134,7 @@ type model struct {
 	exitCode     int
 
 	drawn drawnFrame
+	focus focusState
 
 	edits       map[string]permission.EditChange
 	skillReads  map[string]permission.SkillRead
@@ -328,7 +329,14 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case runDoneMsg:
 		cmd := m.onRunDone()
 		m.retryHint(msg.end)
-		return tea.Batch(cmd, m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+		next := m.afterRun(msg.end.Reason == agentdomain.EndFinished)
+		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
+	case tea.FocusMsg:
+		m.onFocus(true)
+		return nil
+	case tea.BlurMsg:
+		m.onFocus(false)
+		return nil
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
 	case updateDoneMsg:

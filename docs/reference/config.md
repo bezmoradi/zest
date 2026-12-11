@@ -51,6 +51,7 @@ check = true
 
 [ui]
 theme = "default"
+notify = "auto"
 ```
 
 Two more kinds of entry are lists of tables that no default sets: `[[tools]]`, the [command tools](command-tools.md), and `[[hooks]]`, the [hooks](hooks.md). Each page lists its keys.
@@ -94,6 +95,7 @@ timeout_seconds = 300
 | `ui.theme` | `"default"` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. [Themes](themes.md) describes the theme files, `/theme` and `/reload`. |
 | `tools` | none | [Command tools](command-tools.md): each `[[tools]]` entry has `name`, `description`, `command` and `inputs`. |
 | `hooks` | none | [Hooks](hooks.md): each `[[hooks]]` entry has `event`, `command` and `timeout_seconds`. |
+| `ui.notify` | `"auto"` | How the session tells you it waits for an approval or has finished a run ([Desktop notifications](#desktop-notifications)): `"auto"` asks the terminal for a desktop notification when Zest recognizes the terminal, and rings the bell otherwise; `"bell"` always rings the bell; `"off"` does neither. |
 
 `[provider]` holds `name` and one `[provider.<name>]` table per provider. Zest keeps each of those tables as it is and lets the provider it names check it, so a table for a provider this Zest doesn't have is an error. Each provider also owns its defaults and its environment variables: for `anthropic`, the endpoint `https://api.anthropic.com`, the key variable `ANTHROPIC_API_KEY` and the override `ANTHROPIC_BASE_URL`. The `zest config show` lines under `provider.<name>.` show what the selected provider settled on.
 
@@ -134,7 +136,7 @@ zest config set agent.max_run_cost_usd 5
 zest config set provider.anthropic.effort high
 ```
 
-It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check` and `ui.theme`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, and `tools` and `hooks`, lists of tables you edit by hand.
+It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check`, `ui.theme` and `ui.notify`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, and `tools` and `hooks`, lists of tables you edit by hand.
 
 The value is read by the key's type: a whole number for the token, turn, call, byte, second and day counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `updates.check`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
 
@@ -210,3 +212,23 @@ After `/compact`, every request starts with the signed summary block, and the AP
 `context.compaction = "off"` leaves the automatic request off, except on a request whose history already holds an automatic compaction block from earlier in the session, which the API needs sent with it. Zest then never compacts on demand by itself; `/compact` still works.
 
 Both are beta features of the API. When an endpoint, such as a gateway behind `ANTHROPIC_BASE_URL`, answers HTTP 400 because it doesn't accept the compaction request, Zest sends that request once more without it, stops asking for compaction for the rest of the process, and says so when the conversation reaches the context limit.
+
+## Desktop notifications
+
+In the interactive session, Zest lets you know when it needs you: when an approval prompt appears, and when a run ends and Zest waits for your next prompt. It writes an escape code to the terminal, and the terminal shows the notification; Zest runs no program for it. The text is always `Zest needs your approval` or `Zest finished`, with no command, path or model text, since a notification can show on a locked screen. `--print` and `--output jsonl` never notify.
+
+With `ui.notify = "auto"`, Zest picks the code from the terminal it recognizes by its environment variables:
+
+| Terminal | Recognized by | Code |
+|---|---|---|
+| kitty | `TERM=xterm-kitty` or `KITTY_WINDOW_ID` | OSC 99 |
+| Ghostty | `TERM_PROGRAM=ghostty`, `TERM=xterm-ghostty` or `GHOSTTY_RESOURCES_DIR` | OSC 777 |
+| foot | `TERM=foot` or `TERM=foot-*` | OSC 777 |
+| iTerm2 | `TERM_PROGRAM=iTerm.app` | OSC 9 |
+| WezTerm | `TERM_PROGRAM=WezTerm` | OSC 9 |
+
+Any other terminal gets the bell, which most terminals turn into a sound, a flashing window or a bouncing dock icon. So does Zest inside tmux or screen (`TMUX` set, or `TERM` starting with `tmux` or `screen`), which don't pass these codes on, whatever terminal they run in. Over SSH, only the variables the connection carries count, usually `TERM` alone.
+
+Zest also asks the terminal to report when its window gains or loses focus. Once the terminal has reported it, Zest notifies only while the window doesn't have focus; a terminal that never reports it gets every notification. Zest turns that reporting off again when it exits, with the other terminal modes it sets, also when it is forced to quit or recovers from a crash. A run you stop with Ctrl+C or Esc doesn't notify, and neither does a run that ends with a queued prompt to send next. `ui.notify = "off"` doesn't ask for focus reports either.
+
+`/reload` doesn't change `ui.notify`: it applies when Zest starts again.

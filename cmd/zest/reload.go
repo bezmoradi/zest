@@ -112,6 +112,7 @@ var reloadKeys = map[string]reloadKey{
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
+	"Notify":             {"ui.notify", afterRestart},
 }
 
 var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}

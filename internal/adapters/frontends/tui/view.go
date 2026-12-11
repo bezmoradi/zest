@@ -14,7 +14,7 @@ import (
 var frames = []string{"▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱▱▰", "▱▱▱"}
 
 func (m *model) View() tea.View {
-	var v tea.View
+	v := tea.View{ReportFocus: m.cfg.Notify.on()}
 	m.drawn = drawnFrame{}
 	if m.quitting || !m.ready {
 		return v

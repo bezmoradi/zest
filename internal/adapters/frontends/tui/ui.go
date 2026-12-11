@@ -71,6 +71,7 @@ type Config struct {
 	Effort    EffortSwitch
 	Update    func(notify func(string) error) (string, error)
 	Attach    Attacher
+	Notify    Notifier
 }
 
 type UI struct {

@@ -163,6 +163,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Effort:    effortSwitch(provider),
 		Update:    func(notify func(string) error) (string, error) { return updateZest(ctx, os.Getenv, notify) },
 		Attach:    attach,
+		Notify:    notifier(cfg.Notify),
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()

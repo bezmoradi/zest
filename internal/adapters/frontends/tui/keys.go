@@ -176,7 +176,7 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	m.markApprovalSeen()
 	m.input.Blur()
 	id := msg.id
-	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+	return tea.Batch(tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} }), m.notify(notifyApproval))
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
