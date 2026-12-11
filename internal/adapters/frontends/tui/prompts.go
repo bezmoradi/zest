@@ -24,12 +24,30 @@ type bodyLine struct {
 }
 
 func (a *pendingApproval) isEdit() bool {
-	return a.kind == promptApproval && a.req.Action.Kind == permission.ActionEdit
+	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionEdit
+}
+
+func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
+	return append([]permission.ApprovalRequest{a.req}, a.req.Batch...)
 }
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.isEdit() && a.req.Offer.AlwaysAllow && len(a.req.Shell.Words) > 0
+	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && len(a.req.Shell.Words) > 0
+}
+
+func (m *model) offersBatch() bool {
+	a := m.approval
+	return a.kind == promptApproval && !a.batch && a.always == nil && len(a.req.Batch) > 0
+}
+
+func (m *model) batchPathsKnown() bool {
+	for _, call := range m.approval.batchCalls() {
+		if call.Action.Kind == permission.ActionEdit && call.Action.Edit.Path == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *model) offersAcceptEdits() bool {
@@ -44,6 +62,8 @@ func (m *model) promptTitle() string {
 		return "A command from before the crash may still be running"
 	case a.kind == promptDefaults:
 		return "Add these to the allowlist?"
+	case a.batch:
+		return fmt.Sprintf("Allow these %d calls?", len(a.req.Batch)+1)
 	case a.always != nil:
 		return "Always allow this command?"
 	case a.isEdit():
@@ -67,6 +87,8 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"", th.plain}, e.String(), th.command)
 		}
 		add(span{"to    ", th.muted}, m.reveal(m.cfg.Allowlist.Path()), th.plain)
+	case a.batch:
+		m.addBatch(add, a.batchCalls())
 	case a.always != nil:
 		add(span{"adds  ", th.muted}, a.always.choices[a.always.index].String(), th.command)
 		add(span{"to    ", th.muted}, m.reveal(a.req.Offer.AllowlistPath), th.plain)
@@ -103,6 +125,32 @@ func (m *model) addCommand(add func(span, string, lipgloss.Style), command strin
 	for line := range strings.SplitSeq(expandTabs(m.reveal(command)), "\n") {
 		add(lead, line, th.command)
 		lead = span{"  ", th.plain}
+	}
+}
+
+func (m *model) addBatch(add func(span, string, lipgloss.Style), calls []permission.ApprovalRequest) {
+	th := m.th
+	for i, call := range calls {
+		what := "command"
+		if call.Action.Kind == permission.ActionEdit {
+			what = "edit"
+		}
+		add(span{"", th.plain}, fmt.Sprintf("call %d of %d%s%s", i+1, len(calls), separator, what), th.muted)
+		if call.Action.Kind == permission.ActionEdit {
+			m.addEdit(add, call.Action.Edit)
+			continue
+		}
+		m.addCommand(add, call.Action.Command)
+		if trap := call.Shell.PathTrap; trap != "" {
+			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
+		}
+		if hints := call.Shell.Hints; len(hints) > 0 {
+			texts := make([]string, len(hints))
+			for j, h := range hints {
+				texts[j] = string(h)
+			}
+			add(span{"note  ", th.warning}, strings.Join(texts, separator), th.warning)
+		}
 	}
 }
 
@@ -156,6 +204,14 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	case a.kind == promptRecovery:
 		return m.recoveryInfo(bar, inner)
 	case a.kind == promptDefaults, a.always != nil:
+		return nil
+	case a.batch:
+		for _, call := range a.batchCalls() {
+			if call.Action.Kind == permission.ActionCommand {
+				root := m.reveal(a.req.SessionRoot)
+				return []string{bar + spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain})}
+			}
+		}
 		return nil
 	}
 	var lines []string
@@ -293,6 +349,11 @@ func (m *model) promptKeys() []span {
 		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Enter", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop the run")
+	calls := len(a.req.Batch) + 1
+	var all []span
+	if m.offersBatch() {
+		all = key("b", fmt.Sprintf("see all %d", calls))
+	}
 	if !a.seenAll {
 		what := "read the whole command first"
 		if a.isEdit() {
@@ -301,12 +362,14 @@ func (m *model) promptKeys() []span {
 		switch {
 		case a.kind == promptRecovery:
 			return join(key("↓", what), key("Ctrl+C", "don't resume"))
+		case a.batch:
+			return join(key("↓", fmt.Sprintf("read all %d first", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 		case a.isEdit():
-			return join(key("↓", what), key("n", "don't apply"), stop)
+			return join(withBatch(all, key("↓", what), key("n", "don't apply"), stop)...)
 		case a.kind == promptDefaults:
 			return join(key("↓", "read them all first"), key("n", "don't"))
 		}
-		return join(key("↓", what), key("n", "don't run"), stop)
+		return join(withBatch(all, key("↓", what), key("n", "don't run"), stop)...)
 	}
 	switch {
 	case a.kind == promptRecovery:
@@ -320,16 +383,26 @@ func (m *model) promptKeys() []span {
 		return join(yes("add them"), key("n", "don't"))
 	case a.always != nil:
 		return join(yes("add it and run"), key("p", "prefix entry"), key("n", "back"), stop)
+	case a.batch:
+		return join(yes(fmt.Sprintf("allow these %d", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 	case a.isEdit():
 		groups := [][]span{yes("apply it")}
 		if m.offersAcceptEdits() {
 			groups = append(groups, key("e", "accept edits in the project"))
 		}
-		return join(append(groups, key("n", "don't apply"), stop)...)
+		return join(withBatch(all, append(groups, key("n", "don't apply"), stop)...)...)
 	}
 	groups := [][]span{yes("run it")}
 	if m.offersAlways() {
 		groups = append(groups, key("a", "always allow"))
 	}
-	return join(append(groups, key("n", "don't run"), stop)...)
+	return join(withBatch(all, append(groups, key("n", "don't run"), stop)...)...)
+}
+
+func withBatch(all []span, groups ...[]span) [][]span {
+	if all == nil {
+		return groups
+	}
+	last := len(groups) - 1
+	return append(append(groups[:last:last], all), groups[last])
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,7 +48,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.
 	defer func() { _ = tty.Close() }()
 	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
 
-	intro := p.describe(req)
+	intro := p.describe(req) + p.others(req)
 	if req.Notice != "" {
 		intro = "\n" + p.sanitizer.Sanitize(req.Notice) + "\n" + intro
 	}
@@ -60,6 +61,9 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.
 		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
 	case req.Offer.AcceptEdits:
 		question, retry = "Allow? [y]es once / accept [e]dits in the project / [n]o: ", "Please answer y, e or n.\n"
+	}
+	if len(req.Batch) > 0 {
+		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
 	}
 	for {
 		answer, err := l.ask(question)
@@ -85,6 +89,17 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.
 		case "e":
 			if req.Offer.AcceptEdits {
 				return domain.Answer{Choice: domain.ChoiceAcceptEdits}, nil
+			}
+		case "b":
+			if len(req.Batch) > 0 {
+				choice, err := p.askBatch(l, req)
+				if err != nil || choice != 0 {
+					return domain.Answer{Choice: choice}, err
+				}
+				if err := l.write(p.describe(req) + p.others(req)); err != nil {
+					return domain.Answer{}, err
+				}
+				continue
 			}
 		}
 		if err := l.write(retry); err != nil {
@@ -222,12 +237,66 @@ func readLine(ctx context.Context, fd int) (string, error) {
 	}
 }
 
+func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choice, error) {
+	calls := append([]domain.ApprovalRequest{req}, req.Batch...)
+	n := len(calls)
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nZest needs your approval for %d calls in this reply. Each is shown in full.\n", n)
+	for i, call := range calls {
+		what := "run a command"
+		if call.Action.Kind == domain.ActionEdit {
+			what = "apply an edit"
+		}
+		fmt.Fprintf(&b, "\nCall %d of %d: %s\n", i+1, n, what)
+		b.WriteString(p.body(call))
+	}
+	if err := l.write(b.String()); err != nil {
+		return 0, err
+	}
+	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d / [o]ne at a time: ", n, n, n)
+	for {
+		answer, err := l.ask(question)
+		if err != nil {
+			return 0, err
+		}
+		switch answer {
+		case "y", "yes":
+			return domain.ChoiceAllowBatch, nil
+		case "", "n", "no":
+			return domain.ChoiceDenyBatch, nil
+		case "o", "one":
+			return 0, nil
+		}
+		if err := l.write("Please answer y, n or o.\n"); err != nil {
+			return 0, err
+		}
+	}
+}
+
+func (p *Prompter) others(req domain.ApprovalRequest) string {
+	n := len(req.Batch)
+	if n == 0 {
+		return ""
+	}
+	calls, need := "calls", "need"
+	if n == 1 {
+		calls, need = "call", "needs"
+	}
+	return fmt.Sprintf("  others:  %d more %s in this reply %s approval: answer b to see all %d and allow or deny them together\n", n, calls, need, n+1)
+}
+
 func (p *Prompter) describe(req domain.ApprovalRequest) string {
+	if req.Action.Kind == domain.ActionEdit {
+		return "\nZest needs your approval to apply an edit.\n" + p.body(req)
+	}
+	return "\nZest needs your approval to run a command.\n" + p.body(req)
+}
+
+func (p *Prompter) body(req domain.ApprovalRequest) string {
 	if req.Action.Kind == domain.ActionEdit {
 		return p.describeEdit(req)
 	}
 	var b strings.Builder
-	b.WriteString("\nZest needs your approval to run a command.\n")
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
 	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.SessionRoot))
 	b.WriteString("  command:\n")
@@ -250,7 +319,6 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 	change := req.Action.Edit
 	var b strings.Builder
-	b.WriteString("\nZest needs your approval to apply an edit.\n")
 	fmt.Fprintf(&b, "  file:    %s\n", p.exact(change.Path))
 	if change.Target != "" {
 		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(change.Target))

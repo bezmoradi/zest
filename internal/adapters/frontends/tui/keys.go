@@ -167,6 +167,9 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.approval.always != nil {
 		return m.alwaysKey(stroke)
 	}
+	if m.approval.batch {
+		return m.batchKey(stroke)
+	}
 	if m.approval.isEdit() {
 		return m.editKey(stroke)
 	}
@@ -180,6 +183,8 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
 			return m.resetApprovalView()
 		}
+	case "b", "shift+b":
+		return m.openBatch()
 	case "n", "shift+n", "esc":
 		m.answer(permission.ChoiceDeny)
 	}
@@ -197,8 +202,33 @@ func (m *model) editKey(stroke string) tea.Cmd {
 		if approvable && m.offersAcceptEdits() {
 			m.answer(permission.ChoiceAcceptEdits)
 		}
+	case "b", "shift+b":
+		return m.openBatch()
 	case "n", "shift+n", "esc":
 		m.answer(permission.ChoiceDeny)
+	}
+	return nil
+}
+
+func (m *model) openBatch() tea.Cmd {
+	if !m.offersBatch() {
+		return nil
+	}
+	m.approval.batch = true
+	return m.resetApprovalView()
+}
+
+func (m *model) batchKey(stroke string) tea.Cmd {
+	switch stroke {
+	case "y", "shift+y", "enter":
+		if m.mayApprove() && m.batchPathsKnown() {
+			m.answer(permission.ChoiceAllowBatch)
+		}
+	case "o", "shift+o":
+		m.approval.batch = false
+		return m.resetApprovalView()
+	case "n", "shift+n", "esc":
+		m.answer(permission.ChoiceDenyBatch)
 	}
 	return nil
 }

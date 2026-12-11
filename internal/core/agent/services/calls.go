@@ -48,12 +48,12 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	calls := resp.Message.ToolCalls()
 	results := make([]conversation.ToolResult, 0, len(calls))
 	var h *halt
-	for _, call := range calls {
+	for i, call := range calls {
 		var out domain.Outcome
 		if h != nil {
 			out = notRun(h.rest)
 		} else {
-			out, h = rn.call(resp, call)
+			out, h = rn.call(resp, call, calls[i+1:])
 		}
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -71,7 +71,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	return domain.RunEnd{}, false
 }
 
-func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (domain.Outcome, *halt) {
+func (rn *run) call(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (domain.Outcome, *halt) {
 	if rn.ctx.Err() != nil {
 		return cancelledCall()
 	}
@@ -100,7 +100,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
 	mode := rn.editMode()
-	decision, err := rn.decide(call.ID, prepared, mode)
+	decision, err := rn.decide(call.ID, prepared, mode, later)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
@@ -154,13 +154,14 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall) (dom
 	return out, nil
 }
 
-func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode) (permission.Decision, error) {
+func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode, later []conversation.ToolCall) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
 		EditMode:             mode,
+		Batch:                rn.lookahead(later, mode),
 	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {

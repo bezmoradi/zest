@@ -165,7 +165,7 @@ These are the values version 1 writes. Expect new ones.
 
 | Value | Meaning |
 |---|---|
-| `user` | the user answered the approval prompt |
+| `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
 | `allowlist` | an allowlist entry in the user's config matched |
 | `accept-edits` | accepted edits were on and the edit was inside the project; `detail` is `--accept-edits` when the flag turned them on for this invocation, or `accept edits is on` for the session's mode |
 | `yes-flag` | the run was started with `--yes` |

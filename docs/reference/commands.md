@@ -105,13 +105,16 @@ Type these at the input of the interactive session. `/help` lists them.
 
 | Prompt | Keys |
 |---|---|
-| Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, Ctrl+C stop the run |
+| Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
 | Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
-| Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, Ctrl+C stop the run |
+| Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
+| Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
 | Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
 | A command from before the crash may still be running | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
 
 Keys are ignored for 400 ms after a prompt appears. For a command or diff longer than the window, `y` works only once you have scrolled to its end with ↓, PgDn or End.
+
+When one reply from the model holds several calls that would ask, each call's prompt also offers `b`, which shows every one of them in full under *Allow these N calls?*: commands with their `note` and `PATH` lines, edits with their diff (or old and new text outside the project). `y` there needs every line on screen, like a single prompt, and allows exactly those calls once: it adds no allowlist entry and doesn't turn on accepted edits. `n` denies them all. Each call is still recorded on its own, with source `user` and detail `allow these N` or `deny these N`, when its turn comes. Only calls that would ask join: an allowlisted call, an edit accepted by accepted edits, a call under `--yes` or a command under `--isolate` runs as before, and an edit of a protected path or a call that repeats one whose outcome is unknown always asks on its own. The calls still run one at a time, in order. If a call allowed this way is different by its turn, because an earlier call changed its file or put a program on `PATH`, it isn't run on that answer: it asks again on its own and says why. A batch holds at most 10 calls.
 
 The prompt shows a command exactly as it will run. A line too long for the window continues on the next row after `↪`, and spaces at the start or end of a broken row show as `·`, so two commands that differ only in spacing never look alike. An edit of a file outside the project through a symbolic link adds a `leads to` line naming the file it really changes. When `PATH` could swap an allowlisted command for a program in the project, a `PATH` line says why Zest is asking, and `a` isn't offered ([config.md](config.md), the allowlist's known traps).
 
@@ -119,6 +122,7 @@ With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once 
 
 - `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Enter goes back to the first question.
 - `accept [e]dits in the project`, as `Allow? [y]es once / accept [e]dits in the project / [n]o`, for an edit inside the project. `e` applies the edit and turns accepted edits on for the session, as `/accept-edits on` does.
+- `b`, when other calls in the reply also ask, which a line above the question names (`answer b to see all N and allow or deny them together`). `b` lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N / [o]ne at a time`, where Enter alone means no to all, and `o` goes back to the first call's own question.
 
 `e` and `/accept-edits on` are refused when the session root is your home folder or holds it, compared by path and by file identity: Zest says to start it in a project folder and asks again, and each edit still asks. Accepted edits can't be undone, so commit or stash first; turning them on says so.
 

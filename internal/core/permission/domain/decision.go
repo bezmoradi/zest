@@ -34,6 +34,7 @@ type ApprovalRequest struct {
 	Shell                Classification
 	Offer                Offer
 	Notice               string
+	Batch                []ApprovalRequest
 }
 
 type Choice int
@@ -43,6 +44,8 @@ const (
 	ChoiceDeny
 	ChoiceAlwaysAllow
 	ChoiceAcceptEdits
+	ChoiceAllowBatch
+	ChoiceDenyBatch
 )
 
 type Answer struct {

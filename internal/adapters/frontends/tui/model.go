@@ -76,6 +76,7 @@ type pendingApproval struct {
 	scroll  int
 	seenAll bool
 	always  *alwaysChoice
+	batch   bool
 	repaint bool
 }
 

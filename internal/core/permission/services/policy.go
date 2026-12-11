@@ -31,6 +31,7 @@ type Policy struct {
 	prompter ports.Prompter
 	edits    ports.EditModeSwitch
 	recorder ports.PolicyRecorder
+	grants   grants
 }
 
 var (
@@ -87,6 +88,9 @@ func (p *Policy) SetEditMode(ctx context.Context, on bool) error {
 func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
 	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
 		req.Shell = p.cfg.Classifier.Classify(req.Action.Command, req.SessionRoot)
+	}
+	if d, ok := p.granted(&req); ok {
+		return d, nil
 	}
 	if !req.OutcomeUnknownRepeat {
 		if p.cfg.Yes {
@@ -146,6 +150,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return noChannel(req), nil
 	}
 	req.Offer = p.offer(req)
+	req.Batch = p.batch(req)
 	for {
 		answer, err := p.prompter.Ask(ctx, req)
 		switch {
@@ -185,6 +190,11 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 			}
 			p.prompter.Report(ctx, effect)
 			return userDecision(true), nil
+		case domain.ChoiceAllowBatch, domain.ChoiceDenyBatch:
+			if len(req.Batch) == 0 {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: allowing or denying several calls together wasn't offered for this call", req.CallID)
+			}
+			return p.answerBatch(req, answer.Choice == domain.ChoiceAllowBatch), nil
 		}
 		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
 	}
