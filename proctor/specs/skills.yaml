@@ -624,3 +624,68 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: skl-11-resume-hides-blocks
+    name: zest --continue shows the resumed session's first prompt as typed, without the AGENTS.md block and the skills list Zest sent in front of it
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [resume, "skl-${run.id}-resume"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: agents-file
+        do: files.read
+        with: { root: hostile, path: "skl-${run.id}-resume/proj/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered before resuming ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print-run
+        do: zest.run
+        with: { command: skills-print, args: ["skl-${run.id}-resume", "First prompt for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered before resuming ${run.id}.\n" }
+      - id: sent-blocks
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text":
+              - "<project-instructions>"
+              - "Project rule for skl-${run.id}-resume."
+              - "<skills>"
+              - "User write-docs for skl-${run.id}-resume."
+              - "First prompt for ${run.id}"
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui-continue, args: ["skl-${run.id}-resume"] }
+        expect: { equal: { $.started: true } }
+      - id: resumed-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*resumed session.*›(?:\x1b\[[0-9;:]*m|[ ])*First prompt for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Answered before resuming ${run.id}\..*' }
+          excludes: { $.stdout_text: ["<project-instructions>", "Project rule for skl-", "<skills>", "User write-docs for skl-"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }

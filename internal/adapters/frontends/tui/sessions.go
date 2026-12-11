@@ -11,6 +11,7 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -265,11 +266,16 @@ type pastText struct {
 func resumedTexts(history []conversation.Message) ([]pastText, int) {
 	var all []pastText
 	for _, msg := range history {
-		text := strings.TrimSpace(msg.Text())
+		user := msg.Role == conversation.RoleUser
+		text := msg.Text()
+		if user {
+			text = instructions.StripBlocks(text)
+		}
+		text = strings.TrimSpace(text)
 		if text == "" {
 			continue
 		}
-		all = append(all, pastText{user: msg.Role == conversation.RoleUser, text: text})
+		all = append(all, pastText{user: user, text: text})
 	}
 	if len(all) <= resumedMessages {
 		return all, 0

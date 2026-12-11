@@ -821,6 +821,9 @@ drivers:
               ln -s ../../../shared/write-docs "$u/write-docs";
               ln -s ../../../shared/escape "$p/escape";;
               none) printf 'Not a skill %s.\n' "$d" >"$p/README.md";;
+              resume)
+              sk "$u/write-docs" "---\nname: write-docs\ndescription: User write-docs for $d.\n---\nUser body for $d.\n";
+              printf 'Project rule for %s.\n' "$d" >"$d/proj/AGENTS.md";;
               *) echo "unknown fixture $kind" >&2; exit 2;;
               esac;
               echo "skills fixture: $kind $d"
@@ -866,6 +869,31 @@ drivers:
               set -eu;
               d=$1; HOME="$PWD/$d/home"; export HOME; cd "$d/proj";
               cmd="stty cols 200 rows 50; exec zest";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui
+          kind: act
+          targets: [skills]
+          extra_args: 1
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        skills-ui-continue:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              d=$1; HOME="$PWD/$d/home"; export HOME; cd "$d/proj";
+              cmd="stty cols 200 rows 50; exec zest --continue";
               if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
               exec script -q /dev/null sh -c "$cmd"
             - zest-ui
