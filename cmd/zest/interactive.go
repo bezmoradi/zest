@@ -268,7 +268,12 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 		return tui.Session{}, err
 	}
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
-	return s.session(started, settings, false, nil)
+	sess, err := s.session(started, settings, false, nil)
+	if err != nil {
+		closeJournal(s.ctx, started.Journal, s.logger)
+		return tui.Session{}, err
+	}
+	return sess, nil
 }
 
 func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag string) (tui.Session, error) {
@@ -355,7 +360,10 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
 	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root)), s.prompter)
-	runner := s.core.Runner(s.ctx, started, settings, isolateApprover(s.isolateOptions, policy))
+	runner, err := s.core.Runner(s.ctx, started, settings, isolateApprover(s.isolateOptions, policy))
+	if err != nil {
+		return tui.Session{}, err
+	}
 	policy.UseEditMode(runner)
 	policy.UseRecorder(runner)
 	if resumed {

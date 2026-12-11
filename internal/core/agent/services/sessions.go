@@ -115,10 +115,13 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	return resumed, nil
 }
 
-func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) *Runner {
+func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
 	instructions := ""
 	if len(sess.State.History) == 0 && settings.ReadInstructions {
-		instructions = s.deps.Instructions.Load(ctx, sess.Header.Root)
+		var err error
+		if instructions, err = s.deps.Instructions.Load(ctx, sess.Header.Root); err != nil {
+			return nil, err
+		}
 	}
 	return NewRunner(Deps{
 		Provider: s.deps.Provider,
@@ -140,7 +143,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		AcceptEdits:           sess.State.AcceptEdits,
 		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
 		LastEnd:               sess.State.LastEnd,
-	})
+	}), nil
 }
 
 func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {

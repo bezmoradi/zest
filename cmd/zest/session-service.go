@@ -115,8 +115,8 @@ type instructionsFor struct {
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
-func (i instructionsFor) Load(ctx context.Context, root string) string {
-	return projectInstructions(ctx, root, true, i.sink)
+func (i instructionsFor) Load(ctx context.Context, root string) (string, error) {
+	return projectInstructions(ctx, root, i.sink)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {

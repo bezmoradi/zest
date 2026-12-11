@@ -145,7 +145,10 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
-	runner := sessions.Runner(ctx, started, settings, approver)
+	runner, err := sessions.Runner(ctx, started, settings, approver)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
 	policy.UseEditMode(runner)
 	policy.UseRecorder(runner)
 	if resuming {
