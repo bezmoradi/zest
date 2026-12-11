@@ -103,10 +103,6 @@ Container images are pinned by digest:
 | `docker.io/davidanson/markdownlint-cli2:v0.24.2` | `sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889` | `Makefile` (`make markdown`) |
 | `docker.io/library/buildpack-deps:trixie` | `sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb` | `configs/configs.go` (`DefaultIsolateImage`, the default `--isolate` image every user gets; a multi-platform index with `linux/amd64` and `linux/arm64`, checked 2026-12-10) |
 
-## How a change is built
-
-Write the Proctor specs first, and run each new scenario against the build from before the change: it must fail for the reason it targets, which shows it tests something. Then write the code until the specs pass. Specs cover only the cases someone thought of, so each milestone ends with an adversarial review of what it built. The evidence behind this practice, from milestones M1 to M6: nearly every spec written first failed first, packages built this way had far fewer review findings than the one built code-first, and the review's most serious findings were in areas whose specs all passed.
-
 ## Running the specs
 
 Zest has two Proctor suites:
