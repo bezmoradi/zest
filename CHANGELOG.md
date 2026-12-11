@@ -2,6 +2,10 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
+## Unreleased
+
+- Replies from Claude Sonnet 5.5 and Claude Haiku 5.5 are now counted at their own list prices, Haiku's higher prices for prompts over 100,000 tokens included, instead of at the highest price Zest knows, which made runs on them reach `agent.max_run_cost_usd` too early.
+
 ## 0.1.0 (2026-12-11)
 
 - First release, for macOS 13 or later and Linux on amd64 and arm64, and on Windows inside WSL 2 with the Linux build.

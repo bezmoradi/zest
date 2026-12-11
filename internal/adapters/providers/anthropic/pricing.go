@@ -7,7 +7,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const PricesCheckedOn = "2026-12-10"
+const (
+	PricesCheckedOn = "2026-12-11"
+	microUSD        = 1_000_000
+)
 
 type price struct {
 	input        int64
@@ -15,6 +18,12 @@ type price struct {
 	cacheRead    int64
 	cacheWrite5m int64
 	cacheWrite1h int64
+}
+
+type modelPrice struct {
+	standard   price
+	longOver   int64
+	longPrompt price
 }
 
 func listPrice(inputMicroUSD, outputMicroUSD, cacheReadMicroUSD int64) price {
@@ -27,12 +36,29 @@ func listPrice(inputMicroUSD, outputMicroUSD, cacheReadMicroUSD int64) price {
 	}
 }
 
-var priceTable = map[string]price{
-	"claude-opus-5-5":  listPrice(4_000_000, 20_000_000, 200_000),
-	"claude-fable-5-2": listPrice(8_000_000, 40_000_000, 200_000),
+func flat(p price) modelPrice {
+	return modelPrice{standard: p}
 }
 
-func priceFor(model string) (price, bool) {
+var priceTable = map[string]modelPrice{
+	"claude-opus-5-5":   flat(listPrice(4_000_000, 20_000_000, 200_000)),
+	"claude-fable-5-2":  flat(listPrice(8_000_000, 40_000_000, 200_000)),
+	"claude-sonnet-5-5": flat(listPrice(2_000_000, 10_000_000, 100_000)),
+	"claude-haiku-5-5": {
+		standard:   listPrice(100_000, 500_000, 10_000),
+		longOver:   100_000,
+		longPrompt: listPrice(500_000, 2_500_000, 50_000),
+	},
+}
+
+func (m modelPrice) forPrompt(tokens int64) price {
+	if m.longOver > 0 && tokens > m.longOver {
+		return m.longPrompt
+	}
+	return m.standard
+}
+
+func modelPriceFor(model string) (modelPrice, bool) {
 	if p, ok := priceTable[model]; ok {
 		return p, true
 	}
@@ -42,28 +68,32 @@ func priceFor(model string) (price, bool) {
 			return p, true
 		}
 	}
-	return highestPrice(), false
+	return flat(highestPrice()), false
 }
 
 func highestPrice() price {
 	var hi price
-	for _, p := range priceTable {
-		hi.input = max(hi.input, p.input)
-		hi.output = max(hi.output, p.output)
-		hi.cacheRead = max(hi.cacheRead, p.cacheRead)
-		hi.cacheWrite5m = max(hi.cacheWrite5m, p.cacheWrite5m)
-		hi.cacheWrite1h = max(hi.cacheWrite1h, p.cacheWrite1h)
+	for _, m := range priceTable {
+		for _, p := range []price{m.standard, m.longPrompt} {
+			hi.input = max(hi.input, p.input)
+			hi.output = max(hi.output, p.output)
+			hi.cacheRead = max(hi.cacheRead, p.cacheRead)
+			hi.cacheWrite5m = max(hi.cacheWrite5m, p.cacheWrite5m)
+			hi.cacheWrite1h = max(hi.cacheWrite1h, p.cacheWrite1h)
+		}
 	}
 	return hi
 }
 
 func priced(model string, u domain.Usage) domain.Usage {
-	p, known := priceFor(model)
+	m, known := modelPriceFor(model)
 	u.InputTokens = max(u.InputTokens, 0)
 	u.OutputTokens = max(u.OutputTokens, 0)
 	u.CacheReadTokens = max(u.CacheReadTokens, 0)
 	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
 	u.CacheWrite1hTokens = max(u.CacheWrite1hTokens, 0)
+	prompt := addSaturated(addSaturated(u.InputTokens, u.CacheReadTokens), addSaturated(u.CacheWrite5mTokens, u.CacheWrite1hTokens))
+	p := m.forPrompt(prompt)
 	var total int64
 	for _, part := range [][2]int64{
 		{u.InputTokens, p.input},
@@ -74,8 +104,8 @@ func priced(model string, u domain.Usage) domain.Usage {
 	} {
 		total = addSaturated(total, mulSaturated(part[0], part[1]))
 	}
-	u.CostMicroUSD = total / 1_000_000
-	if total%1_000_000 != 0 {
+	u.CostMicroUSD = total / microUSD
+	if total%microUSD != 0 {
 		u.CostMicroUSD++
 	}
 	u.PriceAssumed = !known

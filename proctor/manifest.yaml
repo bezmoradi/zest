@@ -81,3 +81,5 @@ specifications:
     path: specs/batch-approval.yaml
   - id: model-switch
     path: specs/model-switch.yaml
+  - id: pricing
+    path: specs/pricing.yaml
