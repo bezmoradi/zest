@@ -128,8 +128,8 @@ type reloader struct {
 func (r *reloader) reload() (tui.Reloaded, error) {
 	fresh, err := loadConfig(r.configFile)
 	if err != nil {
-		if ue, ok := errors.AsType[*configs.UserConfigError](err); ok {
-			return tui.Reloaded{}, &tui.FileError{What: "config", Path: ue.Path, Problem: ue.Problem}
+		if userErr, ok := errors.AsType[*configs.UserConfigError](err); ok {
+			return tui.Reloaded{}, &tui.FileError{What: "config", Path: userErr.Path, Problem: userErr.Problem}
 		}
 		return tui.Reloaded{}, err
 	}

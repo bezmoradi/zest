@@ -516,8 +516,8 @@ func ValidThemeName(name string) bool {
 }
 
 func prefixed(err error, prefix string) error {
-	if ue, ok := errors.AsType[*UserConfigError](err); ok {
-		return &UserConfigError{Path: ue.Path, Problem: prefix + ue.Problem}
+	if userErr, ok := errors.AsType[*UserConfigError](err); ok {
+		return &UserConfigError{Path: userErr.Path, Problem: prefix + userErr.Problem}
 	}
 	return err
 }
