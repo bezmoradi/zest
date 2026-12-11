@@ -376,6 +376,15 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 - Steps: with Docker running and an MCP server in the config file, run `zest --isolate` and `zest --print --isolate "say hi"` in a project.
 - Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash` and `edit` only.
 
+## Command environment checks
+
+The main Proctor suite has no Docker, so the variables Zest adds to an isolated command's environment are checked by hand. The Docker suite's `ae-iso-01-bash-call` covers a `bash` call when it runs.
+
+### HC-72: `AGENT` and `ZEST` under `--isolate` (REQ-210)
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > tool-env.txt", "show"]` without inputs and a `turn_end` hook `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > hook-env.txt"]`, then run `AGENT=other ZEST=other zest --isolate --print "with bash, write the values of AGENT and ZEST to bash-env.txt, then call the show tool, then stop"`.
+- Expected: `bash-env.txt` shows `zest` and `1`, and `tool-env.txt` and `hook-env.txt` each hold `AGENT=[zest] ZEST=[1]`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

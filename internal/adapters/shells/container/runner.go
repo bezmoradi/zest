@@ -348,7 +348,9 @@ func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 		"--env", "HOME=/tmp",
 		"--env", "LANG=C.UTF-8",
 		"--env", "TERM=dumb",
-		"--env", "GIT_TERMINAL_PROMPT=0",
+	}
+	for _, kv := range domain.CommandVariables() {
+		args = append(args, "--env", kv)
 	}
 	uid, gid := hostUser()
 	switch {

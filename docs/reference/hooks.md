@@ -23,7 +23,7 @@ command = ["/home/me/bin/zest-guard"]
 | `command` | none: required | The program and its arguments as an array of strings, such as `["make", "check"]`. Zest runs it without a shell, so `"make check"` as one string is refused: write `["sh", "-c", "make check"]` if you want a shell. The program is looked up on `PATH` or given as a path; a relative path is taken from the session root |
 | `timeout_seconds` | `60` | A whole number of seconds from 1 to 86400 |
 
-Hooks of the same event run one after another, in the order of the file. Each runs in the session root with the environment a `bash` call gets, stdin holding the event as JSON, and stdout and stderr captured, capped at `shell.max_output_bytes` and sanitized as a command's output is. Zest stops a hook still running at its timeout, as it stops a command.
+Hooks of the same event run one after another, in the order of the file. Each runs in the session root with the environment a `bash` call gets, `AGENT=zest` and `ZEST=1` among it (see [the environment of the commands Zest runs](commands.md#the-environment-of-the-commands-zest-runs)), stdin holding the event as JSON, and stdout and stderr captured, capped at `shell.max_output_bytes` and sanitized as a command's output is. Zest stops a hook still running at its timeout, as it stops a command.
 
 Strict loading refuses, with exit code 2 before anything is sent, a hooks entry with an unknown key, an event Zest doesn't have, a missing or empty command, a command given as one string or a timeout out of range.
 

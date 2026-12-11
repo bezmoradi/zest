@@ -36,7 +36,7 @@ Zest records the tool list in the session when the session is created, so a resu
 1. Zest checks the call's input: a JSON object with exactly the declared inputs, each a string without a NUL character.
 2. It builds the argument list: each `{name}` argument becomes that input's value, unchanged, whatever spaces, quotes or shell characters it holds.
 3. The call is approved as a `bash` call is, as a `command` action whose command is the argument list written as one line, each argument quoted for a POSIX shell where needed: `go test -count=1 './internal/...'`. The prompt shows that line, and the allowlist, *always allow*, `--yes`, `--isolate` and [`before_tool` hooks](hooks.md) treat it as they treat that command typed into `bash`.
-4. Zest runs the program with those arguments directly, not through a shell, in the session root, with the environment, timeout (`shell.timeout_seconds`) and output cap (`shell.max_output_bytes`) of a `bash` call. A program that doesn't exist or can't start gives a `failed` result that says so.
+4. Zest runs the program with those arguments directly, not through a shell, in the session root, with the environment (`AGENT=zest` and `ZEST=1` among it, see [the environment of the commands Zest runs](commands.md#the-environment-of-the-commands-zest-runs)), timeout (`shell.timeout_seconds`) and output cap (`shell.max_output_bytes`) of a `bash` call. A program that doesn't exist or can't start gives a `failed` result that says so.
 5. Claude gets the exit code, stdout and stderr, capped and sanitized as a `bash` result is.
 
 The journal, `--output jsonl` and the session show a command tool call as a command, with the tool's name in `tool`.

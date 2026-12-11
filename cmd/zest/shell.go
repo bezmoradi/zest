@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -47,6 +48,10 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		return nil, err
 	}
 	return registry, nil
+}
+
+func commandEnv(cfg configs.Config) []string {
+	return execution.ChildEnv(os.Environ(), keyVariables(cfg)...)
 }
 
 func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) bash.Config {

@@ -10,7 +10,6 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
-	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
@@ -33,10 +32,6 @@ func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
 	}
 	iso.image = cfg.IsolateImage
 	return iso
-}
-
-func commandEnv(cfg configs.Config) []string {
-	return execution.ChildEnv(os.Environ(), keyVariables(cfg)...)
 }
 
 func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, notice io.Writer) (shell, error) {

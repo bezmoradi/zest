@@ -1,0 +1,28 @@
+scenarios:
+  - id: ae-iso-01-bash-call
+    name: under --isolate a bash call's container gets AGENT=zest and ZEST=1 in its environment, as a command on this machine does
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'AGENT=[%s] ZEST=[%s]\\n' \"$AGENT\" \"$ZEST\" > aeiso01-${run.id}.txt" } } } }
+            - { anthropic: { text: "Printed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Print the environment for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: env
+        do: files.read
+        with: { root: project, path: "aeiso01-${run.id}.txt" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1]\n" }

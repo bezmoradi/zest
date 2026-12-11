@@ -1754,6 +1754,22 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        ext-print-other-agent:
+          program: /bin/sh
+          args: [-c, 'd=$1; shift; mkdir -p "$d" && cd "$d" && exec zest --print "$@"', ext-print-other-agent]
+          kind: act
+          targets: [extensions]
+          extra_args: 3
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            AGENT: other
+            ZEST: other
         ext-ui:
           program: sh
           args:

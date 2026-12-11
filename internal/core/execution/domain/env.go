@@ -14,10 +14,8 @@ const (
 	gitNoLazyFetch = "GIT_NO_LAZY_FETCH=1"
 )
 
-var commandVars = []string{
-	"GIT_TERMINAL_PROMPT=0",
-	"GIT_EDITOR=false",
-	"GIT_SEQUENCE_EDITOR=false",
+func CommandVariables() []string {
+	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false", "AGENT=zest", "ZEST=1"}
 }
 
 var hardenedGitConfig = [][2]string{
@@ -27,8 +25,9 @@ var hardenedGitConfig = [][2]string{
 }
 
 func ChildEnv(environ []string, keyVars ...string) []string {
+	set := CommandVariables()
 	drop := map[string]bool{"BASH_ENV": true, "ENV": true}
-	for _, kv := range commandVars {
+	for _, kv := range set {
 		drop[varName(kv)] = true
 	}
 	for _, v := range keyVars {
@@ -36,7 +35,7 @@ func ChildEnv(environ []string, keyVars ...string) []string {
 			drop[v] = true
 		}
 	}
-	env := make([]string, 0, len(environ)+len(commandVars))
+	env := make([]string, 0, len(environ)+len(set))
 	for _, kv := range environ {
 		name := varName(kv)
 		if drop[name] || strings.HasPrefix(name, "ZEST_") {
@@ -44,7 +43,7 @@ func ChildEnv(environ []string, keyVars ...string) []string {
 		}
 		env = append(env, kv)
 	}
-	return append(env, commandVars...)
+	return append(env, set...)
 }
 
 func HardenGit(env []string) ([]string, error) {

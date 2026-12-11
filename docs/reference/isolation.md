@@ -42,7 +42,7 @@ Each `bash` call runs `docker run --rm` (or `podman run --rm`) with:
 | Init process | `--init`, so signals reach the command and its children are reaped |
 | `/tmp` | a 512 MB tmpfs |
 | User | your user and group ID on rootful Docker and Podman (`--user`), `--userns=keep-id` on rootless Podman, and the container's root user on rootless Docker, which maps to you |
-| Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container |
+| Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=false`, `GIT_SEQUENCE_EDITOR=false`, `AGENT=zest`, `ZEST=1`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container |
 | Logs | `--log-driver none`, so the runtime keeps no copy of the output |
 | Image | `--pull=never` after the probe, so no call pulls |
 

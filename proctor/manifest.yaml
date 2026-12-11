@@ -115,3 +115,5 @@ specifications:
     path: specs/notify.yaml
   - id: mcp
     path: specs/mcp.yaml
+  - id: agent-env
+    path: specs/agent-env.yaml

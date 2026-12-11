@@ -218,3 +218,16 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 | `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
 | `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `TMUX` | With `ui.notify = "auto"`, tell the session which terminal it runs in, to pick how it notifies you ([Desktop notifications](config.md#desktop-notifications)). |
 | `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |
+
+### The environment of the commands Zest runs
+
+Every command Zest runs for Claude, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without the API key variable, any `ZEST_*` variable, `BASH_ENV` and `ENV`. Zest adds these, replacing any value you had:
+
+| Variable | Value | Why |
+|---|---|---|
+| `AGENT` | `zest` | A script can tell that an agent runs it, and which one |
+| `ZEST` | `1` | A script can tell that Zest runs it |
+| `GIT_TERMINAL_PROMPT` | `0` | Git fails instead of waiting for a password no one can type |
+| `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR` | `false` | `git commit` without `-m` and `git rebase -i` fail at once instead of waiting for an editor no one can use |
+
+Under `--isolate` the command's container gets these as well, but none of your own variables: see [Isolation](isolation.md).
