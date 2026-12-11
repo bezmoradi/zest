@@ -471,6 +471,8 @@ jobs:
         uses: bezmoradi/proctor/actions/setup-proctor@3abe94248f240b0d442f2b4f3876fe50d0f425e5
         with:
           version: ${{ env.PROCTOR_SERIES }}
+      - name: Install tmux for the screen specs
+        run: command -v tmux || brew install tmux
       - name: Build Zest and run the main suite on loopback
         run: |
           make build
