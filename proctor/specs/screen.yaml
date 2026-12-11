@@ -597,6 +597,75 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Answer slowly for ${run.id}" }
 
+
+  - id: scr-013-slash-list-during-run
+    name: typing / while Claude is answering shows the command list with a note that the commands work once Claude finishes, and the run goes on
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer that goes on while the list shows for ${run.id} with many more words still to come", stream: { pause: 700ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Answer slowly for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [Ctrl+C to stop, "A slow answer"] }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "available when Claude finishes", "\n▸ /accept-edits ", "\n  /help ", Ctrl+C to stop] }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["still to come", "\n▸ /accept-edits "] }
+          excludes: { $.stdout_text: [Ctrl+C to stop, available when Claude finishes, "(interrupted)"] }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Answer slowly for ${run.id}" }
+
   - id: scr-009-queue-sent
     name: Enter during a run queues the message above the input instead of refusing it, and it is sent when the run ends normally
     steps:

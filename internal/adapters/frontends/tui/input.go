@@ -32,7 +32,7 @@ type historyMsg struct {
 }
 
 func (m *model) menuItems() []slashCommand {
-	if m.approval != nil || m.quitting || m.run != nil || m.opening != nil {
+	if m.approval != nil || m.quitting || m.opening != nil {
 		return nil
 	}
 	typed := m.input.Value()
@@ -76,13 +76,19 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 }
 
 func (m *model) menuLines(items []slashCommand, room int) []string {
+	if m.run != nil {
+		room--
+	}
 	rows := min(len(items), max(room, 1))
 	m.menuTop = min(m.menuTop, m.menuSel)
 	if m.menuSel >= m.menuTop+rows {
 		m.menuTop = m.menuSel - rows + 1
 	}
 	th := m.th
-	lines := make([]string, 0, rows)
+	lines := make([]string, 0, rows+1)
+	if m.run != nil {
+		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when Claude finishes", th.muted}), m.width))
+	}
 	for i := m.menuTop; i < m.menuTop+rows; i++ {
 		c := items[i]
 		lead, keyStyle := span{"  ", th.plain}, th.muted

@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - `zest update` installs the newest release over the `zest` you run: it downloads the archive for your machine and the release's `SHA256SUMS` from GitHub, checks them as the install script does, and replaces the binary in place, or prints the install command when it can't write in its folder. The notice of a newer release now says to type `/update` or run `zest update`.
 - Zest supports [Agent Skills](docs/reference/skills.md): it finds skills in `~/.agents/skills/` and the project's `.agents/skills/`, tells the model each one's name and description, and lets it load a skill's instructions and files with a new `skill` tool that only reads, so it doesn't ask. `/skills` lists what was found and any problem; your skill wins over a project's skill of the same name.
+- Typing `/` during a run opens the command list too, with a note that the commands are available when Claude finishes.
 - A resumed session shows its first prompt as you typed it, without the `AGENTS.md` text and skills list Zest sent in front of it.
 - `zest setup` asks, one question at a time, for the API key, the default model (Claude Opus 5.5, Sonnet 5.5 or Haiku 5.5, with their prices), the spending limit per run and the effort level, and writes each answer you change. Plain `zest` on a terminal with no API key offers to run it instead of only failing.
 - `zest config set <key> <value>` sets one key in the config file, with the same checks as loading, keeping every other byte of the file, comments included.

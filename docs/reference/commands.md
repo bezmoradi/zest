@@ -128,12 +128,12 @@ Type these at the input of the interactive session. `/help` lists them.
 | Enter | Send. During a run, a prompt waits above the input as `queued:` and is sent when the run ends; a slash command is refused until then. |
 | Shift+Enter or Ctrl+J | New line. |
 | Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one; Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
-| `/` | Typed first on an empty, one-line input with no run active: list the slash commands, as below. |
+| `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
 | Ctrl+D | Quit when the input is empty. |
 
-Typing `/` at the start of a one-line input, when no run is active, lists every slash command in alphabetical order, with its `/help` text, under the input; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it.
+Typing `/` at the start of a one-line input lists every slash command in alphabetical order, with its `/help` text, under the input; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it. During a run the list still opens, with the line `available when Claude finishes` above it, since a slash command is refused until the run ends.
 
 A queued prompt is sent only when the run ends normally. When the run is stopped or fails, the queued prompts go back into the input, so nothing is sent without you.
 
