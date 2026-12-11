@@ -10,7 +10,7 @@ This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rul
 
 ```text
 make build        build ./zest
-make check        gofmt, go vet, golangci-lint, the comment, tag, architecture and pin checks, go fix, the changelog and the instruction files
+make check        gofmt, go vet, golangci-lint, the comment, tag, architecture and pin checks, go fix, go mod tidy, the changelog and the instruction files
 make cross-build  build and vet for every release target (linux and darwin, amd64 and arm64)
 make vuln         govulncheck on every Go module
 make audit        file hygiene, workflow lint, shellcheck, Markdown style, spelling, offline links and the secret scan; needs Docker and typos
@@ -34,6 +34,7 @@ These reasons used to live in comments, which the project doesn't allow.
 - **`make cross-build`** builds and vets for each release target, so code that compiles only on the developer's platform, such as `golang.org/x/sys` calls in the shell, journal and prompter adapters, fails in CI and not at release.
 - **`make vuln`** checks every Go module: Zest, `tools/repocheck` and `proctor/tools/jsonlcheck`, each with `GOWORK=off`.
 - **`make fix-check`** (part of `make check`) runs `go fix -diff` on every Go module and fails when it would change anything, so code keeps up with the modernizations each Go release adds. `make fix` applies them.
+- **`make tidy-check`** (part of `make check`) runs `go mod tidy -diff` on every Go module and fails when `go.mod` or `go.sum` would change, so a module imported directly is never left marked `// indirect` and nothing unused stays listed.
 - **`make changelog`** (part of `make check`, `tools/repocheck changelog`) reads `CHANGELOG.md` and fails unless its first line is `# Changelog`, every section is `## Unreleased` (only at the top) or `## X.Y.Z (YYYY-MM-DD)` with a real date and at least one entry (a line starting with a dash and a space), no version appears twice, `**Breaking:**` only starts an entry, and the newest release is the `VERSION` in `cmd/zest/version.go`. The release notes are built from that file, so a release can't ship without its entries.
 - **`make instructions`** (part of `make check`, `tools/repocheck instructions`) keeps the instructions a coding agent loads at every start small: `CLAUDE.md` must stay within `INSTRUCTIONS_MAX_BYTES` in the `Makefile`, set a little above its size so growth is a decision; it must link every file in `.claude/rules/` and each link must resolve; each rule file must have a `paths:` list of double-quoted globs that each match a file, or Claude Code would load it at every start or never; and there's no `AGENTS.md` to split the rules. Raise the budget only after moving what can be scoped to a rule file or a folder's own `CLAUDE.md`.
 - **`make audit`** runs each tool from an image pinned by digest, with no network, apart from zizmor, which gets a read-only token in CI to look up action advisories and runs offline without `GH_TOKEN`, and typos, a single binary CI downloads and checks against its SHA-256:

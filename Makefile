@@ -12,7 +12,7 @@ INSTRUCTIONS_MAX_BYTES := 3700
 GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags pins changelog instructions fix fix-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags pins changelog instructions fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -52,6 +52,9 @@ fix:
 fix-check:
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go fix -diff ./...) || { echo "fix-check: go fix would change $$m; run make fix"; exit 1; }; done
 
+tidy-check:
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go mod tidy -diff) || { echo "tidy-check: go.mod or go.sum in $$m isn't tidy; run go mod tidy there"; exit 1; }; done
+
 vuln:
 	@go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	@cd tools/repocheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
@@ -62,7 +65,7 @@ check:
 	@go vet ./...
 	@go vet -C tools/repocheck ./...
 	@go vet -C proctor/tools/jsonlcheck ./...
-	@$(MAKE) --no-print-directory lint arch-check pins fix-check changelog instructions
+	@$(MAKE) --no-print-directory lint arch-check pins fix-check tidy-check changelog instructions
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \
