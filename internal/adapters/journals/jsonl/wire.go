@@ -67,6 +67,7 @@ type wireEntry struct {
 	Message     string        `json:"message,omitzero"`
 	Config      []wireSetting `json:"config,omitzero"`
 	Yes         *bool         `json:"yes,omitzero"`
+	Model       string        `json:"model,omitzero"`
 }
 
 type wireAllow struct {

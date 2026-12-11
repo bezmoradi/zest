@@ -57,8 +57,11 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 				sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root), sanitizer.Reveal(root))
 		}
 		root = h.Root
-		cfg.Model = h.Model
+		cfg.Model = opened.Loaded.Model()
 		cfg.Provider = h.Provider
+		if opts.model != "" {
+			cfg.Model = opts.model
+		}
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
@@ -128,6 +131,11 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr)
 
 	info := started.Info
+	switchNote, switching := modelFlagSwitch(info, opts.model)
+	if resuming && switching {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", sanitizer.Sanitize(switchNote))
+		info.Model = opts.model
+	}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
@@ -139,6 +147,11 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	policy.UseRecorder(runner)
 	if resuming {
 		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	if resuming && switching {
+		if err := runner.SetModel(ctx, opts.model); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}

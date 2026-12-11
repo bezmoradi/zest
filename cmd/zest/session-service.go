@@ -29,15 +29,10 @@ func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cf
 }
 
 func findSession(sessions sessionports.Sessions, opts options, cfg configs.Config, cwd string) (sessionports.Opened, int, error) {
-	model := session.Choice{}
-	if opts.model != "" {
-		model = session.Choice{Value: opts.model, Given: "--model " + opts.model}
-	}
 	opened, err := sessions.Find(session.FindRequest{
 		ID:       opts.resume,
 		Continue: opts.cont,
 		Root:     cwd,
-		Model:    model,
 		Runner:   runnerChoice(opts.isolateOptions, cfg),
 	})
 	if err == nil {
@@ -122,4 +117,11 @@ var _ agentports.ProjectInstructions = instructionsFor{}
 
 func (i instructionsFor) Load(ctx context.Context, root string) string {
 	return projectInstructions(ctx, root, true, i.sink)
+}
+
+func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {
+	if flag == "" || flag == info.Model {
+		return "", false
+	}
+	return fmt.Sprintf("session %s used the model %s; --model switches it to %s from the next request", info.ID, info.Model, flag), true
 }

@@ -83,8 +83,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		}
 		sessions.first = &old
 		root, keep = h.Root, h.SessionID
-		cfg.Model = h.Model
+		cfg.Model = old.Loaded.Model()
 		cfg.Provider = h.Provider
+		sessions.modelFlag = opts.model
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
@@ -180,6 +181,7 @@ type uiSessions struct {
 	allowlist permissionports.AllowlistStore
 	prompter  permissionports.Prompter
 	logger    contracts.Logger
+	modelFlag string
 
 	mu     sync.Mutex
 	first  *sessionports.Opened
@@ -236,7 +238,11 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 	s.first = nil
 	s.mu.Unlock()
 	if first != nil {
-		return s.resume(ctx, *first)
+		sess, err := s.resume(ctx, *first)
+		if err != nil {
+			return sess, err
+		}
+		return s.switchModel(ctx, sess, s.modelFlag)
 	}
 	return s.New(ctx, s.cfg.Model)
 }
@@ -251,6 +257,23 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	}
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
 	return s.session(started, settings, false, nil)
+}
+
+func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag string) (tui.Session, error) {
+	note, switching := modelFlagSwitch(sess.Info, flag)
+	if !switching {
+		return sess, nil
+	}
+	if err := sess.Model.SetModel(ctx, flag); err != nil {
+		if cerr := sess.Close(); cerr != nil {
+			s.logger.Error(s.ctx, "closing the session journal failed")
+		}
+		return tui.Session{}, err
+	}
+	s.logger.Info(s.ctx, "session model switched by --model", "session", sess.Info.ID, "model", flag)
+	sess.Info.Model = flag
+	sess.Notices = append(sess.Notices, note)
+	return sess, nil
 }
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
@@ -306,7 +329,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	if started.State.AcceptEdits && !rootHoldsHome(h.Root) {
 		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
 	}
-	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", h.Model)
+	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
 	return s.session(started, sessionSettings(s.cfg, s.yes, s.isolateOptions, evalOff{}), true, notices)
 }
 
@@ -328,6 +351,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Runner:   loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
 		EditMode: policy,
 		Limits:   runner,
+		Model:    runner,
 		Resumed:  resumed,
 		History:  started.State.History,
 		Usage:    started.State.Usage,

@@ -50,6 +50,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
 	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
+	domain.RecordModelChanged:  true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -250,6 +251,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordEditModeChanged:
 		on := e.AcceptEdits
 		w.AcceptEdits = &on
+	case domain.RecordModelChanged:
+		w.Model = e.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		w.CallID, w.Result = e.CallID, encodeResult(e.Result)
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
@@ -419,6 +422,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("an edit_mode_changed record without accept_edits")
 		}
 		e.AcceptEdits = *w.AcceptEdits
+	case domain.RecordModelChanged:
+		if w.Model == "" {
+			return domain.Entry{}, errors.New("a model_changed record without model")
+		}
+		e.Model = w.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {

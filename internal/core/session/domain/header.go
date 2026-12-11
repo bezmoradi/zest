@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,15 @@ type Loaded struct {
 	Header       Header
 	Entries      []Entry
 	DroppedBytes int
+}
+
+func (l Loaded) Model() string {
+	for _, e := range slices.Backward(l.Entries) {
+		if e.Type == RecordModelChanged {
+			return e.Model
+		}
+	}
+	return l.Header.Model
 }
 
 type Summary struct {

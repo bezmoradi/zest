@@ -20,6 +20,9 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 		return nil, ErrBusy
 	}
 	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens}
+	if err := r.recordPendingModel(rn.id); err != nil {
+		return nil, err
+	}
 	r.activeRun = rn.id
 	return rn, nil
 }

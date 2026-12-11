@@ -18,7 +18,7 @@ The first line is the header:
 | `type` | `header` |
 | `session_id`, `created` | ID and creation time (RFC 3339, UTC) |
 | `root` | canonical session root |
-| `model`, `provider` | as first used |
+| `model`, `provider` | as first used; `/model` records a later model as `model_changed` |
 | `shell_path`, `shell_version` | the resolved shell |
 | `shell_runner` | where the session's commands run: `local` on this machine, or `container` under `--isolate` or `shell.runner = "container"`. A resumed session keeps it (below). A version 1 header without it is a `local` session |
 | `zest_version` | the writing binary's version |
@@ -41,6 +41,7 @@ Every later line starts with `seq` (1 for the first record, then each one more t
 | `edit_writing` | for an edit, after its last check and immediately before the file is written | **yes** | `call_id`, `before_sha256` (the SHA-256 of the file as read, `""` for a new file) and `after_sha256` (of the content about to be written) |
 | `tool_completed` | after the action ends | **yes** | `call_id`, `result`; for a command, the capped and sanitized output the model gets. When isolation stops after an isolated command ran (a `.git` appeared, [isolation.md](isolation.md)), the result is the command's output followed by the error, with `is_error` true, and the run ends |
 | `not_run` | for a call that never started | no | `call_id`, `result` with `not_run_reason` (`limit`, `cancelled`, `denied`, `no-approval-channel`, `interrupted`) |
+| `model_changed` | when `/model`, or `--model` when resuming, switches the session's model: at once when the conversation has messages, or else just before the next prompt's `user_message`, so a UI session still gets no file before its first prompt | no | `model`, the model ID used from then on; the last one in the file is the model a resumed session continues with, and the header's `model` until there is one |
 | `edit_mode_changed` | when the session's accept-edits mode changes (`/accept-edits`, or `e` at an edit prompt); `--accept-edits` lasts one invocation and is never recorded here (`config_snapshot` and `policy_changed` record it) | no | `accept_edits` (`true` or `false`); the last one in the file is the mode a resumed session starts with |
 | `policy_changed` | when the approval policy changes after the session starts: `trigger` `resume` each time the session is resumed (after recovery, before anything is sent); `reload` when `/reload` changes `permissions.allow`; `always_allow` when *always allow* adds an entry to the allowlist (inside the run, before that call's `approval_resolved`); `accept_edits` when accepted edits go from off to on (`/accept-edits on` or `e` at an edit prompt), just before its `edit_mode_changed`. A record due before the session's first record (a `/reload` before the first prompt) is written with that first record, so it leaves no session file of its own | no | `trigger`; `allow`, the whole allowlist in force from this line on, each entry `{"words": [...]}` with `"prefix": true` for a prefix entry; `added`, the entry *always allow* added (`always_allow` only); `accept_edits`, whether an edit inside the project is applied without asking from this line on (the session's mode or `--accept-edits`, and never when the session root holds the home folder); `yes`, whether `--yes` is in force for this invocation. The policy holds until the next `policy_changed`, or `edit_mode_changed` for accepted edits. Zest writes it for the reader only: resume never reads it |
 | `run_completed`, `run_failed`, `run_cancelled` | at a run's terminal event | no | `reason` (the JSONL `run_end` reasons), `limit`, `exit_code`, `message`. A run that finished or stopped at a limit is `run_completed`, a cancelled one `run_cancelled`, every other `run_failed` |
@@ -53,7 +54,7 @@ A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fiel
 
 ## Reading and recovery
 
-Resuming or continuing a session with a different model (`--model`) or a different runner (`--isolate`, `--isolate=false` or `shell.runner`) is refused with exit code 2 before anything is recovered, sent or run, and the file is left as it was.
+Resuming or continuing a session with a different runner (`--isolate`, `--isolate=false` or `shell.runner`) is refused with exit code 2 before anything is recovered, sent or run, and the file is left as it was. A `--model` other than the session's current model (the last `model_changed` record's, or the header's) isn't refused: after recovery and the resume's `policy_changed` record, Zest switches the session to it as `/model` would and writes a `model_changed` record (D-19).
 
 Zest reads a journal only under its lock, and strictly: unknown fields, repeated keys, invalid UTF-8, an unknown record type or a record without its required fields make a line corrupt.
 
@@ -72,7 +73,7 @@ The last `run_completed`, `run_failed` or `run_cancelled` record, when no user m
 - `tool_started` for any other kind of action: *outcome unknown*;
 - `tool_launched`: Zest checks the process group. Gone: *outcome unknown*. Still there: in `--print`, Zest prints the command and its process group, appends a pending `recovery` record, runs nothing and exits 1; a pending record identical to the last one isn't written again. An interactive front end asks through the `RecoveryChooser` port: wait for it, terminate it, or carry on; each ends with *outcome unknown* and records who decided and the identity checked. The terminal UI shows the command, its process group and whether its identity was confirmed, ignores keys for 400 ms after the prompt appears and until every line of the command has been on screen, and records nothing for the call if the user presses Ctrl+C instead: the session isn't opened, and the next resume asks again.
 
-A resumed session starts with accept edits on when the last `edit_mode_changed` record says `true`. Nothing else about approvals comes from the journal: the allowlist is the config file's, and `--yes` and `--accept-edits` are the new invocation's, whatever `config_snapshot` or a `policy_changed` record says.
+A resumed session starts with accept edits on when the last `edit_mode_changed` record says `true`, and with the model the last `model_changed` record names, or the header's when there is none. Nothing else about approvals comes from the journal: the allowlist is the config file's, and `--yes` and `--accept-edits` are the new invocation's, whatever `config_snapshot` or a `policy_changed` record says.
 
 Each final result is a synced `recovery` record, so running recovery again finds every call answered and adds nothing. After recovery, a call whose action equals one that got *outcome unknown* anywhere in the session (the same command, or an edit with the same path, `old_text` and `new_text`) asks for approval even under `--yes`; with no terminal it is denied as `no-approval-channel`, and in the terminal UI the approval prompt says that the call repeats such an action.
 
@@ -82,7 +83,7 @@ Strings are written with every control character, DEL and non-ASCII character as
 
 ## Versions
 
-`shell_runner`, the `policy_changed` record and `config_snapshot`'s `accept_edits` setting joined version 1 before Zest's first release, so a version 1 journal may lack them. From the first release on, any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
+`shell_runner`, the `policy_changed` and `model_changed` records and `config_snapshot`'s `accept_edits` setting joined version 1 before Zest's first release, so a version 1 journal may lack them. From the first release on, any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
 
 ## Listing
 

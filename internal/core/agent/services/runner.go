@@ -57,6 +57,7 @@ type Runner struct {
 	lastEnd         string
 	maxOutputTokens int
 	limits          domain.Limits
+	recordedModel   string
 }
 
 var (
@@ -80,6 +81,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		lastEnd:         cfg.LastEnd,
 		maxOutputTokens: cfg.MaxOutputTokens,
 		limits:          cfg.Limits,
+		recordedModel:   cfg.Model,
 	}
 }
 

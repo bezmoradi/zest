@@ -7,10 +7,7 @@ const (
 	RunnerContainer = "container"
 )
 
-const (
-	SettingModel  = "model"
-	SettingRunner = "runner"
-)
+const SettingRunner = "runner"
 
 func ValidRunner(runner string) bool {
 	return runner == RunnerLocal || runner == RunnerContainer
@@ -25,7 +22,6 @@ type FindRequest struct {
 	ID       string
 	Continue bool
 	Root     string
-	Model    Choice
 	Runner   Choice
 }
 
@@ -47,9 +43,6 @@ func (e *FixedSettingError) Error() string {
 }
 
 func CheckFixed(id string, h Header, req FindRequest) error {
-	if req.Model.Value != "" && req.Model.Value != h.Model {
-		return &FixedSettingError{SessionID: id, Setting: SettingModel, Recorded: h.Model, Given: req.Model.Given}
-	}
 	if req.Runner.Value != "" && req.Runner.Value != h.ShellRunner {
 		return &FixedSettingError{SessionID: id, Setting: SettingRunner, Recorded: h.ShellRunner, Given: req.Runner.Given}
 	}

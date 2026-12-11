@@ -34,6 +34,7 @@ type Session struct {
 	Notices  []string
 	Close    func() error
 	Limits   agentports.LimitsSwitch
+	Model    agentports.ModelSwitch
 }
 
 type Sessions interface {

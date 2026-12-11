@@ -117,6 +117,6 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 | with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes` |
 | when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days` and the provider's settings |
 
-The model, the system prompt and the tools of a session never change during it (CTX-01): the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as `/model` does. `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
+The system prompt and the tools of a session never change during it (CTX-01): the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead (D-19). `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
 
 `/reload` isn't accepted while a run is active: like every slash command, it stays in the input box with a hint until the run ends.

@@ -94,7 +94,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 	if err != nil {
 		return Session{}, err
 	}
-	return s.session(header, ws, journal, session.Resumed{}), nil
+	return s.session(header, header.Model, ws, journal, session.Resumed{}), nil
 }
 
 func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, chooser sessionports.RecoveryChooser) (Session, error) {
@@ -110,7 +110,7 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	if err != nil {
 		return Session{}, err
 	}
-	resumed := s.session(h, ws, opened.Journal, report.Resumed)
+	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
 	return resumed, nil
 }
@@ -127,7 +127,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
 	}, Config{
-		Model:                 sess.Header.Model,
+		Model:                 sess.Info.Model,
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
@@ -143,12 +143,12 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	})
 }
 
-func (s *Sessions) session(h session.Header, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {
+func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {
 	return Session{
 		Header: h,
 		Info: domain.SessionInfo{
 			ID:           h.SessionID,
-			Model:        h.Model,
+			Model:        model,
 			Provider:     h.Provider,
 			Root:         h.Root,
 			ZestVersion:  s.cfg.ZestVersion,

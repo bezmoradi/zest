@@ -27,6 +27,7 @@ const (
 	RecordEditModeChanged  RecordType = "edit_mode_changed"
 	RecordCompaction       RecordType = "compaction"
 	RecordPolicyChanged    RecordType = "policy_changed"
+	RecordModelChanged     RecordType = "model_changed"
 )
 
 const (
@@ -57,6 +58,7 @@ type Entry struct {
 	Policy    Policy
 
 	AcceptEdits bool
+	Model       string
 }
 
 type Assistant struct {

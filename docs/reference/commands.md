@@ -26,7 +26,7 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 | `--yes` | Approve every tool call for this invocation. The model can then run any command as you. Never use it on input you don't control. |
 | `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. Zest can't undo them, so commit or stash first. Refused with exit code 2, before anything is sent, when the session root is your home folder or holds it: start Zest in a project folder. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
-| `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session keeps its own model, and `--model` with a different one is refused. |
+| `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session continues with the model it last used (the one `/model` last chose); `--model` with a different one switches it, as if you typed `/model <id>` right after resuming, says so, and records the switch (D-19, SES-02). `model.id` in the config file never changes a resumed session. In the interactive session it applies to the session opened at start, not to one you open with `/resume`. |
 | `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. |
 | `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
 | `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error. |
@@ -81,8 +81,8 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/new` | Start a new session in the same folder. |
 | `/sessions` | List this folder's saved sessions, newest first. |
 | `/resume <id>` | Switch to a saved session. |
-| `/model` | Show the session's model, and the next one if set. |
-| `/model <id>` | Choose the model for the next `/new`; a session's model is fixed. |
+| `/model` | Show the session's model, and the one a reloaded `model.id` waits to use at `/new`, if any. |
+| `/model <id>` | Switch the model from the next request, in the same session. The conversation so far, thinking blocks included, is sent to the new model unchanged; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it (`--model` when resuming switches it the same way), and each reply is priced at the model that wrote it. Refused while a run is active. An ID the API doesn't know fails the next request, as any bad model does; `/model` with a known ID then carries on. |
 | `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. Tokens and cost, here and in the status line, cover the whole session: a resumed session starts from what its journal recorded, compactions included. The run cost limit (`agent.max_run_cost_usd`) still counts only the current run. |
 | `/compact` | Summarize the conversation so far to free context. |
 | `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |

@@ -59,7 +59,7 @@ func (m *model) commitHelp() {
 			row("/new", "start a new session", 23),
 			row("/sessions", "list this folder's saved sessions", 23),
 			row("/resume <id>", "switch to a saved session", 23),
-			row("/model <id>", "choose the model for the next /new", 23),
+			row("/model <id>", "switch the model from the next request", 23),
 			row("/status", "session, model, tokens and cost", 23),
 			row("/compact", "summarize the conversation so far to free context", 23),
 			row("/retry", "send the request whose answer was discarded again", 23),
@@ -119,12 +119,25 @@ func (m *model) modelCommand(args []string) {
 		}
 		m.commitInfo(row)
 	case len(args) == 1:
-		m.next = args[0]
-		m.chosen = true
-		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(m.next), m.th.plain}, {" takes effect with /new", m.th.muted}})
+		m.switchModel(args[0])
 	default:
 		m.commitInfo([]span{{"usage: /model <id>, with one model ID", m.th.danger}})
 	}
+}
+
+func (m *model) switchModel(id string) {
+	if m.session.Model == nil {
+		m.commitError("the model can't be switched in this session")
+		return
+	}
+	if err := m.session.Model.SetModel(m.parent, id); err != nil {
+		m.commitError("couldn't switch the model: " + m.sanitize(err.Error()) + "; the model stays " + m.reveal(m.session.Info.Model))
+		return
+	}
+	m.session.Info.Model = id
+	m.next = ""
+	m.chosen = true
+	m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request", m.th.muted}})
 }
 
 func (m *model) editsLabel() string {
