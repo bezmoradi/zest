@@ -1418,6 +1418,24 @@ drivers:
           start: true
           fixed_env:
             PATH: "/usr/local/bin:/usr/bin:/bin"
+        tty-isolate:
+          program: /bin/sh
+          args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; PATH="$ZEST_BIN_DIR:$PATH"; export PATH; exec "$ZEST_TTY" --config "$f" --print --isolate "$@"', tty-isolate]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
+            ZEST_BIN_DIR: "${instance.dir}/bin"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

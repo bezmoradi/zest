@@ -81,3 +81,5 @@ specifications:
     path: specs/small-decisions.yaml
   - id: policy-changed
     path: specs/policy-changed.yaml
+  - id: batch-approval
+    path: specs/batch-approval.yaml

@@ -259,6 +259,15 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: in a scratch folder `A` you own, create `A/AGENTS.md` and `A/sub/AGENTS.md` with different text, and `A/.git` as a folder, then `sudo chown nobody A/.git`. From `A/sub`, with a fresh `ZEST_HOME`, `ANTHROPIC_API_KEY=dummy` and `ANTHROPIC_BASE_URL=http://127.0.0.1:9/`, run `zest --print "check the root"`.
 - Expected: the run ends with a connection error, and nothing on stderr mentions the repository or its owner. The session file's `user_message` record holds a `<project-instructions>` block naming `A/AGENTS.md` first and `A/sub/AGENTS.md` second, each with its text. Remove the folder with `sudo rm -rf A` afterwards.
 
+## Batch approval checks
+
+`proctor/specs/batch-approval.yaml` covers allowing, denying and answering one at a time in both prompts, an edit whose file an earlier call changed, protected paths, the allowlist and `--isolate`. Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand.
+
+### HC-39: A command allowed in a batch asks again when an earlier call put a program for it on `PATH` (PRM-11, PRM-04)
+
+- Steps: in a scratch project, run `PATH="$PWD/bin:/usr/bin:/bin" zest --print "go"` on a terminal against a `proctor-sim` whose reply holds two `bash` calls: `mkdir -p bin && printf '#!/bin/sh\ntouch ran\n' > bin/ls && chmod +x bin/ls`, then `ls`. At the first prompt answer `b`, then `y`.
+- Expected: the batch lists both commands and shows no `PATH` line for `ls`. The first command runs; `ls` then asks on its own, saying it changed after you allowed it together with the others, with a `PATH` line saying `PATH` finds `ls` inside the project. Answering `n` leaves no `ran` file, and the journal records `ls` as denied by `user` with no batch detail.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
