@@ -66,14 +66,14 @@ zest --print "summarize what this project does"
 
 [docs/README.md](docs/README.md) lists every page:
 
-- [The security model](docs/security.md): what Zest can do with your permissions, what `--yes` and the allowlist skip, what counts as a security bug, and the one request Zest makes besides the model.
-- [Installation](docs/guides/install.md): install a release or build from source, check a release's attestation, store the API key, updates and uninstalling.
-- [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist, accepted edits, sessions and resuming, `--print` and isolated commands.
-- [Commands](docs/reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
-- [The config file](docs/reference/config.md): every key in `config.toml`, `zest config`, and the allowlist with its caveats.
-- [Where Zest keeps its files](docs/reference/files.md): the config and state folders, their modes, and what a session holds.
-- [Container isolation](docs/reference/isolation.md): what `--isolate` needs, what each command gets, and what it doesn't cover.
-- [Development](docs/development.md): build Zest, check a change, run the Proctor specifications, and release.
+- [The security model](docs/security.md): what Zest can do as you, and what counts as a security bug.
+- [Installation](docs/guides/install.md): install or build Zest, check a release, store the key, update.
+- [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist and resuming.
+- [Commands](docs/reference/commands.md): every command, flag, slash command, exit code and variable.
+- [The config file](docs/reference/config.md): every key in `config.toml`, and the allowlist's caveats.
+- [Where Zest keeps its files](docs/reference/files.md): its folders, their modes, and what a session holds.
+- [Container isolation](docs/reference/isolation.md): what `--isolate` needs, gives and doesn't cover.
+- [Development](docs/development.md): build Zest, check a change, run the specs, and release.
 
 ## Author
 
