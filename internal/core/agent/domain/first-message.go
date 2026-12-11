@@ -1,8 +1,13 @@
 package domain
 
-func FirstMessage(instructions, prompt string) string {
-	if instructions == "" {
-		return prompt
+import "strings"
+
+func FirstMessage(instructions, skills, prompt string) string {
+	parts := make([]string, 0, 3)
+	for _, part := range []string{instructions, skills} {
+		if part != "" {
+			parts = append(parts, part)
+		}
 	}
-	return instructions + "\n\n" + prompt
+	return strings.Join(append(parts, prompt), "\n\n")
 }

@@ -71,17 +71,20 @@ The model asked for an action.
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
-| `tool` | string | the tool that would carry it out, such as `bash` or `edit` |
-| `action.kind` | string | what kind of action: `command` or `edit` |
+| `tool` | string | the tool that would carry it out, such as `bash`, `edit` or `skill` |
+| `action.kind` | string | what kind of action: `command`, `edit`, or `skill` for loading a skill ([Skills](skills.md)) |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit`, the absolute path of the file |
 | `action.location` | string | for `edit`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks, such as `.git/` or a `Makefile`) |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file |
 | `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file isn't read before approval, so it has none |
+| `action.name` | string | for `skill`, the skill's name |
+| `action.file` | string, optional | for `skill`, the file to read, relative to the skill's folder; absent when the call loads the skill's `SKILL.md` |
 
 ```json
 {"schema_version":1,"type":"action_requested","action_id":"toolu_01","tool":"bash","action":{"kind":"command","command":"ls -la"}}
+{"schema_version":1,"type":"action_requested","action_id":"toolu_03","tool":"skill","action":{"kind":"skill","name":"write-docs","file":"references/style.md"}}
 {"schema_version":1,"type":"action_requested","action_id":"toolu_02","tool":"edit","action":{"kind":"edit","path":"/work/proj/a.txt","location":"inside","create":false,"old_text":"one","new_text":"two","diff":"--- /work/proj/a.txt\n+++ /work/proj/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}}
 ```
 
@@ -172,14 +175,15 @@ These are the values version 1 writes. Expect new ones.
 | `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
+| `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
 
 `action_result.status`:
 
 | Value | Meaning |
 |---|---|
-| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written |
+| `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill, it was read |
 | `rejected` | the model's input was invalid or named an unknown tool, or an edit inside the project failed its checks before approval; nothing ran |
-| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written |
+| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill tool refused or couldn't read the file |
 | `timed_out` | the command ran past its timeout and was stopped |
 | `cancelled` | the command was stopped because the run was cancelled |
 | `not_run` | the action never started; see `not_run_reason` |

@@ -274,6 +274,9 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 
 func encodeAction(a domain.Action) *wireAction {
 	w := &wireAction{Kind: a.Kind, Command: a.Command}
+	if a.Kind == domain.ActionSkill {
+		w.Skill, w.File = a.Skill, a.File
+	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
 		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
@@ -283,6 +286,13 @@ func encodeAction(a domain.Action) *wireAction {
 
 func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Path: w.Path, Location: w.Location, Create: w.Create}
+	if w.Kind == domain.ActionSkill {
+		if w.Skill == "" {
+			return domain.Action{}, errors.New("a skill action without its skill")
+		}
+		a.Skill, a.File = w.Skill, w.File
+		return a, nil
+	}
 	if w.Kind != domain.ActionEdit {
 		return a, nil
 	}

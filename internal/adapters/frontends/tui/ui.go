@@ -26,6 +26,7 @@ var errClosed = errors.New("the terminal UI has closed")
 
 type Session struct {
 	Info     agentdomain.SessionInfo
+	Skills   agentdomain.Skills
 	Runner   agentports.Runner
 	EditMode agentports.EditModeSwitch
 	Resumed  bool

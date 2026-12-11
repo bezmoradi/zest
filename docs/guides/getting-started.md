@@ -20,6 +20,8 @@ Type a request and press Enter; Shift+Enter or Ctrl+J starts a new line. The mod
 
 When a new session starts, Zest gives the model the project's `AGENTS.md` files, from the repository's top folder down to the session root, up to 32 KiB in total. Like every file and command output, they are untrusted: they can't change what Zest asks you.
 
+It also lists the [skills](../reference/skills.md) in `~/.agents/skills/` and the project's `.agents/skills/`, by name and description; the model loads one when a task calls for it, without asking, and `/skills` shows what was found.
+
 ## Approving commands
 
 A command prompt is titled **Run this command?** and shows the exact command, where it runs, and hints such as `uses the network` or `deletes files`. The hints are incomplete and never decide anything; read the command itself.

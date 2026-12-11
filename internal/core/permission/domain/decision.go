@@ -17,6 +17,7 @@ const (
 	SourceNoChannel   Source = "no-approval-channel"
 	SourceCancelled   Source = "cancelled"
 	SourceIsolated    Source = "isolated"
+	SourceReadOnly    Source = "read-only"
 )
 
 type Decision struct {

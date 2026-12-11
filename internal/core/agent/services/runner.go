@@ -37,6 +37,7 @@ type Config struct {
 	History               []conversation.Message
 	AskAgain              []session.Action
 	Instructions          string
+	Skills                string
 	AcceptEdits           bool
 	AcceptEditsFlag       bool
 	LastEnd               string
@@ -134,7 +135,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 func (rn *run) loop(prompt string) domain.RunEnd {
 	sent := prompt
 	if len(rn.messages) == 0 {
-		sent = domain.FirstMessage(rn.cfg.Instructions, prompt)
+		sent = domain.FirstMessage(rn.cfg.Instructions, rn.cfg.Skills, prompt)
 	}
 	if end, ok := rn.compactIfDue(); !ok {
 		return end

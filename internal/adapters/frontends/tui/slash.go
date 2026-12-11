@@ -27,6 +27,8 @@ func (m *model) slash(line string) tea.Cmd {
 		return m.resumeCommand(args)
 	case "/status":
 		m.commitStatus()
+	case "/skills":
+		m.skillsCommand(args)
 	case "/model":
 		m.modelCommand(args)
 	case "/compact":
@@ -75,6 +77,7 @@ var slashCommands = []slashCommand{
 	{"/model save", "make this session's model the default for new sessions", "/model save"},
 	{"/effort [<level>]", "show the effort level, or change it from the next request", "/effort"},
 	{"/status", "session, model, tokens and cost", "/status"},
+	{"/skills", "the skills this session found, and any problem with them", "/skills"},
 	{"/compact", "summarize the conversation so far to free context", "/compact"},
 	{"/retry", "send the request whose answer was discarded again", "/retry"},
 	{"/export [<file>]", "save the conversation as Markdown, by default in zest-<session>.md", "/export"},

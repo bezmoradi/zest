@@ -124,6 +124,12 @@
             },
             "diff": {
               "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
             }
           },
           "required": [

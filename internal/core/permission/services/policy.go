@@ -13,6 +13,7 @@ const (
 	detailNoChannel       = "approval is unavailable: no terminal to ask on and no --yes"
 	detailRepeat          = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under --yes, and there is no terminal to ask on"
 	detailCancelled       = "the approval prompt was cancelled"
+	detailReadOnly        = "the skill tool only reads files inside a skill's folder"
 	DetailAcceptEditsFlag = "--accept-edits"
 	DetailAcceptEditsMode = "accept edits is on"
 )
@@ -86,6 +87,9 @@ func (p *Policy) SetEditMode(ctx context.Context, on bool) error {
 }
 
 func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
+	if req.Action.Kind == domain.ActionSkill {
+		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailReadOnly}, nil
+	}
 	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
 		req.Shell = p.cfg.Classifier.Classify(req.Action.Command, req.SessionRoot)
 	}

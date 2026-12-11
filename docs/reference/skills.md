@@ -1,0 +1,85 @@
+# Skills
+
+A skill is a folder of instructions, and sometimes scripts and other files, that teaches the model one task, in the [Agent Skills](https://agentskills.io/specification) format other coding agents read too. Zest tells the model each installed skill's name and description; the model loads a skill's instructions only when a task calls for it.
+
+## Where Zest looks
+
+Zest looks in two folders, and nowhere else:
+
+| Folder | Whose | Used in |
+|---|---|---|
+| `~/.agents/skills/` | yours | every project |
+| `<project>/.agents/skills/` | the project's, usually committed with it | that project |
+
+The project folder is the one `AGENTS.md` loading uses: the nearest folder at or above the session root that holds `.git`, or the session root when there is none. When the session root is your home folder, the two are the same folder and count as yours.
+
+A skill is any folder inside one of these that holds a file named exactly `SKILL.md`, up to four levels down, so `~/.agents/skills/write-docs/SKILL.md` and `~/.agents/skills/team/write-docs/SKILL.md` are both found. Zest skips `.git` and `node_modules`, doesn't look inside a skill's own folder for more skills, and stops after 2,000 folders or 100 skills in one of the two places. It lists at most 100 skills, yours first. Zest only reads these folders; it never creates them.
+
+Zest looks when a session starts. A skill you add appears in the next new session (`/new`, or the next `zest`), not in the one running. A resumed session sends the model the list it started with; the skill tool reads each skill's files as they are now.
+
+## A skill
+
+`SKILL.md` starts with YAML front matter between `---` lines, then the instructions:
+
+```markdown
+---
+name: write-docs
+description: Writes and reviews engineering documents. Use when asked for a README, ADR or changelog.
+---
+Start with the reader's question, then answer it in as few words as that takes.
+```
+
+Zest uses two fields:
+
+- `name`: 1 to 64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen, matching the folder's name.
+- `description`: what the skill does and when to use it, 1 to 1,024 characters. The model picks skills by this text alone.
+
+The other fields the format defines (`license`, `compatibility`, `metadata`, `allowed-tools`) are accepted and not used. `allowed-tools` grants nothing: every `bash` call still asks as usual.
+
+Zest reads the YAML that front matter needs: `key: value` lines, quoted values, values over several indented lines, `|` and `>` blocks, and comments. A value with a colon in it, such as `description: Use when: the user asks`, is read as text, as other agents read it. What it can't read, it reports:
+
+| Problem | What Zest does |
+|---|---|
+| no front matter, front matter Zest can't read, no `name` or no `description` | skips the skill, with a notice |
+| a `name` that breaks the naming rule or differs from the folder's name | lists it under its `name`, with a notice |
+| a `description` over 1,024 characters | lists its first 1,024, with a notice |
+| two skills with the same name in one of the two places | uses the first it finds, with a notice |
+
+Notices appear when the session starts, on stderr with `--print`, and again in `/skills`.
+
+## Yours and the project's with the same name
+
+When `~/.agents/skills` and the project both hold a skill with the same name, **yours wins**: Zest lists and loads yours, ignores the project's and says so in a notice. Other agents let the project's win; Zest doesn't, so a repository you clone can't replace a skill you trust with its own instructions.
+
+## What the model sees
+
+The first message of a new session holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed there is no block and no skill tool.
+
+The model loads a skill with the `skill` tool:
+
+- With a skill's `name`, it gets the instructions in `SKILL.md` without the front matter, the skill's folder, and the names of up to 50 other files in the folder, which it doesn't read.
+- With `file` as well, a path relative to the skill's folder such as `references/guide.md`, it gets that file.
+
+The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses a path with `..`, an absolute path, and a file whose path, symbolic links followed, leads outside the skill's folder. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
+
+Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
+
+## Symbolic links
+
+- In `~/.agents/skills`, a skill can be a symbolic link to a folder anywhere, such as a clone of a skills repository: `ln -s ~/src/my-skills/write-docs ~/.agents/skills/write-docs`. Zest reads it where the link leads, and shows that folder.
+- In the project, a skill, or `.agents` or `.agents/skills` itself, that is a link leading outside the project is skipped with a notice. A link inside the project is followed.
+- Inside a skill's folder, the skill tool follows a link only while it stays inside that folder.
+
+## Adding a skill
+
+There is no command for it: put the skill's folder in one of the two places, and start a new session.
+
+- Copy or `git clone` the folder there, or link it as above.
+- [`npx skills add <repository>`](https://github.com/vercel-labs/skills) installs a repository's skills into the project's `.agents/skills/`; with `-g -a codex` it installs them into `~/.agents/skills/`.
+- Ask Zest to write one: it writes `SKILL.md` with the `edit` tool, which asks first.
+
+`/skills` lists the skills the session found, whether each is yours or the project's, its folder, and each notice. With none, it says where to put one.
+
+## Trust
+
+A project's skills are untrusted content, like its `AGENTS.md`: the model reads them as guidance, and they can steer it, but they can't change what Zest asks you, add to the allowlist or turn on accepted edits. Read a project's `.agents/skills/` before you work in a repository you don't trust, as you would its scripts. Skill files go to the model provider like any file the model reads. See [The security model](../security.md).

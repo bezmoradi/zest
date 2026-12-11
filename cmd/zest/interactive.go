@@ -77,7 +77,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
 	}
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
-	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, tools: map[string]rootTools{}}
+	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	root, keep := cwd, ""
@@ -111,7 +111,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	if _, err := sessions.toolsFor(root); err != nil {
+	if _, _, err := sessions.shellFor(root); err != nil {
 		return agentdomain.ExitError, err
 	}
 	applyRetention(ctx, lifecycle, cfg, keep, logger, &notes)
@@ -159,7 +159,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()
-	sessions.allowlist, sessions.prompter = allowlist, ui.Prompter()
+	sessions.allowlist, sessions.prompter, sessions.sink = allowlist, ui.Prompter(), ui.Sink()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   sessions,
@@ -171,11 +171,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		AcceptEditsFlag: opts.accept,
 	})
 	return ui.Run(ctx, release.showIn(sessions, ui.Sink()))
-}
-
-type rootTools struct {
-	shell    shell
-	registry agentports.ToolRegistry
 }
 
 type uiSessions struct {
@@ -192,13 +187,14 @@ type uiSessions struct {
 	chooser   sessionports.RecoveryChooser
 	allowlist permissionports.AllowlistStore
 	prompter  permissionports.Prompter
+	sink      agentports.EventSink
 	logger    contracts.Logger
 	modelFlag string
 
 	mu     sync.Mutex
 	first  *sessionports.Opened
 	policy *services.Policy
-	tools  map[string]rootTools
+	shells map[string]shell
 	isolateOptions
 }
 
@@ -217,31 +213,34 @@ func (s *uiSessions) releaseFirst() {
 	}
 }
 
-func (s *uiSessions) toolsFor(root string) (rootTools, error) {
+func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if rt, ok := s.tools[root]; ok {
-		return rt, nil
+	if sh, ok := s.shells[root]; ok {
+		return sh, s.cfg, nil
 	}
 	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, nil)
 	if err != nil {
-		return rootTools{}, err
+		return shell{}, configs.Config{}, err
 	}
-	registry, err := newTools(s.cfg, root, sh, s.sanitizer)
-	if err != nil {
-		return rootTools{}, err
-	}
-	rt := rootTools{shell: sh, registry: registry}
-	s.tools[root] = rt
-	return rt, nil
+	s.shells[root] = sh
+	return sh, s.cfg, nil
 }
 
-func (s *uiSessions) For(_ context.Context, root string) (agentports.Workspace, error) {
-	rt, err := s.toolsFor(root)
+func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
+	sh, cfg, err := s.shellFor(root)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
-	return newWorkspace(s.isolateOptions, rt.shell, rt.registry), nil
+	registry, err := newTools(cfg, root, sh, s.sanitizer)
+	if err != nil {
+		return agentports.Workspace{}, err
+	}
+	ws := newWorkspace(s.isolateOptions, sh, registry)
+	if ws.Skills, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
+		return agentports.Workspace{}, err
+	}
+	return ws, nil
 }
 
 func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
@@ -376,6 +375,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.mu.Unlock()
 	return tui.Session{
 		Info:     started.Info,
+		Skills:   started.Skills,
 		Runner:   loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
 		EditMode: policy,
 		Limits:   runner,

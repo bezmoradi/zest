@@ -119,6 +119,8 @@ func actionRecord(a permission.Action) session.Action {
 			OldText:  a.Edit.OldText,
 			NewText:  a.Edit.NewText,
 		}
+	case permission.ActionSkill:
+		return session.Action{Kind: session.ActionSkill, Tool: a.Tool, Skill: a.Skill.Name, File: a.Skill.File}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
 }

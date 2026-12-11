@@ -84,6 +84,7 @@ The mechanism re-check (MEC-03) runs the eval once with a *model* mechanism swit
 |---|---|---|
 | `edit` | The `edit` tool isn't registered, so the request offers `bash` only and an `edit` call is an unknown tool that runs nothing: a bash-only run. Only the model half of the mechanism goes; there are no edits left to show as a diff. | `edit` tool with a diff (EDT) |
 | `agents-md` | No `AGENTS.md` file is read, and the first message holds only the prompt. | `AGENTS.md` placed in the first message (AGM) |
+| `skills` | No skill folder is read: the first message has no skills list and the request offers no `skill` tool. | Skills list in the first message and the read-only `skill` tool |
 
 - It works only with `--print`; with the interactive UI it is a usage error. Any other name, a *world* mechanism such as `approval` included, is a usage error (exit 2), before any request.
 - The session journal's header records the switches as `"eval_off": ["agents-md", "edit"]` (sorted, each once); a session without switches has no `eval_off` field. A resumed session keeps the recorded switches whether or not the flag is given again; giving different names, or names for a session started without any, is a usage error. Zest says on stderr which switches are off for the session.

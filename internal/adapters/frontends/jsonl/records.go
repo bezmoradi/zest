@@ -38,6 +38,12 @@ type editAction struct {
 	Diff     string `json:"diff,omitempty"`
 }
 
+type skillAction struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	File string `json:"file,omitempty"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`

@@ -136,6 +136,7 @@ type model struct {
 	drawn drawnFrame
 
 	edits       map[string]permission.EditChange
+	skillReads  map[string]permission.SkillRead
 	editsOn     bool
 	localPrompt uint64
 
@@ -162,13 +163,14 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 			Root:        cfg.Root,
 			ZestVersion: cfg.Version,
 		}},
-		home:    homeDir(),
-		edits:   map[string]permission.EditChange{},
-		width:   80,
-		height:  24,
-		dark:    true,
-		convert: func(c color.Color) color.Color { return c },
-		theme:   cfg.Theme,
+		home:       homeDir(),
+		edits:      map[string]permission.EditChange{},
+		skillReads: map[string]permission.SkillRead{},
+		width:      80,
+		height:     24,
+		dark:       true,
+		convert:    func(c color.Color) color.Color { return c },
+		theme:      cfg.Theme,
 	}
 	if m.theme.name == "" {
 		m.theme = DefaultTheme()

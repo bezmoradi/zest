@@ -5,6 +5,7 @@ type ActionKind int
 const (
 	ActionCommand ActionKind = iota + 1
 	ActionEdit
+	ActionSkill
 )
 
 type Location int
@@ -25,9 +26,15 @@ type EditChange struct {
 	NewText  string
 }
 
+type SkillRead struct {
+	Name string
+	File string
+}
+
 type Action struct {
 	Kind    ActionKind
 	Tool    string
 	Command string
 	Edit    EditChange
+	Skill   SkillRead
 }

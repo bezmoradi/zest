@@ -99,10 +99,16 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	}
 	showFirstRunNotice(cfg.Paths, stderr)
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
+	workspace := newWorkspace(opts.isolateOptions, shell, tools)
+	if off.keeps(switchSkills) {
+		if workspace.Skills, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
-		Workspaces:   fixedWorkspace(newWorkspace(opts.isolateOptions, shell, tools)),
+		Workspaces:   fixedWorkspace(workspace),
 		Instructions: instructionsFor{sink: sink},
 		Provider:     provider,
 		Sink:         sink,

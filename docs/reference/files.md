@@ -5,6 +5,8 @@
 | Config folder: `config.toml`, the key file `api-key`, `themes/` | `~/.config/zest`, or `$XDG_CONFIG_HOME/zest` | `~/Library/Application Support/zest`, or `$XDG_CONFIG_HOME/zest` |
 | State folder: `sessions/`, `logs/zest.log` | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
 
+Zest also reads [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, folders other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them.
+
 `ZEST_HOME`, when set to an absolute path, puts everything in that one folder. `zest config path` prints the exact paths on your machine.
 
 Zest creates these folders with mode 0700, and the key file and session files with mode 0600; it refuses a key file that other users can read. A session holds your prompts, the model's replies and thinking, every command with its output (capped at 64 KiB by default), and the text of every edit, so it can hold file contents and any secret that appeared in output. Sessions are kept until you delete them with `zest sessions rm <id>`, or until `sessions.retention_days` in the config file expires them. Deleting a session doesn't reach backups or synced copies of the folder. See [The API key](keys.md) and [the session journal](journal.md).

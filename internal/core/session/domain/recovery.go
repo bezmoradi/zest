@@ -25,7 +25,7 @@ func Classify(p PendingCall) Verdict {
 	case StateEditWriting:
 		return VerdictCheckFile
 	case StateToolStarted:
-		if p.HasAction && (p.Action.Kind == ActionCommand || p.Action.Kind == ActionEdit) {
+		if p.HasAction && (p.Action.Kind == ActionCommand || p.Action.Kind == ActionEdit || p.Action.Kind == ActionSkill) {
 			return VerdictNeverRan
 		}
 		return VerdictUnknown
@@ -78,7 +78,8 @@ func SamePending(last *Recovery, next Recovery) bool {
 
 func SameAction(a, b Action) bool {
 	return a.Kind == b.Kind && a.Tool == b.Tool && a.Command == b.Command &&
-		a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText
+		a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText &&
+		a.Skill == b.Skill && a.File == b.File
 }
 
 type RunningCall struct {

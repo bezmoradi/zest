@@ -33,6 +33,7 @@ const (
 const (
 	ActionCommand = "command"
 	ActionEdit    = "edit"
+	ActionSkill   = "skill"
 )
 
 type Entry struct {
@@ -89,6 +90,8 @@ type Action struct {
 	Create   bool
 	OldText  string
 	NewText  string
+	Skill    string
+	File     string
 }
 
 type EditHashes struct {

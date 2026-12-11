@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/bezmoradi/zest/internal/adapters/instructions/agentsmd"
+	"github.com/bezmoradi/zest/internal/adapters/instructions/skills"
+	"github.com/bezmoradi/zest/internal/adapters/tools/skill"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
+)
+
+func findSkills(ctx context.Context, root string) instructions.Skills {
+	var notices []string
+	project, err := agentsmd.New().ProjectRoot(ctx, root)
+	if err != nil {
+		notices = append(notices, fmt.Sprintf("looking for project skills only in the session root: %v", err))
+		project = root
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		notices = append(notices, fmt.Sprintf("not looking for your own skills: %v", err))
+	}
+	found := instructions.FindSkills(ctx, skills.New(), home, project)
+	found.Notices = append(notices, found.Notices...)
+	return found
+}
+
+func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, error) {
+	found := findSkills(ctx, root)
+	for _, notice := range found.Notices {
+		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
+			return agentdomain.Skills{}, fmt.Errorf("writing output: %w", err)
+		}
+	}
+	out := agentdomain.Skills{List: found.Block(), Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder}
+	if len(found.List) == 0 {
+		return out, nil
+	}
+	for _, s := range found.List {
+		out.Entries = append(out.Entries, agentdomain.SkillEntry{Name: s.Name, Scope: s.Scope.String(), Folder: s.Folder})
+	}
+	src := skills.New()
+	tool, err := skill.New(skill.Config{
+		Names: found.Names(),
+		Load: func(ctx context.Context, name, file string) (string, error) {
+			return found.Load(ctx, src, name, file)
+		},
+		Sanitizer: sanitizer,
+	})
+	if err != nil {
+		return agentdomain.Skills{}, err
+	}
+	if err := registry.Register(tool); err != nil {
+		return agentdomain.Skills{}, err
+	}
+	return out, nil
+}

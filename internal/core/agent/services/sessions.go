@@ -46,6 +46,7 @@ type SessionSettings struct {
 type Session struct {
 	Header    session.Header
 	Info      domain.SessionInfo
+	Skills    domain.Skills
 	Journal   sessionports.Journal
 	State     session.Resumed
 	Recovery  session.RecoveryReport
@@ -116,11 +117,14 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 }
 
 func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
-	instructions := ""
-	if len(sess.State.History) == 0 && settings.ReadInstructions {
-		var err error
-		if instructions, err = s.deps.Instructions.Load(ctx, sess.Header.Root); err != nil {
-			return nil, err
+	instructions, skills := "", ""
+	if len(sess.State.History) == 0 {
+		skills = sess.Skills.List
+		if settings.ReadInstructions {
+			var err error
+			if instructions, err = s.deps.Instructions.Load(ctx, sess.Header.Root); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return NewRunner(Deps{
@@ -140,6 +144,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
+		Skills:                skills,
 		AcceptEdits:           sess.State.AcceptEdits,
 		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
 		LastEnd:               sess.State.LastEnd,
@@ -158,6 +163,7 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 			ShellPath:    ws.ShellPath,
 			ShellVersion: ws.ShellVersion,
 		},
+		Skills:    ws.Skills,
 		Journal:   journal,
 		State:     state,
 		workspace: ws,

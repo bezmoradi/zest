@@ -126,6 +126,8 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			NewText:  s.exact(e.NewText),
 			Diff:     s.exact(e.Diff),
 		}
+	case permission.ActionSkill:
+		rec.Action = skillAction{Kind: "skill", Name: s.exact(ev.Action.Skill.Name), File: s.exact(ev.Action.Skill.File)}
 	default:
 		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
 	}

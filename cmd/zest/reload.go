@@ -156,7 +156,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	r.fileModel = fresh.Model
 	s.cfg = next
 	if len(out.NextSession) > 0 {
-		s.tools = map[string]rootTools{}
+		s.shells = map[string]shell{}
 	}
 	s.mu.Unlock()
 	if allowChanged {

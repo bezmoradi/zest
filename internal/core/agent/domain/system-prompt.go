@@ -32,7 +32,7 @@ func SystemPrompt(f PromptFacts) string {
 		b.WriteString("When stdout or stderr is long, its result keeps the beginning and the end and drops the middle.\n\n")
 	}
 
-	b.WriteString("Each tool call needs approval before it runs. ")
+	b.WriteString("Each bash and edit call needs approval before it runs. ")
 	b.WriteString("A result that says a call was not run means it never ran. ")
 	b.WriteString("If it was denied, the user or the approval policy declined it, and the same call will get the same answer unless something has changed. ")
 	b.WriteString("In a non-interactive run there may be no approval channel at all, so a call that needs approval can't run.")

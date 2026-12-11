@@ -12,7 +12,7 @@ func BatchDetail(allowed bool, calls int) string {
 }
 
 func (r ApprovalRequest) Batchable() bool {
-	if r.OutcomeUnknownRepeat {
+	if r.OutcomeUnknownRepeat || r.Action.Kind == ActionSkill {
 		return false
 	}
 	return r.Action.Kind != ActionEdit || r.Action.Edit.Location != LocationProtected

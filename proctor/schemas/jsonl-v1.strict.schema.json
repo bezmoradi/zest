@@ -156,6 +156,25 @@
                 "new_text"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "skill"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -192,7 +211,8 @@
             "yes-flag",
             "no-approval-channel",
             "cancelled",
-            "isolated"
+            "isolated",
+            "read-only"
           ]
         },
         "detail": {

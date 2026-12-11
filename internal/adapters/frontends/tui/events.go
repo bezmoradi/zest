@@ -27,12 +27,15 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.dropLive()
 		m.commitAssistant(m.sanitize(ev.Text), false)
 	case agentdomain.EventActionRequested:
-		if ev.Action.Kind == permission.ActionEdit {
+		switch ev.Action.Kind {
+		case permission.ActionEdit:
 			m.edits[ev.CallID] = ev.Action.Edit
 			m.commitEdit(ev.Action.Edit)
-			return nil
+		case permission.ActionSkill:
+			m.skillReads[ev.CallID] = ev.Action.Skill
+		default:
+			m.commitCommand(ev.Action.Command)
 		}
-		m.commitCommand(ev.Action.Command)
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed {
 			m.commitDenied(ev.Decision)
@@ -41,6 +44,11 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		if change, ok := m.edits[ev.CallID]; ok {
 			delete(m.edits, ev.CallID)
 			m.commitEditResult(ev.Outcome, change)
+			return nil
+		}
+		if read, ok := m.skillReads[ev.CallID]; ok {
+			delete(m.skillReads, ev.CallID)
+			m.commitSkillRead(ev.Outcome, read)
 			return nil
 		}
 		m.commitResult(ev.Outcome)

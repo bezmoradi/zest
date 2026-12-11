@@ -49,8 +49,11 @@ func (s *Sink) Emit(ev domain.Event) error {
 }
 
 func (s *Sink) requested(a permission.Action) string {
-	if a.Kind == permission.ActionEdit {
+	switch a.Kind {
+	case permission.ActionEdit:
 		return "✎ " + s.exact(a.Edit.Path)
+	case permission.ActionSkill:
+		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
 	}
 	return "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 }

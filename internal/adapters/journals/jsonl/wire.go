@@ -115,6 +115,8 @@ type wireAction struct {
 	Create   bool    `json:"create,omitzero"`
 	OldText  *string `json:"old_text,omitzero"`
 	NewText  *string `json:"new_text,omitzero"`
+	Skill    string  `json:"skill,omitzero"`
+	File     string  `json:"file,omitzero"`
 }
 
 type wireResult struct {

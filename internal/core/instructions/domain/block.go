@@ -65,12 +65,11 @@ func Block(files []File) string {
 	return b.String()
 }
 
-func StripBlock(message string) string {
-	if !strings.HasPrefix(message, blockOpen) {
-		return message
+func StripBlocks(message string) string {
+	if strings.HasPrefix(message, blockOpen) {
+		if _, rest, ok := strings.CutLast(message, "\n"+blockClose+"\n\n"); ok {
+			message = rest
+		}
 	}
-	if _, rest, ok := strings.CutLast(message, "\n"+blockClose+"\n\n"); ok {
-		return rest
-	}
-	return message
+	return stripSkillsBlock(message)
 }

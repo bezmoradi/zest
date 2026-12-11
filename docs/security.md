@@ -7,16 +7,18 @@ Zest prints this on its first run:
 What that means in practice:
 
 - **Zest asks before each command and each edit**, except a command on your allowlist, an edit inside the project while accepted edits are on, and every call under `--yes`. The allowlist and `--yes` skip your review, like accepted edits do for edits. Under `--isolate`, `bash` commands run in a container without asking; edits still ask.
+- **Loading a skill doesn't ask.** The `skill` tool only reads files inside the folder of a skill you or the project installed, refusing `..`, absolute paths and links that lead out of it, and sends them to the model; it runs nothing. A skill's scripts run through `bash`, which asks. See [Skills](reference/skills.md).
 - **`--yes` runs everything the model asks for, as you.** Never run `zest --yes` on input you don't control, such as issue or pull request text in CI: it is the same as running that text as a script, with your key readable.
 - **There is no undo.** Zest can't take back an approved command or edit, and under `--isolate` a command can still change or delete any file in the project. Commit or stash before you start.
 - **Stopping a command doesn't reach everything.** On timeout or Ctrl+C, Zest stops the command's process group, but on your machine a process that leaves the group, for example by calling `setsid()` as daemons do, keeps running.
 - **Protected paths always ask**, even with accepted edits on: `.git`, `.github/workflows/`, `Makefile`, `package.json`, Zest's own folders and [a few more](guides/getting-started.md#accepted-edits).
-- **Project content is untrusted.** Files, `AGENTS.md` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. Zest never reads a `.env` file or any Zest config from the project.
+- **Project content is untrusted.** Files, `AGENTS.md`, the skills in the project's `.agents/skills/` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. A project skill never replaces one of yours with the same name, and one that is a link leading outside the project is skipped. Zest never reads a `.env` file or any Zest config from the project.
 - **The API key.** Zest keeps the key out of the environment of every command it runs. The key file is plain text, though: any program running as you can read it, including a command you approve.
 
 An approved command doing harm is how Zest works. These are security bugs:
 
 - a command or edit that runs without your approval, outside the allowlist, accepted edits, `--isolate` and `--yes`;
+- the `skill` tool reading a file outside the folder of an installed skill;
 - an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
 - terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
 - the API key appearing in a command's environment, a log, a session journal, the output or an error;

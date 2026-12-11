@@ -99,3 +99,5 @@ specifications:
     path: specs/effort.yaml
   - id: help
     path: specs/help.yaml
+  - id: skills
+    path: specs/skills.yaml

@@ -15,10 +15,11 @@ import (
 const (
 	switchAgentsMD = "agents-md"
 	switchEdit     = "edit"
+	switchSkills   = "skills"
 )
 
 func modelMechanisms() []string {
-	return []string{switchAgentsMD, switchEdit}
+	return []string{switchAgentsMD, switchEdit, switchSkills}
 }
 
 type evalOff struct {
