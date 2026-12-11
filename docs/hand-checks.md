@@ -299,7 +299,7 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 
 The main Proctor suite has no Docker, so how command tools and hooks run under `--isolate` is checked by hand.
 
-### HC-60: Command tools and hooks under `--isolate` (REQ-193, REQ-194)
+### HC-60: Command tools and hooks under `--isolate`
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "uname -s; id -u", "show"]` without inputs, a `turn_end` hook `["sh", "-c", "cat > turn-end.json; exit 1"]` and a `before_tool` hook `["sh", "-c", "cat > before-tool.json"]`, then run `zest --isolate --print "call the show tool, then stop"`. Then replace both hooks with `["/nope"]` and run it again.
 - Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends Claude back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending Claude back.
@@ -345,7 +345,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 `proctor/specs/markdown.yaml` checks the layout in tmux and the escape codes Zest writes. How a real terminal shows italics, bold and the code colors needs a look by hand.
 
-### HC-64: Markdown and code colors in real terminals (REQ-177, REQ-204)
+### HC-64: Markdown and code colors in real terminals
 
 - Steps: in iTerm2, Terminal.app and one Linux terminal, each with a light and a dark background, start `zest` against the simulator and have it answer with a heading, **bold**, *italic*, inline code, a nested list, a block quote, a link, a horizontal rule and fenced code blocks in Go, Python and shell. Repeat once with `NO_COLOR=1` and once with a theme file.
 - Expected: the markup characters are gone, italics show as italics (or, where a terminal has no italics, as plain text that still reads), the code colors are readable on both backgrounds and change with the theme, and with `NO_COLOR=1` nothing is colored while inline code keeps its backticks.
@@ -388,7 +388,7 @@ The specs answer with hand-written event streams, so only the real API shows tha
 
 The main Proctor suite has no Docker, so the variables Zest adds to an isolated command's environment are checked by hand. The Docker suite's `ae-iso-01-bash-call` covers a `bash` call when it runs.
 
-### HC-72: `AGENT` and `ZEST` under `--isolate` (REQ-210)
+### HC-72: `AGENT` and `ZEST` under `--isolate`
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > tool-env.txt", "show"]` without inputs and a `turn_end` hook `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > hook-env.txt"]`, then run `AGENT=other ZEST=other zest --isolate --print "with bash, write the values of AGENT and ZEST to bash-env.txt, then call the show tool, then stop"`.
 - Expected: `bash-env.txt` shows `zest` and `1`, and `tool-env.txt` and `hook-env.txt` each hold `AGENT=[zest] ZEST=[1]`.
