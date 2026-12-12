@@ -26,14 +26,12 @@ func takeFirstRunNotice(paths configs.Paths) (string, bool) {
 }
 
 func firstTime(paths configs.Paths, stampName string) (first, recorded bool) {
-	stamp := filepath.Join(paths.State, stampName)
-	if _, err := os.Stat(stamp); !errors.Is(err, os.ErrNotExist) {
+	f, err := os.OpenFile(filepath.Join(paths.State, stampName), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
 		return false, false
 	}
-	f, err := os.OpenFile(stamp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return true, false
 	}
-	_ = f.Close()
-	return true, true
+	return true, f.Close() == nil
 }
