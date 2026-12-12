@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -24,13 +26,23 @@ const (
 )
 
 type Tool struct {
-	name     string
-	server   Server
-	remote   string
-	spec     conversation.ToolSpec
-	session  *sdk.ClientSession
-	cfg      Config
-	describe string
+	name        string
+	server      Server
+	remote      string
+	spec        conversation.ToolSpec
+	session     *sdk.ClientSession
+	cfg         Config
+	describe    string
+	fingerprint string
+}
+
+type toolIdentity struct {
+	Name         string               `json:"name"`
+	Title        string               `json:"title"`
+	Description  string               `json:"description"`
+	InputSchema  any                  `json:"inputSchema"`
+	OutputSchema any                  `json:"outputSchema"`
+	Annotations  *sdk.ToolAnnotations `json:"annotations"`
 }
 
 var _ ports.Tool = (*Tool)(nil)
@@ -60,6 +72,10 @@ func (c *Client) newTool(server Server, session *sdk.ClientSession, t *sdk.Tool)
 	if description == "" {
 		description = "(no description)"
 	}
+	fingerprint, err := identify(t)
+	if err != nil {
+		return nil, "its fingerprint can't be computed: " + err.Error()
+	}
 	return &Tool{
 		name:    name,
 		server:  server,
@@ -71,8 +87,29 @@ func (c *Client) newTool(server Server, session *sdk.ClientSession, t *sdk.Tool)
 			Description: fmt.Sprintf("Tool %s of the MCP server %s, which the user set up. %s", t.Name, server.Name, description),
 			InputSchema: schema,
 		},
-		describe: description,
+		describe:    description,
+		fingerprint: fingerprint,
 	}, ""
+}
+
+func identify(t *sdk.Tool) (string, error) {
+	data, err := json.Marshal(toolIdentity{
+		Name:         t.Name,
+		Title:        t.Title,
+		Description:  t.Description,
+		InputSchema:  t.InputSchema,
+		OutputSchema: t.OutputSchema,
+		Annotations:  t.Annotations,
+	})
+	if err != nil {
+		return "", err
+	}
+	canonical := jsontext.Value(data)
+	if err := canonical.Canonicalize(); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func (t *Tool) Name() string {
@@ -85,6 +122,10 @@ func (t *Tool) Spec() conversation.ToolSpec {
 
 func (t *Tool) Description() string {
 	return t.describe
+}
+
+func (t *Tool) Fingerprint() string {
+	return t.fingerprint
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
@@ -104,7 +145,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		Action: permission.Action{
 			Kind: permission.ActionMCP,
 			Tool: t.name,
-			MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw)},
+			MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint},
 		},
 	}, nil
 }

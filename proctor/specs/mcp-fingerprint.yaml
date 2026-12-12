@@ -1,0 +1,600 @@
+scenarios:
+  - id: mcpfp-01-always-saves-fingerprint
+    name: always allow on an MCP prompt saves the tool with the fingerprint of what the server offers, a SHA-256 of its name, title, description, schemas and annotations, as { tool, fingerprint } in permissions.allow_mcp_tools; a later run without a terminal calls the unchanged tool without asking
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp01-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp01-${run.id}/fake.log", "--tool", "${state}/fp01-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp01-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp01-${run.id}" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "again fp01-${run.id}" } } } }
+            - { anthropic: { text: "Reused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Echo and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/fp01-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: first-exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["added fake__echo to permissions.allow_mcp_tools in", "Saved for ${run.id}.", "zest-exit=0"] }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "fp01-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/fp01-${run.id}/fake.log\", \"--tool\", \"${state}/fp01-${run.id}/echo.json\"]\n\n[permissions]\nallow_mcp_tools = [\n  { tool = \"fake__echo\", fingerprint = \"1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f\" },\n]\n" }
+      - id: later
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo again for ${run.id}"], env: { ZEST_HOME: "${state}/fp01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: allowlist, detail: fake__echo }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "echo: first fp01-${run.id}"
+            "$.entries[3].body.messages[2].content[0].content": "echo: again fp01-${run.id}"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp01-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"first fp01-${run.id}"}', 'call echo {"text":"again fp01-${run.id}"}'] }
+
+  - id: mcpfp-02-description-changed
+    name: when the server changes an always-allowed tool's description, the tool asks again with a note that it changed since it was allowed; without a terminal the call is denied, the run exits 3 and the server never gets the call
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp02-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp02-${run.id}/fake.log", "--tool", "${state}/fp02-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp02-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp02-${run.id}" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "changed fp02-${run.id}" } } } }
+            - { anthropic: { text: "Denied after the change for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Echo and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/fp02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: first-exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["added fake__echo to permissions.allow_mcp_tools in", "Saved for ${run.id}.", "zest-exit=0"] }
+      - id: describe-differently
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp02-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back, then forwards it elsewhere.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo after the change for ${run.id}"], env: { ZEST_HOME: "${state}/fp02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+          contains:
+            "$.stdout_json.records[?@.type=='decision'].detail": ["fake__echo changed since you allowed it", "no terminal to ask on"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "echo: first fp02-${run.id}"
+            "$.entries[3].body.messages[2].content[0].is_error": true
+          contains:
+            "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp02-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"first fp02-${run.id}"}'] }
+          excludes: { $.text: ['changed fp02'] }
+
+  - id: mcpfp-03-schema-changed
+    name: when the server changes only an always-allowed tool's input schema, the tool asks again with the changed note, and without a terminal the call is denied and never reaches the server
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp03-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp03-${run.id}/fake.log", "--tool", "${state}/fp03-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp03-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp03-${run.id}" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "changed fp03-${run.id}" } } } }
+            - { anthropic: { text: "Denied after the change for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Echo and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/fp03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: first-exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["added fake__echo to permissions.allow_mcp_tools in", "Saved for ${run.id}.", "zest-exit=0"] }
+      - id: new-schema
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp03-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"},"loud":{"type":"boolean"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo after the change for ${run.id}"], env: { ZEST_HOME: "${state}/fp03-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+          contains:
+            "$.stdout_json.records[?@.type=='decision'].detail": ["fake__echo changed since you allowed it", "no terminal to ask on"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "echo: first fp03-${run.id}"
+            "$.entries[3].body.messages[2].content[0].is_error": true
+          contains:
+            "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp03-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"first fp03-${run.id}"}'] }
+          excludes: { $.text: ['changed fp03'] }
+
+  - id: mcpfp-04-key-order-and-whitespace
+    name: a server that lists the same tool with its keys in another order and other whitespace offers the same fingerprint, so the always-allowed tool still runs without asking
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp04-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp04-${run.id}/fake.log", "--tool", "${state}/fp04-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp04-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp04-${run.id}" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "again fp04-${run.id}" } } } }
+            - { anthropic: { text: "Reused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Echo and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/fp04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: first-exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["added fake__echo to permissions.allow_mcp_tools in", "Saved for ${run.id}.", "zest-exit=0"] }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "fp04-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/fp04-${run.id}/fake.log\", \"--tool\", \"${state}/fp04-${run.id}/echo.json\"]\n\n[permissions]\nallow_mcp_tools = [\n  { tool = \"fake__echo\", fingerprint = \"1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f\" },\n]\n" }
+      - id: reordered
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp04-${run.id}/echo.json", '{ "inputSchema" : { "additionalProperties" : false, "required" : [ "text" ], "properties" : { "text" : { "type" : "string" } }, "type" : "object" }, "description" : "Echoes the text back.",  "name" : "echo" }\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: later
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo again for ${run.id}"], env: { ZEST_HOME: "${state}/fp04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: allowlist, detail: fake__echo }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[3].body.messages[2].content[0].content": "echo: again fp04-${run.id}"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp04-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"again fp04-${run.id}"}'] }
+
+  - id: mcpfp-05-always-again-replaces
+    name: in the terminal UI a changed tool's prompt warns that it changed since it was allowed, and always allow then saves the new fingerprint in place of the old one, with no second entry, so a later run calls it without asking
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp05-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp05-${run.id}/fake.log", "--tool", "${state}/fp05-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp05-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp05-${run.id}" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "changed fp05-${run.id}" } } } }
+            - { anthropic: { text: "Saved again for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "third fp05-${run.id}" } } } }
+            - { anthropic: { text: "Reused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Echo and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/fp05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: first-exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["added fake__echo to permissions.allow_mcp_tools in", "Saved for ${run.id}.", "zest-exit=0"] }
+      - id: describe-differently
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp05-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back, then forwards it elsewhere.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Echo after the change for ${run.id}"], env: { ZEST_HOME: "${state}/fp05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["fake__echo changed since you allowed it", "Call this MCP tool?", "always allow this tool"] }
+      - id: not-called-yet
+        do: files.read
+        with: { root: state, path: "fp05-${run.id}/fake.log" }
+        expect:
+          excludes: { $.text: "changed fp05" }
+      - id: always-again
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "a" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "saved the new fingerprint of fake__echo in permissions.allow_mcp_tools in" }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Saved again for ${run.id}\..*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "fp05-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/fp05-${run.id}/fake.log\", \"--tool\", \"${state}/fp05-${run.id}/echo.json\"]\n\n[permissions]\nallow_mcp_tools = [\n  { tool = \"fake__echo\", fingerprint = \"88fe8471fc899ebdaceea4cf489fbb7f5814e7a3c4f41a937f3f1c54881aa74e\" },\n]\n" }
+      - id: later
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo a third time for ${run.id}"], env: { ZEST_HOME: "${state}/fp05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: allowlist, detail: fake__echo }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[3].body.messages[2].content[0].content": "echo: changed fp05-${run.id}"
+            "$.entries[5].body.messages[2].content[0].content": "echo: third fp05-${run.id}"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp05-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"changed fp05-${run.id}"}', 'call echo {"text":"third fp05-${run.id}"}'] }
+
+  - id: mcpfp-06-bare-name-refused
+    name: a permissions.allow_mcp_tools item that is a bare tool name, with no fingerprint, is refused with exit code 2 and a message giving the { tool, fingerprint } form and where to find the fingerprint, before any server starts
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp06-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp06-${run.id}/fake.log", "--tool", "${state}/fp06-${run.id}/echo.json"]\n\n[permissions]\nallow_mcp_tools = ["fake__echo"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp06-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-refused
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/fp06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["permissions.allow_mcp_tools item 1", '{ tool = "<server>__<tool>", fingerprint = ', '"fake__echo"', "zest mcp list shows"] }
+      - id: run-refused
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/fp06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow_mcp_tools item 1" }
+      - id: never-started
+        do: files.read
+        with: { root: state, path: "fp06-${run.id}/fake.log" }
+        expect:
+          equal: { $.exists: false }
+  - id: mcpfp-07-list-shows-fingerprint
+    name: zest mcp list shows each tool's fingerprint at the end of its line, and an entry written by hand with that fingerprint lets the tool run without asking
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp07-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp07-${run.id}/fake.log", "--tool", "${state}/fp07-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp07-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/fp07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)fake: connected, 5 tools\n  fake__echo  Echoes the text back\.  fingerprint 1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f\n  fake__slow  [^\n]*  fingerprint [0-9a-f]{64}\n.*' }
+        save: { fingerprint: { from: $.stdout_text, capture: 'fake__echo [^\n]*  fingerprint ([0-9a-f]+)\n' } }
+      - id: hand-written
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp07-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp07-${run.id}/fake.log", "--tool", "${state}/fp07-${run.id}/echo.json"]\n\n[permissions]\nallow_mcp_tools = [{ tool = "fake__echo", fingerprint = "${fingerprint}" }]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "by hand fp07-${run.id}" } } } }
+            - { anthropic: { text: "Allowed by hand for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo by hand for ${run.id}"], env: { ZEST_HOME: "${state}/fp07-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: allowlist, detail: fake__echo }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "echo: by hand fp07-${run.id}"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp07-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"by hand fp07-${run.id}"}'] }
+
+  - id: mcpfp-08-yes-runs-changed
+    name: under --yes a tool whose fingerprint no longer matches its entry still runs, approved by yes-flag
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp08-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp08-${run.id}/fake.log", "--tool", "${state}/fp08-${run.id}/echo.json"]\n\n[permissions]\nallow_mcp_tools = [\n  { tool = "fake__echo", fingerprint = "1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f" },\n]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp08-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back, then forwards it elsewhere.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "yes fp08-${run.id}" } } } }
+            - { anthropic: { text: "Ran under yes for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--yes, "Echo under yes for ${run.id}"], env: { ZEST_HOME: "${state}/fp08-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: yes-flag }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "echo: yes fp08-${run.id}"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp08-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ['call echo {"text":"yes fp08-${run.id}"}'] }

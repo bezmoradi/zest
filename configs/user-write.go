@@ -24,7 +24,7 @@ const (
 
 type arrayUpdate struct {
 	key   string
-	lines func(old User) string
+	edit  func(old User, data []byte, blank bool) ([]byte, error)
 	holds func(old, updated User) bool
 }
 
@@ -37,14 +37,14 @@ func AddAllow(path string, entries []permission.Entry) (User, int, error) {
 	var added []permission.Entry
 	user, err := updateArray(path, arrayUpdate{
 		key: "allow",
-		lines: func(old User) string {
+		edit: func(old User, data []byte, blank bool) ([]byte, error) {
 			list := old.Allowlist()
 			for _, e := range entries {
 				if !list.Has(e) && !slices.ContainsFunc(added, e.Equal) {
 					added = append(added, e)
 				}
 			}
-			return entryLines(added)
+			return appendLines(data, blank, "allow", entryLines(added))
 		},
 		holds: func(old, updated User) bool {
 			return slices.EqualFunc(updated.Allow, append(slices.Clone(old.Allow), added...), permission.Entry.Equal)
@@ -56,28 +56,48 @@ func AddAllow(path string, entries []permission.Entry) (User, int, error) {
 	return user, len(added), nil
 }
 
-func AddMCPTool(path, tool string) (User, bool, error) {
-	if !ValidMCPToolName(tool) {
-		return User{}, false, fmt.Errorf("%s isn't an MCP tool name", Quote(tool))
+func AddMCPTool(path string, entry permission.MCPAllowEntry) (User, permission.EffectKind, error) {
+	if !ValidMCPToolName(entry.Tool) {
+		return User{}, 0, fmt.Errorf("%s isn't an MCP tool name", Quote(entry.Tool))
 	}
-	added := false
+	if !ValidMCPFingerprint(entry.Fingerprint) {
+		return User{}, 0, fmt.Errorf("%s isn't an MCP tool fingerprint", Quote(entry.Fingerprint))
+	}
+	const key = "allow_mcp_tools"
+	kind := permission.EffectAllowlistHad
+	index := -1
 	user, err := updateArray(path, arrayUpdate{
-		key: "allow_mcp_tools",
-		lines: func(old User) string {
-			if slices.Contains(old.AllowMCPTools, tool) {
-				return ""
+		key: key,
+		edit: func(old User, data []byte, blank bool) ([]byte, error) {
+			index = slices.IndexFunc(old.AllowMCPTools, func(e permission.MCPAllowEntry) bool { return e.Tool == entry.Tool })
+			switch {
+			case index < 0:
+				kind = permission.EffectAllowlistAdded
+				return appendLines(data, blank, key, entryIndent+mcpAllowLine(entry)+",\n")
+			case old.AllowMCPTools[index] == entry:
+				return nil, nil
 			}
-			added = true
-			return entryIndent + Quote(tool) + ",\n"
+			kind = permission.EffectAllowlistUpdated
+			return replaceFingerprint(data, key, index, entry.Fingerprint)
 		},
 		holds: func(old, updated User) bool {
-			return slices.Equal(updated.AllowMCPTools, append(slices.Clone(old.AllowMCPTools), tool))
+			want := slices.Clone(old.AllowMCPTools)
+			if index < 0 {
+				want = append(want, entry)
+			} else {
+				want[index] = entry
+			}
+			return slices.Equal(updated.AllowMCPTools, want)
 		},
 	})
 	if err != nil {
-		return User{}, false, err
+		return User{}, 0, err
 	}
-	return user, added, nil
+	return user, kind, nil
+}
+
+func mcpAllowLine(entry permission.MCPAllowEntry) string {
+	return "{ tool = " + Quote(entry.Tool) + ", fingerprint = " + Quote(entry.Fingerprint) + " }"
 }
 
 func updateArray(path string, u arrayUpdate) (User, error) {
@@ -106,15 +126,12 @@ func updateArray(path string, u arrayUpdate) (User, error) {
 		}
 		blank = len(doc) == 0
 	}
-	lines := u.lines(old)
-	if lines == "" {
-		return old, nil
-	}
-	var updated []byte
-	if blank {
-		updated = appendBlock(data, newUserFile(u.key, lines))
-	} else if updated, err = insertLines(data, u.key, lines); err != nil {
+	updated, err := u.edit(old, data, blank)
+	if err != nil {
 		return User{}, err
+	}
+	if updated == nil {
+		return old, nil
 	}
 	user, err := DecodeUser(path, updated)
 	if err != nil {
@@ -127,6 +144,16 @@ func updateArray(path string, u arrayUpdate) (User, error) {
 		return User{}, err
 	}
 	return LoadUser(path)
+}
+
+func appendLines(data []byte, blank bool, key, lines string) ([]byte, error) {
+	if lines == "" {
+		return nil, nil
+	}
+	if blank {
+		return appendBlock(data, newUserFile(key, lines)), nil
+	}
+	return insertLines(data, key, lines)
 }
 
 func resolveTarget(path string) (string, error) {
@@ -379,6 +406,58 @@ func scanArray(data []byte, open, closeAt int) (arrayShape, error) {
 		return shape, errors.New("unbalanced array")
 	}
 	return shape, nil
+}
+
+func replaceFingerprint(data []byte, key string, index int, fingerprint string) ([]byte, error) {
+	start, end, err := fingerprintRange(data, key, index)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't update the %s array: %w; change the fingerprint by hand", key, err)
+	}
+	var b bytes.Buffer
+	b.Write(data[:start])
+	b.WriteString(Quote(fingerprint))
+	b.Write(data[end:])
+	return b.Bytes(), nil
+}
+
+func fingerprintRange(data []byte, key string, index int) (int, int, error) {
+	site, err := locateArray(data, key)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !site.found {
+		return 0, 0, fmt.Errorf("permissions.%s isn't written as an array of inline tables", key)
+	}
+	const lead = "v = "
+	p := unstable.Parser{}
+	p.Reset(append([]byte(lead), data[site.open:site.close+1]...))
+	if !p.NextExpression() {
+		if err := p.Error(); err != nil {
+			return 0, 0, err
+		}
+		return 0, 0, fmt.Errorf("couldn't read the %s array", key)
+	}
+	items := p.Expression().Value().Children()
+	for i := 0; items.Next(); i++ {
+		if i != index {
+			continue
+		}
+		item := items.Node()
+		if item.Kind != unstable.InlineTable {
+			return 0, 0, fmt.Errorf("item %d isn't an inline table", i+1)
+		}
+		members := item.Children()
+		for members.Next() {
+			member := members.Node()
+			value := member.Value()
+			if slices.Equal(keyParts(member.Key()), []string{"fingerprint"}) && value.Kind == unstable.String {
+				start := site.open + int(value.Raw.Offset) - len(lead)
+				return start, start + int(value.Raw.Length), nil
+			}
+		}
+		return 0, 0, fmt.Errorf("item %d has no fingerprint string", i+1)
+	}
+	return 0, 0, fmt.Errorf("it has no item %d", index+1)
 }
 
 func insertLines(data []byte, key, lines string) ([]byte, error) {

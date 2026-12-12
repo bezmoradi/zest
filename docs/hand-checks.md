@@ -368,7 +368,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 ### HC-69: A real stdio MCP server
 
 - Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask Claude to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
-- Expected: `zest mcp list` shows `files: connected` and its tools as `files__<tool>` (a first `npx` download may need `start_timeout_seconds` raised); each call shows `Call this MCP tool?` with the server, the tool and the arguments; `a` adds `files__<tool>` to `permissions.allow_mcp_tools`; after quitting, `ps` shows no `server-filesystem` process left.
+- Expected: `zest mcp list` shows `files: connected` and its tools as `files__<tool>` (a first `npx` download may need `start_timeout_seconds` raised); each call shows `Call this MCP tool?` with the server, the tool and the arguments; `a` adds `{ tool = "files__<tool>", fingerprint = "<64 hex digits>" }` to `permissions.allow_mcp_tools`; after quitting, `ps` shows no `server-filesystem` process left.
 
 ### HC-70: A real remote server with sign-in
 
@@ -429,6 +429,13 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --yes "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
 - Expected: stderr shows `reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
+
+### HC-110: Fingerprints of a real server's tools
+
+`proctor/specs/mcp-fingerprint.yaml` covers fingerprints against the fake server, whose tool list a file sets. A real server builds its list itself, so only a real one shows whether its fingerprints hold still from one start to the next.
+
+- Steps: with the `files` server of HC-69, run `zest mcp list` three times, then in a session answer `a` at a `files` tool's prompt, quit, start a new session and ask for the same tool again. Then pin an older release of the server in `args` (`@modelcontextprotocol/server-filesystem@<version>`), run `zest mcp list`, and if the saved tool's fingerprint differs there, ask for that tool once more (otherwise try another release).
+- Expected: the three lists show the same fingerprint for each tool, equal to the one `a` saved in `permissions.allow_mcp_tools`; the new session calls the tool without asking; with the older release, the call asks with `files__<tool> changed since you allowed it`, and `a` there replaces the saved fingerprint, leaving one item for the tool.
 
 ## Results
 

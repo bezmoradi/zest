@@ -57,19 +57,30 @@ Every MCP call asks first, outside `--isolate`. The prompt shows the server, the
 | Answer | Effect |
 |---|---|
 | `y` | Call it once. |
-| `a` | Always allow this tool: Zest adds `<server>__<tool>` to `permissions.allow_mcp_tools` in your config file and calls it. Later calls of that tool, in this session and later ones, run without asking. Other tools of the server still ask. |
+| `a` | Always allow this tool: Zest saves `<server>__<tool>` with the tool's [fingerprint](#fingerprints) in `permissions.allow_mcp_tools` in your config file and calls it. Later calls of that tool, in this session and later ones, run without asking while the server offers the tool unchanged. Other tools of the server still ask. |
 | `n` | Don't call it; Claude gets *not run (denied)*. |
 
-`--yes` approves MCP calls as it approves commands. With no terminal and no `--yes`, a call that isn't always allowed is denied as `no-approval-channel`. MCP calls are never part of an *allow these N* answer: each asks on its own. The rule lives in Zest's core approval policy, so every front end follows it.
+`--yes` approves MCP calls as it approves commands, changed tools included. With no terminal and no `--yes`, a call that isn't always allowed is denied as `no-approval-channel`. MCP calls are never part of an *allow these N* answer: each asks on its own. The rule lives in Zest's core approval policy, so every front end follows it.
 
-Always-allowed tools are a list in your config file:
+Always-allowed tools are a list in your config file, each a tool name as Claude sees it with its fingerprint:
 
 ```toml
 [permissions]
-allow_mcp_tools = ["github__search_issues", "files__read_file"]
+allow_mcp_tools = [
+  { tool = "github__search_issues", fingerprint = "1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f" },
+  { tool = "files__read_file", fingerprint = "88fe8471fc899ebdaceea4cf489fbb7f5814e7a3c4f41a937f3f1c54881aa74e" },
+]
 ```
 
-Each item is a tool name as Claude sees it. Delete one to make the tool ask again; `/reload` picks up the change.
+An item that is a bare name, such as `"github__search_issues"`, is refused when the config loads, as is a tool named twice. Delete an item to make the tool ask again; `/reload` picks up the change. Zest writes items in this inline form; when they are written as `[[permissions.allow_mcp_tools]]` tables instead, `a` can't save and calls the tool once, with a warning.
+
+### Fingerprints
+
+A server can change a tool after you allowed it: a new description tells Claude something else, and a new schema takes other arguments. So *always allow* holds only for the tool as it was when you allowed it. Its fingerprint is the SHA-256, in 64 lowercase hex digits, of a canonical JSON encoding ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) of the tool's name on its server, title, description, input schema, output schema and annotations, as the server lists them when it starts. Key order and whitespace in the server's reply don't change it; any change in those six does. The server's name doesn't take part, since the item's `<server>__<tool>` already names it.
+
+When the fingerprint of an always-allowed tool differs from the one saved, the call asks again, with a note before the prompt: *`<server>__<tool>` changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, so it asks again*. Zest keeps only the fingerprint, not the old description or schema, so the note can't say which of them changed; `zest mcp list` shows the tool's description now. `a` saves the new fingerprint in place of the old one, `y` calls it once and leaves the old one, and without a terminal the call is denied, with the note in the decision's detail.
+
+`zest mcp list` shows each tool's fingerprint, so you can write an item by hand.
 
 ## Results
 
@@ -91,7 +102,7 @@ Any program running as you can read the token file, as it can the key file.
 
 ## `zest mcp list`
 
-Starts each server, as a session would, and prints whether it connected, its tools under the names Claude sees, the tools it left out and, for a server that is off, why. It exits 1 when a server is off, and 0 otherwise. In the interactive session, the notices at its start say the same for each server.
+Starts each server, as a session would, and prints whether it connected, its tools under the names Claude sees, each with its first description line and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. It exits 1 when a server is off, and 0 otherwise. In the interactive session, the notices at its start say the same for each server.
 
 ## The journal and JSON Lines
 

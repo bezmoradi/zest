@@ -100,7 +100,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		fmt.Fprintf(&b, "%s: connected, %s\n", name, plural(len(state.Tools), "tool", "tools"))
 		for _, tool := range state.Tools {
 			line, _, _ := strings.Cut(tool.Description(), "\n")
-			fmt.Fprintf(&b, "  %s  %s\n", tool.Name(), fit(sanitizer.Sanitize(line), descriptionWidth))
+			fmt.Fprintf(&b, "  %s  %s  fingerprint %s\n", tool.Name(), fit(sanitizer.Sanitize(line), descriptionWidth), tool.Fingerprint())
 		}
 		for _, skipped := range state.Skipped {
 			fmt.Fprintf(&b, "  %s\n", sanitizer.Sanitize(skipped))

@@ -15,7 +15,7 @@ type userConfig struct {
 	path     string
 	mu       sync.Mutex
 	list     permission.Allowlist
-	mcpTools []string
+	mcpTools []permission.MCPAllowEntry
 }
 
 var (
@@ -27,21 +27,21 @@ func newUserConfig(cfg configs.Config) *userConfig {
 	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
 }
 
-func (u *userConfig) MCPTools() []string {
+func (u *userConfig) MCPTools() []permission.MCPAllowEntry {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return slices.Clone(u.mcpTools)
 }
 
-func (u *userConfig) AllowMCPTool(tool string) (bool, error) {
+func (u *userConfig) AllowMCPTool(entry permission.MCPAllowEntry) (permission.EffectKind, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	user, added, err := configs.AddMCPTool(u.path, tool)
+	user, kind, err := configs.AddMCPTool(u.path, entry)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
-	return added, nil
+	return kind, nil
 }
 
 func (u *userConfig) Current() permission.Allowlist {

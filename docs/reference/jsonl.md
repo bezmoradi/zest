@@ -205,7 +205,7 @@ These are the values version 1 writes. Expect new ones.
 | Value | Meaning |
 |---|---|
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
-| `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools`; `detail` names the entry or the tool |
+| `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers; `detail` names the entry or the tool |
 | `accept-edits` | accepted edits were on and the edit was inside the project; `detail` is `--accept-edits` when the flag turned them on for this invocation, or `accept edits is on` for the session's mode |
 | `yes-flag` | the run was started with `--yes` |
 | `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |

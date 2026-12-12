@@ -57,7 +57,7 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 
 | Command | What it does |
 |---|---|
-| `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names Claude sees and the tools left out, or why it is off. Exits 1 when a server is off. |
+| `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names Claude sees with each one's fingerprint, and the tools left out, or why it is off. Exits 1 when a server is off. |
 | `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` in the server's table it asks for the client secret first, or reads it from stdin. |
 | `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
 
@@ -172,7 +172,7 @@ Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its bac
 |---|---|
 | Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
 | Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
-| Call this MCP tool? | `y` or Enter call it, `a` always allow this tool (adds it to `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
+| Call this MCP tool? | `y` or Enter call it, `a` always allow this tool (saves it with its fingerprint in `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
 | Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
 | Read this file? | `y` or Enter read it, `n` or Esc don't read, Ctrl+C stop the run ([The read tool](read.md)) |
 | Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
@@ -188,7 +188,7 @@ The prompt shows a command exactly as it will run. A line too long for the windo
 With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no. It offers the same extra choices as the UI, for the same calls:
 
 - `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Enter goes back to the first question.
-- `[a]lways allow this tool`, as `Allow? [y]es once / [a]lways allow this tool / [n]o`, for an [MCP](mcp.md) call. `a` adds the tool to `permissions.allow_mcp_tools` and calls it.
+- `[a]lways allow this tool`, as `Allow? [y]es once / [a]lways allow this tool / [n]o`, for an [MCP](mcp.md) call. `a` saves the tool with its fingerprint in `permissions.allow_mcp_tools` and calls it.
 - `accept [e]dits in the project`, as `Allow? [y]es once / accept [e]dits in the project / [n]o`, for an edit inside the project. `e` applies the edit and turns accepted edits on for the session, as `/accept-edits on` does.
 - `b`, when other calls in the reply also ask, which a line above the question names (`answer b to see all N and allow or deny them together`). `b` lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N / [o]ne at a time`, where Enter alone means no to all, and `o` goes back to the first call's own question.
 

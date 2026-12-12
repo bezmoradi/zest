@@ -181,7 +181,7 @@ func (r *reloader) saveModel(id string) (string, error) {
 	return change.Path, nil
 }
 
-func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []string) ([]string, error) {
+func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {
 	old, oldTools := r.allowlist.Current(), r.allowlist.MCPTools()
 	var changed []string
 	if !reflect.DeepEqual(old, list) {
@@ -245,7 +245,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	return next, out
 }
 
-func (u *userConfig) replace(list permission.Allowlist, tools []string) {
+func (u *userConfig) replace(list permission.Allowlist, tools []permission.MCPAllowEntry) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.list = list

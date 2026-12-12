@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 type Setting struct {
@@ -34,7 +36,7 @@ func (c Config) Settings() []Setting {
 		retentionSetting(c),
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
 		{Key: "permissions.allow", Value: allowValue(c)},
-		{Key: "permissions.allow_mcp_tools", Value: quotedArray(c.User.AllowMCPTools)},
+		{Key: "permissions.allow_mcp_tools", Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
 		{Key: "ui.theme", Value: Quote(c.Theme)},

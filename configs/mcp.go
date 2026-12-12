@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -27,9 +29,12 @@ const (
 )
 
 var (
-	mcpServerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
-	mcpToolName   = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}__[A-Za-z0-9_-]+$`)
+	mcpServerName  = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
+	mcpToolName    = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}__[A-Za-z0-9_-]+$`)
+	mcpFingerprint = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
+
+const mcpAllowShape = `{ tool = "<server>__<tool>", fingerprint = "<64 hex digits>" }`
 
 type MCPServer struct {
 	Name         string
@@ -52,6 +57,10 @@ func ValidMCPServerName(name string) bool {
 
 func ValidMCPToolName(name string) bool {
 	return len(name) <= MCPToolNameMaxBytes && mcpToolName.MatchString(name)
+}
+
+func ValidMCPFingerprint(fingerprint string) bool {
+	return mcpFingerprint.MatchString(fingerprint)
 }
 
 func (d *userDecoder) mcp(doc map[string]any) error {
@@ -232,22 +241,43 @@ func PrintableASCII(s string) bool {
 	return true
 }
 
-func (d *userDecoder) mcpTools(t map[string]any) ([]string, error) {
+func (d *userDecoder) mcpTools(t map[string]any) ([]permission.MCPAllowEntry, error) {
 	raw, ok := t["allow_mcp_tools"]
 	if !ok {
 		return nil, nil
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return nil, d.err("permissions.allow_mcp_tools must be an array of tool names, such as [\"github__search_issues\"]")
+		return nil, d.err("permissions.allow_mcp_tools must be an array of tables %s; zest mcp list shows each tool's fingerprint", mcpAllowShape)
 	}
-	tools := make([]string, 0, len(list))
+	entries := make([]permission.MCPAllowEntry, 0, len(list))
 	for i, item := range list {
-		name, ok := item.(string)
-		if !ok || !ValidMCPToolName(name) {
-			return nil, d.err("permissions.allow_mcp_tools item %d must be a tool name <server>%s<tool> of at most %d letters, digits, _ and -, got %s", i+1, MCPToolSeparator, MCPToolNameMaxBytes, show(item))
+		where := fmt.Sprintf("permissions.allow_mcp_tools item %d", i+1)
+		table, ok := item.(map[string]any)
+		if !ok {
+			return nil, d.err("%s must be a table %s, got %s; zest mcp list shows each tool's fingerprint", where, mcpAllowShape, show(item))
 		}
-		tools = append(tools, name)
+		if err := d.entryKeys(where, table, "tool", "fingerprint"); err != nil {
+			return nil, err
+		}
+		tool, err := d.requiredText(where, table, "tool")
+		if err != nil {
+			return nil, err
+		}
+		if !ValidMCPToolName(tool) {
+			return nil, d.err("%s: tool must be a tool name <server>%s<tool> of at most %d letters, digits, _ and -, got %s", where, MCPToolSeparator, MCPToolNameMaxBytes, Quote(tool))
+		}
+		fingerprint, err := d.requiredText(where, table, "fingerprint")
+		if err != nil {
+			return nil, err
+		}
+		if !ValidMCPFingerprint(fingerprint) {
+			return nil, d.err("%s: fingerprint must be the 64 lowercase hex digits zest mcp list shows for %s, got %s", where, tool, Quote(fingerprint))
+		}
+		if _, twice := permission.FindMCPAllow(entries, tool); twice {
+			return nil, d.err("permissions.allow_mcp_tools names %s twice", Quote(tool))
+		}
+		entries = append(entries, permission.MCPAllowEntry{Tool: tool, Fingerprint: fingerprint})
 	}
-	return tools, nil
+	return entries, nil
 }

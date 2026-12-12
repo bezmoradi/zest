@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -22,7 +23,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -48,8 +49,9 @@ type callParams struct {
 }
 
 type fake struct {
-	logPath string
-	mu      sync.Mutex
+	logPath  string
+	toolPath string
+	mu       sync.Mutex
 }
 
 func main() {
@@ -99,10 +101,11 @@ func serveStdio(args []string) int {
 	flags := flag.NewFlagSet("stdio", flag.ContinueOnError)
 	logPath := flags.String("log", "", "append what happens to this file")
 	start := flags.String("start", "ok", "ok, exit, hang or garbage")
+	toolPath := flags.String("tool", "", "read one tool's definition from this file at each tools/list, a JSON object on one line sent byte for byte, in place of the built-in tool of its name or after the built-in tools")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath}
+	f := &fake{logPath: *logPath, toolPath: *toolPath}
 	f.note("started stdio %s", *start)
 	switch *start {
 	case "exit":
@@ -180,7 +183,11 @@ func (f *fake) handle(line []byte, token string) []byte {
 		return result(msg.ID, map[string]any{})
 	case "tools/list":
 		f.note("tools/list")
-		return result(msg.ID, map[string]any{"tools": tools()})
+		list, err := f.toolList()
+		if err != nil {
+			return failure(msg.ID, -32603, err.Error())
+		}
+		return fmt.Appendf(nil, `{"jsonrpc":%q,"id":%s,"result":{"tools":[%s]}}`, jsonrpcVersion, msg.ID, bytes.Join(list, []byte(",")))
 	case "tools/call":
 		var params callParams
 		if err := json.Unmarshal(msg.Params, &params); err != nil {
@@ -194,6 +201,39 @@ func (f *fake) handle(line []byte, token string) []byte {
 		return f.call(msg.ID, params, token)
 	}
 	return failure(msg.ID, -32601, "no method "+msg.Method)
+}
+
+func (f *fake) toolList() ([][]byte, error) {
+	var list [][]byte
+	for _, t := range tools() {
+		raw, err := json.Marshal(t, json.Deterministic(true))
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, raw)
+	}
+	if f.toolPath == "" {
+		return list, nil
+	}
+	data, err := os.ReadFile(f.toolPath)
+	if err != nil {
+		return nil, err
+	}
+	data = bytes.TrimRight(data, " \t\r\n")
+	var tool struct {
+		Name string `json:"name"`
+	}
+	if bytes.ContainsAny(data, "\r\n") || json.Unmarshal(data, &tool) != nil || tool.Name == "" {
+		return nil, fmt.Errorf("%s must hold one tool, a JSON object with a name, on one line", f.toolPath)
+	}
+	f.note("offered %s from %s", tool.Name, f.toolPath)
+	for i, t := range tools() {
+		if t["name"] == tool.Name {
+			list[i] = data
+			return list, nil
+		}
+	}
+	return append(list, data), nil
 }
 
 func tools() []map[string]any {

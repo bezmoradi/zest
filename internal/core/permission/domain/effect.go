@@ -23,6 +23,7 @@ const (
 	EffectAllowlistFailed
 	EffectAcceptEditsOn
 	EffectAcceptEditsFailed
+	EffectAllowlistUpdated
 )
 
 type Effect struct {
@@ -58,10 +59,12 @@ func (e Effect) describeTool(path, reason string) string {
 	switch e.Kind {
 	case EffectAllowlistAdded:
 		return "added " + e.Tool + " to " + mcpAllowKey + " in " + path
+	case EffectAllowlistUpdated:
+		return "saved the new fingerprint of " + e.Tool + " in " + mcpAllowKey + " in " + path
 	case EffectAllowlistHad:
 		return e.Tool + " is already in " + mcpAllowKey + " in " + path
 	case EffectAllowlistFailed:
-		return "couldn't add " + e.Tool + " to " + mcpAllowKey + ": " + reason + "; calling it once"
+		return "couldn't save " + e.Tool + " in " + mcpAllowKey + ": " + reason + "; calling it once"
 	}
 	return ""
 }

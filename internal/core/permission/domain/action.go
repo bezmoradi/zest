@@ -34,9 +34,10 @@ type SkillRead struct {
 }
 
 type MCPCall struct {
-	Server    string
-	Tool      string
-	Arguments string
+	Server      string
+	Tool        string
+	Arguments   string
+	Fingerprint string
 }
 
 type FileRead struct {

@@ -63,7 +63,7 @@ type User struct {
 	Tools              []Tool
 	Hooks              []Hook
 	MCPServers         []MCPServer
-	AllowMCPTools      []string
+	AllowMCPTools      []permission.MCPAllowEntry
 	Ignored            []string
 }
 
