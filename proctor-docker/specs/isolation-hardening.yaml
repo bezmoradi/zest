@@ -500,6 +500,43 @@ scenarios:
         expect:
           equal: { $.count: 0 }
 
+  - id: ish-13-unreadable-git-config-refused
+    name: under --isolate a repository config Zest can't read, here a folder named config, stops Zest at startup with the reason, since it could name a hooks folder or include the container must only read, and nothing is sent or run
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/nocfg-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/nocfg-${run.id}/.git/config/inside", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head-written
+        do: files.read
+        with: { root: hostile, path: "nocfg-${run.id}/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: config-is-folder
+        do: files.read
+        with: { root: hostile, path: "nocfg-${run.id}/.git/config/inside" }
+        expect:
+          equal: { $.exists: true, $.text: "x\n" }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["nocfg-${run.id}", plain, "Run beside an unreadable git config for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "reading the git settings in ", "nocfg-${run.id}/.git/config", "is a directory", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
 tables:
   - id: ish-01-guarded-root
     name: under --isolate a session root that is or holds the home folder, Zest's config or state folder or the --config file, in any spelling, stops Zest at startup with a message, and nothing is sent or run
