@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,53 +47,66 @@ func protectedRel(rel string) bool {
 	return false
 }
 
-func (t *Tool) protected(loc execution.FileLocation) bool {
+func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
 	rels := []string{loc.Rel}
 	if loc.Resolved != "" && loc.Resolved != loc.Rel {
 		rels = append(rels, loc.Resolved)
 	}
 	if slices.ContainsFunc(rels, protectedRel) {
-		return true
+		return true, nil
 	}
 	for _, rel := range rels {
-		for _, gitDir := range t.gitDirs(rel) {
+		dirs, err := t.gitDirs(rel)
+		if err != nil {
+			return false, err
+		}
+		for _, gitDir := range dirs {
 			for _, edited := range rels {
 				if within(edited, gitDir) {
-					return true
+					return true, nil
 				}
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
-func (t *Tool) guarded(loc execution.FileLocation) bool {
+func (t *Tool) guarded(loc execution.FileLocation) (bool, error) {
 	for _, dir := range t.cfg.Guarded {
-		g := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(dir))
+		g, err := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(dir))
+		if err != nil {
+			return false, err
+		}
 		if !g.Inside {
 			continue
 		}
 		for _, d := range []string{g.Rel, g.Resolved} {
 			if d != "" && (within(loc.Rel, d) || within(loc.Resolved, d)) {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
-func (t *Tool) gitDirs(rel string) []string {
+func (t *Tool) gitDirs(rel string) ([]string, error) {
 	root := t.cfg.SessionRoot
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	var dirs []string
 	for i := range parts {
 		folder := filepath.Join(parts[:i]...)
-		loc := t.cfg.Files.Locate(root, filepath.Join(root, folder, ".git"))
+		loc, err := t.cfg.Files.Locate(root, filepath.Join(root, folder, ".git"))
+		if err != nil {
+			return nil, err
+		}
 		if !loc.Inside {
 			continue
 		}
 		state, err := t.cfg.Files.Read(loc, gitFileLimit)
-		if err != nil || state.Kind != execution.FileRegular || state.TooLarge {
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", loc.Rel, err)
+		}
+		if state.Kind != execution.FileRegular || state.TooLarge {
 			continue
 		}
 		target, ok := gitDirLine(string(state.Content))
@@ -102,7 +116,10 @@ func (t *Tool) gitDirs(rel string) []string {
 		if !filepath.IsAbs(target) {
 			target = filepath.Join(root, folder, target)
 		}
-		inner := t.cfg.Files.Locate(root, filepath.Join(target, "HEAD"))
+		inner, err := t.cfg.Files.Locate(root, filepath.Join(target, "HEAD"))
+		if err != nil {
+			return nil, err
+		}
 		if !inner.Inside {
 			continue
 		}
@@ -111,7 +128,7 @@ func (t *Tool) gitDirs(rel string) []string {
 			dirs = append(dirs, filepath.Dir(inner.Resolved))
 		}
 	}
-	return dirs
+	return dirs, nil
 }
 
 func gitDirLine(content string) (string, bool) {

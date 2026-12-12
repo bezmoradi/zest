@@ -30,56 +30,70 @@ func New() *Editor {
 	return &Editor{}
 }
 
-func (e *Editor) Locate(root, path string) domain.FileLocation {
+func (e *Editor) Locate(root, path string) (_ domain.FileLocation, err error) {
 	loc := domain.FileLocation{Root: root, Path: filepath.Clean(path)}
-	rel, err := filepath.Rel(root, loc.Path)
-	if err != nil || !filepath.IsLocal(rel) {
-		return loc
+	rel, relErr := filepath.Rel(root, loc.Path)
+	if relErr != nil || !filepath.IsLocal(rel) {
+		return loc, nil
 	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
-		return loc
+		return domain.FileLocation{}, fmt.Errorf("opening the project folder: %w", err)
 	}
-	defer func() { _ = r.Close() }()
-	existing := filepath.Dir(rel)
-	for {
-		_, err := r.Stat(existing)
-		if err == nil {
-			break
+	defer func() {
+		if cerr := r.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the project folder: %w", cerr))
 		}
-		if !errors.Is(err, fs.ErrNotExist) || existing == "." {
-			return loc
-		}
-		existing = filepath.Dir(existing)
+	}()
+	existing, reachable := deepestExisting(r, filepath.Dir(rel))
+	if !reachable {
+		return loc, nil
 	}
 	loc.Inside, loc.Rel, loc.Resolved = true, rel, rel
-	if resolved, ok := resolve(root, existing, rel); ok {
+	resolved, ok, err := resolve(root, existing, rel)
+	if err != nil {
+		return domain.FileLocation{}, err
+	}
+	if ok {
 		loc.Resolved = resolved
 	}
-	return loc
+	return loc, nil
 }
 
-func resolve(root, existing, rel string) (string, bool) {
+func deepestExisting(r *os.Root, dir string) (string, bool) {
+	for {
+		_, err := r.Stat(dir)
+		if err == nil {
+			return dir, true
+		}
+		if !errors.Is(err, fs.ErrNotExist) || dir == "." {
+			return "", false
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+func resolve(root, existing, rel string) (string, bool, error) {
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", false
+		return "", false, fmt.Errorf("resolving the project folder: %w", err)
 	}
 	realDir, err := filepath.EvalSymlinks(filepath.Join(root, existing))
 	if err != nil {
-		return "", false
+		return "", false, fmt.Errorf("resolving %s: %w", existing, err)
 	}
 	dirRel, err := filepath.Rel(realRoot, realDir)
 	if err != nil || !filepath.IsLocal(dirRel) {
-		return "", false
+		return "", false, nil
 	}
 	rest, err := filepath.Rel(existing, rel)
 	if err != nil {
-		return "", false
+		return "", false, fmt.Errorf("placing %s under %s: %w", rel, existing, err)
 	}
-	return filepath.Join(dirRel, rest), true
+	return filepath.Join(dirRel, rest), true, nil
 }
 
-func (e *Editor) Read(loc domain.FileLocation, limit int64) (domain.FileState, error) {
+func (e *Editor) Read(loc domain.FileLocation, limit int64) (_ domain.FileState, err error) {
 	r, name, err := open(loc, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.FileState{Kind: domain.FileMissing}, nil
@@ -87,11 +101,24 @@ func (e *Editor) Read(loc domain.FileLocation, limit int64) (domain.FileState, e
 	if err != nil {
 		return domain.FileState{}, err
 	}
-	defer func() { _ = r.Close() }()
+	defer closeRoot(r, &err)
 	return readState(r, name, limit)
 }
 
-func (e *Editor) Write(plan domain.EditPlan) error {
+func closeRoot(r *os.Root, err *error) {
+	if cerr := r.Close(); cerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("closing the folder %s: %w", r.Name(), cerr))
+	}
+}
+
+func removeTemp(r *os.Root, tmp string) error {
+	if err := r.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing the temporary file %s: %w", tmp, err)
+	}
+	return nil
+}
+
+func (e *Editor) Write(plan domain.EditPlan) (err error) {
 	create := plan.Expect.Kind == domain.FileMissing
 	if !create && plan.Expect.Kind != domain.FileRegular {
 		return errors.New("only a regular file or a new file can be written")
@@ -100,7 +127,7 @@ func (e *Editor) Write(plan domain.EditPlan) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = r.Close() }()
+	defer closeRoot(r, &err)
 	dir := filepath.Dir(name)
 	if create {
 		if err := r.MkdirAll(dir, folderPerm); err != nil {
@@ -113,18 +140,17 @@ func (e *Editor) Write(plan domain.EditPlan) error {
 	}
 	current, err := readState(r, name, plan.Expect.Size)
 	if err != nil {
-		_ = r.Remove(tmp)
-		return err
+		return errors.Join(err, removeTemp(r, tmp))
 	}
 	if !current.Same(plan.Expect) {
-		_ = r.Remove(tmp)
-		return domain.ErrFileChanged
+		return errors.Join(domain.ErrFileChanged, removeTemp(r, tmp))
 	}
 	if err := r.Rename(tmp, name); err != nil {
-		_ = r.Remove(tmp)
-		return fmt.Errorf("replacing the file: %w", err)
+		return errors.Join(fmt.Errorf("replacing the file: %w", err), removeTemp(r, tmp))
 	}
-	syncDir(r, dir)
+	if err := syncDir(r, dir); err != nil {
+		return fmt.Errorf("the file was written, but %w", err)
+	}
 	return nil
 }
 
@@ -149,7 +175,7 @@ func open(loc domain.FileLocation, makeParent bool) (*os.Root, string, error) {
 	return r, filepath.Base(loc.Path), nil
 }
 
-func readState(r *os.Root, name string, limit int64) (domain.FileState, error) {
+func readState(r *os.Root, name string, limit int64) (_ domain.FileState, err error) {
 	info, err := r.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.FileState{Kind: domain.FileMissing}, nil
@@ -171,7 +197,11 @@ func readState(r *os.Root, name string, limit int64) (domain.FileState, error) {
 	if err != nil {
 		return domain.FileState{}, err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing %s: %w", name, cerr))
+		}
+	}()
 	fi, err := f.Stat()
 	if err != nil {
 		return domain.FileState{}, err
@@ -211,12 +241,11 @@ func writeTemp(r *os.Root, name string, plan domain.EditPlan) (string, error) {
 		return "", fmt.Errorf("creating a temporary file: %w", err)
 	}
 	err = fill(f, plan, perm)
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	if cerr := f.Close(); cerr != nil {
+		err = errors.Join(err, cerr)
 	}
 	if err != nil {
-		_ = r.Remove(tmp)
-		return "", fmt.Errorf("writing a temporary file: %w", err)
+		return "", errors.Join(fmt.Errorf("writing a temporary file: %w", err), removeTemp(r, tmp))
 	}
 	return tmp, nil
 }
@@ -233,11 +262,17 @@ func fill(f *os.File, plan domain.EditPlan, perm fs.FileMode) error {
 	return f.Sync()
 }
 
-func syncDir(r *os.Root, dir string) {
+func syncDir(r *os.Root, dir string) error {
 	d, err := r.Open(dir)
 	if err != nil {
-		return
+		return fmt.Errorf("opening its folder to make it durable failed: %w", err)
 	}
-	_ = d.Sync()
-	_ = d.Close()
+	serr := d.Sync()
+	if serr != nil {
+		serr = fmt.Errorf("syncing its folder to make it durable failed: %w", serr)
+	}
+	if cerr := d.Close(); cerr != nil {
+		serr = errors.Join(serr, fmt.Errorf("closing its folder failed: %w", cerr))
+	}
+	return serr
 }

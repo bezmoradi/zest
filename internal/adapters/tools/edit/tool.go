@@ -85,7 +85,10 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(t.cfg.SessionRoot, path)
 	}
-	loc := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(path))
+	loc, err := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(path))
+	if err != nil {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s is: %v", path, err))}
+	}
 	change := permission.EditChange{Path: loc.Path, Create: oldText == "", OldText: oldText, NewText: newText}
 	call := domain.PreparedCall{CallID: callID, Tool: name, Edit: execution.EditPlan{Location: loc}}
 	if !loc.Inside {
@@ -95,7 +98,14 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return call, nil
 	}
 	change.Location = permission.LocationInside
-	if t.protected(loc) || t.guarded(loc) {
+	protected, err := t.protected(loc)
+	if err == nil && !protected {
+		protected, err = t.guarded(loc)
+	}
+	if err != nil {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check whether %s is protected: %v", path, err))}
+	}
+	if protected {
 		change.Location = permission.LocationProtected
 	}
 	plan, failure := t.plan(loc, oldText, newText)
