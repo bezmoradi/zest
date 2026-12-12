@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +16,24 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-const exportMode = 0o600
+const (
+	exportMode       = 0o600
+	exportFolderMode = 0o700
+	exportExtension  = ".md"
+)
+
+type folderError struct {
+	path string
+	err  error
+}
+
+func (e *folderError) Error() string {
+	return "can't create the folder " + e.path + ": " + e.err.Error()
+}
+
+func (e *folderError) Unwrap() error {
+	return e.err
+}
 
 func (m *model) exportCommand(args []string) {
 	if len(args) > 1 {
@@ -22,9 +41,13 @@ func (m *model) exportCommand(args []string) {
 		return
 	}
 	id := m.session.Info.ID
-	name := "zest-" + id + ".md"
+	name := "zest-" + id + exportExtension
 	if len(args) == 1 {
-		name = args[0]
+		name = withExportExtension(args[0])
+	}
+	if strings.HasSuffix(name, string(os.PathSeparator)) {
+		m.commitError(m.reveal(name) + " names a folder; /export <file> needs a file name")
+		return
 	}
 	loaded, err := m.sessions.Transcript(id)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -35,15 +58,79 @@ func (m *model) exportCommand(args []string) {
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 		return
 	}
-	err = writeNewFile(name, markdown(loaded, m.cfg.Sanitizer))
+	created, err := writeExport(name, markdown(loaded, m.cfg.Sanitizer))
+	_, folderFailed := errors.AsType[*folderError](err)
 	switch {
-	case errors.Is(err, fs.ErrExist):
+	case errors.Is(err, fs.ErrExist) && !folderFailed:
 		m.commitError(m.reveal(name) + " already exists; /export <file> names another file")
 	case err != nil:
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+	case created != "":
+		m.commitInfo([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}})
 	default:
 		m.commitInfo([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
 	}
+}
+
+func withExportExtension(name string) string {
+	base := name[strings.LastIndexByte(name, os.PathSeparator)+1:]
+	if base == "" || strings.HasPrefix(base, ".") || filepath.Ext(base) != "" {
+		return name
+	}
+	return name + exportExtension
+}
+
+func writeExport(name, content string) (string, error) {
+	created, err := createFolders(name)
+	if err == nil {
+		err = writeNewFile(name, content)
+	}
+	if err != nil {
+		return "", errors.Join(err, removeFolders(created))
+	}
+	if len(created) == 0 {
+		return "", nil
+	}
+	return created[len(created)-1], nil
+}
+
+func createFolders(name string) ([]string, error) {
+	var created []string
+	for i := 1; i < len(name); i++ {
+		if name[i] != os.PathSeparator || name[i-1] == os.PathSeparator {
+			continue
+		}
+		folder := name[:i]
+		_, err := os.Lstat(folder)
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			err = os.Mkdir(folder, exportFolderMode)
+		}
+		if err != nil {
+			return created, &folderError{path: folder, err: pathCause(err)}
+		}
+		created = append(created, folder)
+	}
+	return created, nil
+}
+
+func pathCause(err error) error {
+	if perr, ok := errors.AsType[*fs.PathError](err); ok {
+		return perr.Err
+	}
+	return err
+}
+
+func removeFolders(created []string) error {
+	var errs []error
+	for _, folder := range slices.Backward(created) {
+		if err := os.Remove(folder); err != nil {
+			errs = append(errs, fmt.Errorf("removing the folder it created: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func writeNewFile(name, content string) error {
