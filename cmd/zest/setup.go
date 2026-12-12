@@ -40,7 +40,7 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 		Short: "Set up the API key, model, spending limit and effort",
 		Long:  "zest setup asks, on the terminal, for the API key (hidden, as zest key set reads\nit), the default model, the spending limit per run in dollars and the effort\nlevel, and writes each answer you change. Enter keeps what is set now. Ctrl+C\nstops it; what it already wrote stays.",
 		Args:  noKeyArgs("zest setup takes no arguments: it asks its questions on the terminal"),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			cfg, err := load()
 			if err != nil {
 				*exitCode = agentdomain.ExitUsage
@@ -51,7 +51,12 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"zest setup asks its questions on a terminal, and there is none here; run it in a terminal"}
 			}
-			defer term.close()
+			defer func() {
+				if cerr := term.close(); cerr != nil {
+					*exitCode = agentdomain.ExitError
+					err = errors.Join(err, cerr)
+				}
+			}()
 			code, err := runSetup(term, cfg, sources())
 			*exitCode = code
 			return err
@@ -59,7 +64,7 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 	}
 }
 
-func offerSetup(ctx context.Context, configFile string, cfg configs.Config) (configs.Config, int, error) {
+func offerSetup(ctx context.Context, configFile string, cfg configs.Config) (_ configs.Config, code int, err error) {
 	sources := newKeySources(cfg)
 	if _, err := keyservices.Writer(sources.configured, sources.writers()); err != nil {
 		return cfg, agentdomain.ExitSuccess, nil
@@ -71,7 +76,12 @@ func offerSetup(ctx context.Context, configFile string, cfg configs.Config) (con
 	if err != nil {
 		return cfg, agentdomain.ExitSuccess, nil
 	}
-	defer term.close()
+	defer func() {
+		if cerr := term.close(); cerr != nil {
+			code = agentdomain.ExitError
+			err = errors.Join(err, cerr)
+		}
+	}()
 	yes, err := term.confirm(setupOffer, true)
 	if errors.Is(err, errSetupStopped) {
 		return cfg, agentdomain.ExitInterrupted, err
@@ -106,8 +116,11 @@ func openTerminal(ctx context.Context) (*setupTerminal, error) {
 	return &setupTerminal{ctx: ctx, tty: tty}, nil
 }
 
-func (t *setupTerminal) close() {
-	_ = t.tty.Close()
+func (t *setupTerminal) close() error {
+	if err := t.tty.Close(); err != nil {
+		return fmt.Errorf("closing the terminal: %w", err)
+	}
+	return nil
 }
 
 func (t *setupTerminal) say(format string, args ...any) {
@@ -116,7 +129,7 @@ func (t *setupTerminal) say(format string, args ...any) {
 	}
 }
 
-func (t *setupTerminal) ask(prompt string) (string, error) {
+func (t *setupTerminal) ask(prompt string) (answer string, err error) {
 	fd := int(t.tty.Fd())
 	saved, err := unix.IoctlGetTermios(fd, getTermios)
 	if err != nil {
@@ -127,7 +140,11 @@ func (t *setupTerminal) ask(prompt string) (string, error) {
 	if err := unix.IoctlSetTermios(fd, setTermios, &cooked); err != nil {
 		return "", fmt.Errorf("setting up the terminal: %w", err)
 	}
-	defer func() { _ = unix.IoctlSetTermios(fd, setTermios, saved) }()
+	defer func() {
+		if rerr := unix.IoctlSetTermios(fd, setTermios, saved); rerr != nil {
+			err = errors.Join(err, fmt.Errorf("restoring the terminal's settings: %w", rerr))
+		}
+	}()
 	if _, err := io.WriteString(t.tty, prompt); err != nil {
 		return "", err
 	}
@@ -138,11 +155,15 @@ func (t *setupTerminal) ask(prompt string) (string, error) {
 	}()
 	select {
 	case <-t.ctx.Done():
-		_, _ = io.WriteString(t.tty, "\n")
+		if _, err := io.WriteString(t.tty, "\n"); err != nil {
+			return "", errors.Join(errSetupStopped, err)
+		}
 		return "", errSetupStopped
 	case line := <-lines:
 		if errors.Is(line.err, io.EOF) {
-			_, _ = io.WriteString(t.tty, "\n")
+			if _, err := io.WriteString(t.tty, "\n"); err != nil {
+				return "", err
+			}
 			return strings.TrimSpace(line.text), io.EOF
 		}
 		if line.err != nil {

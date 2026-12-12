@@ -104,7 +104,7 @@ func (f *TokenFile) Remove(server string) (bool, error) {
 	})
 }
 
-func (f *TokenFile) update(change func(*wireTokenFile) bool) (bool, error) {
+func (f *TokenFile) update(change func(*wireTokenFile) bool) (_ bool, err error) {
 	dir := filepath.Dir(f.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, fmt.Errorf("creating the folder for the MCP token file: %w", err)
@@ -113,7 +113,11 @@ func (f *TokenFile) update(change func(*wireTokenFile) bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer unlock()
+	defer func() {
+		if uerr := unlock(); uerr != nil {
+			err = errors.Join(err, uerr)
+		}
+	}()
 	file, err := f.read()
 	if err != nil {
 		return false, err
@@ -128,7 +132,7 @@ func (f *TokenFile) update(change func(*wireTokenFile) bool) (bool, error) {
 	return true, writePrivate(f.path, append(data, '\n'))
 }
 
-func (f *TokenFile) read() (wireTokenFile, error) {
+func (f *TokenFile) read() (_ wireTokenFile, err error) {
 	empty := wireTokenFile{SchemaVersion: tokenSchemaVersion, Servers: map[string]wireSignIn{}}
 	file, err := os.OpenFile(f.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	switch {
@@ -139,7 +143,11 @@ func (f *TokenFile) read() (wireTokenFile, error) {
 	case err != nil:
 		return wireTokenFile{}, fmt.Errorf("reading the MCP token file: %w", err)
 	}
-	defer func() { _ = file.Close() }()
+	defer func() {
+		if cerr := file.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the MCP token file: %w", cerr))
+		}
+	}()
 	if err := checkPrivate(f.path, file); err != nil {
 		return wireTokenFile{}, err
 	}
@@ -191,37 +199,48 @@ func writePrivate(path string, data []byte) error {
 		return fmt.Errorf("writing the MCP token file: %w", err)
 	}
 	name := tmp.Name()
-	written := false
-	defer func() {
-		if !written {
-			_ = tmp.Close()
-			_ = os.Remove(name)
-		}
-	}()
-	for _, step := range []func() error{
-		func() error { return tmp.Chmod(privateMode) },
-		func() error { _, err := tmp.Write(data); return err },
-		tmp.Sync,
-		tmp.Close,
-		func() error { return os.Rename(name, path) },
-	} {
-		if err := step(); err != nil {
-			return fmt.Errorf("writing the MCP token file: %w", err)
-		}
+	werr := fillTokens(tmp, data)
+	if cerr := tmp.Close(); cerr != nil {
+		werr = errors.Join(werr, cerr)
 	}
-	written = true
+	if werr == nil {
+		werr = os.Rename(name, path)
+	}
+	if werr != nil {
+		return errors.Join(fmt.Errorf("writing the MCP token file: %w", werr), removeTokenCopy(name))
+	}
 	d, err := os.Open(dir)
 	if err != nil {
 		return fmt.Errorf("syncing the folder of the MCP token file: %w", err)
 	}
-	defer func() { _ = d.Close() }()
-	if err := d.Sync(); err != nil {
-		return fmt.Errorf("syncing the folder of the MCP token file: %w", err)
+	serr := d.Sync()
+	if serr != nil {
+		serr = fmt.Errorf("syncing the folder of the MCP token file: %w", serr)
+	}
+	if cerr := d.Close(); cerr != nil {
+		serr = errors.Join(serr, fmt.Errorf("closing the folder of the MCP token file: %w", cerr))
+	}
+	return serr
+}
+
+func fillTokens(tmp *os.File, data []byte) error {
+	if err := tmp.Chmod(privateMode); err != nil {
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	return tmp.Sync()
+}
+
+func removeTokenCopy(name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing the unfinished copy of the MCP token file %s: %w", name, err)
 	}
 	return nil
 }
 
-func lock(path string) (func(), error) {
+func lock(path string) (func() error, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, privateMode)
 	if err != nil {
 		return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
@@ -230,18 +249,23 @@ func lock(path string) (func(), error) {
 	for {
 		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
-			return func() { _ = f.Close() }, nil
+			return func() error { return closeTokenLock(f, path) }, nil
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
-			_ = f.Close()
-			return nil, fmt.Errorf("locking %s: %w", path, err)
+			return nil, errors.Join(fmt.Errorf("locking %s: %w", path, err), closeTokenLock(f, path))
 		}
 		if time.Now().After(deadline) {
-			_ = f.Close()
-			return nil, fmt.Errorf("%s is locked by another Zest and was still locked after %s", path, lockWait)
+			return nil, errors.Join(fmt.Errorf("%s is locked by another Zest and was still locked after %s", path, lockWait), closeTokenLock(f, path))
 		}
 		time.Sleep(lockPoll)
 	}
+}
+
+func closeTokenLock(f *os.File, path string) error {
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("closing the lock file %s, which releases it: %w", path, err)
+	}
+	return nil
 }
 
 func wireFrom(c Credentials) wireSignIn {

@@ -121,8 +121,12 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, 
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	defer func() { _ = res.Body.Close() }()
 	requestID := res.Header.Get("request-id")
+	defer func() {
+		if err := res.Body.Close(); err != nil {
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", err.Error())
+		}
+	}()
 	if res.StatusCode != http.StatusOK {
 		return statusFailure(res, requestID)
 	}

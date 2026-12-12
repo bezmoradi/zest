@@ -21,21 +21,28 @@ func lockSession(path, id string) (*os.File, error) {
 		}
 	}
 	if errors.Is(err, unix.EWOULDBLOCK) {
-		_ = f.Close()
-		return nil, fmt.Errorf("session %s is %w (its lock is held)", id, domain.ErrLocked)
+		return nil, errors.Join(fmt.Errorf("session %s is %w (its lock is held)", id, domain.ErrLocked), closeLock(f, id))
 	}
 	if err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("lock session %s: %w", id, err)
+		return nil, errors.Join(fmt.Errorf("lock session %s: %w", id, err), closeLock(f, id))
 	}
-	_ = f.Chmod(0o600)
+	if err := f.Chmod(0o600); err != nil {
+		return nil, errors.Join(fmt.Errorf("make the lock file of session %s private: %w", id, err), unlock(f, id))
+	}
 	return f, nil
 }
 
-func unlock(f *os.File) {
-	if f == nil {
-		return
+func unlock(f *os.File, id string) error {
+	err := unix.Flock(int(f.Fd()), unix.LOCK_UN)
+	if err != nil {
+		err = fmt.Errorf("unlock session %s: %w", id, err)
 	}
-	_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
-	_ = f.Close()
+	return errors.Join(err, closeLock(f, id))
+}
+
+func closeLock(f *os.File, id string) error {
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close the lock file of session %s: %w", id, err)
+	}
+	return nil
 }

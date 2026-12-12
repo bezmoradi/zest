@@ -100,7 +100,7 @@ func mcpAllowLine(entry permission.MCPAllowEntry) string {
 	return "{ tool = " + Quote(entry.Tool) + ", fingerprint = " + Quote(entry.Fingerprint) + " }"
 }
 
-func updateArray(path string, u arrayUpdate) (User, error) {
+func updateArray(path string, u arrayUpdate) (_ User, err error) {
 	target, err := resolveTarget(path)
 	if err != nil {
 		return User{}, err
@@ -109,7 +109,11 @@ func updateArray(path string, u arrayUpdate) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	defer unlock()
+	defer func() {
+		if uerr := unlock(); uerr != nil {
+			err = errors.Join(err, uerr)
+		}
+	}()
 	mode, data, err := currentFile(target)
 	if err != nil {
 		return User{}, err
@@ -169,7 +173,7 @@ func resolveTarget(path string) (string, error) {
 	return target, nil
 }
 
-func lockFile(target string) (func(), error) {
+func lockFile(target string) (func() error, error) {
 	name := target + ".lock"
 	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
 	if err != nil {
@@ -179,21 +183,29 @@ func lockFile(target string) (func(), error) {
 	for {
 		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
-			return func() {
-				_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-				_ = f.Close()
+			return func() error {
+				uerr := syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+				if uerr != nil {
+					uerr = fmt.Errorf("unlocking %s: %w", name, uerr)
+				}
+				return errors.Join(uerr, closeLock(f, name))
 			}, nil
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
-			_ = f.Close()
-			return nil, fmt.Errorf("locking %s: %w", name, err)
+			return nil, errors.Join(fmt.Errorf("locking %s: %w", name, err), closeLock(f, name))
 		}
 		if time.Now().After(deadline) {
-			_ = f.Close()
-			return nil, fmt.Errorf("%s is locked by another process, probably another Zest writing to it, and was still locked after %s (lock file %s)", target, lockWait, name)
+			return nil, errors.Join(fmt.Errorf("%s is locked by another process, probably another Zest writing to it, and was still locked after %s (lock file %s)", target, lockWait, name), closeLock(f, name))
 		}
 		time.Sleep(lockPoll)
 	}
+}
+
+func closeLock(f *os.File, name string) error {
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("closing the lock file %s: %w", name, err)
+	}
+	return nil
 }
 
 func currentFile(target string) (fs.FileMode, []byte, error) {
@@ -502,34 +514,47 @@ func writeAtomic(target string, data []byte, mode fs.FileMode) error {
 		return err
 	}
 	name := tmp.Name()
-	done := false
-	defer func() {
-		if !done {
-			_ = tmp.Close()
-			_ = os.Remove(name)
-		}
-	}()
+	werr := fillTemp(tmp, data, mode)
+	if cerr := tmp.Close(); cerr != nil {
+		werr = errors.Join(werr, fmt.Errorf("closing %s: %w", name, cerr))
+	}
+	if werr != nil {
+		return errors.Join(werr, removeTemp(name))
+	}
+	if err := os.Rename(name, target); err != nil {
+		return errors.Join(err, removeTemp(name))
+	}
+	return syncFolder(dir)
+}
+
+func fillTemp(tmp *os.File, data []byte, mode fs.FileMode) error {
 	if err := tmp.Chmod(mode); err != nil {
 		return err
 	}
 	if _, err := tmp.Write(data); err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(name, target); err != nil {
-		_ = os.Remove(name)
-		done = true
-		return err
-	}
-	done = true
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
+	return tmp.Sync()
+}
+
+func removeTemp(name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing the temporary file %s: %w", name, err)
 	}
 	return nil
+}
+
+func syncFolder(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("opening %s to make the new file durable: %w", dir, err)
+	}
+	serr := d.Sync()
+	if serr != nil {
+		serr = fmt.Errorf("syncing %s to make the new file durable: %w", dir, serr)
+	}
+	if cerr := d.Close(); cerr != nil {
+		serr = errors.Join(serr, fmt.Errorf("closing %s: %w", dir, cerr))
+	}
+	return serr
 }

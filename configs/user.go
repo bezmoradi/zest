@@ -121,12 +121,16 @@ func loadUserFile(path string, required bool) (User, error) {
 	return user, nil
 }
 
-func readUserFile(path string) ([]byte, error) {
+func readUserFile(path string) (_ []byte, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing %s: %w", path, cerr))
+		}
+	}()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err

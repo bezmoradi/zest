@@ -171,7 +171,7 @@ func inlineCode(text string) string {
 	return fence + " " + text + " " + fence
 }
 
-func (s *sess) Report(_ context.Context, effect permission.Effect) {
+func (s *sess) Report(_ context.Context, effect permission.Effect) error {
 	path := effect.Path
 	reason := ""
 	if effect.Err != nil {
@@ -179,11 +179,12 @@ func (s *sess) Report(_ context.Context, effect permission.Effect) {
 	}
 	text := effect.Describe(path, reason)
 	if text == "" {
-		return
+		return nil
 	}
 	severity := "info"
 	if effect.Kind == permission.EffectAllowlistFailed || effect.Kind == permission.EffectAcceptEditsFailed {
 		severity = "warning"
 	}
 	s.notice(severity, text)
+	return nil
 }

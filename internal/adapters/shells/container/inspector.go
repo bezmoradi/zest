@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -72,14 +73,14 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if err != nil {
 		return err
 	}
+	var failed []error
 	for _, name := range names {
-		rt.control("kill", name)
-		rt.control("rm", "--force", name)
+		failed = append(failed, rt.control("kill", name), rt.control("rm", "--force", name))
 	}
 	if _, left, err := i.containers(ctx, l); err != nil {
-		return err
+		return errors.Join(err, errors.Join(failed...))
 	} else if len(left) > 0 {
-		return fmt.Errorf("container %s is still running after %s was told to remove it", left[0], rt.Flavor)
+		return errors.Join(fmt.Errorf("container %s is still running after %s was told to remove it", left[0], rt.Flavor), errors.Join(failed...))
 	}
 	return i.cfg.Inner.Terminate(ctx, l)
 }
@@ -100,6 +101,10 @@ func (i *Inspector) containers(ctx context.Context, l domain.Launch) (Runtime, [
 	for name := range strings.FieldsSeq(out) {
 		created, err := rt.output(ctx, infoTimeout, "inspect", "--format", "{{.Created}}", name)
 		if err != nil {
+			exists, lerr := rt.listed(name, true)
+			if lerr != nil || exists {
+				return Runtime{}, nil, errors.Join(fmt.Errorf("can't read when container %s was created: %w", name, err), lerr)
+			}
 			continue
 		}
 		at, ok := parseCreated(strings.TrimSpace(created))

@@ -35,15 +35,17 @@ type SignInConfig struct {
 }
 
 type SignInResult struct {
-	Tools int
+	Tools   int
+	PageErr error
 }
 
 type callback struct {
 	result *auth.AuthorizationResult
 	err    error
+	page   chan error
 }
 
-func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
+func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error) {
 	if cfg.Server.URL == "" {
 		return SignInResult{}, fmt.Errorf("%s is a program Zest starts, not a remote server, so it has no sign-in", cfg.Server.Name)
 	}
@@ -56,16 +58,31 @@ func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
 	srv := &http.Server{Handler: callbackHandler(answers), ReadHeaderTimeout: callbackHeader}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(listener) }()
+	var mu sync.Mutex
+	var pages []chan error
 	defer func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			_ = srv.Close()
+		if serr := srv.Shutdown(shutdown); serr != nil {
+			if cerr := srv.Close(); cerr != nil {
+				err = errors.Join(err, fmt.Errorf("stopping the listener for the browser's answer: %w", errors.Join(serr, cerr)))
+			}
+		}
+		if err != nil {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, page := range pages {
+			select {
+			case pageErr := <-page:
+				res.PageErr = errors.Join(res.PageErr, pageErr)
+			default:
+			}
 		}
 	}()
 
 	client := newHTTPClient()
-	var mu sync.Mutex
 	var saved *savedSource
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
@@ -80,6 +97,9 @@ func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
 			}
 			select {
 			case answer := <-answers:
+				mu.Lock()
+				pages = append(pages, answer.page)
+				mu.Unlock()
 				return answer.result, answer.err
 			case err := <-serveErr:
 				return nil, fmt.Errorf("waiting for the browser's answer: %w", err)
@@ -162,6 +182,7 @@ func callbackHandler(answers chan<- callback) http.Handler {
 		} else if answer.result.Code == "" {
 			answer = callback{err: errors.New("the browser came back without a sign-in code")}
 		}
+		answer.page = make(chan error, 1)
 		select {
 		case answers <- answer:
 		default:
@@ -169,7 +190,11 @@ func callbackHandler(answers chan<- callback) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, callbackPage)
+		var pageErr error
+		if _, err := io.WriteString(w, callbackPage); err != nil {
+			pageErr = fmt.Errorf("the browser didn't get Zest's page saying it has the answer: %w", err)
+		}
+		answer.page <- pageErr
 	})
 	return mux
 }

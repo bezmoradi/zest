@@ -58,7 +58,7 @@ func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
 	return false, fmt.Errorf("the model list has more than %d pages", maxModelPages)
 }
 
-func (a *Adapter) modelPage(ctx context.Context, endpoint, key, after string) (modelPage, error) {
+func (a *Adapter) modelPage(ctx context.Context, endpoint, key, after string) (_ modelPage, err error) {
 	query := url.Values{"limit": {strconv.Itoa(modelPageSize)}}
 	if after != "" {
 		query.Set("after_id", after)
@@ -77,7 +77,11 @@ func (a *Adapter) modelPage(ctx context.Context, endpoint, key, after string) (m
 		}
 		return modelPage{}, fmt.Errorf("the model list request failed: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if cerr := res.Body.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the model list response: %w", cerr))
+		}
+	}()
 	if res.StatusCode != http.StatusOK {
 		return modelPage{}, fmt.Errorf("the model list request failed with status %d", res.StatusCode)
 	}

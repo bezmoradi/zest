@@ -81,7 +81,7 @@ func (a *Assets) Asset(ctx context.Context, release domain.Version, name string,
 	return data, nil
 }
 
-func (a *Assets) download(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
+func (a *Assets) download(ctx context.Context, rawURL string, limit int64) (_ []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, AssetTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
@@ -97,9 +97,15 @@ func (a *Assets) download(ctx context.Context, rawURL string, limit int64) ([]by
 		}
 		return nil, err
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if cerr := res.Body.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the response: %w", cerr))
+		}
+	}()
 	if res.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxBodySize))
+		if _, derr := io.Copy(io.Discard, io.LimitReader(res.Body, maxBodySize)); derr != nil {
+			return nil, errors.Join(fmt.Errorf("%w: %d", ErrStatus, res.StatusCode), fmt.Errorf("reading the rest of the response: %w", derr))
+		}
 		return nil, fmt.Errorf("%w: %d", ErrStatus, res.StatusCode)
 	}
 	if res.ContentLength > limit {

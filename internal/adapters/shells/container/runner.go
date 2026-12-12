@@ -78,7 +78,10 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if err := checkMountPath(root); err != nil {
 		return nil, err
 	}
-	scan := scanGit(root)
+	scan, err := scanGit(root)
+	if err != nil {
+		return nil, err
+	}
 	protected, err := protectedPaths(root, scan)
 	if err != nil {
 		return nil, err
@@ -143,26 +146,46 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 
 	r.track(name)
 	defer r.untrack(name)
-	stopCancel := context.AfterFunc(ctx, func() { r.kill(name) })
+	var killMu sync.Mutex
+	var killErrs []error
+	killContainer := func() {
+		if err := r.kill(name); err != nil {
+			killMu.Lock()
+			killErrs = append(killErrs, err)
+			killMu.Unlock()
+		}
+	}
+	cancelled := make(chan struct{})
+	stopCancel := context.AfterFunc(ctx, func() {
+		defer close(cancelled)
+		killContainer()
+	})
 	var timedOut atomic.Bool
 	var timer *time.Timer
+	expired := make(chan struct{})
 	if opts.Timeout > 0 {
 		timer = time.AfterFunc(opts.Timeout+killDelay, func() {
+			defer close(expired)
 			timedOut.Store(true)
-			r.kill(name)
+			killContainer()
 		})
 	}
 	result, err := r.cfg.Host.Run(ctx, host, launched)
-	stopCancel()
-	if timer != nil {
-		timer.Stop()
+	if !stopCancel() {
+		<-cancelled
 	}
+	if timer != nil && !timer.Stop() {
+		<-expired
+	}
+	killMu.Lock()
+	err = errors.Join(err, errors.Join(killErrs...))
+	killMu.Unlock()
 	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil || timedOut.Load() {
-		r.remove(name)
+		err = errors.Join(err, r.remove(name))
 	}
 	if breach := r.recheck(opts.CallID); breach != nil {
 		r.stop(breach)
-		return result, breach
+		return result, errors.Join(breach, err)
 	}
 	if err != nil {
 		return result, err
@@ -181,18 +204,20 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	return result, nil
 }
 
-func (r *Runner) KillActive() {
+func (r *Runner) KillActive() error {
 	r.liveMu.Lock()
 	names := make([]string, 0, len(r.live))
 	for name := range r.live {
 		names = append(names, name)
 	}
 	r.liveMu.Unlock()
+	errs := make([]error, len(names))
 	var wg sync.WaitGroup
-	for _, name := range names {
-		wg.Go(func() { r.remove(name) })
+	for i, name := range names {
+		wg.Go(func() { errs[i] = r.remove(name) })
 	}
 	wg.Wait()
+	return errors.Join(errs...)
 }
 
 func (r *Runner) stopped() error {
@@ -221,12 +246,28 @@ func (r *Runner) untrack(name string) {
 	delete(r.live, name)
 }
 
-func (r *Runner) kill(name string) {
-	r.rt.control("kill", name)
+func (r *Runner) kill(name string) error {
+	err := r.rt.control("kill", name)
+	if err == nil {
+		return nil
+	}
+	running, lerr := r.rt.listed(name, false)
+	if lerr != nil || running {
+		return errors.Join(fmt.Errorf("stopping container %s: %w", name, err), lerr)
+	}
+	return nil
 }
 
-func (r *Runner) remove(name string) {
-	r.rt.control("rm", "--force", name)
+func (r *Runner) remove(name string) error {
+	err := r.rt.control("rm", "--force", name)
+	if err == nil {
+		return nil
+	}
+	exists, lerr := r.rt.listed(name, true)
+	if lerr != nil || exists {
+		return errors.Join(fmt.Errorf("removing container %s: %w", name, err), lerr)
+	}
+	return nil
 }
 
 func (r *Runner) workdir(dir string) (string, error) {
@@ -279,7 +320,7 @@ func containerProgram(opts domain.RunOptions) ([]string, string, error) {
 	return nil, "", errors.New("run command: no command line or argument list is set")
 }
 
-func (r *Runner) probe(ctx context.Context, submounts []string) (domain.ShellInfo, error) {
+func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {
 	suffix, err := randomHex()
 	if err != nil {
 		return domain.ShellInfo{}, err
@@ -290,17 +331,25 @@ func (r *Runner) probe(ctx context.Context, submounts []string) (domain.ShellInf
 	args = append(args, r.fixed...)
 	args = append(args, "--workdir", r.root, "--entrypoint", "bash", r.cfg.Image, "-c", "--", probeScript, "zest-probe", file)
 	args = append(args, submounts...)
-	defer func() { _ = os.Remove(file) }()
+	defer func() {
+		if rerr := os.Remove(file); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("removing the probe container's file %s: %w", file, rerr))
+		}
+	}()
 	out, runErr := r.rt.output(ctx, probeTimeout, slices.Concat([]string{args[0], "--name", name}, args[1:])...)
 	if runErr != nil && strings.Contains(runErr.Error(), staleSource) {
-		r.remove(name)
-		r.refresh(ctx)
+		if err := r.remove(name); err != nil {
+			return domain.ShellInfo{}, err
+		}
+		refreshErr := r.refresh(ctx)
 		name += "-retry"
 		out, runErr = r.rt.output(ctx, probeTimeout, slices.Concat([]string{args[0], "--name", name}, args[1:])...)
+		if runErr != nil {
+			runErr = errors.Join(runErr, refreshErr)
+		}
 	}
 	if runErr != nil {
-		r.remove(name)
-		return domain.ShellInfo{}, fmt.Errorf("the probe container from %s didn't run with the isolation settings on %s: %w", r.cfg.Image, r.rt, runErr)
+		return domain.ShellInfo{}, errors.Join(fmt.Errorf("the probe container from %s didn't run with the isolation settings on %s: %w", r.cfg.Image, r.rt, runErr), r.remove(name))
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	if len(lines) < 2 || !filepath.IsAbs(lines[0]) || strings.TrimSpace(lines[1]) == "" {
@@ -475,21 +524,27 @@ func canonical(path string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
-func (r *Runner) refresh(ctx context.Context) {
+func (r *Runner) refresh(ctx context.Context) error {
+	var errs []error
 	for _, source := range r.sources {
 		for dir := filepath.Dir(source); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
 			rel, err := filepath.Rel(dir, source)
 			if err != nil {
-				return
+				return fmt.Errorf("refreshing the mount of %s: %w", source, err)
 			}
 			args := []string{"run", "--rm", "--pull=never", "--network", "none", "--cap-drop", "ALL",
 				"--security-opt", "no-new-privileges", "--log-driver", "none", "--read-only",
 				"--mount", "type=bind,source=" + dir + ",target=" + refreshPoint + ",readonly",
 				"--entrypoint", "bash", r.cfg.Image, "-c", `cd -- "$1"`, "zest-refresh", filepath.Join(refreshPoint, rel)}
 			_, err = r.rt.output(ctx, controlTimeout, args...)
-			if err == nil || !strings.Contains(err.Error(), staleSource) {
+			if err == nil {
+				break
+			}
+			if !strings.Contains(err.Error(), staleSource) {
+				errs = append(errs, fmt.Errorf("refreshing the mount of %s: %w", source, err))
 				break
 			}
 		}
 	}
+	return errors.Join(errs...)
 }

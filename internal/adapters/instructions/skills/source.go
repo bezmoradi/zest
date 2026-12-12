@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -118,7 +119,7 @@ func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
 	return target, true
 }
 
-func (Source) Read(_ context.Context, folder, file string, limit int) (domain.Content, error) {
+func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.Content, err error) {
 	full := filepath.Join(folder, filepath.FromSlash(file))
 	target, err := filepath.EvalSymlinks(full)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -137,12 +138,12 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (domain.Co
 	if err != nil {
 		return domain.Content{}, err
 	}
-	defer func() { _ = root.Close() }()
+	defer closeChecked(root, folder, &err)
 	f, err := root.OpenFile(filepath.FromSlash(file), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return domain.Content{}, err
 	}
-	defer func() { _ = f.Close() }()
+	defer closeChecked(f, file, &err)
 	st, err := f.Stat()
 	if err != nil {
 		return domain.Content{}, err
@@ -160,12 +161,12 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (domain.Co
 	return domain.Content{Data: data}, nil
 }
 
-func (Source) Files(ctx context.Context, folder string) (domain.FileList, error) {
+func (Source) Files(ctx context.Context, folder string) (_ domain.FileList, err error) {
 	root, err := os.OpenRoot(folder)
 	if err != nil {
 		return domain.FileList{}, err
 	}
-	defer func() { _ = root.Close() }()
+	defer closeChecked(root, folder, &err)
 	var out domain.FileList
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -197,4 +198,10 @@ func (Source) Files(ctx context.Context, folder string) (domain.FileList, error)
 		return domain.FileList{}, err
 	}
 	return out, nil
+}
+
+func closeChecked(c io.Closer, what string, err *error) {
+	if cerr := c.Close(); cerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("closing %s: %w", what, cerr))
+	}
 }

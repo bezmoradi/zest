@@ -19,6 +19,7 @@ type Journal struct {
 	mu     sync.Mutex
 	file   *os.File
 	lock   *os.File
+	id     string
 	seq    int64
 	lastID string
 	broken bool
@@ -76,8 +77,7 @@ func (j *Journal) Close() error {
 	j.closed = true
 	syncErr := j.file.Sync()
 	closeErr := j.file.Close()
-	unlock(j.lock)
-	return errors.Join(syncErr, closeErr)
+	return errors.Join(syncErr, closeErr, unlock(j.lock, j.id))
 }
 
 func newRecordID() string {

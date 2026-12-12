@@ -31,7 +31,7 @@ const (
 	yesNotice     = "--yes is on: every tool call runs without asking, so the model can run any command with your permissions."
 )
 
-func runInteractive(ctx context.Context, opts options, prompt string, release releaseNotices, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+func runInteractive(ctx context.Context, opts options, prompt string, release releaseNotices, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
 	in, inOK := stdin.(*os.File)
 	out, outOK := stdout.(*os.File)
 	if !inOK || !outOK || !term.IsTerminal(in.Fd()) || !term.IsTerminal(out.Fd()) {
@@ -47,7 +47,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	cfg, code, err := offerSetup(ctx, opts.config, cfg)
+	cfg, code, err = offerSetup(ctx, opts.config, cfg)
 	if err != nil {
 		return code, err
 	}
@@ -67,8 +67,18 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
-	logger, closeLog := newLogger(cfg.Paths, stderr)
-	defer closeLog()
+	logger, closeLog, err := newLogger(cfg.Paths, stderr)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if cerr := closeLog(); cerr != nil {
+			err = errors.Join(err, cerr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 
 	cwd, err := sessionRoot()
 	if err != nil {
@@ -78,7 +88,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	var notes bytes.Buffer
 	store, err := newJournalStore(cfg.Paths, sanitizer, &notes)
 	if err != nil {
-		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
+		return agentdomain.ExitError, err
 	}
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
 	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}}
@@ -119,11 +129,17 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if _, _, err := sessions.shellFor(root); err != nil {
 		return agentdomain.ExitError, err
 	}
-	applyRetention(ctx, lifecycle, cfg, keep, logger, &notes)
+	if err := applyRetention(ctx, lifecycle, cfg, keep, logger, &notes); err != nil {
+		return agentdomain.ExitError, err
+	}
 
 	var notices []string
-	if text, ok := takeFirstRunNotice(cfg.Paths); ok {
-		notices = append(notices, text)
+	firstRun, ok, err := takeFirstRunNotice(cfg.Paths)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	if ok {
+		notices = append(notices, firstRun)
 	}
 	if opts.yes {
 		notices = append(notices, yesNotice)
@@ -144,8 +160,12 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			notices = append(notices, sanitizer.Sanitize(line))
 		}
 	}
-	if text, ok := takeAllowlistOffer(cfg.Paths); ok {
-		notices = append(notices, text)
+	offer, ok, err := takeAllowlistOffer(cfg.Paths)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	if ok {
+		notices = append(notices, offer)
 	}
 	attach, err := newAttachments(cfg)
 	if err != nil {
@@ -190,12 +210,16 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ZestVersion:     VERSION,
 		AcceptEditsFlag: opts.accept,
 	})
-	code, err = ui.Run(ctx, release.showIn(sessions, ui.Sink(), logger))
+	withRelease := release.showIn(sessions, ui.Sink(), logger)
+	defer withRelease.finish()
+	code, err = ui.Run(ctx, withRelease)
 	if err != nil {
 		return code, err
 	}
 	if err := continueLine(out, store, ui.LastSession()); err != nil {
-		_, _ = fmt.Fprintf(stderr, "zest: warning: %s\n", sanitizer.Sanitize(err.Error()))
+		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 	return code, nil
 }
@@ -331,7 +355,7 @@ func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag str
 	}
 	if err := sess.Model.SetModel(ctx, flag); err != nil {
 		if cerr := sess.Close(); cerr != nil {
-			s.logger.Error(s.ctx, "closing the session journal failed")
+			s.logger.Error(s.ctx, "closing the session journal failed", "error", cerr.Error())
 		}
 		return tui.Session{}, err
 	}

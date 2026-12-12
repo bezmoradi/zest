@@ -24,7 +24,11 @@ func (i *Inspector) Inspect(_ context.Context, l domain.Launch) (domain.ProcessS
 	if err := checkLaunch(l); err != nil {
 		return 0, err
 	}
-	if !groupAlive(l.PGID) {
+	alive, err := groupAlive(l.PGID)
+	if err != nil {
+		return 0, err
+	}
+	if !alive {
 		return domain.ProcessGone, nil
 	}
 	start, err := processStartTime(l.PGID)
@@ -50,8 +54,8 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if err := signalGroup(l.PGID, syscall.SIGTERM); err != nil {
 		return fmt.Errorf("send SIGTERM to process group %d: %w", l.PGID, err)
 	}
-	if waitGroupGone(ctx, l.PGID, time.Now().Add(defaultGrace)) {
-		return nil
+	if gone, err := waitGroupGone(ctx, l.PGID, time.Now().Add(defaultGrace)); err != nil || gone {
+		return err
 	}
 	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
@@ -59,8 +63,8 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if err := signalGroup(l.PGID, syscall.SIGKILL); err != nil {
 		return fmt.Errorf("send SIGKILL to process group %d: %w", l.PGID, err)
 	}
-	if waitGroupGone(ctx, l.PGID, time.Now().Add(killWait)) {
-		return nil
+	if gone, err := waitGroupGone(ctx, l.PGID, time.Now().Add(killWait)); err != nil || gone {
+		return err
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -91,16 +95,17 @@ func checkLaunch(l domain.Launch) error {
 	return nil
 }
 
-func waitGroupGone(ctx context.Context, pgid int, deadline time.Time) bool {
+func waitGroupGone(ctx context.Context, pgid int, deadline time.Time) (bool, error) {
 	for time.Now().Before(deadline) {
-		if !groupAlive(pgid) {
-			return true
+		if alive, err := groupAlive(pgid); err != nil || !alive {
+			return err == nil, err
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, nil
 		case <-time.After(pollInterval):
 		}
 	}
-	return !groupAlive(pgid)
+	alive, err := groupAlive(pgid)
+	return err == nil && !alive, err
 }

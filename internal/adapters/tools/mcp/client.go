@@ -109,16 +109,19 @@ func (c *Client) Close() error {
 	wg.Wait()
 	var out []error
 	for _, err := range errs {
-		if err != nil && !errors.Is(err, sdk.ErrConnectionClosed) && !isExit(err) {
+		if unexpectedClose(err) {
 			out = append(out, err)
 		}
 	}
 	return errors.Join(out...)
 }
 
-func isExit(err error) bool {
-	_, ok := errors.AsType[*exec.ExitError](err)
-	return ok
+func unexpectedClose(err error) bool {
+	if err == nil || errors.Is(err, sdk.ErrConnectionClosed) {
+		return false
+	}
+	_, exited := errors.AsType[*exec.ExitError](err)
+	return !exited
 }
 
 func (c *Client) connect(ctx context.Context, server Server) (*sdk.ClientSession, State) {
@@ -135,7 +138,9 @@ func (c *Client) connect(ctx context.Context, server Server) (*sdk.ClientSession
 	if err == nil {
 		state.Tools, state.Skipped, err = c.listTools(start, server, session)
 		if err != nil {
-			closeQuietly(session)
+			if cerr := session.Close(); unexpectedClose(cerr) {
+				err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
+			}
 			session = nil
 		}
 	}
@@ -144,10 +149,6 @@ func (c *Client) connect(ctx context.Context, server Server) (*sdk.ClientSession
 		return nil, state
 	}
 	return session, state
-}
-
-func closeQuietly(session *sdk.ClientSession) {
-	_ = session.Close()
 }
 
 func startError(ctx context.Context, server Server, err error, stderr *tail) error {

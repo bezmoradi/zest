@@ -858,6 +858,50 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
+  - id: edt-16-unreadable-git-file
+    name: with --accept-edits, an edit under the folder an unreadable .git file might name is refused with the reason, since Zest can't tell whether that folder is protected, and nothing is written
+    steps:
+      - id: git-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e16-${run.id}/.git", "gitdir: wt-gitdir\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gitdir
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e16-${run.id}/wt-gitdir/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unreadable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/e16-${run.id}/.git", "000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e16-${run.id}/wt-gitdir/hooks/pre-commit", old_text: "", new_text: "touch hooked-${run.id}\n" } } } }
+            - { anthropic: { text: "Stopped for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--accept-edits, "Write the hook for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Stopped for ${run.id}.\n" }
+      - id: no-hook
+        do: files.read
+        with: { root: project, path: "e16-${run.id}/wt-gitdir/hooks" }
+        expect: { equal: { $.exists: false } }
+      - id: refused
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: couldn't check whether", "e16-${run.id}/.git", "permission denied"]
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches zero or two times, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why

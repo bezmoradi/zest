@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -57,7 +56,7 @@ func (e evalOff) keeps(mechanism string) bool {
 	return !slices.Contains(e.names, mechanism)
 }
 
-func settleEvalOff(flag evalOff, resuming bool, h session.Header, stderr io.Writer) (evalOff, error) {
+func settleEvalOff(flag evalOff, resuming bool, h session.Header) (evalOff, error) {
 	settled := flag
 	if resuming {
 		recorded := evalOff{}
@@ -71,9 +70,6 @@ func settleEvalOff(flag evalOff, resuming bool, h session.Header, stderr io.Writ
 				h.SessionID, startedWith(recorded))}
 		}
 		settled = recorded
-	}
-	if len(settled.names) > 0 {
-		_, _ = fmt.Fprintf(stderr, "zest: eval switches off for this session: %s\n", strings.Join(settled.names, ", "))
 	}
 	return settled, nil
 }

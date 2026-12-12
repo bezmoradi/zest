@@ -32,24 +32,24 @@ func (s *Sink) Emit(ev domain.Event) error {
 	switch ev.Kind {
 	case domain.EventUserMessage:
 		if ev.Skill != "" {
-			s.progress("» loaded skill " + s.exact(ev.Skill))
+			return s.progress("» loaded skill " + s.exact(ev.Skill))
 		}
 	case domain.EventAssistantText:
 		s.final = ev.Text
 	case domain.EventActionRequested:
-		s.progress(s.requested(ev.Action))
+		return s.progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed {
-			s.progress(s.denied(ev))
+			return s.progress(s.denied(ev))
 		}
 	case domain.EventActionResult:
-		s.progress("  " + s.result(ev.Outcome))
+		return s.progress("  " + s.result(ev.Outcome))
 	case domain.EventHookRun:
-		s.progress("⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe()))
+		return s.progress("⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe()))
 	case domain.EventNotice:
-		s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
+		return s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
 	case domain.EventOutputLimitContinue:
-		s.progress("zest: " + ev.Continue.Notice())
+		return s.progress("zest: " + ev.Continue.Notice())
 	case domain.EventRunEnd:
 		return s.end(ev.End)
 	}
@@ -79,10 +79,14 @@ func (s *Sink) end(end domain.RunEnd) error {
 		if end.Message != "" {
 			line += ": " + s.cfg.Sanitizer.Sanitize(end.Message)
 		}
-		s.progress(line)
+		if err := s.progress(line); err != nil {
+			return err
+		}
 	}
 	if line := domain.UnaskedLine(end.Unasked); line != "" {
-		s.progress("zest: " + line)
+		if err := s.progress("zest: " + line); err != nil {
+			return err
+		}
 	}
 	if s.final == "" {
 		return nil
@@ -144,6 +148,9 @@ func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
 }
 
-func (s *Sink) progress(line string) {
-	_, _ = io.WriteString(s.cfg.Stderr, line+"\n")
+func (s *Sink) progress(line string) error {
+	if _, err := io.WriteString(s.cfg.Stderr, line+"\n"); err != nil {
+		return fmt.Errorf("write progress to stderr: %w", err)
+	}
+	return nil
 }

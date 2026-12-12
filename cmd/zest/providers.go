@@ -120,7 +120,9 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 		return nil, err
 	}
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", text)
+		if err := printNotice(stderr, text); err != nil {
+			return nil, err
+		}
 	}
 	return provider, nil
 }

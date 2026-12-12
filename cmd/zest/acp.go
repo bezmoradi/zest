@@ -73,7 +73,7 @@ func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
 	return out, out.Close, nil
 }
 
-func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
 	out, closeOut, err := protocolOutput(stdout)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -92,8 +92,18 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
-	logger, closeLog := newLogger(cfg.Paths, stderr)
-	defer closeLog()
+	logger, closeLog, err := newLogger(cfg.Paths, stderr)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if cerr := closeLog(); cerr != nil {
+			err = errors.Join(err, cerr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 	defer func() {
 		if err := closeOut(); err != nil {
 			logger.Error(ctx, "closing the protocol output failed", "error", err.Error())
@@ -102,7 +112,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	sanitizer := newSanitizer()
 	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
 	if err != nil {
-		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
+		return agentdomain.ExitError, err
 	}
 	attach, err := newAttachments(cfg)
 	if err != nil {
@@ -110,7 +120,9 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	}
 	wiring := providerWirings[cfg.Provider]
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
-	applyRetention(ctx, lifecycle, cfg, "", logger, stderr)
+	if err := applyRetention(ctx, lifecycle, cfg, "", logger, stderr); err != nil {
+		return agentdomain.ExitError, err
+	}
 	start := isolateNotices(opts.isolateOptions)
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		start = append(start, text)
@@ -327,7 +339,12 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 		return acp.Session{}, err
 	}
 	h.logger.Info(ctx, "acp session started", "session", started.Header.SessionID, "model", started.Info.Model)
-	return h.finish(ctx, acpWorkspace{Session: started, core: core, provider: provider, client: client, notices: notices, saved: saved}, settings, setup, false)
+	finished, err := h.finish(ctx, acpWorkspace{Session: started, core: core, provider: provider, client: client, notices: notices, saved: saved}, settings, setup, false)
+	if err != nil {
+		closeJournal(ctx, started.Journal, h.logger)
+		return acp.Session{}, err
+	}
+	return finished, nil
 }
 
 func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.Session, error) {
@@ -432,8 +449,13 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		entries = loaded.Entries
 	}
 	notices := slices.Clone(h.startNotices)
-	if text, ok := takeFirstRunNotice(h.cfg.Paths); ok {
-		notices = slices.Insert(notices, 0, text)
+	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
+	if err != nil {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, err
+	}
+	if ok {
+		notices = slices.Insert(notices, 0, firstRun)
 	}
 	journal, client := w.Journal, w.client
 	return acp.Session{

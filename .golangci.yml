@@ -8,3 +8,9 @@ linters:
     - modernize
     - unconvert
     - usestdlibvars
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      exclude-functions:
+        - errors.AsType

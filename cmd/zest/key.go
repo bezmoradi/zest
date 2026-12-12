@@ -70,7 +70,7 @@ func noKeyArgs(msg string) cobra.PositionalArgs {
 	}
 }
 
-func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) (err error) {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -84,7 +84,12 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 	if err != nil {
 		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
 	}
-	defer func() { _ = tty.Close() }()
+	defer func() {
+		if cerr := tty.Close(); cerr != nil {
+			*exitCode = agentdomain.ExitError
+			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
+		}
+	}()
 	value, err := readHidden(ctx, tty, keyPrompt)
 	if errors.Is(err, errKeyInterrupted) {
 		*exitCode = agentdomain.ExitInterrupted
@@ -114,7 +119,7 @@ type keyLine struct {
 	err  error
 }
 
-func readHidden(ctx context.Context, tty *os.File, prompt string) (string, error) {
+func readHidden(ctx context.Context, tty *os.File, prompt string) (value string, err error) {
 	fd := int(tty.Fd())
 	saved, err := unix.IoctlGetTermios(fd, getTermios)
 	if err != nil {
@@ -126,7 +131,11 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (string, error
 	if err := unix.IoctlSetTermios(fd, setTermiosFlush, &hidden); err != nil {
 		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
 	}
-	defer func() { _ = unix.IoctlSetTermios(fd, setTermios, saved) }()
+	defer func() {
+		if rerr := unix.IoctlSetTermios(fd, setTermios, saved); rerr != nil {
+			err = errors.Join(err, fmt.Errorf("turning the terminal's echo back on: %w", rerr))
+		}
+	}()
 	if _, err := io.WriteString(tty, prompt); err != nil {
 		return "", err
 	}
@@ -140,10 +149,14 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (string, error
 	}()
 	select {
 	case <-ctx.Done():
-		_, _ = io.WriteString(tty, "\n")
+		if _, err := io.WriteString(tty, "\n"); err != nil {
+			return "", errors.Join(errKeyInterrupted, err)
+		}
 		return "", errKeyInterrupted
 	case line := <-lines:
-		_, _ = io.WriteString(tty, "\n")
+		if _, err := io.WriteString(tty, "\n"); err != nil {
+			return "", err
+		}
 		if line.err != nil {
 			return "", line.err
 		}
