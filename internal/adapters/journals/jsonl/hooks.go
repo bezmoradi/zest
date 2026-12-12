@@ -47,6 +47,9 @@ func decodeHook(w wireEntry, e *domain.Entry) error {
 		if *w.Text == "" || w.CallID != "" {
 			return errors.New("a hook_run record whose text is empty or belongs to a tool call")
 		}
+		if h.Event != "turn_end" || h.Status != domain.HookStatusFailed {
+			return errors.New("a hook_run record with text, which only a failed turn_end hook has")
+		}
 		e.Text = *w.Text
 	}
 	e.Hook = domain.HookRecord{Event: h.Event, Command: h.Command, Status: h.Status, Truncated: h.Truncated, Output: h.Output}

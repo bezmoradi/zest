@@ -144,6 +144,14 @@ conversation() {
 } | write f15e-gap
 
 {
+	header 2 f15e-hook-text "$now"
+	user 1 "$now" "Fixture prompt for f15e-hook-text."
+	assistant_text 2 "$now" "Earlier answer for f15e-hook-text."
+	entry 3 "$now" hook_run ',"text":"Injected message for f15e-hook-text.","hook":{"event":"turn_end","command":["true"],"status":"passed","exit_code":0,"truncated":false,"output":""}'
+	run_completed 4 "$now"
+} | write f15e-hook-text
+
+{
 	header 3 f15e-newer "$now"
 	user 1 "$now" "Fixture prompt for f15e-newer."
 } | write f15e-newer
