@@ -679,8 +679,8 @@ drivers:
               case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-copy: not a folder name: $1" >&2; exit 2;; esac;
               d="$UPDATE_DIRS/$1"; mkdir -p "$d";
               case $2 in
-              plain) cp "$(command -v zest)" "$d/zest";;
-              link) mkdir "$d/real"; cp "$(command -v zest)" "$d/real/zest"; ln -s real/zest "$d/zest";;
+              plain) cp "$(command -v zest)" "$d/zest"; chmod 700 "$d/zest";;
+              link) mkdir "$d/real"; cp "$(command -v zest)" "$d/real/zest"; chmod 700 "$d/real/zest"; ln -s real/zest "$d/zest";;
               *) echo "update-copy: unknown layout $2" >&2; exit 2;;
               esac;
               echo "update-copy: $2 in $1"
