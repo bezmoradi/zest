@@ -552,7 +552,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "After terminating ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
