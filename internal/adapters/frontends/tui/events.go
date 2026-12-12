@@ -218,10 +218,11 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 }
 
 func (m *model) commitNotice(text string) {
-	m.commit(func() string {
-		lines := wrapLines(text, m.width-2)
-		return strings.Join(gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", lines, m.th.plain), "\n")
-	})
+	m.commit(func() string { return strings.Join(m.noticeLines(text), "\n") })
+}
+
+func (m *model) noticeLines(text string) []string {
+	return gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", wrapLines(text, m.width-2), m.th.plain)
 }
 
 func (m *model) commitEnd(end agentdomain.RunEnd) {

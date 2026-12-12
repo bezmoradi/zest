@@ -25,8 +25,42 @@ type Resumed struct {
 	Usage                        conversation.Usage
 	NoUserMessageSinceCompaction bool
 	Typed                        map[int]string
+	FromZest                     map[int]ZestMessage
 	Context                      int64
 	ContextFrom                  int
+}
+
+type ZestMessage struct {
+	Type  RecordType
+	Hook  HookRecord
+	Try   int
+	Limit string
+}
+
+func (r *Resumed) addFromZest(e Entry, tries map[string]int, summaries map[string]int) {
+	z := ZestMessage{Type: e.Type, Hook: e.Hook}
+	switch e.Type {
+	case RecordOutputLimitContinue:
+		tries[e.RunID]++
+		z.Try = tries[e.RunID]
+	case RecordLimitSummary:
+		summaries[e.RunID] = len(r.History)
+	}
+	if r.FromZest == nil {
+		r.FromZest = map[int]ZestMessage{}
+	}
+	r.FromZest[len(r.History)] = z
+	r.History = append(r.History, conversation.UserMessage(e.Text, nil))
+}
+
+func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
+	i, ok := summaries[e.RunID]
+	if !ok {
+		return
+	}
+	z := r.FromZest[i]
+	z.Limit = e.End.Limit
+	r.FromZest[i] = z
 }
 
 func (r *Resumed) measure(a Assistant) {
@@ -77,6 +111,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	var r Resumed
 	var open *turn
 	actions := map[string]Action{}
+	tries, summaries := map[string]int{}, map[string]int{}
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -117,6 +152,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
+			r.endSummary(e, summaries)
 		case RecordAssistantMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
@@ -142,7 +178,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
-			r.History = append(r.History, conversation.UserMessage(e.Text, nil))
+			r.addFromZest(e, tries, summaries)
 		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched, RecordEditWriting,
 			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
 			if err := applyCall(open, e, actions); err != nil {

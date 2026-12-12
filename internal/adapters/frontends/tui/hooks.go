@@ -9,9 +9,14 @@ import (
 const glyphHook = "⚑"
 
 func (m *model) commitHook(run agentdomain.HookRun) {
+	draw := m.hookLines(run)
+	m.commit(func() string { return strings.Join(draw(), "\n") })
+}
+
+func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 	head := "hook " + string(run.Hook.Event) + ": " + m.reveal(run.Hook.Line())
 	status := m.sanitize(run.Describe())
-	m.commit(func() string {
+	return func() []string {
 		th := m.th
 		style := th.success
 		switch {
@@ -21,7 +26,6 @@ func (m *model) commitHook(run agentdomain.HookRun) {
 			style = th.warning
 		}
 		lines := gutter(span{glyphHook + " ", th.muted}, "  ", wrapLines(head, m.width-2), th.muted)
-		lines = append(lines, spans(span{"  " + glyphResult + " ", th.muted}, span{fit(status, m.width-4), style}))
-		return strings.Join(lines, "\n")
-	})
+		return append(lines, spans(span{"  " + glyphResult + " ", th.muted}, span{fit(status, m.width-4), style}))
+	}
 }

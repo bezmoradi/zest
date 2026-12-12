@@ -33,6 +33,7 @@ type Session struct {
 	Resumed       bool
 	History       []conversation.Message
 	Typed         map[int]string
+	FromZest      map[int]session.ZestMessage
 	Usage         conversation.Usage
 	Notices       []string
 	Close         func() error
