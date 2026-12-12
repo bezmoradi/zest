@@ -181,13 +181,12 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
-func (r *reloader) saveModel(id string) (string, error) {
-	change, err := configs.SetValue(configSources(r.configFile), "model.id", id)
-	if err != nil {
-		return "", err
+func (r *reloader) saveModel(id string) error {
+	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
+		return err
 	}
 	r.fileModel = id
-	return change.Path, nil
+	return nil
 }
 
 func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {

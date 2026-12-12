@@ -35,14 +35,6 @@ func (m *model) commitWarning(text string) {
 	m.commitWrapped(span{glyphNotice + " ", m.th.warning.Bold(true)}, text, m.th.warning)
 }
 
-func (m *model) commitEditMode(on bool) {
-	state := "off"
-	if on {
-		state = "on"
-	}
-	m.commitPlain("accept edits: " + state)
-}
-
 func (m *model) answerAlways() {
 	a := m.approval
 	m.reply(permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: a.always.choices[a.always.index]})
@@ -72,7 +64,7 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 func (m *model) acceptEditsCommand(args []string) {
 	switcher := m.session.EditMode
 	if len(args) == 0 {
-		m.commitEditMode(m.editsOn)
+		m.openPicker(settingEdits)
 		return
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
@@ -94,7 +86,7 @@ func (m *model) acceptEditsCommand(args []string) {
 	case on:
 		m.commitPlain(permission.AcceptEditsOnNotice)
 	default:
-		m.commitEditMode(false)
+		m.commitPlain("accept edits: off")
 	}
 }
 

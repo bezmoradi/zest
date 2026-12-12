@@ -79,9 +79,8 @@ var slashCommands = []slashCommand{
 	{"/new", "start a new session", "/new"},
 	{"/sessions", "list this folder's saved sessions", "/sessions"},
 	{"/resume <id>", "switch to a saved session", "/resume "},
-	{"/model <id>", "switch the model from the next request", "/model "},
-	{"/model save", "make this session's model the default for new sessions", "/model save"},
-	{"/effort [<level>]", "show the effort level, or change it from the next request", "/effort"},
+	{"/model [<id>]", "switch the model from the next request and make it the default", "/model"},
+	{"/effort [<level>]", "change the effort level from the next request and make it the default", "/effort"},
 	{"/status", "session, model, tokens and cost", "/status"},
 	{"/context", "how full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "the skills this session found, and any problem with them", "/skills"},
@@ -90,7 +89,7 @@ var slashCommands = []slashCommand{
 	{"/export [<file>]", "save the conversation as Markdown, by default in zest-<session>.md", "/export"},
 	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
 	{"/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
-	{"/theme [<name>]", "list the themes, or use one for this session", "/theme"},
+	{"/theme [<name>]", "switch the theme now and make it the default", "/theme"},
 	{"/settings", "change the model, effort, spending limit, theme and accept edits", "/settings"},
 	{"/update", "install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "read config.toml and the theme again", "/reload"},
@@ -170,53 +169,20 @@ func (m *model) commitStatus() {
 }
 
 func (m *model) modelCommand(args []string) {
-	switch {
-	case len(args) == 0:
-		row := []span{{"model ", m.th.muted}, {m.reveal(m.session.Info.Model), m.th.plain}}
-		if m.next != "" {
-			row = append(row, span{"; next ", m.th.muted}, span{m.reveal(m.next), m.th.plain}, span{" takes effect with /new", m.th.muted})
+	switch len(args) {
+	case 0:
+		m.openPicker(settingModel)
+	case 1:
+		choices, _ := m.modelChoices()
+		if !m.listed(choices, args[0], "model") {
+			return
 		}
-		m.commitInfo(row)
-	case len(args) == 1 && args[0] == "save":
-		m.saveModel()
-	case len(args) == 1:
-		m.switchModel(args[0])
+		if err := m.applyModel(args[0]); err != nil {
+			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
+		}
 	default:
-		m.commitInfo([]span{{"usage: /model <id>, with one model ID, or /model save", m.th.danger}})
+		m.commitInfo([]span{{"usage: /model [<id>], with at most one model ID", m.th.danger}})
 	}
-}
-
-func (m *model) saveModel() {
-	if m.cfg.SaveModel == nil {
-		m.commitError("the model can't be saved from this session")
-		return
-	}
-	id := m.session.Info.Model
-	path, err := m.cfg.SaveModel(id)
-	if err != nil {
-		m.commitError("couldn't save the model as the default: " + m.sanitize(err.Error()))
-		return
-	}
-	m.next = ""
-	m.commitInfo(
-		[]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" is now the default for new sessions, and this session already uses it", m.th.muted}},
-		[]span{{"saved as model.id in ", m.th.muted}, {m.reveal(path), m.th.plain}},
-	)
-}
-
-func (m *model) switchModel(id string) {
-	if m.session.Model == nil {
-		m.commitError("the model can't be switched in this session")
-		return
-	}
-	if err := m.session.Model.SetModel(m.parent, id); err != nil {
-		m.commitError("couldn't switch the model: " + m.sanitize(err.Error()) + "; the model stays " + m.reveal(m.session.Info.Model))
-		return
-	}
-	m.session.Info.Model = id
-	m.next = ""
-	m.chosen = true
-	m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request", m.th.muted}})
 }
 
 func (m *model) editsLabel() string {
@@ -233,18 +199,14 @@ func (m *model) effortCommand(args []string) {
 	}
 	switch len(args) {
 	case 0:
-		level := m.cfg.Effort.Effort()
-		if level == "" {
-			m.commitInfo([]span{{"effort: the model's default; /effort <level> changes it", m.th.muted}})
-			return
-		}
-		m.commitInfo([]span{{"effort ", m.th.muted}, {m.reveal(level), m.th.plain}, {"; /effort <level> changes it", m.th.muted}})
+		m.openPicker(settingEffort)
 	case 1:
-		if err := m.cfg.Effort.SetEffort(args[0]); err != nil {
-			m.commitError("couldn't change the effort: " + m.sanitize(err.Error()))
+		if !m.listed(m.effortChoices(), args[0], "effort") {
 			return
 		}
-		m.commitInfo([]span{{"effort ", m.th.muted}, {m.reveal(args[0]), m.th.plain}, {" from the next request; the prompt cache starts over", m.th.muted}})
+		if err := m.applyEffort(args[0]); err != nil {
+			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
+		}
 	default:
 		m.commitInfo([]span{{"usage: /effort [<level>], with at most one effort level", m.th.danger}})
 	}

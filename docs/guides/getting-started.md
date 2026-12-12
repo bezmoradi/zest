@@ -99,7 +99,7 @@ Turn it on in one of these ways:
 - `e` at an edit prompt, or `/accept-edits on`: for this session, until `/accept-edits off`. A resumed session keeps the setting. Neither works when the session root is your home folder or holds it.
 - `zest --accept-edits`: for this invocation only.
 
-`/accept-edits` alone shows whether it is on, and so does `/status`. Accepted edits apply without review and can't be undone, so keep your work committed.
+`/accept-edits` alone opens a list of `off` and `on` with the current one selected, and `/status` shows it too. Accepted edits apply without review and can't be undone, so keep your work committed.
 
 ## Stopping and quitting
 
@@ -124,7 +124,7 @@ zest sessions list
 zest sessions rm 20261210-174347-66250a58
 ```
 
-`--continue` resumes the latest session for the current folder; `--resume <id>` resumes any session, and its commands run in the folder it was created in. `/model <id>` switches the model from the next request in the same session, and a resumed session continues with the model it last used; `--model` when you resume switches it the same way, while `model.id` in the config file doesn't. Only one Zest process can use a session at a time.
+`--continue` resumes the latest session for the current folder; `--resume <id>` resumes any session, and its commands run in the folder it was created in. `/model <id>` switches the model from the next request in the same session and saves it as the default for new sessions, and a resumed session continues with the model it last used; `--model` when you resume switches it the same way, while `model.id` in the config file doesn't. Only one Zest process can use a session at a time.
 
 If Zest stopped in the middle of an action, for example after a crash, resuming the session never runs that action again. An action that may or may not have happened is marked *outcome unknown*, and if the model asks for the same action again, Zest asks you even under `--yes`. If a command from before the crash is still running, the UI asks whether to wait for it (`w`), terminate it (`t`, offered only when Zest can confirm it is the same process) or carry on (`c`); `--print` names the command and its process group, runs nothing and exits 1.
 
@@ -158,5 +158,5 @@ When anything ran without asking, the run ends with a line that counts it by kin
 - `/status` shows the session, model, tokens, cost, approval mode and accepted edits.
 - `/compact` summarizes the conversation so far to free context, and `/compact <focus>` says what the summary must keep; Zest also compacts automatically, by default at 150,000 input tokens.
 - `/retry` sends a request again after its answer was discarded, for example when the run ended at the output limit.
-- `/theme` and `/reload` change the colors and read the config file again ([Themes](../reference/themes.md)).
-- [The config file](../reference/config.md) sets the model, limits, timeouts, the allowlist and more. `zest config set <key> <value>` changes one key without opening the file, `/settings` changes the model, effort, spending limit, theme and accept edits from a list, and `/model save` makes the session's model the default for new sessions.
+- `/theme` picks the colors and saves them, and `/reload` reads the config file again ([Themes](../reference/themes.md)).
+- [The config file](../reference/config.md) sets the model, limits, timeouts, the allowlist and more. `zest config set <key> <value>` changes one key without opening the file, `/settings` changes the model, effort, spending limit, theme and accept edits from a list, and `/model`, `/effort` and `/theme` open their own list or take a value, saving it as the default for new sessions.

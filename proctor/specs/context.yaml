@@ -1,6 +1,6 @@
 scenarios:
   - id: ctx-01-measured
-    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the status line shows the percentage, and a model Zest has no window for shows the total without one
+    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the status line shows the percentage, and the session continued with a model Zest has no window for shows the total without one
     steps:
       - id: answer
         do: anthropic.respond
@@ -74,17 +74,24 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n  context  251,000 of 1,000,000 tokens \(25%\), measured from the last response\n  system prompt +~[1-9][0-9,]*\n  tool definitions +~[1-9][0-9,]*\n  AGENTS\.md +~[0-9,]+\n  skills list +~[0-9,]+\n  loaded skills +~0\n  messages +~2[0-9][0-9],[0-9]{3}\n  free space +749,000\n  ~ marks an estimate, at about 4 characters a token; messages are what the measured total leaves after the other parts\n.*' }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
       - id: switch
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/model claude-fixture-unknown-window"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: switch-enter
-        do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [start, "u-${run.id}", "160", "50", --continue, --model, claude-fixture-unknown-window] }
         expect: { equal: { $.exit_code: 0 } }
       - id: switched
         do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        with: { command: tmux-screen, args: ["u-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
@@ -92,15 +99,15 @@ scenarios:
           excludes: { $.stdout_text: "% context ·" }
       - id: unknown
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", /context] }
+        with: { command: tmux, args: [type, "u-${run.id}", /context] }
         expect: { equal: { $.exit_code: 0 } }
       - id: unknown-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "u-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: no-window
         do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        with: { command: tmux-screen, args: ["u-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }

@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
-
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
@@ -41,52 +38,32 @@ func (m *model) themeCommand(args []string) {
 	}
 	switch len(args) {
 	case 0:
-		m.listThemes()
+		m.openPicker(settingTheme)
 	case 1:
-		t, err := m.cfg.Themes.Load(args[0])
+		choices, err := m.themeChoices()
 		if err != nil {
-			m.commitFailure(err, "the theme stays "+m.reveal(m.theme.Name()))
+			m.commitFailure(err, "")
 			return
 		}
-		m.setTheme(t)
-		m.commitInfo([]span{{"theme " + m.reveal(t.Name()) + " for this session; set ui.theme in config.toml to keep it", m.th.muted}})
+		if !m.listed(choices, args[0], "theme") {
+			return
+		}
+		if err := m.applyTheme(args[0]); err != nil {
+			m.commitFailure(err, "the theme stays "+m.reveal(m.theme.Name()))
+		}
 	default:
 		m.commitInfo([]span{{"usage: /theme [<name>], with at most one theme name", m.th.danger}})
 	}
 }
 
-func (m *model) listThemes() {
-	themes, err := m.cfg.Themes.List()
-	if err != nil {
-		m.commitFailure(err, "")
-		return
-	}
-	folder := shortPath(m.reveal(m.cfg.Themes.Folder()), m.home)
-	width := 0
-	for _, t := range themes {
-		width = max(width, ansi.StringWidth(m.reveal(t.Name)))
-	}
-	rows := [][]span{{{"themes", m.th.strong}, {" · files go in ", m.th.muted}, {folder, m.th.plain}}}
-	for _, t := range themes {
-		name := m.reveal(t.Name)
-		about, style := m.themeAbout(t)
-		row := []span{{name + strings.Repeat(" ", width-ansi.StringWidth(name)+2), m.th.accent}, {about, style}}
-		if t.Name == m.theme.Name() {
-			row = append(row, span{separator, m.th.rule}, span{"current", m.th.strong})
-		}
-		rows = append(rows, row)
-	}
-	m.commitInfo(rows...)
-}
-
-func (m *model) themeAbout(t ThemeInfo) (string, lipgloss.Style) {
+func (m *model) themeAbout(t ThemeInfo) string {
 	switch {
 	case t.Problem != "":
-		return "can't be used: " + m.sanitize(t.Problem), m.th.danger
+		return "can't be used: " + m.sanitize(t.Problem)
 	case t.BuiltIn:
-		return "built-in, dark and light", m.th.muted
+		return "built-in, dark and light"
 	}
-	return m.sanitize(t.Appearance), m.th.muted
+	return m.sanitize(t.Appearance)
 }
 
 func (m *model) setTheme(t Theme) {

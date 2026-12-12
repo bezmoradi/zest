@@ -289,11 +289,11 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*accept(?:\x1b\[[0-9;:]*m|[ ])+edits(?:\x1b\[[0-9;:]*m|[ ])+can.t(?:\x1b\[[0-9;:]*m|[ ])+be(?:\x1b\[[0-9;:]*m|[ ])+turned(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])+here.*start(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Zest(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+in(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*' }
-      - id: mode-query
+      - id: mode-off
         do: zest.stdin
         on: zest
         wait: 500ms
-        with: { text: "/accept-edits\r" }
+        with: { text: "/accept-edits off\r" }
         expect: { equal: { $.closed: false } }
       - id: still-off
         do: zest.output

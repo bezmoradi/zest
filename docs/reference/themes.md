@@ -30,12 +30,12 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 ## In a session
 
 ```text
-/theme           list the built-in theme and each theme file, with its appearance or its problem, and mark the current one
-/theme <name>    use that theme for this session, at once
+/theme           pick a theme from the built-in one and each theme file, with its appearance or its problem
+/theme <name>    switch to that theme at once
 /reload          read config.toml and the theme it names again
 ```
 
-`/theme <name>` doesn't change `config.toml`; set `ui.theme` there to keep the theme. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already in the terminal's scrollback keep the colors they were drawn with.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does. `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already in the terminal's scrollback keep the colors they were drawn with.
 
 ## The format
 

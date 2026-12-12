@@ -211,7 +211,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: th-04-theme-command
-    name: /theme lists the built-in default and each theme file with its appearance or its problem and marks the current one; /theme <name> switches at once for this session only, and a broken, missing or badly named theme leaves the current one in place
+    name: /theme opens the theme picker, which lists the built-in default and each theme file with its appearance or its problem, marks the current one and says where theme files go; a choice or /theme <name> switches at once and saves ui.theme; a broken theme leaves the current one in place, and a name the picker doesn't list is refused at once, naming the choices
     steps:
       - id: state
         do: zest.run
@@ -266,33 +266,44 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*default(?:\x1b\[[0-9;:]*m|[ ])+built-in, dark and light(?:\x1b\[[0-9;:]*m|[ ·])+current.*paper(?:\x1b\[[0-9;:]*m|[ ])+light.*probe(?:\x1b\[[0-9;:]*m|[ ])+dark.*' }
-      - id: broken-listed
-        do: zest.output
-        on: zest
-        expect:
-          matches: { $.stdout_text: '(?s).*broken(?:\x1b\[[0-9;:]*m|[ ])+can''t be used: colors\.rule is missing.*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Return/Enter to choose · Esc to close.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
       - id: folder-shown
         do: zest.output
         on: zest
         expect:
           contains:
             $.stdout_text:
-              - '${state}/th04-${run.id}/themes'
-      - id: switch
+              - 'theme files go in ${state}/th04-${run.id}/themes'
+      - id: down-1
         do: zest.stdin
         on: zest
         wait: 500ms
-        with: { text: "/theme probe\r" }
+        with: { text: "\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: down-2
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: down-3
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: switch
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains:
-            $.stdout_text:
-              - 'theme probe for this session'
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -333,7 +344,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*theme nosuch.*not found.*the theme stays probe.*' }
+          contains:
+            $.stdout_text:
+              - "theme nosuch isn't on the list; choose default, broken, paper or probe"
       - id: bad-name
         do: zest.stdin
         on: zest
@@ -347,7 +360,7 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - 'isn''t a theme name'
+              - "theme ../probe isn't on the list; choose default, broken, paper or probe"
       - id: list-again
         do: zest.stdin
         on: zest
@@ -359,7 +372,19 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*probe(?:\x1b\[[0-9;:]*m|[ ])+dark(?:\x1b\[[0-9;:]*m|[ ·])+current.*' }
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+      - id: keep
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: kept
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -395,11 +420,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-      - id: config-unchanged
+      - id: config-saved
         do: files.read
         with: { root: state, path: "th04-${run.id}/config.toml" }
         expect:
-          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"th04-${run.id}\"]]\n" }
+          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"th04-${run.id}\"]]\n\n[ui]\ntheme = \"probe\"\n" }
 
   - id: th-05-print-ignores-theme
     name: zest --print never reads a theme, so a ui.theme with no file doesn't stop a scripted run
