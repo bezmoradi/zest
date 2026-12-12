@@ -163,7 +163,7 @@ func parseValue(key, value string) (string, any, error) {
 	return Quote(value), value, nil
 }
 
-func edit(src Sources, key string, literal *string, want any) (Change, error) {
+func edit(src Sources, key string, literal *string, want any) (_ Change, err error) {
 	paths, err := Locate(src)
 	if err != nil {
 		return Change{}, err
@@ -181,7 +181,11 @@ func edit(src Sources, key string, literal *string, want any) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	defer unlock()
+	defer func() {
+		if uerr := unlock(); uerr != nil {
+			err = errors.Join(err, uerr)
+		}
+	}()
 	mode, data, err := currentFile(target)
 	if err != nil {
 		return Change{}, err
