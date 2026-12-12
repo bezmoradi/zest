@@ -179,17 +179,28 @@ The hints an approval prompt shows (`uses the network`, `deletes files`, `writes
 
 A `bash` call, or a [command tool](command-tools.md) call, is refused without running when any simple command in it matches an entry. Unlike the allowlist, which needs the whole call to be one simple command, Zest's shell parser reads every command in the call: each side of a pipeline, each command of a `;`, `&&` or `||` list, subshells, groups, the bodies of `if`, `for`, `while`, `case` and functions, and command substitutions, `$(...)` and backticks, inside double quotes too. A word holding an expansion, such as `$HOME`, matches no entry word, though a prefix entry still matches the words before it. A call the parser can't read isn't checked.
 
-The deny list comes before everything else that decides a call: `--isolate`, `--yes`, an answer given to several calls together, the allowlist and the approval prompt. A refused call never shows a prompt, so nothing typed there can run it; when you press `b` for several calls, a refused one isn't among them and is refused at its turn. It shows as `denied (deny-rule): <entry>`. The journal's `approval_resolved` record and the `decision` in `--output jsonl` have `source: "deny-rule"` with the entry as `detail`, and the call's result is `not_run` with reason `denied`. Claude is told `Not run (denied): the user's rule <entry> in permissions.deny refused this command, so it never ran.` A refused call doesn't change the exit code. `/reload` applies a changed list from the next request. MCP tool calls aren't covered: a tool you leave out of `permissions.allow_mcp_tools` asks each time.
+It also follows each command into the commands it runs, and checks each of those the same way:
+
+- Leading wrappers, repeated and nested, with their options: `sudo`, `doas`, `env` (with its `NAME=value` words), `command`, `exec`, `nohup`, `nice`, `time`, `timeout` (with its duration) and `xargs`. So `sudo rm -rf x` matches `{ prefix = ["rm"] }`, and `env FOO=1 git push` and `sudo -u root nice -n 5 git push` match `{ prefix = ["git", "push"] }`. When a wrapper has an option Zest doesn't know, it can't tell whether the option takes a value, so it checks both the next word and the one after it as the command. `command -v` and `command -V` only look a program up, so the name after them isn't checked.
+- A program written as a path is compared by its last part, in the call and in the entry: `/usr/bin/git push` and `./git push` match `{ prefix = ["git", "push"] }`, and an entry `["/usr/bin/git", "push"]` matches `git push`.
+- The string after `-c` of `bash`, `sh`, `zsh` and `dash`, other options before it included (`bash -e -o pipefail -c '...'`, `zsh -lc '...'`), is read with the same parser and every command in it is checked. So are `eval`'s words joined by spaces, as `eval` joins them, and the string `env -S` splits.
+- The command `find` runs with `-exec`, `-execdir`, `-ok` or `-okdir`, up to the `;` or `{} +` that ends it: `find . -exec rm {} \;` matches `{ prefix = ["rm"] }`.
+
+A shell string inside a shell string is read too, up to 4 deep, so `bash -c "bash -c 'git push'"` is refused. A call holding a shell string nested deeper than that is refused whatever it would run, since Zest doesn't read that far: it shows as `denied (deny-rule): more than 4 nested shell strings`, and Claude is told `Not run (denied): the command nests more than 4 shell strings (bash -c, sh -c, eval), deeper than permissions.deny checks, so it never ran.` A shell string the parser can't read isn't checked, like a call it can't read. The allowlist does none of this: `env ls` asks even when `{ prefix = ["ls"] }` is allowlisted.
+
+The deny list comes before everything else that decides a call: `--isolate`, `--yes`, an answer given to several calls together, the allowlist and the approval prompt. A refused call never shows a prompt, so nothing typed there can run it; when you press `b` for several calls, a refused one isn't among them and is refused at its turn. It shows as `denied (deny-rule): <entry>`. The journal's `approval_resolved` record and the `decision` in `--output jsonl` have `source: "deny-rule"` with the entry as `detail` (or `more than 4 nested shell strings`), and the call's result is `not_run` with reason `denied`. Claude is told `Not run (denied): the user's rule <entry> in permissions.deny refused this command, so it never ran.` A refused call doesn't change the exit code. `/reload` applies a changed list from the next request. MCP tool calls aren't covered: a tool you leave out of `permissions.allow_mcp_tools` asks each time.
 
 ### The deny list is a safety net, not a security boundary
 
-It stops a command Claude writes out, such as a `git push` you never want made. It compares the words of each command as written, so it misses the same command when:
+It stops a command Claude writes out, such as a `git push` you never want made, also behind the wrappers and inside the shell strings above. It misses the same command when:
 
-- another program runs it from a string or a file: `bash -c "git push"`, `sh -c`, `eval`, `xargs`, `find -exec`, `ssh`, a heredoc fed to a shell, a script, a `Makefile` target, a `git` alias, a hook;
-- a wrapper comes first: `env git push`, `command git push`, `exec git push`, `nohup git push`, `sudo git push`;
-- it is spelled another way: `/usr/bin/git push`, a symbolic link to `git`, `$GIT push`, `git $(echo push)`, or with an option before the subcommand, as in `git -C . push`, which `{ prefix = ["git", "push"] }` doesn't match.
+- it runs from a file or from another program's own settings: a script, a `Makefile` target, a `git` alias, a hook, or a heredoc or pipe fed to a shell (`bash <<EOF`, `echo "git push" | sh`);
+- another program runs it that Zest doesn't follow: `ssh`, `watch`, `stdbuf`, `setsid`, `flock`, `builtin`, a shell other than `bash`, `sh`, `zsh` and `dash`, and the rest;
+- its words come from an expansion: `$GIT push`, `git $(echo push)`, `eval "$CMD"`, `bash -c "$CMD"`;
+- it is spelled another way: a symbolic link to `git` under another name, or an option before the subcommand, as in `git -C . push`, which `{ prefix = ["git", "push"] }` doesn't match;
+- `xargs` adds the words from its input, so `xargs rm` matches `{ prefix = ["rm"] }` but not an exact entry such as `["rm", "-rf", "build"]`.
 
-Quotes don't hide a word: `g"it" 'push'` still matches.
+Quotes and backslashes don't hide a word: `g"it" 'push'` and `g\it push` still match. It can also err the other way: when a wrapper has an option Zest doesn't know, a word that would be the option's value is checked as a command too, so such a call can be refused although it would never run the denied program.
 
 To contain what commands can do, use `--isolate` ([isolation.md](isolation.md)) or read each command at its prompt.
 

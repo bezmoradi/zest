@@ -22,8 +22,8 @@ func NewDenyGate(deny ports.DenylistStore, classifier ports.Classifier, inner po
 
 func (g DenyGate) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
 	list := g.deny.Denylist()
-	if entry, denied := g.match(list, req); denied {
-		return domain.Decision{Allowed: false, Source: domain.SourceDenyRule, Detail: entry.String()}, nil
+	if detail, denied := g.match(list, req); denied {
+		return domain.Decision{Allowed: false, Source: domain.SourceDenyRule, Detail: detail}, nil
 	}
 	req.Batch = slices.DeleteFunc(slices.Clone(req.Batch), func(other domain.ApprovalRequest) bool {
 		_, denied := g.match(list, other)
@@ -32,9 +32,27 @@ func (g DenyGate) Decide(ctx context.Context, req domain.ApprovalRequest) (domai
 	return g.inner.Decide(ctx, req)
 }
 
-func (g DenyGate) match(list domain.Denylist, req domain.ApprovalRequest) (domain.Entry, bool) {
+func (g DenyGate) match(list domain.Denylist, req domain.ApprovalRequest) (string, bool) {
 	if req.Action.Kind != domain.ActionCommand || len(list.Entries) == 0 {
-		return domain.Entry{}, false
+		return "", false
 	}
-	return list.Match(g.classifier.Classify(req.Action.Command, req.SessionRoot).Calls)
+	return g.check(list, req.Action.Command, req.SessionRoot, 0)
+}
+
+func (g DenyGate) check(list domain.Denylist, command, root string, depth int) (string, bool) {
+	for _, words := range g.classifier.Classify(command, root).Calls {
+		reached := domain.Unwrap(words)
+		if entry, denied := list.Match(reached.Commands); denied {
+			return entry.String(), true
+		}
+		for _, script := range reached.Scripts {
+			if depth == domain.MaxShellDepth {
+				return domain.DenyNestingDetail, true
+			}
+			if detail, denied := g.check(list, script, root, depth+1); denied {
+				return detail, true
+			}
+		}
+	}
+	return "", false
 }

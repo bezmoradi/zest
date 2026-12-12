@@ -215,7 +215,7 @@ These are the values version 1 writes. Expect new ones.
 | `inside-project` | a `read` inside the project that doesn't look like a secret, which never asks ([read.md](read.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
-| `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry |
+| `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
 
 `action_result.status`:
 

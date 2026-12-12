@@ -27,9 +27,13 @@ func notRun(reason domain.NotRunReason) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusNotRun, NotRun: reason, Content: notRunText[reason], IsError: true}
 }
 
-func refusedByRule(entry string) domain.Outcome {
+func refusedByRule(detail string) domain.Outcome {
 	out := notRun(domain.NotRunDenied)
-	out.Content = "Not run (denied): the user's rule " + entry + " in permissions.deny refused this command, so it never ran."
+	if detail == permission.DenyNestingDetail {
+		out.Content = fmt.Sprintf("Not run (denied): the command nests more than %d shell strings (bash -c, sh -c, eval), deeper than permissions.deny checks, so it never ran.", permission.MaxShellDepth)
+		return out
+	}
+	out.Content = "Not run (denied): the user's rule " + detail + " in permissions.deny refused this command, so it never ran."
 	return out
 }
 

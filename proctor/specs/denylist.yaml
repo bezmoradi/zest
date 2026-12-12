@@ -136,7 +136,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "permissions.deny" }
 
   - id: dn-03-any-simple-command
-    name: under --yes, a command is refused when any simple command in it matches, in a pipeline, an && list, a command substitution or a subshell, and no part of it runs; bash -c with a denied command inside its string isn't seen and runs
+    name: under --yes, a command is refused when any simple command in it matches, in a pipeline, an && list, a command substitution, a subshell or a bash -c string, and no part of it runs
     steps:
       - id: state
         do: zest.run
@@ -179,7 +179,7 @@ scenarios:
               - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-list\"]"
               - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-subst\"]"
               - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-subshell\"]"
-          excludes: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn03-${run.id}-bashc\"]" }
+              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-bashc\"]"
       - id: pipe-not-run
         do: files.read
         with: { root: project, path: "dn03-${run.id}-pipe" }
@@ -200,10 +200,10 @@ scenarios:
         do: files.read
         with: { root: project, path: "dn03-${run.id}-subshell" }
         expect: { equal: { $.exists: false } }
-      - id: bash-c-ran
+      - id: bash-c-not-run
         do: files.read
         with: { root: project, path: "dn03-${run.id}-bashc" }
-        expect: { equal: { $.exists: true, $.type: file } }
+        expect: { equal: { $.exists: false } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -215,7 +215,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[1].is_error": true
             "$.entries[1].body.messages[2].content[2].is_error": true
             "$.entries[1].body.messages[2].content[3].is_error": true
-          absent: ["$.entries[1].body.messages[2].content[4].is_error"]
+            "$.entries[1].body.messages[2].content[4].is_error": true
 
   - id: dn-04-jsonl-source
     name: under --yes with --output jsonl, a denied command's decision record has source deny-rule with the entry as its detail, its result is not_run with reason denied, every line fits the schema, and the run finishes with exit code 0
@@ -745,6 +745,349 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: dn-12-wrappers-and-paths
+    name: without a terminal, a command behind leading wrappers (sudo, doas, env, command, exec, nohup, nice, time, timeout, xargs, with their options, repeated and nested), run by find -exec, or written as a path is refused by the deny entry its program matches, an unknown wrapper option counts both ways, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn12-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  { prefix = [\"rm\"] },\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "sudo rm -rf dn12-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "env FOO=1 git push" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/bin/git push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "./git push" } } }
+                  - { tool_use: { name: bash, input: { command: "sudo -u root -E nice -n 5 timeout -s KILL 10 git push" } } }
+                  - { tool_use: { name: bash, input: { command: "doas -u root command -p exec -a name nohup git push" } } }
+                  - { tool_use: { name: bash, input: { command: "env -i -u HOME PATH=/bin time -p git push" } } }
+                  - { tool_use: { name: bash, input: { command: "echo dn12-${run.id} | xargs -0 -n 1 rm -f" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name dn12-${run.id} -exec rm {} \\;" } } }
+                  - { tool_use: { name: bash, input: { command: "sudo -Z dn12-${run.id} rm dn12-${run.id}-file" } } }
+            - { anthropic: { text: "Wrapped commands checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the wrapped calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrapped commands checked for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (deny-rule): { prefix = [\"rm\"] }"
+              - "denied (deny-rule): { prefix = [\"git\", \"push\"] }"
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+        save: { first: "$.entries[0].seq" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "dn12-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "dn12-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_4","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_5","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_6","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
+              - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
+              - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
+
+  - id: dn-13-shell-strings
+    name: without a terminal, a denied command inside a bash -c, sh -c, zsh -c or dash -c string, with other options before -c, behind a wrapper, nested in another shell string, run by find -exec, or given to eval or env -S as literal words, is refused by the entry it matches, and zest exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn13-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"git\", \"push\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "bash -c \"git push\"" } } }
+                  - { tool_use: { name: bash, input: { command: "sh -c 'echo hi && git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c \"bash -c 'git push'\"" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -e -o pipefail -c 'git push origin'" } } }
+                  - { tool_use: { name: bash, input: { command: "sudo zsh -lc 'cd . && git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "/bin/dash -c \"true; git push\"" } } }
+                  - { tool_use: { name: bash, input: { command: "eval git push" } } }
+                  - { tool_use: { name: bash, input: { command: "eval \"git push --force\"" } } }
+                  - { tool_use: { name: bash, input: { command: "env -S 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -maxdepth 0 -exec sh -c 'git push' \\;" } } }
+            - { anthropic: { text: "Shell strings checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the shell strings for ${run.id}"], env: { ZEST_HOME: "${state}/dn13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Shell strings checked for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule): { prefix = [\"git\", \"push\"] }" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "dn13-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "dn13-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_4","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_5","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_6","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+
+  - id: dn-14-nesting-cap
+    name: without a terminal, a denied command four shell strings deep is refused by its entry, a command five shell strings deep is refused whatever it runs, naming the cap, and a harmless command four deep reaches the normal approval path, so zest exits 3
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn14-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"git\", \"push\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "eval eval eval eval git push" } } }
+                  - { tool_use: { name: bash, input: { command: "eval eval eval eval eval ls" } } }
+                  - { tool_use: { name: bash, input: { command: "eval eval eval eval ls" } } }
+            - { anthropic: { text: "Nesting checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the nested calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Nesting checked for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (deny-rule): { prefix = [\"git\", \"push\"] }"
+              - "denied (deny-rule): more than 4 nested shell strings"
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the command nests more than 4 shell strings (bash -c, sh -c, eval), deeper than permissions.deny checks, so it never ran."
+          contains: { "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel)" }
+        save: { first: "$.entries[0].seq" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "dn14-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "dn14-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"more than 4 nested shell strings"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"no-approval-channel"'
+
+  - id: dn-15-wrapped-not-run-under-yes
+    name: under --yes, touch behind env, as /usr/bin/touch, in a bash -c string, after xargs and under find -exec is refused by a touch prefix entry and never runs, while a command matching no entry runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn15-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"touch\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "env DN=1 touch dn15-${run.id}-env" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/bin/touch dn15-${run.id}-path" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c \"touch dn15-${run.id}-bashc\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo dn15-${run.id}-xargs | xargs touch" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -maxdepth 0 -exec touch dn15-${run.id}-find \\;" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir dn15-${run.id}-free" } } }
+            - { anthropic: { text: "Wrapped touch refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Run the wrapped touch calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrapped touch refused for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule): { prefix = [\"touch\"] }" }
+      - id: env-not-run
+        do: files.read
+        with: { root: project, path: "dn15-${run.id}-env" }
+        expect: { equal: { $.exists: false } }
+      - id: path-not-run
+        do: files.read
+        with: { root: project, path: "dn15-${run.id}-path" }
+        expect: { equal: { $.exists: false } }
+      - id: bashc-not-run
+        do: files.read
+        with: { root: project, path: "dn15-${run.id}-bashc" }
+        expect: { equal: { $.exists: false } }
+      - id: xargs-not-run
+        do: files.read
+        with: { root: project, path: "dn15-${run.id}-xargs" }
+        expect: { equal: { $.exists: false } }
+      - id: find-not-run
+        do: files.read
+        with: { root: project, path: "dn15-${run.id}-find" }
+        expect: { equal: { $.exists: false } }
+      - id: free-ran
+        do: files.read
+        with: { root: project, path: "dn15-${run.id}-free" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[5].is_error"]
+
+  - id: dn-16-controls
+    name: without a terminal, a wrapped command whose program matches no deny entry, a denied word that is only an argument, and command -v naming a denied program reach the normal approval path, and the allowlist still doesn't strip wrappers, so env ls asks while ls runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn16-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"ls\"] }]\ndeny = [{ prefix = [\"rm\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "env ls" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v rm" } } }
+                  - { tool_use: { name: bash, input: { command: "sudo grep rm dn16-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "ls" } } }
+            - { anthropic: { text: "Controls checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the control calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Controls checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: deny-rule }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel)"
+          absent: ["$.entries[1].body.messages[2].content[4].is_error"]
+        save: { first: "$.entries[0].seq" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "dn16-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "dn16-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"no-approval-channel"'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"no-approval-channel"'
+              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"no-approval-channel"'
+              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"no-approval-channel"'
+              - '"call_id":"toolu_sim_${first}_4","allowed":true,"source":"allowlist"'
 
   - id: dn-17-backslash-escapes
     name: under --yes, a backslash inside an unquoted word doesn't hide it from the deny list, so tou\ch is refused by a touch entry and never runs

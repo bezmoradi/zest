@@ -88,7 +88,7 @@ deny = [
 ]
 ```
 
-A call is refused when any command in it matches, also inside a pipeline, a `&&` list or `$(...)`, and Claude is told your rule refused it. **It is a safety net, not a security boundary:** `bash -c "git push"`, a script, `env git push` or `/usr/bin/git push` gets past it. [The deny list](../reference/config.md#the-deny-list) has the rules and what it misses.
+A call is refused when any command in it matches, also inside a pipeline, a `&&` list or `$(...)`, behind a wrapper such as `sudo` or `env`, written as a path such as `/usr/bin/git`, or inside a `bash -c` string, and Claude is told your rule refused it. **It is a safety net, not a security boundary:** a script, a `git` alias or `$GIT push` gets past it. [The deny list](../reference/config.md#the-deny-list) has the rules and what it misses.
 
 ## Accepted edits
 
