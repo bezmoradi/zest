@@ -34,7 +34,9 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	}
 	for _, e := range append([]domain.Entry{j.first}, j.waiting...) {
 		if err := journal.Append(e); err != nil {
-			_ = journal.Close()
+			if cerr := journal.Close(); cerr != nil {
+				err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
+			}
 			if rmErr := j.store.Remove(j.header.SessionID); rmErr != nil {
 				return nil, fmt.Errorf("%w; removing the session file it began: %w", err, rmErr)
 			}

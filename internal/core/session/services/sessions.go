@@ -49,7 +49,9 @@ func (s *Sessions) Find(req domain.FindRequest) (ports.Opened, error) {
 		return ports.Opened{}, err
 	}
 	if err := domain.CheckFixed(id, loaded.Header, req); err != nil {
-		_ = journal.Close()
+		if cerr := journal.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
+		}
 		return ports.Opened{}, err
 	}
 	return ports.Opened{Loaded: loaded, Journal: journal}, nil
@@ -65,8 +67,11 @@ func (s *Sessions) Create(header domain.Header, snapshot []domain.Setting) (port
 		return nil, fmt.Errorf("creating the session journal: %w", err)
 	}
 	if err := journal.Append(first); err != nil {
-		_ = journal.Close()
-		return nil, fmt.Errorf("recording the session journal: %w", err)
+		err = fmt.Errorf("recording the session journal: %w", err)
+		if cerr := journal.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
+		}
+		return nil, err
 	}
 	return journal, nil
 }
