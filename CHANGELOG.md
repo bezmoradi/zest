@@ -8,6 +8,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Every hint that names the Enter key says Return/Enter, the name on Mac keyboards and the name on others, such as `y or Return/Enter run it` and `Shift+Return/Enter or Ctrl+J` in `/help`.
 - `/settings` in the session opens a panel of the model, effort, spending limit per run, theme and accept edits. Choosing a value applies it to the session and saves it in the config file, except accept edits, which is for this session only.
 
+- With `key_source = "env"` and its variable unset, the "no API key found" message says to set the variable, instead of pointing at `zest key set`, which can't store a key for that source.
 - `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.
 - `zest --print` stops with exit code 1 when it can't write one of its notices to stderr, such as the warning that `--yes` is on, instead of running on without it; the `--yes` warning comes before any session is created. With `--output jsonl`, a notice that can't be written ends the run the same way.
 - Resuming a session whose journal Zest can't make private (mode 0600), such as one another user owns, is refused with the reason, instead of resuming and leaving the file readable by others.

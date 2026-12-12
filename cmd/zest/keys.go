@@ -43,6 +43,8 @@ func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keypor
 		return store, nil
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == "":
 		return nil, fmt.Errorf("%w; run zest key set to store one, or set %s to your Anthropic API key", err, cfg.APIKeyEnv)
+	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == k.env.Source():
+		return nil, fmt.Errorf("%w; set %s to your Anthropic API key", err, cfg.APIKeyEnv)
 	case errors.Is(err, keydomain.ErrKeyMissing):
 		return nil, fmt.Errorf("%w; run zest key set to store one", err)
 	case errors.Is(err, keydomain.ErrKeyRefused):
