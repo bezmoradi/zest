@@ -98,7 +98,7 @@ func (m *model) continueLine() bool {
 		return false
 	}
 	line := []rune(lines[row])
-	if col < 1 || col > len(line) || line[col-1] != '\\' {
+	if col < 1 || col != len(line) || line[col-1] != '\\' {
 		return false
 	}
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})

@@ -905,3 +905,70 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=›   /\n" }
           excludes: { $.stdout_text: "▸ " }
+
+  - id: ins-14-backslash-mid-line
+    name: Return/Enter with the cursor right after a \ in the middle of a line sends the prompt as typed, since only a \ at the end of a line starts a new one
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Mid line answer ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", 'path a\b ${run.id}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Home] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: after-backslash
+        do: zest.run
+        with: { command: tmux, args: [repeat, "s-${run.id}", "7", Right] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cursor-placed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=9,[0-9]+\n.*' }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Mid line answer ${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": 'path a\b ${run.id}'
