@@ -17,13 +17,18 @@ import (
 )
 
 const (
-	welcomeTitle   = "Welcome to Zest"
-	welcomeKeyHint = "Paste your Anthropic API key and press Return/Enter; Ctrl+C quits without saving."
-	welcomeLabel   = 7
-	welcomeKeyMax  = 4096
+	welcomeTitle    = "Welcome to Zest"
+	welcomeChecking = "checking…"
+	welcomeRefused  = "Anthropic refused this key"
+	welcomeKeyHint  = "Paste your Anthropic API key and press Return/Enter; Ctrl+C quits without saving."
+	welcomeLabel    = 7
+	welcomeKeyMax   = 4096
 )
 
-var ErrWelcomeStopped = errors.New("setup stopped: what it already wrote stays, and nothing more was written")
+var (
+	ErrWelcomeStopped = errors.New("setup stopped: what it already wrote stays, and nothing more was written")
+	ErrKeyRejected    = errors.New("the key was refused")
+)
 
 type ModelChoice struct {
 	ID    string
@@ -35,7 +40,10 @@ type ModelChoice struct {
 type WelcomeKey struct {
 	From    string
 	Problem string
-	Save    func(value string) (string, error)
+	Where   string
+	Valid   func(value string) error
+	Check   func(ctx context.Context, value string) error
+	Save    func(value string) error
 }
 
 type WelcomeConfig struct {
@@ -59,11 +67,19 @@ const (
 	stepDone
 )
 
+type keyCheckedMsg struct {
+	value string
+	err   error
+}
+
 type welcome struct {
 	cfg         WelcomeConfig
+	checks      context.Context
 	step        welcomeStep
 	field       lineField
+	checking    bool
 	keyLine     string
+	keyNote     string
 	modelLine   string
 	problem     string
 	choice      int
@@ -85,7 +101,9 @@ func Welcome(ctx context.Context, cfg WelcomeConfig) error {
 	if cfg.Theme.name == "" {
 		cfg.Theme = DefaultTheme()
 	}
-	w := &welcome{cfg: cfg, width: 80, dark: true, convert: func(c color.Color) color.Color { return c }}
+	checks, stopChecks := context.WithCancel(ctx)
+	defer stopChecks()
+	w := &welcome{cfg: cfg, checks: checks, width: 80, dark: true, convert: func(c color.Color) color.Color { return c }}
 	w.th = newTheme(cfg.Theme, w.dark, w.convert)
 	w.field = lineField{hidden: true, limit: welcomeKeyMax}
 	w.choice = w.currentModel()
@@ -168,9 +186,11 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return w, w.onKey(msg)
 	case tea.PasteMsg:
-		if w.step == stepKey {
+		if w.step == stepKey && !w.checking {
 			w.field.insert(msg.Content)
 		}
+	case keyCheckedMsg:
+		return w, w.checked(msg)
 	}
 	return w, nil
 }
@@ -190,6 +210,9 @@ func (w *welcome) onKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
+	if w.checking {
+		return nil
+	}
 	if k.Keystroke() != "enter" {
 		w.field.key(k)
 		return nil
@@ -197,7 +220,7 @@ func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
 	value := strings.TrimSpace(w.field.text())
 	w.field.set("")
 	if value == "" && w.cfg.Key.From != "" {
-		w.keyLine = w.keptKey()
+		w.keyLine, w.keyNote = w.keptKey(), ""
 		w.problem = ""
 		return w.toModels()
 	}
@@ -205,13 +228,37 @@ func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
 		w.problem = "paste your API key first"
 		return nil
 	}
-	where, err := w.cfg.Key.Save(value)
-	if err != nil {
+	if err := w.cfg.Key.Valid(value); err != nil {
 		w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
 		return nil
 	}
 	w.problem = ""
-	w.keyLine = "stored in " + w.cfg.Sanitizer.Reveal(where)
+	w.checking = true
+	check, ctx := w.cfg.Key.Check, w.checks
+	return func() tea.Msg {
+		return keyCheckedMsg{value: value, err: check(ctx, value)}
+	}
+}
+
+func (w *welcome) checked(msg keyCheckedMsg) tea.Cmd {
+	if w.step != stepKey || !w.checking {
+		return nil
+	}
+	w.checking = false
+	if errors.Is(msg.err, ErrKeyRejected) {
+		w.problem = welcomeRefused
+		return nil
+	}
+	if err := w.cfg.Key.Save(msg.value); err != nil {
+		w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
+		return nil
+	}
+	stored := "stored in " + w.reveal(w.cfg.Key.Where)
+	w.keyLine, w.keyNote = "works, "+stored, ""
+	if msg.err != nil {
+		w.keyLine = stored + ", not checked"
+		w.keyNote = "Zest couldn't check it: " + w.cfg.Sanitizer.Sanitize(msg.err.Error())
+	}
 	return w.toModels()
 }
 
@@ -281,18 +328,22 @@ func (w *welcome) lines() []string {
 	lines := []string{spans(span{welcomeTitle, th.strong}), ""}
 	switch w.step {
 	case stepKey:
-		lines = append(lines, w.row(span{"? ", th.accent}, "API key", w.field.view(w.width-welcomeLabel-5, th.plain.Reverse(true))))
+		value := w.field.view(w.width-welcomeLabel-5, th.plain.Reverse(true))
+		if w.checking {
+			value = th.muted.Render(welcomeChecking)
+		}
+		lines = append(lines, w.row(span{"? ", th.accent}, "API key", value))
 		hint := welcomeKeyHint
 		if w.cfg.Key.From != "" {
 			hint = "Return/Enter keeps the key from " + w.reveal(w.cfg.Key.From) + "; type a new one to replace it."
 		}
 		lines = append(lines, w.indented(hint, th.muted))
 	case stepModel:
-		lines = append(lines, w.row(span{"✓ ", th.success}, "API key", w.keyLine))
+		lines = append(lines, w.keyRows()...)
 		lines = append(lines, w.row(span{"? ", th.accent}, "Model", th.muted.Render("↑↓ to move, Return/Enter to choose")))
 		lines = append(lines, w.modelRows()...)
 	case stepDone:
-		lines = append(lines, w.row(span{"✓ ", th.success}, "API key", w.keyLine))
+		lines = append(lines, w.keyRows()...)
 		if w.modelLine != "" {
 			lines = append(lines, w.row(span{"✓ ", th.success}, "Model", w.modelLine))
 		}
@@ -308,6 +359,16 @@ func (w *welcome) lines() []string {
 		lines = append(lines, spans(span{glyphError + " ", th.danger.Bold(true)}, span{fit(w.problem, w.width-2), th.danger}))
 	}
 	return lines
+}
+
+func (w *welcome) keyRows() []string {
+	if w.keyNote == "" {
+		return []string{w.row(span{"✓ ", w.th.success}, "API key", w.keyLine)}
+	}
+	return []string{
+		w.row(span{glyphNotice + " ", w.th.warning.Bold(true)}, "API key", w.keyLine),
+		w.indented(w.keyNote, w.th.warning),
+	}
 }
 
 func (w *welcome) row(mark span, label, value string) string {

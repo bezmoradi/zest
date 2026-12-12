@@ -56,6 +56,10 @@ type modelLister interface {
 	ListsModel(ctx context.Context, id string) (bool, error)
 }
 
+type keyChecker interface {
+	ChecksKey(ctx context.Context) error
+}
+
 func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
 	s, err := anthropic.DecodeSettings(table, getenv)
 	if err != nil {
