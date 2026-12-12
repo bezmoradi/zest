@@ -287,7 +287,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: cfg-07-config-flag
-    name: --config <path> reads that file instead of the default config.toml, zest config path names it, and a --config file that doesn't exist stops zest with exit 2 before any request
+    name: --config <path> reads that file instead of the default config.toml, zest config path names it with every path in one aligned column, and a --config file that doesn't exist stops zest with exit 2 before any request
     steps:
       - id: state
         do: zest.run
@@ -332,8 +332,9 @@ scenarios:
         do: zest.run
         with: { command: config-home, args: [path, --config, "${state}/cfg/c07-${run.id}/other.toml"], env: { ZEST_HOME: "${state}/cfg/c07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "config file: ${state}/cfg/c07-${run.id}/other.toml\n" }
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "config file:   ${state}/cfg/c07-${run.id}/other.toml\nconfig folder: ${state}/cfg/c07-${run.id}\nkey file:      ${state}/cfg/c07-${run.id}/api-key\nthemes:        ${state}/cfg/c07-${run.id}/themes\nstate folder:  ${state}/cfg/c07-${run.id}\nsessions:      ${state}/cfg/c07-${run.id}/sessions\nlogs:          ${state}/cfg/c07-${run.id}/logs\n"
       - id: mark-missing
         do: anthropic.received
         expect: { present: [$.last_seq] }

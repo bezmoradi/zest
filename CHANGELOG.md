@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/retry` with nothing to resend says which case applies, such as `nothing to retry: nothing has been sent yet` or `nothing to retry: the last answer arrived in full`, instead of naming two at once; it also says when you stopped the last run, it ended with an error or at a limit, or the conversation was just compacted. Editors connected with `zest acp` get the same message.
 - `/export <file>` adds `.md` to a name without an extension, so `/export notes` writes `notes.md`; a name with another extension or one that starts with a dot is kept as typed.
 - `/export` creates the folders in the file name that don't exist, with mode 0700, and says which it created, such as `exported the conversation to notes/june/today.md; created notes/june`. If a folder or the file can't be made, the error names it and the folders it created are removed. A name that ends with `/` is refused as a folder.
+- `zest config path` lines its paths up in one column.
 
 - `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.
 - `zest --print` stops with exit code 1 when it can't write one of its notices to stderr, such as the warning that `--yes` is on, instead of running on without it; the `--yes` warning comes before any session is created. With `--output jsonl`, a notice that can't be written ends the run the same way.

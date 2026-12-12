@@ -172,9 +172,13 @@ func configPaths(stdout io.Writer, exitCode *int, locate configLocator) error {
 		{"sessions", p.Sessions()},
 		{"logs", p.Logs()},
 	}
+	width := 0
+	for _, l := range lines {
+		width = max(width, len(l[0])+len(":"))
+	}
 	var b strings.Builder
 	for _, l := range lines {
-		fmt.Fprintf(&b, "%s: %s\n", l[0], sanitizer.Reveal(l[1]))
+		fmt.Fprintf(&b, "%-*s %s\n", width, l[0]+":", sanitizer.Reveal(l[1]))
 	}
 	_, err = io.WriteString(stdout, b.String())
 	return err
