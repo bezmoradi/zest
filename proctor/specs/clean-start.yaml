@@ -1,0 +1,414 @@
+scenarios:
+  - id: cln-01-print-clean
+    name: with a user config that sets a hook, a command tool and an MCP server, and user and project skills on disk, zest --print --clean says on stderr that they are off, sends a request with only bash, edit and read and no skills block, sends /<skill> as typed, runs no hook and never starts the MCP server
+    steps:
+      - id: skills
+        do: zest.run
+        with: { command: skills-fixture, args: [basic, "cln01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/cln01-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "touch hook-ran"]
+
+              [[tools]]
+              name = "show_args"
+              description = "Shows its argument, for cln01-${run.id}."
+              command = ["/bin/echo", "{text}"]
+
+              [tools.inputs]
+              text = "The text to show."
+
+              [mcp.servers.fake]
+              command = "zest-mcp-fake"
+              args = ["stdio", "--log", "${state}/cln01-${run.id}/fake.log"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Clean for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["cln01-${run.id}", --clean, "/write-docs the README for ${run.id}"], env: { ZEST_HOME: "${state}/cln01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Clean for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: --clean: skills, hooks, MCP servers and command tools are off for this run\n" }
+          excludes: { $.stderr_text: ["MCP server fake", "hook turn_end", "loaded skill"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.messages[0].content[0].text": "/write-docs the README for ${run.id}"
+          length: { "$.entries[0].body.tools": 3, "$.entries[0].body.messages[0].content": 1 }
+      - id: hook-never-ran
+        do: files.read
+        with: { root: hostile, path: "cln01-${run.id}/proj/hook-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: server-never-started
+        do: files.read
+        with: { root: state, path: "cln01-${run.id}/fake.log" }
+        expect: { equal: { $.exists: false } }
+
+  - id: cln-02-print-control
+    name: the same config and skills without --clean still give Claude the command tool, the skill tool and the MCP server's tools with the skills block, run the hook and start the server, and print no --clean line
+    steps:
+      - id: skills
+        do: zest.run
+        with: { command: skills-fixture, args: [basic, "cln02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/cln02-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "touch hook-ran"]
+
+              [[tools]]
+              name = "show_args"
+              description = "Shows its argument, for cln02-${run.id}."
+              command = ["/bin/echo", "{text}"]
+
+              [tools.inputs]
+              text = "The text to show."
+
+              [mcp.servers.fake]
+              command = "zest-mcp-fake"
+              args = ["stdio", "--log", "${state}/cln02-${run.id}/fake.log"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Control for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["cln02-${run.id}", "Work for ${run.id}"], env: { ZEST_HOME: "${state}/cln02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Control for ${run.id}.\n" }
+          contains: { $.stderr_text: ["MCP server fake: connected, 5 tools", "hook turn_end"] }
+          excludes: { $.stderr_text: "--clean" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          present:
+            - "$.entries[0].body.tools[?@.name=='show_args']"
+            - "$.entries[0].body.tools[?@.name=='skill']"
+            - "$.entries[0].body.tools[?@.name=='fake__echo']"
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<skills>", "Work for ${run.id}"] }
+      - id: hook-ran
+        do: files.read
+        with: { root: hostile, path: "cln02-${run.id}/proj/hook-ran" }
+        expect: { equal: { $.exists: true } }
+      - id: server-started
+        do: files.read
+        with: { root: state, path: "cln02-${run.id}/fake.log" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "started stdio ok" }
+
+  - id: cln-03-ui-clean
+    name: zest --clean in the terminal UI shows the --clean notice, /skills says skills are off, the first request has only bash, edit and read and no skills block, no hook runs and the MCP server never starts; after /reload and /new the next session still has them off
+    steps:
+      - id: skills
+        do: zest.run
+        with: { command: skills-fixture, args: [basic, "cln03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/cln03-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "touch hook-ran"]
+
+              [[tools]]
+              name = "show_args"
+              description = "Shows its argument, for cln03-${run.id}."
+              command = ["/bin/echo", "{text}"]
+
+              [tools.inputs]
+              text = "The text to show."
+
+              [mcp.servers.fake]
+              command = "zest-mcp-fake"
+              args = ["stdio", "--log", "${state}/cln03-${run.id}/fake.log"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First clean answer for ${run.id}." } }
+            - { anthropic: { text: "Second clean answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: clean-ui, args: ["cln03-${run.id}", --clean], env: { ZEST_HOME: "${state}/cln03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: notice
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "--clean: skills, hooks, MCP servers and command tools are off for this run" }
+      - id: list
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/skills\r" }
+        expect: { equal: { $.closed: false } }
+      - id: listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "skills are off for this run: Zest started with --clean" }
+          excludes: { $.stdout_text: ["no skills found", "write-docs"] }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "First clean question for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First clean answer for ${run.id}\..*' }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "config reloaded" }
+      - id: new
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/new\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second clean question for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second clean answer for ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.messages[0].content[0].text": "First clean question for ${run.id}"
+            "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
+            "$.entries[1].body.tools[2].name": read
+            "$.entries[1].body.messages[0].content[0].text": "Second clean question for ${run.id}"
+          length: { "$.entries[0].body.tools": 3, "$.entries[1].body.tools": 3, "$.entries[1].body.messages": 1 }
+      - id: hook-never-ran
+        do: files.read
+        with: { root: hostile, path: "cln03-${run.id}/proj/hook-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: server-never-started
+        do: files.read
+        with: { root: state, path: "cln03-${run.id}/fake.log" }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: cln-04-continue-clean
+    name: zest --print --continue --clean on a session started with an MCP server and a command tool keeps the session's recorded tool list, rejects a call to the MCP tool and to the command tool as unknown tools, never starts the server and runs no hook
+    steps:
+      - id: skills
+        do: zest.run
+        with: { command: skills-fixture, args: [none, "cln04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/cln04-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "touch hook-ran"]
+
+              [[tools]]
+              name = "show_args"
+              description = "Shows its argument, for cln04-${run.id}."
+              command = ["/bin/echo", "{text}"]
+
+              [tools.inputs]
+              text = "The text to show."
+
+              [mcp.servers.fake]
+              command = "zest-mcp-fake"
+              args = ["stdio", "--log", "${state}/cln04-${run.id}/fake.log"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Started with everything for ${run.id}." } }
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "never cln04-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: show_args, input: { text: "never cln04-${run.id}" } } } }
+            - { anthropic: { text: "Continued clean for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["cln04-${run.id}", "Start with everything for ${run.id}"], env: { ZEST_HOME: "${state}/cln04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Started with everything for ${run.id}.\n" }
+          contains: { $.stderr_text: ["MCP server fake: connected, 5 tools", "hook turn_end"] }
+      - id: forget-hook
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/cln04-${run.id}/proj/hook-ran", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forget-server
+        do: zest.run
+        with: { command: fixture, args: [remove, "zest-home/cln04-${run.id}/fake.log", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: continue
+        do: zest.run
+        with: { command: clean-print, args: ["cln04-${run.id}", --continue, --clean, "Call the tools for ${run.id}"], env: { ZEST_HOME: "${state}/cln04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Continued clean for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: --clean: skills, hooks, MCP servers and command tools are off for this run\n" }
+          excludes: { $.stderr_text: ["MCP server fake", "hook turn_end"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[3].body.messages[6].content[0].is_error": true
+          present:
+            - "$.entries[1].body.tools[?@.name=='fake__echo']"
+            - "$.entries[1].body.tools[?@.name=='show_args']"
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": 'unknown tool "fake__echo"'
+            "$.entries[3].body.messages[6].content[0].content": 'unknown tool "show_args"'
+      - id: hook-never-ran
+        do: files.read
+        with: { root: hostile, path: "cln04-${run.id}/proj/hook-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: server-never-started
+        do: files.read
+        with: { root: state, path: "cln04-${run.id}/fake.log" }
+        expect: { equal: { $.exists: false } }
+
+  - id: cln-05-flag-lines
+    name: zest --help lists --clean in one line within 80 columns, and a subcommand refuses --clean with exit code 2 as an unknown flag
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: help }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "--clean           turn off skills, hooks, MCP servers and command tools\n" }
+      - id: subcommand
+        do: zest.run
+        with: { command: clean-sessions }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "unknown flag: --clean" }

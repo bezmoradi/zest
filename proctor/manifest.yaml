@@ -139,3 +139,5 @@ specifications:
     path: specs/denylist.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
+  - id: clean-start
+    path: specs/clean-start.yaml

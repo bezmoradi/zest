@@ -126,6 +126,7 @@ type reloader struct {
 	flagModel  string
 	fileModel  string
 	flagEffort string
+	clean      bool
 }
 
 func (r *reloader) reload() (tui.Reloaded, error) {
@@ -135,6 +136,9 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 			return tui.Reloaded{}, &tui.FileError{What: "config", Path: userErr.Path, Problem: userErr.Problem}
 		}
 		return tui.Reloaded{}, err
+	}
+	if r.clean {
+		fresh = withoutExtensions(fresh)
 	}
 	theme, err := r.themes.Load(fresh.Theme)
 	if err != nil {

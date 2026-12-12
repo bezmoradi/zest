@@ -2,7 +2,7 @@
 
 A command tool is a tool you define in your own config file: a name, a description, named text inputs and a command. Claude sees it beside `bash`, `edit` and `read` and can call it with values for its inputs; Zest then runs the command, with each value as one whole argument, after the same approval a `bash` call gets.
 
-Command tools come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads tools from the project. None is defined by default.
+Command tools come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads tools from the project. None is defined by default. `zest --clean` offers none of them ([`--clean`](commands.md#zest)).
 
 ## Defining one
 

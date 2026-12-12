@@ -34,6 +34,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	if opts.clean {
+		cfg = withoutExtensions(cfg)
+	}
 	opts.isolateOptions = opts.settle(cfg)
 	attach, err := newAttachments(cfg)
 	if err != nil {
@@ -48,6 +51,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	logger, closeLog := newLogger(cfg.Paths, stderr)
 	defer closeLog()
+	if opts.clean {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", cleanNotice)
+	}
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		_, _ = fmt.Fprintf(stderr, "zest: %s\n", mcpOffNotice)
 	}
@@ -117,7 +123,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	showFirstRunNotice(cfg.Paths, stderr)
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
-	if off.keeps(switchSkills) {
+	if off.keeps(switchSkills) && !opts.clean {
 		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}

@@ -54,6 +54,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	if opts.clean {
+		cfg = withoutExtensions(cfg)
+	}
 	themes := newThemeFiles(cfg.Paths)
 	theme, err := loadTheme(themes, cfg.Theme)
 	if err != nil {
@@ -78,7 +81,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
 	}
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
-	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}}
+	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	root, keep := cwd, ""
@@ -125,6 +128,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.yes {
 		notices = append(notices, yesNotice)
 	}
+	if opts.clean {
+		notices = append(notices, cleanNotice)
+	}
 	notices = append(notices, isolateNotices(opts.isolateOptions)...)
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)
@@ -146,7 +152,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	allowlist := newUserConfig(cfg)
-	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort}
+	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
 	ui := tui.New(tui.Config{
 		In:        in,
@@ -156,6 +162,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Model:     cfg.Model,
 		Root:      root,
 		Yes:       opts.yes,
+		Clean:     opts.clean,
 		Notices:   notices,
 		Prompt:    prompt,
 		Kill:      kills.fire,
@@ -211,6 +218,7 @@ type uiSessions struct {
 	cfg       configs.Config
 	yes       bool
 	accept    bool
+	clean     bool
 	cwd       string
 	store     *jsonl.Store
 	lifecycle sessionports.Sessions
@@ -271,8 +279,10 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 		return agentports.Workspace{}, err
 	}
 	ws := withHooks(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
-	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
-		return agentports.Workspace{}, err
+	if !s.clean {
+		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
+			return agentports.Workspace{}, err
+		}
 	}
 	if err := s.mcp.register(s.ctx, root, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err

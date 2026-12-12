@@ -63,6 +63,7 @@ type Config struct {
 	Model     string
 	Root      string
 	Yes       bool
+	Clean     bool
 	Notices   []string
 	Prompt    string
 	Kill      func()

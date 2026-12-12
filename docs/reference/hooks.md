@@ -2,7 +2,7 @@
 
 A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has two moments, or events: `turn_end`, when Claude finishes a reply without asking for a tool, and `before_tool`, when a tool call is prepared and before its approval is decided. A hook can send Claude back to work or block a tool call; it can never allow anything without asking.
 
-Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't make Zest run its scripts. No hook is set by default.
+Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't make Zest run its scripts. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)).
 
 ## Setting a hook
 

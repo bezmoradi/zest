@@ -11,6 +11,8 @@ Zest looks in two folders, and nowhere else:
 | `~/.agents/skills/` | yours | every project |
 | `<project>/.agents/skills/` | the project's, usually committed with it | that project |
 
+`zest --clean` starts without any skill: no skills list, no `skill` tool and no `/<skill>` commands ([`--clean`](commands.md#zest)).
+
 The project folder is the one `AGENTS.md` loading uses: the nearest folder at or above the session root that holds `.git`, or the session root when there is none. When the session root is your home folder, the two are the same folder and count as yours.
 
 A skill is any folder inside one of these that holds a file named exactly `SKILL.md`, up to four levels down, so `~/.agents/skills/write-docs/SKILL.md` and `~/.agents/skills/team/write-docs/SKILL.md` are both found. Zest skips `.git` and `node_modules`, doesn't look inside a skill's own folder for more skills, and stops after 2,000 folders or 100 skills in one of the two places. It lists at most 100 skills, yours first. Zest only reads these folders; it never creates them.

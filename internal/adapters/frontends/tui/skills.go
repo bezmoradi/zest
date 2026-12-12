@@ -30,6 +30,10 @@ func (m *model) skillsCommand(args []string) {
 		m.commitInfo([]span{{"usage: /skills, with no arguments", m.th.danger}})
 		return
 	}
+	if m.cfg.Clean {
+		m.commitInfo([]span{{"skills are off for this run: Zest started with --clean", m.th.plain}})
+		return
+	}
 	skills := m.session.Skills
 	if len(skills.Entries) == 0 {
 		m.commitInfo(m.skillsHint(skills)...)
