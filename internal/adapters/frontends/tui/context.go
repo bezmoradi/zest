@@ -9,10 +9,7 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 )
 
-const (
-	charsPerToken    = 4
-	contextLabelSize = 18
-)
+const charsPerToken = 4
 
 type contextEstimate struct {
 	system, tools, agentsMD, skillsList, loadedSkills, messages int64
@@ -99,41 +96,41 @@ func (m *model) contextCommand(args []string) {
 	}
 	e := estimateContext(snap)
 	measured := snap.Used > 0
-	used, approx, how := snap.Used, "", "measured from the last response"
-	if !measured {
-		used, approx, how = e.total(), "~", "estimated: no response yet in this conversation"
-		if snap.Compacted {
-			how = "estimated: no response since the conversation was compacted"
-		}
-	}
-	head := fmt.Sprintf("%s%s tokens, %s; Zest doesn't know the context window of %s", approx, conversation.GroupDigits(used), how, m.reveal(snap.Model))
-	if snap.Window > 0 {
-		head = fmt.Sprintf("%s%s of %s tokens (%s), %s", approx, conversation.GroupDigits(used), conversation.GroupDigits(snap.Window), percent(used, snap.Window), how)
-	}
-	row := func(label, value string) []span {
-		return []span{{fmt.Sprintf("%-*s", contextLabelSize, label), m.th.muted}, {value, m.th.plain}}
-	}
-	estimate := func(label string, tokens int64) []span {
-		return row(label, "~"+conversation.GroupDigits(tokens))
-	}
-	rows := [][]span{
-		{{"context  ", m.th.strong}, {head, m.th.plain}},
-		estimate("system prompt", e.system),
-		estimate("tool definitions", e.tools),
-		estimate("AGENTS.md", e.agentsMD),
-		estimate("skills list", e.skillsList),
-		estimate("loaded skills", e.loadedSkills),
-		estimate("messages", e.messages),
-	}
-	if snap.Window > 0 {
-		rows = append(rows, row("free space", approx+conversation.GroupDigits(max(snap.Window-used, 0))))
-	}
-	note := fmt.Sprintf("~ marks an estimate, at about %d characters a token", charsPerToken)
+	used, approx, how := snap.Used, "", "Measured from the last response"
 	switch {
-	case measured:
-		note += "; messages are what the measured total leaves after the other parts"
-	case snap.Compacted:
-		note += "; the compaction summary isn't counted until the next response measures it"
+	case !measured && snap.Compacted:
+		used, approx, how = e.total(), "~", "Estimated: no response since the conversation was compacted, so its summary isn't counted yet"
+	case !measured:
+		used, approx, how = e.total(), "~", "Estimated: no response yet in this conversation"
 	}
-	m.commitInfo(append(rows, []span{{note, m.th.muted}})...)
+	row := func(label, value string) reportRow {
+		return reportRow{cols: []span{{label, m.th.muted}}, value: []span{{value, m.th.plain}}}
+	}
+	total := []reportRow{row("Used", approx+conversation.GroupDigits(used)+" tokens")}
+	if snap.Window > 0 {
+		total = []reportRow{
+			row("Used", fmt.Sprintf("%s%s of %s tokens (%s)", approx, conversation.GroupDigits(used), conversation.GroupDigits(snap.Window), percent(used, snap.Window))),
+			row("Free", approx+conversation.GroupDigits(max(snap.Window-used, 0))+" tokens"),
+		}
+	} else {
+		how += "; Zest doesn't know the context window of " + m.reveal(snap.Model)
+	}
+	part := func(label string, tokens int64) reportRow {
+		r := row(label, conversation.GroupDigits(tokens))
+		r.right = true
+		return r
+	}
+	parts := []reportRow{
+		part("System prompt", e.system),
+		part("Tool definitions", e.tools),
+		part("Skills list", e.skillsList),
+		part("AGENTS.md", e.agentsMD),
+		part("Loaded skills", e.loadedSkills),
+		part("Messages", e.messages),
+	}
+	how += fmt.Sprintf("; parts are estimated at about %d characters a token", charsPerToken)
+	if measured {
+		how += ", and Messages is what the total leaves"
+	}
+	m.commitReport(report{heading: "Context", groups: [][]reportRow{total, parts}, closing: how})
 }
