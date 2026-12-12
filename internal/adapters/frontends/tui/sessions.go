@@ -243,7 +243,7 @@ func (m *model) sessionsCommand(args []string) {
 		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 		return
 	}
-	rows := [][]span{{{"sessions in ", m.th.muted}, {shown, m.th.plain}, {separator + "newest first" + separator + "/resume <id> opens one", m.th.muted}}}
+	rows := make([]reportRow, 0, len(mine))
 	for _, s := range mine {
 		when := "-"
 		if !s.LastActivity.IsZero() {
@@ -253,18 +253,16 @@ func (m *model) sessionsCommand(args []string) {
 		if s.Unreadable != "" {
 			prompt = "(" + m.sanitize(s.Unreadable) + ")"
 		}
-		row := []span{
-			{"  " + m.reveal(s.ID), m.th.accent},
-			{"  " + when, m.th.muted},
-			{"  " + m.reveal(s.Model), m.th.muted},
-			{"  " + prompt, m.th.plain},
+		row := reportRow{
+			cols:  []span{{m.reveal(s.ID), m.th.accent}, {when, m.th.muted}, {m.friendlyModel(s.Model), m.th.muted}},
+			value: []span{{prompt, m.th.plain}},
 		}
 		if s.ID == m.session.Info.ID {
-			row = append(row, span{"  (this session)", m.th.warning})
+			row.mark = span{"→ ", m.th.accent}
 		}
 		rows = append(rows, row)
 	}
-	m.commitInfo(rows...)
+	m.commitReport(report{heading: "Sessions in " + shown, groups: [][]reportRow{rows}, closing: "/resume <id> switches to one", oneLine: true})
 }
 
 type pastKind int

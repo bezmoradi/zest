@@ -361,13 +361,13 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*sessions in .*fui-switch-b.*Fixture prompt for fui-switch-b\..*' }
+          matches: { $.stdout_text: '(?s).*Sessions in /[^\n]*/run/project.*fui-switch-b(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+Fixture prompt for fui-switch-b\..*' }
       - id: listed-current
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*fui-switch-a.*Fixture prompt for fui-switch-a\..*this session.*' }
-          excludes: { $.stdout_text: [fui-elsewhere] }
+          matches: { $.stdout_text: '(?s).*→(?:\x1b\[[0-9;:]*m|[ ])+fui-switch-a(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+Fixture prompt for fui-switch-a\..*/resume <id> switches to one.*' }
+          excludes: { $.stdout_text: [fui-elsewhere, newest first, (this session), /resume <id> opens one] }
       - id: resume-missing
         do: zest.stdin
         on: zest

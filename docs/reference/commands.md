@@ -128,7 +128,7 @@ Type these at the input of the interactive session. `/help` lists them.
 |---|---|
 | `/help` | Show the commands and keys, under the headings Commands and Keys. |
 | `/new` | Start a new session in the same folder. |
-| `/sessions` | List this folder's saved sessions, newest first. |
+| `/sessions` | List this folder's saved sessions, newest first: each one's ID, last activity, model and first prompt, with `→` in front of the current session. |
 | `/resume <id>` | Switch to a saved session. |
 | `/model` | Show the session's model, and the one a reloaded `model.id` waits to use at `/new`, if any. |
 | `/model save` | Write the session's current model as `model.id` in the config file in use, so new sessions start with it; the current session already uses it. `save` is reserved here, so it can't be a model ID. A file it can't change safely is reported in one line and the session goes on. |

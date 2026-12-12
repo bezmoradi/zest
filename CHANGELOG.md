@@ -9,6 +9,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/settings` in the session opens a panel of the model, effort, spending limit per run, theme and accept edits. Choosing a value applies it to the session and saves it in the config file, except accept edits, which is for this session only.
 - `/status` shows the model by name with its effort, such as `Opus 5.5 · high effort`, how full the context window is, the cost with the spending limit per run, the tokens with their digits grouped, and in words whether commands and edits ask first, in the warning color when they don't.
 - `/context` shows the tokens used and free first, then each part as a plain number; the last line says whether the total is measured or estimated.
+- `/sessions` marks the current session with `→` and shows each session's model by name, such as `Opus 5.5`; the `/resume <id>` hint moves to the last line.
 - The `/` list's command column is only as wide as its longest command again, and the descriptions in `/help`, the `/` list and the model choices start with a capital letter.
 
 - `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.
