@@ -823,3 +823,85 @@ scenarios:
             $.count: 1
             $.unmatched: 0
             "$.entries[0].body.messages[0].content[0].text": "No limit run ${run.id}"
+
+  - id: ins-13-slash-after-blanks
+    name: a / typed into an input that holds only blanks drops them, starts at the left edge and opens the command list; a / typed after text stays text, and pasted blanks before a / are kept
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: blanks
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "   "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blank-line
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-j] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: more-blanks
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "  "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-blank-lines
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=4,[0-9]+\ncursor-row=[^\n]*\n.*' }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n▸ /accept-edits "] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: text
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "a /"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: text-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› a /\n" }
+          excludes: { $.stdout_text: "▸ " }
+      - id: clear-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "  /"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=›   /\n" }
+          excludes: { $.stdout_text: "▸ " }

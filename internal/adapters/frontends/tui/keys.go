@@ -83,6 +83,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.hint == hintQuit {
 		m.clearHint()
 	}
+	if k.Text == "/" && m.input.Value() != "" && strings.TrimSpace(m.input.Value()) == "" {
+		m.input.Reset()
+	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(k)
 	return cmd
