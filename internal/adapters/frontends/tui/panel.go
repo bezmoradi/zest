@@ -21,6 +21,7 @@ type Settings interface {
 	File() string
 	Limit() (string, error)
 	SaveLimit(dollars string) (string, error)
+	ValidLimit(dollars string) bool
 	SaveEffort(level string) error
 	SaveTheme(name string) error
 }
@@ -208,6 +209,7 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.text {
 		if stroke != "enter" {
 			p.field.key(k)
+			m.limitEdited()
 			return nil
 		}
 		m.applyLimit(strings.TrimSpace(p.field.text()))
@@ -224,6 +226,13 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *model) limitEdited() {
+	p := m.panel
+	if p.problem != "" && m.cfg.Settings.ValidLimit(strings.TrimSpace(p.field.text())) {
+		p.problem = ""
+	}
 }
 
 func (m *model) applySetting(kind settingKind, value string) {

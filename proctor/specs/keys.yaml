@@ -209,7 +209,7 @@ scenarios:
           equal: { $.exists: false }
 
   - id: k05-no-key
-    name: with neither a key file nor the variable, a run exits 2 before any request and points at zest key set, and zest key status says there is no key
+    name: with neither a key file nor the variable, a run exits 2 before any request and points at plain zest's welcome screen and zest key set, and zest key status says there is no key
     steps:
       - id: answer
         do: anthropic.respond
@@ -225,13 +225,13 @@ scenarios:
         with: { command: key-print, args: ["k05-${run.id}", "Never sent without a key ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["no API key", "k05-${run.id}/api-key", ANTHROPIC_API_KEY, "zest key set"] }
+          contains: { $.stderr_text: ["no API key", "k05-${run.id}/api-key", ANTHROPIC_API_KEY, "zest key set", "run plain zest, which opens the welcome screen"] }
       - id: status
         do: zest.run
         with: { command: key-cmd, args: ["k05-${run.id}", status] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["no API key", "zest key set"] }
+          contains: { $.stderr_text: ["no API key", "zest key set", "run plain zest, which opens the welcome screen"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -431,7 +431,7 @@ scenarios:
         with: { command: key-print, args: ["k09-${run.id}", "Never sent after rm ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["no API key", "zest key set"] }
+          contains: { $.stderr_text: ["no API key", "zest key set", "run plain zest, which opens the welcome screen"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -452,3 +452,48 @@ scenarios:
         with: { root: state, path: "keys/k10-${run.id}/api-key" }
         expect:
           equal: { $.exists: false }
+
+  - id: k24-env-source-without-the-variable
+    name: with key_source = "env" and the variable unset, zest key status and a run point only at the variable, never at zest key set or the welcome screen, which can't store a key for that source
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/k24-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"env\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/k24-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "key_source = \"env\"" } }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd, args: ["k24-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["no API key found", "$ANTHROPIC_API_KEY is not set", "set ANTHROPIC_API_KEY to your Anthropic API key"] }
+          excludes: { $.stderr_text: ["zest key set", "welcome screen"] }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k24-${run.id}", "Never sent without the variable ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "set ANTHROPIC_API_KEY to your Anthropic API key" }
+          excludes: { $.stderr_text: ["zest key set", "welcome screen"] }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "keys/k24-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

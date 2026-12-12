@@ -10,6 +10,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
@@ -22,6 +23,7 @@ const (
 	setupNoTTY    = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
 	setupDone     = "Setup is done."
 	setupSettings = "Change these later with /settings."
+	keyFileName   = "the key file"
 )
 
 var effortLevels = []string{"low", "medium", "high"}
@@ -113,17 +115,63 @@ func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
 		key.Problem = err.Error()
 		return key
 	}
-	key.Save = func(value string) (string, error) {
+	key.Where = keyFileName
+	key.Valid = func(value string) error {
+		_, err := keydomain.NewKey(value)
+		return err
+	}
+	key.Check = func(ctx context.Context, value string) error {
+		return checkTypedKey(ctx, cfg, value)
+	}
+	key.Save = func(value string) error {
 		k, err := keydomain.NewKey(value)
 		if err != nil {
-			return "", err
+			return err
 		}
-		if err := writer.Save(ctx, k); err != nil {
-			return "", err
-		}
-		return writer.Describe(), nil
+		return writer.Save(ctx, k)
 	}
 	return key
+}
+
+func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error {
+	k, err := keydomain.NewKey(value)
+	if err != nil {
+		return err
+	}
+	provider, err := buildProvider(cfg, typedKey{key: k}, nil)
+	if err != nil {
+		return err
+	}
+	checker, ok := provider.(keyChecker)
+	if !ok {
+		return fmt.Errorf("provider %q has no model list", cfg.Provider)
+	}
+	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
+	defer cancel()
+	err = checker.ChecksKey(ctx)
+	switch {
+	case errors.Is(err, anthropic.ErrKeyRejected):
+		return fmt.Errorf("%w: %w", tui.ErrKeyRejected, err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return errors.New("the model list request timed out")
+	}
+	return err
+}
+
+type typedKey struct {
+	key keydomain.Key
+}
+
+func (typedKey) Source() string {
+	return "typed"
+}
+
+func (typedKey) Describe() string {
+	return "the key typed on the welcome screen"
+}
+
+func (t typedKey) Load(context.Context) (keydomain.Key, error) {
+	return t.key, nil
 }
 
 func uiModels(cfg configs.Config) []tui.ModelChoice {
@@ -177,6 +225,10 @@ func (s uiSettings) SaveLimit(dollars string) (string, error) {
 		return "", err
 	}
 	return change.Literal, nil
+}
+
+func (s uiSettings) ValidLimit(dollars string) bool {
+	return configs.ValidRunCost(dollars)
 }
 
 func (s uiSettings) SaveEffort(level string) error {

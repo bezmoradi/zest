@@ -499,7 +499,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-92: Terminal sign-in from an editor
 
-- Steps: with no key file and no `ANTHROPIC_API_KEY`, start a thread in an editor that offers terminal sign-in (it advertises `auth.terminal`), choose *Set up Zest in a terminal*, paste a dummy key into the welcome screen `zest acp setup` opens and choose a model, then retry the thread.
+- Steps: with no key file and no `ANTHROPIC_API_KEY`, start a thread in an editor that offers terminal sign-in (it advertises `auth.terminal`), choose *Set up Zest in a terminal*, paste your API key into the welcome screen `zest acp setup` opens and choose a model, then retry the thread.
 - Expected: the editor runs `zest acp setup` in a terminal, the key file is written with mode 0600, and after the editor reconnects the thread starts; before that, the editor shows the sign-in error that names `zest acp setup`.
 
 ### HC-93: `zest acp --isolate` with a container
@@ -518,6 +518,13 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: with Docker running, start `zest acp --isolate` from the Proctor client (or an editor) with a fresh `ZEST_HOME`, then `session/new` in a scratch project, a second `session/new`, and after a prompt, a new connection that resumes the first session. Repeat with `shell.runner = "container"` in the config and no flag.
 - Expected: after each `session/new` and the `session/resume`, a `notice` update says `--isolate is on: each command runs without asking, in a new Docker or Podman container from <image> …`, as the terminal UI shows it; only the first session also gets the first-run safety notice, before it.
+
+### HC-152: The welcome screen's key check against the real API
+
+Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the real API shows that a real key passes and a made-up one gets a 401.
+
+- Steps: with a fresh `ZEST_HOME`, no key file and no `ANTHROPIC_API_KEY`, run `zest` and paste `sk-ant-api03-not-a-real-key`; then paste your real key; quit, remove the key file, turn the network off and paste your real key again.
+- Expected: the made-up key shows `checking…`, then `✗ Anthropic refused this key` and an empty field, and no key file exists; the real key shows `✓ API key  works, stored in the key file`; offline it shows `! API key  stored in the key file, not checked` and a reason naming the failed request, and the key file holds the key. Neither the screen nor Zest's log ever shows the key.
 
 ## Results
 
