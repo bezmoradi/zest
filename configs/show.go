@@ -76,7 +76,7 @@ func effortSetting(provider string, c Config) Setting {
 }
 
 func costSetting(c Config) Setting {
-	s := Setting{Key: "agent.max_run_cost_usd", Value: FormatUSD(c.MaxRunCostMicroUSD)}
+	s := Setting{Key: runCostKey, Value: FormatUSD(c.MaxRunCostMicroUSD)}
 	if c.MaxRunCostMicroUSD == 0 {
 		s.Note = "off: no spending limit per run"
 	}

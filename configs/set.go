@@ -26,7 +26,7 @@ var valueKinds = map[string]valueKind{
 	"model.max_output_tokens":   kindWhole,
 	"agent.max_turns":           kindWhole,
 	"agent.max_tool_calls":      kindWhole,
-	"agent.max_run_cost_usd":    kindDollars,
+	runCostKey:                  kindDollars,
 	"shell.timeout_seconds":     kindWhole,
 	"shell.max_output_bytes":    kindWhole,
 	"context.compact_at_tokens": kindWhole,
@@ -40,6 +40,7 @@ const (
 	denyKey       = "permissions.deny"
 	allowMCPKey   = "permissions.allow_mcp_tools"
 	mcpServersKey = "mcp.servers"
+	runCostKey    = "agent.max_run_cost_usd"
 )
 
 type KeyError struct{ Problem string }
@@ -80,6 +81,11 @@ func SettableKeys(src Sources) []string {
 		}
 	}
 	return keys
+}
+
+func ValidRunCost(dollars string) bool {
+	_, want, err := parseValue(runCostKey, dollars)
+	return err == nil && runCostAllowed(dollarAmount(want))
 }
 
 func SetValue(src Sources, key, value string) (Change, error) {

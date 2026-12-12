@@ -1,6 +1,6 @@
 scenarios:
   - id: st-01-settings-panel
-    name: /settings lists the model, effort, spending limit, theme and accept edits; Enter on a row offers its choices or a field, a change applies to this session and is saved in config.toml, except accept edits, which is for this session only; a bad spending limit is refused and nothing is written; Esc closes the panel
+    name: /settings lists the model, effort, spending limit, theme and accept edits; Enter on a row offers its choices or a field, a change applies to this session and is saved in config.toml, except accept edits, which is for this session only; a bad spending limit is refused and nothing is written, and the refusal goes away as soon as the field holds a limit that would pass; Esc closes the panel
     steps:
       - id: answer
         do: anthropic.respond
@@ -124,9 +124,33 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["agent.max_run_cost_usd takes a number of dollars, got \"abc\"; nothing was written", "› abc"] }
+      - id: limit-empty
+        do: zest.run
+        with: { command: tmux, args: [keys, "st1-${run.id}", BSpace, BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-still-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "agent.max_run_cost_usd takes a number of dollars, got \"abc\"; nothing was written" }
+          excludes: { $.stdout_text: "› abc" }
+      - id: limit-fixed
+        do: zest.run
+        with: { command: tmux, args: [type, "st1-${run.id}", "5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› 5" }
+          excludes: { $.stdout_text: ["takes a number of dollars", "nothing was written"] }
       - id: limit-good
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", BSpace, BSpace, BSpace, "5", Enter] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-set
         do: zest.run

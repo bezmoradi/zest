@@ -363,21 +363,27 @@ func (d *userDecoder) agent(doc map[string]any) error {
 	if !ok {
 		return nil
 	}
-	var usd float64
-	switch v := raw.(type) {
-	case int64:
-		usd = float64(v)
-	case float64:
-		usd = v
-	default:
-		usd = math.NaN()
-	}
-	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
-		return d.err("agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to %d, got %s", MaxRunCostUSD, show(raw))
+	usd := dollarAmount(raw)
+	if !runCostAllowed(usd) {
+		return d.err("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, show(raw))
 	}
 	micro := int64(math.Round(usd * microUSDPerUSD))
 	d.user.MaxRunCostMicroUSD = &micro
 	return nil
+}
+
+func dollarAmount(v any) float64 {
+	switch v := v.(type) {
+	case int64:
+		return float64(v)
+	case float64:
+		return v
+	}
+	return math.NaN()
+}
+
+func runCostAllowed(usd float64) bool {
+	return !math.IsNaN(usd) && usd >= 0 && usd <= MaxRunCostUSD
 }
 
 func (d *userDecoder) shell(doc map[string]any) error {

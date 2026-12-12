@@ -188,6 +188,7 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		if w.step == stepKey && !w.checking {
 			w.field.insert(msg.Content)
+			w.edited()
 		}
 	case keyCheckedMsg:
 		return w, w.checked(msg)
@@ -215,6 +216,7 @@ func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if k.Keystroke() != "enter" {
 		w.field.key(k)
+		w.edited()
 		return nil
 	}
 	value := strings.TrimSpace(w.field.text())
@@ -237,6 +239,12 @@ func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
 	check, ctx := w.cfg.Key.Check, w.checks
 	return func() tea.Msg {
 		return keyCheckedMsg{value: value, err: check(ctx, value)}
+	}
+}
+
+func (w *welcome) edited() {
+	if w.problem != "" && w.cfg.Key.Valid(strings.TrimSpace(w.field.text())) == nil {
+		w.problem = ""
 	}
 }
 

@@ -162,8 +162,12 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: wl-02-bad-key-then-ctrl-c
-    name: a key with a space is refused on the welcome screen, which stays on the key; Ctrl+C then quits with exit 130 and nothing is written
+    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+C then quits with exit 130 and nothing is written
     steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
       - id: server
         do: zest.start
         as: tmux
@@ -207,6 +211,29 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["? API key", "the API key is empty or contains spaces or control characters"] }
           excludes: { $.stdout_text: ["? Model", "bad key"] }
+      - id: type-spaced
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", " "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? API key  ******** 1 character\n", "the API key is empty or contains spaces or control characters"] }
+      - id: fix
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 2 characters\n" }
+          excludes: { $.stdout_text: ["the API key is empty or contains spaces or control characters", "✗"] }
       - id: ctrl-c
         do: zest.run
         with: { command: tmux, args: [keys, "w2-${run.id}", C-c] }
@@ -234,6 +261,11 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/wl02-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
+      - id: never-checked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
 
   - id: wl-03-acp-setup-keeps
     name: zest acp setup opens the same welcome screen; with a key already set, Enter keeps it and Enter keeps the model, so it writes nothing and exits 0 saying setup is done
@@ -463,6 +495,18 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["? API key", "✗ Anthropic refused this key\n"] }
           excludes: { $.stdout_text: ["characters", "? Model", "✓ API key", "proctor-refused-key", "invalid x-api-key"] }
+      - id: type-again
+        do: zest.run
+        with: { command: tmux, args: [type, "w7-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refusal-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["w7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          excludes: { $.stdout_text: "Anthropic refused this key" }
       - id: checked-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: models } }

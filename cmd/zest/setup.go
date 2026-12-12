@@ -227,6 +227,10 @@ func (s uiSettings) SaveLimit(dollars string) (string, error) {
 	return change.Literal, nil
 }
 
+func (s uiSettings) ValidLimit(dollars string) bool {
+	return configs.ValidRunCost(dollars)
+}
+
 func (s uiSettings) SaveEffort(level string) error {
 	key := "provider." + s.provider + ".effort"
 	if level == "" {

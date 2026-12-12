@@ -293,6 +293,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.panel != nil {
 			if m.panel.editing && m.panel.text {
 				m.panel.field.insert(msg.Content)
+				m.limitEdited()
 			}
 			return nil
 		}
