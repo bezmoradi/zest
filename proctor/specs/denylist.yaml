@@ -745,3 +745,44 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: dn-17-backslash-escapes
+    name: under --yes, a backslash inside an unquoted word doesn't hide it from the deny list, so tou\ch is refused by a touch entry and never runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn17-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn17-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "tou\\ch dn17-${run.id}" } } } }
+            - { anthropic: { text: "Backslash refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Run the escaped call for ${run.id}"], env: { ZEST_HOME: "${state}/dn17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Backslash refused for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn17-${run.id}\"]" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "dn17-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn17-${run.id}\"] in permissions.deny refused this command, so it never ran."
