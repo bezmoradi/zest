@@ -95,7 +95,7 @@ func fail(err error) int {
 
 func parseArgs(args []string) (string, []string, error) {
 	if len(args) < 3 || args[0] != "--summary" || args[1] == "" || args[2] != "--" {
-		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS...")
+		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS")
 	}
 	return args[1], args[3:], nil
 }
@@ -176,7 +176,11 @@ func (s *splitter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-split-proxy: closing the answer to %s %s: %v\n", r.Method, r.URL.Path, err)
+		}
+	}()
 	header := w.Header()
 	maps.Copy(header, resp.Header)
 	removeHopHeaders(header)
