@@ -249,7 +249,7 @@ func sameServer(a, b MCPServer) bool {
 
 func (s *sess) syncInfo(entries []session.Entry) {
 	for _, e := range entries {
-		if e.Type == session.RecordUserMessage {
+		if userPrompt(e) {
 			s.sendNow(infoUpdate{SessionUpdate: "session_info_update", Title: s.a.cfg.Sanitizer.Sanitize(session.FirstLine(instructions.StripBlocks(e.Prompt()), titleRunes))})
 			break
 		}

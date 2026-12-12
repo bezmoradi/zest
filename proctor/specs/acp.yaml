@@ -551,12 +551,11 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
             $.stdout_json.got.idle.params.update.stopReason: end_turn
-          contains:
-            "$.stdout_json.got.perm.params.options[?@.kind=='allow_always'].name": "echo always-${run.id}"
           count:
             $.stdout_json.messages: { where: { method: session/request_permission }, is: 1 }
-          any:
-            $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.severity: info }
+          contains:
+            "$.stdout_json.got.perm.params.options[?@.kind=='allow_always'].name": "echo always-${run.id}"
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: 'added ["echo", "always-${run.id}"] to the allowlist in ' }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
       - id: allowlist
@@ -2207,3 +2206,276 @@ scenarios:
         expect:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[-1].content[0].content": ["a26 line 19999", "a26 line 20000", "the end of the file"] }
+
+  - id: acp-30-start-notices
+    name: an editor session gets the start notices the terminal UI and --print give, after session/new and after session/resume; the first-run safety notice comes once, with the first session of a new state folder, and every session names the API endpoint that ANTHROPIC_BASE_URL points away from the default
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a30-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Noticed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: no-stamp
+        do: files.read
+        with: { root: state, path: "a30-${run.id}/first-run-notice-shown" }
+        expect: { equal: { $.exists: false } }
+      - id: first-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a30-${run.id}/first.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "notice"}, "as": "first_run", "within_ms": 10000},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "notice"}, "as": "endpoint", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 3}, "save": {"other": "result.sessionId"}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{other}}", "params.update.sessionUpdate": "notice"}, "as": "other_endpoint", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Notice it for ${run.id}"}]}}},
+              {"wait": {"id": 4}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-written
+        do: files.read
+        with: { root: state, path: "a30-${run.id}/first.json" }
+        expect: { contains: { $.text: "Notice it for ${run.id}" } }
+      - id: first
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a30-${run.id}/first.json", acp], env: { ZEST_HOME: "${state}/a30-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.first_run.params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          matches:
+            $.stdout_json.got.endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
+            $.stdout_json.got.other_endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
+          count:
+            $.stdout_json.messages: { where: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }, is: 1 }
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.vars.sid }
+      - id: second-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a30-${run.id}/second.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}"}}},
+              {"wait": {"method": "session/update", "params.sessionId": "${sid}", "params.update.sessionUpdate": "notice"}, "as": "endpoint", "within_ms": 10000},
+              {"wait": {"id": 2}, "as": "resumed"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-written
+        do: files.read
+        with: { root: state, path: "a30-${run.id}/second.json" }
+        expect: { contains: { $.text: "${sid}" } }
+      - id: second
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a30-${run.id}/second.json", acp], env: { ZEST_HOME: "${state}/a30-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+          matches:
+            $.stdout_json.got.endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
+          none:
+            $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }
+          present: [$.stdout_json.got.resumed.result.configOptions]
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: stamp
+        do: files.read
+        with: { root: state, path: "a30-${run.id}/first-run-notice-shown" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Notice it for ${run.id}" }
+
+  - id: acp-31-replay-after-compaction
+    name: after an automatic compaction in the middle of a run, which re-sends the skills list as a message of its own, session/resume with replayFrom start replays exactly the user messages the editor sent, each under the ID its prompt returned and none of them empty, and the next prompt gets the ID after them
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a31-${run.id}/.agents/skills/tidy/SKILL.md", "---\nname: tidy\ndescription: Tidies the a31 ${run.id} project.\n---\nTidy the project for a31 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-written
+        do: files.read
+        with: { root: project, path: "a31-${run.id}/.agents/skills/tidy/SKILL.md" }
+        expect: { contains: { $.text: "Tidy the project for a31 ${run.id}." } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_a31","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"Summary a31 for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_hand_a31","name":"bash","input":{}}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"echo a31-${run.id}\"}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":20}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Tool answer a31 for ${run.id}." } }
+            - { anthropic: { text: "Second answer a31 for ${run.id}." } }
+            - { anthropic: { text: "Third answer a31 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a31-${run.id}/first.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First prompt a31 for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "save": {"first": "result.messageId"}},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{sid}}"}, "choose": "allow_once"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "first_idle"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second prompt a31 for ${run.id}"}]}}},
+              {"wait": {"id": 4}, "save": {"second": "result.messageId"}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "first_idle", "as": "second_idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-written
+        do: files.read
+        with: { root: state, path: "a31-${run.id}/first.json" }
+        expect: { contains: { $.text: "First prompt a31 for ${run.id}" } }
+      - id: first
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a31-${run.id}/first.json", acp], env: { ZEST_HOME: "${state}/a31-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.second_idle.params.update.stopReason: end_turn
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.vars.sid, first_id: $.stdout_json.vars.first, second_id: $.stdout_json.vars.second }
+      - id: blocks-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[1].content[0].type": tool_result
+            "$.entries[1].body.messages[2].role": user
+          length: { "$.entries[1].body.messages": 3 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].text": '(?s)<skills>\n.*Tidies the a31 ${run.id} project\..*</skills>'
+      - id: second-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a31-${run.id}/second.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}", "replayFrom": {"type": "start"}}}},
+              {"wait": {"method": "session/update", "params.sessionId": "${sid}", "params.update.sessionUpdate": "replay_complete"}, "as": "replayed"},
+              {"wait": {"id": 2}, "as": "resumed"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Third prompt a31 for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "third"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "third", "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-written
+        do: files.read
+        with: { root: state, path: "a31-${run.id}/second.json" }
+        expect: { contains: { $.text: "Third prompt a31 for ${run.id}" } }
+      - id: second
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a31-${run.id}/second.json", acp], env: { ZEST_HOME: "${state}/a31-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.third.result.messageId: user-3
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          any:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: user_message, params.update.messageId: "${first_id}", "params.update.content[0].text": "First prompt a31 for ${run.id}" }
+              - { params.update.sessionUpdate: user_message, params.update.messageId: "${second_id}", "params.update.content[0].text": "Second prompt a31 for ${run.id}" }
+              - { params.update.sessionUpdate: user_message, params.update.messageId: user-3, "params.update.content[0].text": "Third prompt a31 for ${run.id}" }
+          count:
+            $.stdout_json.messages: { where: { params.update.sessionUpdate: user_message }, is: 3 }
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: third-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[3].body.messages[-1].content[0].text": "Third prompt a31 for ${run.id}"

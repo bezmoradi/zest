@@ -512,6 +512,13 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 - Steps: run an MCP server over streamable HTTP on `https://` (or `http://127.0.0.1`) that requires a bearer token, and list it in the editor's `mcpServers` for a session with `headers: [{"name": "Authorization", "value": "Bearer <token>"}]`; have the model call one of its tools.
 - Expected: the call asks first and succeeds, the server's log shows the header on its requests and no request to another origin carries it, and neither Zest's log, its stderr nor any ACP message holds the token.
 
+### HC-151: The `--isolate` notice in an editor session
+
+`acp-30-start-notices` checks the first-run and endpoint notices; the `--isolate` one needs a container runtime, and the Docker suite doesn't drive `zest acp`.
+
+- Steps: with Docker running, start `zest acp --isolate` from the Proctor client (or an editor) with a fresh `ZEST_HOME`, then `session/new` in a scratch project, a second `session/new`, and after a prompt, a new connection that resumes the first session. Repeat with `shell.runner = "container"` in the config and no flag.
+- Expected: after each `session/new` and the `session/resume`, a `notice` update says `--isolate is on: each command runs without asking, in a new Docker or Podman container from <image> …`, as the terminal UI shows it; only the first session also gets the first-run safety notice, before it.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

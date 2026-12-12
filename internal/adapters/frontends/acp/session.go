@@ -99,11 +99,11 @@ func (s *sess) attach(id string, host Session) {
 	}
 	s.costMicro = host.Usage.CostMicroUSD
 	for _, e := range host.Entries {
-		switch e.Type {
-		case session.RecordUserMessage:
+		switch {
+		case userPrompt(e):
 			s.users++
 			s.titled = true
-		case session.RecordAssistantMessage, session.RecordCompaction:
+		case e.Type == session.RecordAssistantMessage, e.Type == session.RecordCompaction:
 			s.responses++
 		}
 	}

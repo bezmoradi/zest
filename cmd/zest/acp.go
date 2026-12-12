@@ -111,18 +111,23 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	wiring := providerWirings[cfg.Provider]
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
 	applyRetention(ctx, lifecycle, cfg, "", logger, stderr)
+	start := isolateNotices(opts.isolateOptions)
+	if text, ok := endpointNotice(cfg, sanitizer); ok {
+		start = append(start, text)
+	}
 	host := &acpHost{
-		ctx:       ctx,
-		cfg:       cfg,
-		iso:       opts.isolateOptions,
-		flagModel: opts.model,
-		store:     store,
-		lifecycle: lifecycle,
-		sanitizer: sanitizer,
-		logger:    logger,
-		kills:     kills,
-		allowlist: newUserConfig(cfg),
-		shells:    map[string]shell{},
+		ctx:          ctx,
+		cfg:          cfg,
+		iso:          opts.isolateOptions,
+		flagModel:    opts.model,
+		store:        store,
+		lifecycle:    lifecycle,
+		sanitizer:    sanitizer,
+		logger:       logger,
+		kills:        kills,
+		allowlist:    newUserConfig(cfg),
+		startNotices: start,
+		shells:       map[string]shell{},
 	}
 	var models []acp.Model
 	for _, m := range wiring.models() {
@@ -165,16 +170,17 @@ func (i acpImages) Check(images []conversation.Image) error {
 }
 
 type acpHost struct {
-	ctx       context.Context
-	cfg       configs.Config
-	iso       isolateOptions
-	flagModel string
-	store     *jsonl.Store
-	lifecycle *sessionservices.Sessions
-	sanitizer contracts.Sanitizer
-	logger    contracts.Logger
-	kills     *killSwitch
-	allowlist *userConfig
+	ctx          context.Context
+	cfg          configs.Config
+	iso          isolateOptions
+	flagModel    string
+	store        *jsonl.Store
+	lifecycle    *sessionservices.Sessions
+	sanitizer    contracts.Sanitizer
+	logger       contracts.Logger
+	kills        *killSwitch
+	allowlist    *userConfig
+	startNotices []string
 
 	mu     sync.Mutex
 	shells map[string]shell
@@ -425,6 +431,10 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		}
 		entries = loaded.Entries
 	}
+	notices := slices.Clone(h.startNotices)
+	if text, ok := takeFirstRunNotice(h.cfg.Paths); ok {
+		notices = slices.Insert(notices, 0, text)
+	}
 	journal, client := w.Journal, w.client
 	return acp.Session{
 		Info:          info,
@@ -436,7 +446,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Effort:        effort,
 		Entries:       entries,
 		Usage:         w.State.Usage,
-		Notices:       w.notices,
+		Notices:       append(notices, w.notices...),
 		Close: func() error {
 			var mcpErr error
 			if client != nil {

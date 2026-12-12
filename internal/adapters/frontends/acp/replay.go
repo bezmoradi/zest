@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/base64"
 	"strconv"
+	"strings"
 
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -45,6 +46,10 @@ func resultStatus(r session.Result) string {
 	return statusFailed
 }
 
+func userPrompt(e session.Entry) bool {
+	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(instructions.StripBlocks(e.Prompt())) != "")
+}
+
 func (s *sess) replay(entries []session.Entry) {
 	sanitize := s.a.cfg.Sanitizer.Sanitize
 	users, responses := 0, 0
@@ -53,6 +58,9 @@ func (s *sess) replay(entries []session.Entry) {
 	for _, e := range entries {
 		switch e.Type {
 		case session.RecordUserMessage:
+			if !userPrompt(e) {
+				continue
+			}
 			users++
 			content := make([]any, 0, len(e.Images)+1)
 			for _, img := range e.Images {
