@@ -175,10 +175,7 @@ func (m *model) statusLine(hint bool) string {
 		}
 		flags = append(flags, sep, span{fill, style})
 	}
-	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
-	if limit := m.cfg.MaxRunCostMicroUSD; limit > 0 {
-		cost += " of " + limitUSD(limit)
-	}
+	cost := m.costItem()
 	fixed := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 2
 	for _, f := range flags {
 		fixed += ansi.StringWidth(f.text)
@@ -197,6 +194,14 @@ func (m *model) statusLine(hint bool) string {
 	pad := max(m.width-ansi.StringWidth(left.text)-ansi.StringWidth(right), 0)
 	line := spans(left, span{strings.Repeat(" ", pad), th.plain}) + right
 	return ansi.Truncate(line, max(m.width, 1), ellipsis)
+}
+
+func (m *model) costItem() string {
+	limit := m.cfg.MaxRunCostMicroUSD
+	if m.run == nil || limit <= 0 {
+		return agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
+	}
+	return "run " + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + limitUSD(limit)
 }
 
 func limitUSD(microUSD int64) string {

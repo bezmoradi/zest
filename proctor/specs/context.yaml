@@ -58,7 +58,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Context answer for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: context
         do: zest.run
@@ -96,7 +96,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context ·" }
       - id: unknown
         do: zest.run
@@ -152,7 +152,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Before resuming for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: context
         do: zest.run

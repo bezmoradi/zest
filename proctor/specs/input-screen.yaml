@@ -53,11 +53,11 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{50}\n +Opus 5\.5 · [^\n]+ · \$0\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{50}\n +Opus 5\.5 · [^\n]+ · \$0\.00\n.*' }
           excludes: { $.stdout_text: "for commands" }
 
   - id: ins-02-status-items
-    name: the status line shows the model's friendly name, the folder and the cost against the spending limit, with no ask, edits or token labels; a model Zest has no name for shows its ID
+    name: the status line shows the model's friendly name, the folder and the session's cost, with no ask, edits or token labels; a model Zest has no name for shows its ID
     steps:
       - id: server
         do: zest.start
@@ -74,7 +74,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
           excludes: { $.stdout_text: [" tok", "edits ask", " · ask · ", "claude-opus-5-5 · "] }
       - id: switch
         do: zest.run
@@ -90,7 +90,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Haiku 5\.5 · [^\n·]+ · \$0\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Haiku 5\.5 · [^\n·]+ · \$0\.00\n.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [start-home, "u-${run.id}", "200", "40", "ins02u-${run.id}", --model, claude-fixture-unknown-window] }
@@ -101,7 +101,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$0\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$0\.00\n.*' }
 
   - id: ins-03-yes-and-accepting-edits
     name: --yes and accepting edits appear in the status line only while they are on
@@ -121,7 +121,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · --yes · accepting edits · \$0\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · --yes · accepting edits · \$0\.00\n.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits off"] }
@@ -136,7 +136,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · --yes · \$0\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · --yes · \$0\.00\n.*' }
 
   - id: ins-04-warning-colors
     name: --yes, accepting edits and a context fill of 80% or more are drawn in the theme's warning color
@@ -247,7 +247,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Almost half for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: second
         do: zest.run
@@ -264,7 +264,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Past half for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · 60% context · \$[0-9.]+ of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · 60% context · \$[0-9.]+\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -640,3 +640,186 @@ scenarios:
             "$.entries[1].body.messages[1].role": assistant
             "$.entries[1].body.messages[2].content[0].text": "After clear ${run.id}"
           length: { "$.entries[1].body.messages": 3 }
+
+  - id: ins-11-run-cost
+    name: the status line shows the session's total cost on its own, and only while a run is going with a spending limit set, that run's cost against the limit, counting the current run alone
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch ins11a-${run.id}" } }
+                usage: { input_tokens: 100000, output_tokens: 0 }
+            - anthropic:
+                text: "First run done ${run.id}"
+                usage: { input_tokens: 50000, output_tokens: 0 }
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch ins11b-${run.id}" } }
+                usage: { input_tokens: 250000, output_tokens: 0 }
+            - anthropic:
+                text: "Second run done ${run.id}"
+                usage: { input_tokens: 25000, output_tokens: 0 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
+          excludes: { $.stdout_text: [" of $20", "run $"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First run ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "touch ins11a-${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · run \$0\.40 of \$20\n.*' }
+      - id: first-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "First run done ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.60\n.*' }
+          excludes: { $.stdout_text: [" of $20", "run $"] }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second run ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "touch ins11b-${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · run \$1\.00 of \$20\n.*' }
+      - id: second-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Second run done ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$1\.70\n.*' }
+          excludes: { $.stdout_text: [" of $20", "run $"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content[0].text": "First run ${run.id}"
+
+  - id: ins-12-run-cost-no-limit
+    name: with the spending limit turned off, the status line shows the session's total cost during a run too, with no run cost
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/ins12-${run.id}/config.toml"
+            - "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/ins12-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "max_run_cost_usd = 0\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch ins12-${run.id}" } }
+                usage: { input_tokens: 100000, output_tokens: 0 }
+            - anthropic:
+                text: "No limit done ${run.id}"
+                usage: { input_tokens: 50000, output_tokens: 0 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ins12-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "No limit run ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "touch ins12-${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.40\n.*' }
+          excludes: { $.stdout_text: [" of $", "run $"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "No limit run ${run.id}"

@@ -54,6 +54,8 @@ type activeRun struct {
 	started  time.Time
 	stopping bool
 	label    string
+
+	startCostMicroUSD int64
 }
 
 type promptKind int
@@ -472,7 +474,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.parent)
 	done := make(chan struct{})
-	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label}
+	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
 	m.frameGen++
 	run := func() tea.Msg {
 		defer close(done)

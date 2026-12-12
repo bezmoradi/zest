@@ -150,7 +150,8 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: ["resumed session", "$16.14 of $20"] }
+          contains: { $.stdout_text: ["resumed session", "$16.14"] }
+          excludes: { $.stdout_text: "$16.14 of" }
       - id: status
         do: zest.stdin
         on: resumed

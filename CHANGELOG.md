@@ -22,7 +22,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/sessions` marks the current session with `→` and shows each session's model by name, such as `Opus 5.5`; the `/resume <id>` hint moves to the last line.
 - `/skills` lists your skills and the project's apart, each with its description instead of its folder, and shows every problem as a warning that starts with the skill's name. The notices about one skill, at the start of a session and with `--print`, start with its name too.
 - The `/` list's command column is only as wide as its longest command again, and the descriptions in `/help`, the `/` list and the model choices start with a capital letter.
-- The status line is quieter: the model's name (`Opus 5.5`), the folder and the cost with the spending limit (`$0.40 of $20`); `--yes` and `accepting edits` only while they are on, in the warning color; the context fill only from 50%, in the warning color from 80%. The `ask` and `edits ask` labels and the token count are gone from it; `/status` still shows them.
+- The status line is quieter: the model's name (`Opus 5.5`), the folder and the session's cost (`$1.20`), or while a run is going with a spending limit, that run's cost against it (`run $0.40 of $20`); `--yes` and `accepting edits` only while they are on, in the warning color; the context fill only from 50%, in the warning color from 80%. The `ask` and `edits ask` labels and the token count are gone from it; `/status` still shows them.
 - The empty input says `Ask Zest to do something`, and the line under it shows `/ for commands` until you type.
 - `/clear` clears the screen and keeps the session; `/new` still starts a new one.
 - While the terminal window is out of focus, the input's cursor is hidden.
