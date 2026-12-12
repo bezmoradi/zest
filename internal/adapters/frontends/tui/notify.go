@@ -48,6 +48,10 @@ type focusState struct {
 	focused bool
 }
 
+func (f focusState) shows() bool {
+	return !f.known || f.focused
+}
+
 func (m *model) onFocus(focused bool) {
 	m.focus = focusState{known: true, focused: focused}
 }

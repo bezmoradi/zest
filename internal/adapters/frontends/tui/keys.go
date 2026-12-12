@@ -53,6 +53,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 	case "enter":
+		if m.continueLine() {
+			return nil
+		}
 		return m.submit()
 	case "ctrl+v":
 		return m.readClipboard()
@@ -83,6 +86,21 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(k)
 	return cmd
+}
+
+func (m *model) continueLine() bool {
+	lines := strings.Split(m.input.Value(), "\n")
+	row, col := m.input.Line(), m.input.Column()
+	if row >= len(lines) {
+		return false
+	}
+	line := []rune(lines[row])
+	if col < 1 || col > len(line) || line[col-1] != '\\' {
+		return false
+	}
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	return true
 }
 
 func (m *model) interrupt() tea.Cmd {

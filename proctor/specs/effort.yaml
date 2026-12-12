@@ -73,7 +73,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: show
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /effort] }
@@ -111,7 +111,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
           excludes: { $.stdout_text: [Esc to close, from the next request] }
       - id: bad
         do: zest.run

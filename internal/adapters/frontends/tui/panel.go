@@ -399,6 +399,7 @@ func (m *model) applyLimit(text string) {
 			return
 		}
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
+		m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
 	}
 	m.commitInfo([]span{{shown, m.th.plain}, {" from the next request, and saved for new sessions", m.th.muted}})
 }

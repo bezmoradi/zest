@@ -84,7 +84,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something. /help lists commands\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings."] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings."] }
           excludes: { $.stdout_text: [proctor-welcome-key, "? Model"] }
       - id: prompt
         do: zest.run
@@ -147,7 +147,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
           excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
       - id: again-quit
         do: zest.run

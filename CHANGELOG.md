@@ -22,6 +22,12 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/sessions` marks the current session with `→` and shows each session's model by name, such as `Opus 5.5`; the `/resume <id>` hint moves to the last line.
 - `/skills` lists your skills and the project's apart, each with its description instead of its folder, and shows every problem as a warning that starts with the skill's name. The notices about one skill, at the start of a session and with `--print`, start with its name too.
 - The `/` list's command column is only as wide as its longest command again, and the descriptions in `/help`, the `/` list and the model choices start with a capital letter.
+- The status line is quieter: the model's name (`Opus 5.5`), the folder and the cost with the spending limit (`$0.40 of $20`); `--yes` and `accepting edits` only while they are on, in the warning color; the context fill only from 50%, in the warning color from 80%. The `ask` and `edits ask` labels and the token count are gone from it; `/status` still shows them.
+- The empty input says `Ask Zest to do something`, and the line under it shows `/ for commands` until you type.
+- `/clear` clears the screen and keeps the session; `/new` still starts a new one.
+- While the terminal window is out of focus, the input's cursor is hidden.
+- A line ending in `\` followed by Return/Enter starts a new line in every terminal. In a terminal that can't tell Shift+Return/Enter from Return/Enter, `/help` names only Ctrl+J for a new line.
+- A one-line prompt brought back with Up has the cursor at its end, so you can add to it at once.
 
 - An error under the welcome screen's key field, or under the `/settings` spending limit field, goes away as soon as the field holds a value that would pass, while you type or paste, instead of staying until the next Return/Enter.
 - The welcome screen checks the key you paste with one model-list request before storing it: `✓ API key  works, stored in the key file` when Anthropic accepts it, `✗ Anthropic refused this key` (and nothing stored) when it refuses it. When the check can't finish, such as offline or behind a gateway with no model list, the key is stored anyway with a warning naming why. The key row no longer shows the key file's path; `zest config path` does.

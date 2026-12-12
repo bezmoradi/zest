@@ -296,6 +296,20 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: in iTerm2, Terminal.app and one Linux terminal (GNOME Terminal or Kitty), start `zest` against the simulator, run `/help`, type a few characters, then drag the window narrower and wider several times. Repeat in xterm, which cuts lines instead of rewrapping them.
 - Expected: one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. In xterm, note whether each narrowing erases a line of `/help` above the box: Zest assumes the terminal rewraps, as tmux and most current terminals do.
 
+### HC-170: No stacked copies of the input box after a resize
+
+Resizing during a session has left old copies of the input box's horizontal lines, and once a whole copy of the input box and status line at the old width, above the new box, in a terminal that cut Claude's answer at the right edge instead of rewrapping it. tmux 3.8 doesn't show it: narrowing and widening between 30 and 120 columns, with the box in the middle of the screen or at its bottom and text typed in the input, leaves one box and a clean `/help` above it.
+
+- Steps: in Rex, xterm, iTerm2 and Terminal.app, start `zest` against the simulator, send a prompt whose answer is wider than the narrowest width you will use, run `/help`, type a few characters, then drag the window narrower and wider several times, slowly and then quickly. Repeat while a run is in progress, and with the window out of focus.
+- Expected: one input box, one status line and no stray `─` lines on screen and in the scrollback. Note for each terminal whether it rewraps old lines when the window narrows.
+
+### HC-171: The input cursor while the window is out of focus
+
+`ins-08-cursor-out-of-focus` sends tmux the focus reports a terminal would; whether the terminal hides its hollow cursor box needs a look.
+
+- Steps: in iTerm2, Ghostty, kitty and Terminal.app, start `zest`, click another window, then click back. Repeat with `ui.notify = "off"`.
+- Expected: while another window has focus, no cursor box shows in the input; it is back after `›` when the window has focus again. With `ui.notify = "off"`, and in a terminal that doesn't report focus, the cursor stays as it was.
+
 ## Command tool and hook checks
 
 The main Proctor suite has no Docker, so how command tools and hooks run under `--isolate` is checked by hand.

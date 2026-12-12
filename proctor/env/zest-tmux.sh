@@ -97,6 +97,16 @@ repeat)
 	number "$1" count
 	t send-keys -t "$pane" -N "$1" -- "$2"
 	;;
+hex)
+	[ $# -ge 1 ] || fail "usage: hex SESSION BYTE..."
+	for byte in "$@"; do
+		case $byte in
+		[0-9a-f][0-9a-f]) ;;
+		*) fail "a byte is two lowercase hex digits, not '$byte'" ;;
+		esac
+	done
+	t send-keys -t "$pane" -H -- "$@"
+	;;
 paste)
 	[ $# -eq 1 ] || fail "usage: paste SESSION TEXT"
 	t set-buffer -b zest-paste -- "$1"
@@ -108,18 +118,19 @@ resize)
 	;;
 screen)
 	[ $# -eq 0 ] || fail "usage: screen SESSION"
-	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status}')
-	IFS=, read -r x y dead status <<STATE
+	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status},#{cursor_flag}')
+	IFS=, read -r x y dead status visible <<STATE
 $state
 STATE
 	printf 'cursor=%s,%s\n' "$x" "$y"
 	printf 'cursor-row=%s\n' "$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | expand)"
 	printf 'exited=%s\n' "$dead"
 	printf 'exit-code=%s\n' "$status"
+	printf 'cursor-visible=%s\n' "$visible"
 	printf 'screen:\n'
 	t capture-pane -p -t "$pane" | expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
 	;;
 esac

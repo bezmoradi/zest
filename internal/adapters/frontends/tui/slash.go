@@ -5,16 +5,22 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 func (m *model) slash(line, expanded string) tea.Cmd {
-	m.commitUser(line)
 	fields := strings.Fields(line)
 	name, args := fields[0], fields[1:]
+	if name == "/clear" && len(args) == 0 {
+		return clearScreen()
+	}
+	m.commitUser(line)
 	switch name {
+	case "/clear":
+		m.commitInfo([]span{{"usage: /clear, with no arguments", m.th.danger}})
 	case "/help":
 		m.commitHelp()
 	case "/exit":
@@ -60,6 +66,10 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	return nil
 }
 
+func clearScreen() tea.Cmd {
+	return tea.Sequence(tea.Raw(ansi.CursorHomePosition+ansi.EraseEntireScreen+ansi.EraseEntireDisplay), tea.ClearScreen)
+}
+
 type slashCommand struct {
 	key   string
 	about string
@@ -73,6 +83,7 @@ func (c slashCommand) matches(typed string) bool {
 var slashCommands = []slashCommand{
 	{"/help", "Show this list", "/help"},
 	{"/new", "Start a new session", "/new"},
+	{"/clear", "Clear the screen; the session goes on, and /new starts a new one", "/clear"},
 	{"/sessions", "List this folder's saved sessions", "/sessions"},
 	{"/resume [<id>]", "Switch to a saved session, or pick one from this folder's", "/resume"},
 	{"/model [<id>]", "Switch the model from the next request and make it the default", "/model"},
@@ -98,14 +109,22 @@ var listedCommands = func() []slashCommand {
 	return sorted
 }()
 
-var keyRows = [][2]string{
-	{"Return/Enter", "Send; during a run, queue the prompt until the run ends"},
-	{"Shift+Return/Enter or Ctrl+J", "New line"},
-	{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
-	{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
-	{"Esc", "Stop the run, or close the command list"},
-	{"Ctrl+C", "Stop the run, clear the input, or quit"},
-	{"Ctrl+D", "Quit when the input is empty"},
+const newLineAbout = "New line; Return/Enter after a \\ at the end of a line also adds one"
+
+func (m *model) keyRows() [][2]string {
+	newLine := "Ctrl+J"
+	if m.shiftEnter {
+		newLine = "Shift+Return/Enter or Ctrl+J"
+	}
+	return [][2]string{
+		{"Return/Enter", "Send; during a run, queue the prompt until the run ends"},
+		{newLine, newLineAbout},
+		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
+		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+		{"Esc", "Stop the run, or close the command list"},
+		{"Ctrl+C", "Stop the run, clear the input, or quit"},
+		{"Ctrl+D", "Quit when the input is empty"},
+	}
 }
 
 func (m *model) commitHelp() {
@@ -113,8 +132,8 @@ func (m *model) commitHelp() {
 	for _, c := range slashCommands {
 		commands = append(commands, m.helpRow(c.key, c.about))
 	}
-	keys := make([]reportRow, 0, len(keyRows))
-	for _, k := range keyRows {
+	keys := make([]reportRow, 0, len(m.keyRows()))
+	for _, k := range m.keyRows() {
 		keys = append(keys, m.helpRow(k[0], k[1]))
 	}
 	m.commitReport(
@@ -217,13 +236,6 @@ func (m *model) modelCommand(args []string) {
 	default:
 		m.commitInfo([]span{{"usage: /model [<id>], with at most one model ID", m.th.danger}})
 	}
-}
-
-func (m *model) editsLabel() string {
-	if m.editsOn {
-		return "accept"
-	}
-	return "ask"
 }
 
 func (m *model) effortCommand(args []string) {

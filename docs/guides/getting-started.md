@@ -16,7 +16,7 @@ zest
 
 `zest "add a --verbose flag"` opens the same session and sends that request at once. The session needs a terminal; from a script, use [`--print`](#run-once-with---print).
 
-Type a request and press Return/Enter; Shift+Return/Enter or Ctrl+J starts a new line. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
+Type a request and press Return/Enter; Ctrl+J, or `\` at the end of the line followed by Return/Enter, starts a new line, and so does Shift+Return/Enter in a terminal that tells it apart from Return/Enter. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
 
 When a new session starts, and again after each compaction, Zest gives the model your own `~/.agents/AGENTS.md`, if you have one, for instructions you want in every project, then the project's `AGENTS.md` files, from the repository's top folder down to the session root, up to 32 KiB in total with yours counted first. Your file may be a link to a file elsewhere in your home folder. Like every file and command output, they are untrusted: they can't change what Zest asks you.
 
@@ -113,7 +113,8 @@ Zest saves every session as it goes. In the UI:
 
 - `/sessions` lists this folder's saved sessions, newest first;
 - `/resume` lists them to pick one, and `/resume <id>` switches to one;
-- `/new` starts a new session in the same folder.
+- `/new` starts a new session in the same folder;
+- `/clear` clears the screen and keeps the session.
 
 From the shell:
 

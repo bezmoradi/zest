@@ -93,6 +93,7 @@ func (m *model) reloadCommand(args []string) {
 	if m.session.Limits != nil {
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
 	}
+	m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
 	if r.Model != "" && !m.chosen {
 		m.next = r.Model
 		if r.Model == m.session.Info.Model {

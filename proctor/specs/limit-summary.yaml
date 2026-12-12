@@ -467,7 +467,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Spend past the budget lsum09 for ${run.id}"] }
@@ -493,7 +493,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! stopped", "cursor-row=› Ask Zest to do something. /help lists commands\n"] }
+          contains: { $.stdout_text: ["! stopped", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: [Ctrl+C to stop, stopped at a limit, Too late summary] }
       - id: no-marker
         do: files.read

@@ -24,7 +24,12 @@ func wrapLines(text string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for line := range strings.SplitSeq(expandTabs(text), "\n") {
-		out = append(out, strings.Split(ansi.Wrap(line, width, ""), "\n")...)
+		for row := range strings.SplitSeq(ansi.Wrap(line, width, ""), "\n") {
+			for ansi.StringWidth(row) > width && strings.HasSuffix(row, " ") {
+				row = row[:len(row)-1]
+			}
+			out = append(out, row)
+		}
 	}
 	return out
 }
@@ -94,19 +99,6 @@ func gutter(lead span, indent string, lines []string, textStyle lipgloss.Style) 
 		out = append(out, spans(first, span{line, textStyle}))
 	}
 	return out
-}
-
-func shortCount(n int64) string {
-	switch {
-	case n < 1_000:
-		return fmt.Sprintf("%d", n)
-	case n < 100_000:
-		return fmt.Sprintf("%d.%dk", n/1_000, n%1_000/100)
-	case n < 1_000_000:
-		return fmt.Sprintf("%dk", n/1_000)
-	default:
-		return fmt.Sprintf("%d.%dM", n/1_000_000, n%1_000_000/100_000)
-	}
 }
 
 func shortPath(path, home string) string {
