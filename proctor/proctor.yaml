@@ -8,6 +8,7 @@ environment:
   prepare: env/prepare.sh
   up: env/up.sh
   down: env/down.sh
+  instances: { max: 4 }
 time_limits: { max_call: 180s }
 drivers:
   zest:

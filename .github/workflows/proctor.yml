@@ -474,6 +474,4 @@ jobs:
       - name: Install tmux for the screen specs
         run: command -v tmux || brew install tmux
       - name: Build Zest and run the main suite on loopback
-        run: |
-          make build
-          proctor run --config proctor/proctor.yaml
+        run: make proctor
