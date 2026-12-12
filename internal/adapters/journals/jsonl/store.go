@@ -233,55 +233,86 @@ func parse(data []byte) (domain.Loaded, int, error) {
 
 func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
 	if lineNo == 1 {
-		h, err := decodeHeader(line)
+		h, err := parseHeader(line)
 		if err != nil {
-			if errors.Is(err, domain.ErrNewerSchema) {
-				return err
-			}
-			return fmt.Errorf("%w: line 1: %w", domain.ErrDamaged, err)
+			return err
 		}
 		loaded.Header = h
 		return nil
-	}
-	e, err := decodeEntry(line)
-	if err != nil {
-		return fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
 	}
 	var prevSeq int64
 	prevID := ""
 	if n := len(loaded.Entries); n > 0 {
 		prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
 	}
-	if e.Seq != prevSeq+1 {
-		return fmt.Errorf("%w: line %d: sequence number %d follows %d, so a record is missing or out of order", domain.ErrDamaged, lineNo, e.Seq, prevSeq)
-	}
-	if e.ParentID != prevID {
-		return fmt.Errorf("%w: line %d: parent_id %q doesn't name the previous record %q", domain.ErrDamaged, lineNo, e.ParentID, prevID)
+	e, err := parseEntry(lineNo, line, prevSeq, prevID)
+	if err != nil {
+		return err
 	}
 	loaded.Entries = append(loaded.Entries, e)
 	return nil
 }
 
+func parseHeader(line []byte) (domain.Header, error) {
+	h, err := decodeHeader(line)
+	if err != nil {
+		if errors.Is(err, domain.ErrNewerSchema) {
+			return domain.Header{}, err
+		}
+		return domain.Header{}, fmt.Errorf("%w: line 1: %w", domain.ErrDamaged, err)
+	}
+	return h, nil
+}
+
+func parseEntry(lineNo int, line []byte, prevSeq int64, prevID string) (domain.Entry, error) {
+	e, err := decodeEntry(line)
+	if err != nil {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
+	}
+	if e.Seq != prevSeq+1 {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: sequence number %d follows %d, so a record is missing or out of order", domain.ErrDamaged, lineNo, e.Seq, prevSeq)
+	}
+	if e.ParentID != prevID {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: parent_id %q doesn't name the previous record %q", domain.ErrDamaged, lineNo, e.ParentID, prevID)
+	}
+	return e, nil
+}
+
 func (s *Store) List() ([]domain.Summary, error) {
+	ids, err := s.journalIDs()
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Summary
+	for _, id := range ids {
+		out = append(out, s.summarize(id))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return newerActivity(out[i].LastActivity, out[i].ID, out[j].LastActivity, out[j].ID)
+	})
+	return out, nil
+}
+
+func (s *Store) journalIDs() ([]string, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return nil, fmt.Errorf("read the sessions folder: %w", err)
 	}
-	var out []domain.Summary
+	var ids []string
 	for _, entry := range entries {
 		id, ok := strings.CutSuffix(entry.Name(), journalSuffix)
-		if !ok || !domain.ValidSessionID(id) || !entry.Type().IsRegular() {
-			continue
+		if ok && domain.ValidSessionID(id) && entry.Type().IsRegular() {
+			ids = append(ids, id)
 		}
-		out = append(out, s.summarize(id))
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].LastActivity.Equal(out[j].LastActivity) {
-			return out[i].LastActivity.After(out[j].LastActivity)
-		}
-		return out[i].ID > out[j].ID
-	})
-	return out, nil
+	return ids, nil
+}
+
+func newerActivity(at time.Time, id string, otherAt time.Time, otherID string) bool {
+	if !at.Equal(otherAt) {
+		return at.After(otherAt)
+	}
+	return id > otherID
 }
 
 func (s *Store) summarize(id string) (sum domain.Summary) {
@@ -514,31 +545,41 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	return loaded, nil
 }
 
+type historyPrompt struct {
+	at   time.Time
+	text string
+}
+
+type historyJournal struct {
+	id           string
+	root         string
+	lastActivity time.Time
+	prompts      []historyPrompt
+}
+
 func (s *Store) Prompts(root string) ([]string, []error, error) {
-	sums, err := s.List()
+	ids, err := s.journalIDs()
 	if err != nil {
 		return nil, nil, err
 	}
 	var skipped []error
-	type prompt struct {
-		at   time.Time
-		text string
+	var journals []historyJournal
+	for _, id := range ids {
+		j, err := s.readPrompts(id, root)
+		switch {
+		case j.root != root:
+		case err != nil:
+			skipped = append(skipped, fmt.Errorf("session %s: %w", id, err))
+		default:
+			journals = append(journals, j)
+		}
 	}
-	var all []prompt
-	for _, sum := range sums {
-		if sum.Root != root || sum.Unreadable != "" {
-			continue
-		}
-		loaded, err := s.readStripped(filepath.Join(s.dir, sum.ID+journalSuffix))
-		if err != nil {
-			skipped = append(skipped, fmt.Errorf("session %s: %w", sum.ID, err))
-			continue
-		}
-		for _, e := range loaded.Entries {
-			if e.Type == domain.RecordUserMessage && strings.TrimSpace(shownPrompt(e)) != "" {
-				all = append(all, prompt{at: e.Time, text: shownPrompt(e)})
-			}
-		}
+	sort.Slice(journals, func(i, k int) bool {
+		return newerActivity(journals[i].lastActivity, journals[i].id, journals[k].lastActivity, journals[k].id)
+	})
+	var all []historyPrompt
+	for _, j := range journals {
+		all = append(all, j.prompts...)
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
 	var out []string
@@ -551,6 +592,57 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 		out = out[len(out)-maxPrompts:]
 	}
 	return out, skipped, nil
+}
+
+func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
+	j.id = id
+	f, _, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
+	if err != nil {
+		return j, err
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close %s: %w", f.Name(), cerr))
+		}
+	}()
+	r := bufio.NewReader(f)
+	line, complete, err := readLine(r)
+	if err != nil {
+		return j, err
+	}
+	if !complete {
+		return j, incompleteHeader(line)
+	}
+	h, err := parseHeader(line)
+	if err != nil {
+		return j, err
+	}
+	j.root, j.lastActivity = h.Root, h.Created
+	if h.Root != root {
+		return j, nil
+	}
+	var prevSeq int64
+	prevID := ""
+	for lineNo := 2; ; lineNo++ {
+		line, complete, err := readLine(r)
+		if err != nil {
+			return j, err
+		}
+		if !complete {
+			return j, nil
+		}
+		e, err := parseEntry(lineNo, line, prevSeq, prevID)
+		if err != nil {
+			return j, err
+		}
+		prevSeq, prevID, j.lastActivity = e.Seq, e.ID, e.Time
+		if e.Type != domain.RecordUserMessage {
+			continue
+		}
+		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
+		}
+	}
 }
 
 func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
