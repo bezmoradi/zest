@@ -111,14 +111,16 @@ func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		unlock(lock)
-		return nil, fmt.Errorf("create the journal of session %s: %w", h.SessionID, err)
+		return nil, errors.Join(fmt.Errorf("create the journal of session %s: %w", h.SessionID, err), unlock(lock, h.SessionID))
 	}
 	fail := func(err error) (ports.Journal, error) {
-		_ = f.Close()
-		_ = os.Remove(path)
-		unlock(lock)
-		return nil, err
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", h.SessionID, cerr))
+		}
+		if rerr := os.Remove(path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove the journal of session %s: %w", h.SessionID, rerr))
+		}
+		return nil, errors.Join(err, unlock(lock, h.SessionID))
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("make the journal private: %w", err))
@@ -132,7 +134,7 @@ func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 	if err := syncDir(s.dir); err != nil {
 		return fail(fmt.Errorf("sync the sessions folder: %w", err))
 	}
-	return &Journal{file: f, lock: lock}, nil
+	return &Journal{file: f, lock: lock, id: h.SessionID}, nil
 }
 
 func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
@@ -149,16 +151,18 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	}
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		unlock(lock)
 		if errors.Is(err, fs.ErrNotExist) {
-			return domain.Loaded{}, nil, fmt.Errorf("%w %s", domain.ErrNotFound, id)
+			err = fmt.Errorf("%w %s", domain.ErrNotFound, id)
+		} else {
+			err = fmt.Errorf("open session %s: %w", id, err)
 		}
-		return domain.Loaded{}, nil, fmt.Errorf("open session %s: %w", id, err)
+		return domain.Loaded{}, nil, errors.Join(err, unlock(lock, id))
 	}
 	fail := func(err error) (domain.Loaded, ports.Journal, error) {
-		_ = f.Close()
-		unlock(lock)
-		return domain.Loaded{}, nil, err
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", id, cerr))
+		}
+		return domain.Loaded{}, nil, errors.Join(err, unlock(lock, id))
 	}
 	info, err := f.Stat()
 	if err != nil {
@@ -192,7 +196,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("session %s: make its journal private: %w", id, err))
 	}
-	j := &Journal{file: f, lock: lock}
+	j := &Journal{file: f, lock: lock, id: id}
 	if n := len(loaded.Entries); n > 0 {
 		j.seq = loaded.Entries[n-1].Seq
 		j.lastID = loaded.Entries[n-1].ID
@@ -280,14 +284,14 @@ func (s *Store) List() ([]domain.Summary, error) {
 	return out, nil
 }
 
-func (s *Store) summarize(id string) domain.Summary {
-	sum := domain.Summary{ID: id}
+func (s *Store) summarize(id string) (sum domain.Summary) {
+	sum = domain.Summary{ID: id}
 	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
 		sum.Unreadable = err.Error()
 		return sum
 	}
-	defer func() { _ = f.Close() }()
+	defer closeSummarized(f, &sum)
 	sum.LastActivity = info.ModTime().UTC()
 	r := bufio.NewReader(f)
 	var loaded domain.Loaded
@@ -349,10 +353,18 @@ func openForReading(path string) (*os.File, os.FileInfo, error) {
 	}
 	info, err := f.Stat()
 	if err != nil {
-		_ = f.Close()
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close %s: %w", path, cerr))
+		}
 		return nil, nil, err
 	}
 	return f, info, nil
+}
+
+func closeSummarized(f *os.File, sum *domain.Summary) {
+	if err := f.Close(); err != nil && sum.Unreadable == "" {
+		sum.Unreadable = fmt.Sprintf("close %s: %v", f.Name(), err)
+	}
 }
 
 func readLine(r *bufio.Reader) ([]byte, bool, error) {
@@ -407,14 +419,14 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 	return tail[:end], nil
 }
 
-func inspect(path, id string) domain.Summary {
-	sum := domain.Summary{ID: id}
+func inspect(path, id string) (sum domain.Summary) {
+	sum = domain.Summary{ID: id}
 	f, info, err := openForReading(path)
 	if err != nil {
 		sum.Unreadable = err.Error()
 		return sum
 	}
-	defer func() { _ = f.Close() }()
+	defer closeSummarized(f, &sum)
 	sum.LastActivity = info.ModTime().UTC()
 	data, err := io.ReadAll(f)
 	if err != nil {
@@ -446,7 +458,7 @@ func (s *Store) RemoveIf(id string, due func(domain.Summary) bool) (bool, error)
 	return s.remove(id, due)
 }
 
-func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
+func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err error) {
 	path, lockPath, err := s.paths(id)
 	if err != nil {
 		return false, err
@@ -458,7 +470,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer unlock(lock)
+	defer func() {
+		err = errors.Join(err, unlock(lock, id))
+	}()
 	if due != nil && !due(inspect(path, id)) {
 		return false, nil
 	}
@@ -471,7 +485,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
 		}
 		return false, fmt.Errorf("delete session %s: %w", id, err)
 	}
-	_ = os.Remove(lockPath)
+	if err := os.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return true, errors.Join(fmt.Errorf("delete the lock file of session %s: %w", id, err), syncDir(s.dir))
+	}
 	return true, syncDir(s.dir)
 }
 
@@ -537,12 +553,16 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 	return out, skipped, nil
 }
 
-func (s *Store) readStripped(path string) (domain.Loaded, error) {
+func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
 	f, _, err := openForReading(path)
 	if err != nil {
 		return domain.Loaded{}, err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close %s: %w", path, cerr))
+		}
+	}()
 	data, err := io.ReadAll(f)
 	if err != nil {
 		return domain.Loaded{}, err
