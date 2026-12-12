@@ -1090,7 +1090,7 @@ scenarios:
               - '"call_id":"toolu_sim_${first}_4","allowed":true,"source":"allowlist"'
 
   - id: dn-17-backslash-escapes
-    name: under --yes, a backslash inside an unquoted word doesn't hide it from the deny list, so tou\ch is refused by a touch entry and never runs
+    name: under --yes, a backslash inside an unquoted word doesn't hide it from the deny list, so t\ouch is refused by a touch entry and never runs
     steps:
       - id: state
         do: zest.run
@@ -1107,7 +1107,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "tou\\ch dn17-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "t\\ouch dn17-${run.id}" } } } }
             - { anthropic: { text: "Backslash refused for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

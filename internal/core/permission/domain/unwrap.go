@@ -59,7 +59,7 @@ var (
 			long:  table(map[option][]string{optValue: {"adjustment"}}),
 		},
 		"time": {
-			short: table(map[option][]byte{optFlag: []byte("ahlpqvV"), optValue: []byte("fo")}),
+			short: table(map[option][]byte{optFlag: []byte("ahlpqvV"), optValue: []byte("of")}),
 			long:  table(map[option][]string{optFlag: {"append", "portability", "quiet", "verbose"}, optValue: {"format", "output"}}),
 		},
 		"timeout": {
