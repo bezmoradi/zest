@@ -10,15 +10,18 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root>")
+		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes>")
 		os.Exit(2)
 	}
 	var problems []string
@@ -42,6 +45,23 @@ func main() {
 			os.Exit(2)
 		}
 		problems, err = checkPins(os.Args[2])
+	case "changelog":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck changelog <root>")
+			os.Exit(2)
+		}
+		problems, err = checkChangelog(os.Args[2])
+	case "instructions":
+		if len(os.Args) != 4 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck instructions <root> <max-bytes>")
+			os.Exit(2)
+		}
+		max, convErr := strconv.Atoi(os.Args[3])
+		if convErr != nil || max <= 0 {
+			fmt.Fprintf(os.Stderr, "repocheck instructions: max-bytes %q isn't a positive whole number\n", os.Args[3])
+			os.Exit(2)
+		}
+		problems, err = checkInstructions(os.Args[2], max)
 	default:
 		fmt.Fprintf(os.Stderr, "repocheck: unknown check %q\n", os.Args[1])
 		os.Exit(2)
@@ -263,4 +283,207 @@ func checkPins(root string) ([]string, error) {
 	sort.Strings(problems)
 	fmt.Fprintf(os.Stderr, "repocheck pins: %d pin(s) checked\n", pins)
 	return problems, nil
+}
+
+var (
+	declaredVersion = regexp.MustCompile(`(?m)^const VERSION = "v([^"]+)"$`)
+	releaseHeading  = regexp.MustCompile(`^## ([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?) \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)$`)
+)
+
+const (
+	changelogFile    = "CHANGELOG.md"
+	changelogTitle   = "# Changelog"
+	unreleased       = "## Unreleased"
+	breakingMarker   = "**Breaking:**"
+	breakingBullet   = "- " + breakingMarker + " "
+	versionSourceRel = "cmd/zest/version.go"
+)
+
+func checkChangelog(root string) ([]string, error) {
+	source, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(versionSourceRel)))
+	if err != nil {
+		return nil, err
+	}
+	m := declaredVersion.FindSubmatch(source)
+	if m == nil {
+		return nil, fmt.Errorf("%s declares no VERSION like const VERSION = \"vX.Y.Z\"", versionSourceRel)
+	}
+	version := string(m[1])
+	data, err := os.ReadFile(filepath.Join(root, changelogFile))
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	var problems []string
+	add := func(line int, format string, args ...any) {
+		problems = append(problems, fmt.Sprintf("%s:%d: %s", changelogFile, line, fmt.Sprintf(format, args...)))
+	}
+	if lines[0] != changelogTitle {
+		add(1, "the first line must be %q", changelogTitle)
+	}
+	type section struct {
+		heading string
+		line    int
+		entries int
+	}
+	var sections []*section
+	seen := map[string]int{}
+	for i, line := range lines {
+		n := i + 1
+		if len(sections) > 0 && strings.Contains(line, breakingMarker) && !strings.HasPrefix(line, breakingBullet) {
+			add(n, "%s may only start an entry, as %q", breakingMarker, breakingBullet+"…")
+		}
+		if strings.HasPrefix(line, "- ") && len(sections) > 0 {
+			sections[len(sections)-1].entries++
+		}
+		if !strings.HasPrefix(line, "## ") {
+			continue
+		}
+		sections = append(sections, &section{heading: line, line: n})
+		if line == unreleased {
+			if len(sections) != 1 {
+				add(n, "%q must be the first section, above every release", unreleased)
+			}
+			continue
+		}
+		r := releaseHeading.FindStringSubmatch(line)
+		if r == nil {
+			add(n, "a release heading must read \"## X.Y.Z (YYYY-MM-DD)\", or be %q", unreleased)
+			continue
+		}
+		if _, err := time.Parse(time.DateOnly, r[2]); err != nil {
+			add(n, "%s isn't a real date", r[2])
+		}
+		if first, dup := seen[r[1]]; dup {
+			add(n, "%s already has a section at line %d", r[1], first)
+		}
+		seen[r[1]] = n
+	}
+	newest := ""
+	for _, s := range sections {
+		if s.entries == 0 {
+			add(s.line, "%q has no entry; each entry is a line starting \"- \"", s.heading)
+		}
+		if newest == "" {
+			if r := releaseHeading.FindStringSubmatch(s.heading); r != nil {
+				newest = r[1]
+				if newest != version {
+					add(s.line, "the newest release is %s, but %s declares v%s; add its section, or move the Unreleased entries under \"## %s (YYYY-MM-DD)\" when VERSION is raised", newest, versionSourceRel, version, version)
+				}
+			}
+		}
+	}
+	if newest == "" {
+		add(1, "no release section; the newest must be \"## %s (YYYY-MM-DD)\", the version %s declares", version, versionSourceRel)
+	}
+	fmt.Fprintf(os.Stderr, "repocheck changelog: %d section(s) checked against v%s\n", len(sections), version)
+	return problems, nil
+}
+
+const (
+	rootInstructions = "CLAUDE.md"
+	rulesDir         = ".claude/rules"
+)
+
+var ruleLink = regexp.MustCompile(`\]\((\.claude/rules/[^)#\s]+)\)`)
+
+func checkInstructions(root string, max int) ([]string, error) {
+	var problems []string
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if strings.EqualFold(e.Name(), "AGENTS.md") {
+			problems = append(problems, fmt.Sprintf("%s: remove it; the rules are in %s and %s/, and a second file would split them", e.Name(), rootInstructions, rulesDir))
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(root, rootInstructions))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > max {
+		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (INSTRUCTIONS_MAX_BYTES in the Makefile); move scoped rules to %s/ or a folder's own CLAUDE.md", rootInstructions, len(data), max, rulesDir))
+	}
+	linked := map[string]bool{}
+	for _, m := range ruleLink.FindAllStringSubmatch(string(data), -1) {
+		linked[m[1]] = true
+	}
+	for l := range linked {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(l))); err != nil {
+			problems = append(problems, fmt.Sprintf("%s: links %s, which doesn't exist", rootInstructions, l))
+		}
+	}
+	rules, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(rulesDir), "*.md"))
+	if err != nil {
+		return nil, err
+	}
+	if len(rules) == 0 {
+		return nil, fmt.Errorf("no rule file found in %s", rulesDir)
+	}
+	for _, path := range rules {
+		rel := rulesDir + "/" + filepath.Base(path)
+		if !linked[rel] {
+			problems = append(problems, fmt.Sprintf("%s: %s doesn't link it; add a row to its table", rel, rootInstructions))
+		}
+		globs, frontProblems, err := ruleGlobs(path)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range frontProblems {
+			problems = append(problems, rel+": "+p)
+		}
+		for _, g := range globs {
+			out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "--", ":(glob)"+g).Output()
+			if err != nil {
+				return nil, fmt.Errorf("git ls-files for %s: %w", g, err)
+			}
+			if strings.TrimSpace(string(out)) == "" {
+				problems = append(problems, fmt.Sprintf("%s: the glob %q matches no file, so the rule would never load", rel, g))
+			}
+		}
+	}
+	sort.Strings(problems)
+	fmt.Fprintf(os.Stderr, "repocheck instructions: %s is %d of %d bytes; %d rule file(s) checked\n", rootInstructions, len(data), max, len(rules))
+	return problems, nil
+}
+
+var quotedGlob = regexp.MustCompile(`^[ \t]+- "([^"]+)"[ \t]*$`)
+
+func ruleGlobs(path string) ([]string, []string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines := strings.Split(string(data), "\n")
+	if lines[0] != "---" {
+		return nil, []string{"doesn't start with a --- frontmatter line, so Claude Code would load it at every start"}, nil
+	}
+	var globs, problems []string
+	inPaths, sawPaths := false, false
+	for _, line := range lines[1:] {
+		if line == "---" {
+			switch {
+			case !sawPaths:
+				problems = append(problems, "its frontmatter has no paths: list, so Claude Code would load it at every start")
+			case len(globs) == 0:
+				problems = append(problems, "its paths: list has no globs")
+			}
+			return globs, problems, nil
+		}
+		if strings.TrimRight(line, " \t") == "paths:" {
+			inPaths, sawPaths = true, true
+			continue
+		}
+		if inPaths && strings.HasPrefix(strings.TrimLeft(line, " \t"), "-") {
+			if m := quotedGlob.FindStringSubmatch(line); m != nil {
+				globs = append(globs, m[1])
+			} else {
+				problems = append(problems, fmt.Sprintf("a paths: entry that isn't one double-quoted glob: %s", line))
+			}
+			continue
+		}
+		inPaths = false
+	}
+	return nil, []string{"its frontmatter has no closing --- line"}, nil
 }

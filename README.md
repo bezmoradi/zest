@@ -25,6 +25,8 @@ It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it run
 - **Optional container isolation.** `zest --isolate` runs each `bash` command in a new Docker or Podman container that sees only the project folder and has no network ([Container isolation](docs/reference/isolation.md)).
 - **Themes.** Theme files set the UI's colors, and the UI reads the same without color ([Themes](docs/reference/themes.md)).
 
+Zest runs commands with your operating-system account's permissions, and your project folder is not a sandbox. Read [the security model](docs/security.md) before you approve commands or use `--yes`.
+
 ## Install
 
 On macOS or Linux, amd64 or arm64 (on Windows, inside WSL 2):
@@ -60,52 +62,18 @@ zest --print "summarize what this project does"
 
 [Getting started](docs/guides/getting-started.md) walks through a first session, approvals, the allowlist, accepted edits, `--print` and resuming.
 
-## The security model
-
-Zest prints this on its first run:
-
-> Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.
-
-What that means in practice:
-
-- **Zest asks before each command and each edit**, except a command on your allowlist, an edit inside the project while accepted edits are on, and every call under `--yes`. The allowlist and `--yes` skip your review, like accepted edits do for edits. Under `--isolate`, `bash` commands run in a container without asking; edits still ask.
-- **`--yes` runs everything the model asks for, as you.** Never run `zest --yes` on input you don't control, such as issue or pull request text in CI: it is the same as running that text as a script, with your key readable.
-- **There is no undo.** Zest can't take back an approved command or edit, and under `--isolate` a command can still change or delete any file in the project. Commit or stash before you start.
-- **Stopping a command doesn't reach everything.** On timeout or Ctrl+C, Zest stops the command's process group, but on your machine a process that leaves the group, for example by calling `setsid()` as daemons do, keeps running.
-- **Protected paths always ask**, even with accepted edits on: `.git`, `.github/workflows/`, `Makefile`, `package.json`, Zest's own folders and [a few more](docs/guides/getting-started.md#accepted-edits).
-- **Project content is untrusted.** Files, `AGENTS.md` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. Zest never reads a `.env` file or any Zest config from the project.
-- **The API key.** Zest keeps the key out of the environment of every command it runs. The key file is plain text, though: any program running as you can read it, including a command you approve.
-
-An approved command doing harm is how Zest works. These are security bugs:
-
-- a command or edit that runs without your approval, outside the allowlist, accepted edits, `--isolate` and `--yes`;
-- an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
-- terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
-- the API key appearing in a command's environment, a log, a session journal, the output or an error;
-- Zest reading a `.env` file or any configuration from the project folder;
-- a network request other than to the model endpoint and the release check, or a release check that sends more than the bare request;
-- a crash-recovery path that runs a command a second time.
-
-[Container isolation](docs/reference/isolation.md) explains what `--isolate` does and doesn't contain, and [Install](docs/guides/install.md#check-a-release-first) how to check that a release came from this repository's release workflow.
-
-Two more things to know:
-
-- **The allowlist is a convenience, not a security boundary.** Commands on the allowlist in your config file run without asking, with your permissions. Many common commands run code the project controls: `git status` runs programs set in the repository's `.git/config`, `find -exec` and `rg --pre` run commands, and `make`, `go test` and `npm test` run project code. With accepted edits on, the model can write files that an allowlisted command then runs. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](docs/reference/config.md#the-allowlist-is-a-convenience-not-a-security-boundary) lists the known traps.
-- **The release check is Zest's only request apart from the model endpoint.** Each time the interactive UI starts, Zest asks `api.github.com` in the background whether a newer release exists, with no version, identifier or key, and never with `--print`. GitHub learns your IP address and that you run Zest. Set `updates.check = false` in the config file to turn it off; it is also off whenever `CI` or `GITHUB_ACTIONS` is set. See [The release check](docs/reference/release.md).
-
-Your config, key and sessions live in folders only your account can read; a session holds your prompts, the model's replies, every command's output and every edit, so it can hold secrets. [Where Zest keeps its files](docs/reference/files.md) gives the paths and how long sessions are kept.
-
 ## Documentation
 
 [docs/README.md](docs/README.md) lists every page:
 
-- [Installation](docs/guides/install.md): install a release or build from source, check a release's attestation, store the API key, updates and uninstalling.
-- [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist, accepted edits, sessions and resuming, `--print` and isolated commands.
-- [Commands](docs/reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
-- [The config file](docs/reference/config.md): every key in `config.toml`, `zest config`, and the allowlist with its caveats.
-- [Where Zest keeps its files](docs/reference/files.md): the config and state folders, their modes, and what a session holds.
-- [Container isolation](docs/reference/isolation.md): what `--isolate` needs, what each command gets, and what it doesn't cover.
-- [Development](docs/development.md): build Zest, check a change, run the Proctor specifications, and release.
+- [The security model](docs/security.md): what Zest can do as you, and what counts as a security bug.
+- [Installation](docs/guides/install.md): install or build Zest, check a release, store the key, update.
+- [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist and resuming.
+- [Commands](docs/reference/commands.md): every command, flag, slash command, exit code and variable.
+- [The config file](docs/reference/config.md): every key in `config.toml`, and the allowlist's caveats.
+- [Where Zest keeps its files](docs/reference/files.md): its folders, their modes, and what a session holds.
+- [Container isolation](docs/reference/isolation.md): what `--isolate` needs, gives and doesn't cover.
+- [Development](docs/development.md): build Zest, check a change, run the specs, and release.
 
 ## Author
 

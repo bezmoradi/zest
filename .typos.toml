@@ -1,0 +1,5 @@
+[default]
+extend-ignore-re = ["(?i)\\bba-?[0-9]+", "tou\\\\\\\\+ch"]
+
+[default.extend-words]
+gost = "gost"

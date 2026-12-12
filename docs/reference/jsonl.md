@@ -17,7 +17,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 ## Reading the stream
 
 - A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
-- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written: `.
+- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
 - Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`.
 

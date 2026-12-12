@@ -16,7 +16,7 @@ Proctor is Zest's only automated test. Specs are an agreement: when one fails, f
 - Proctor has no PTY: interactive specs drive Zest through `script(1)`, which the test image provides.
 - A `respond` step or a route file can break a stream (`stream: {pause, stop_after, error | drop}`) and send tool input as text. Thinking and compaction blocks need hand-written SSE bodies, which skip the simulator's validator: review them carefully.
 - JSONL output is checked line by line by `proctor/tools/jsonlcheck` against `proctor/schemas/jsonl-v1.strict.schema.json`; keep that schema generated together with `docs/reference/jsonl.schema.json`.
-- Proctor starts every command in a session of its own, without a controlling terminal, also when `proctor run` starts from one; a no-`--yes` spec relies on that, since it expects no approval channel. That's why `requires.proctor` is `0.15.1`.
+- Proctor starts every command in a session of its own, without a controlling terminal, also when `proctor run` starts from one; a no-`--yes` spec relies on that, since it expects no approval channel. That needs Proctor 0.15.1 or later; `requires.proctor` is `0.16`.
 - Request bodies are kept only up to 64 KiB, so keep spec conversations short and assert with `match.anthropic` or `body_paths`.
 
 ```text

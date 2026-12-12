@@ -1,0 +1,34 @@
+# The security model
+
+Zest prints this on its first run:
+
+> Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.
+
+What that means in practice:
+
+- **Zest asks before each command and each edit**, except a command on your allowlist, an edit inside the project while accepted edits are on, and every call under `--yes`. The allowlist and `--yes` skip your review, like accepted edits do for edits. Under `--isolate`, `bash` commands run in a container without asking; edits still ask.
+- **`--yes` runs everything the model asks for, as you.** Never run `zest --yes` on input you don't control, such as issue or pull request text in CI: it is the same as running that text as a script, with your key readable.
+- **There is no undo.** Zest can't take back an approved command or edit, and under `--isolate` a command can still change or delete any file in the project. Commit or stash before you start.
+- **Stopping a command doesn't reach everything.** On timeout or Ctrl+C, Zest stops the command's process group, but on your machine a process that leaves the group, for example by calling `setsid()` as daemons do, keeps running.
+- **Protected paths always ask**, even with accepted edits on: `.git`, `.github/workflows/`, `Makefile`, `package.json`, Zest's own folders and [a few more](guides/getting-started.md#accepted-edits).
+- **Project content is untrusted.** Files, `AGENTS.md` and command output go to the model and can carry instructions meant to mislead it; they can't change what Zest asks you. Zest never reads a `.env` file or any Zest config from the project.
+- **The API key.** Zest keeps the key out of the environment of every command it runs. The key file is plain text, though: any program running as you can read it, including a command you approve.
+
+An approved command doing harm is how Zest works. These are security bugs:
+
+- a command or edit that runs without your approval, outside the allowlist, accepted edits, `--isolate` and `--yes`;
+- an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
+- terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
+- the API key appearing in a command's environment, a log, a session journal, the output or an error;
+- Zest reading a `.env` file or any configuration from the project folder;
+- a network request other than to the model endpoint and the release check, or a release check that sends more than the bare request;
+- a crash-recovery path that runs a command a second time.
+
+[Container isolation](reference/isolation.md) explains what `--isolate` does and doesn't contain, and [Install](guides/install.md#check-a-release-first) how to check that a release came from this repository's release workflow.
+
+Two more things to know:
+
+- **The allowlist is a convenience, not a security boundary.** Commands on the allowlist in your config file run without asking, with your permissions. Many common commands run code the project controls: `git status` runs programs set in the repository's `.git/config`, `find -exec` and `rg --pre` run commands, and `make`, `go test` and `npm test` run project code. With accepted edits on, the model can write files that an allowlisted command then runs. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](reference/config.md#the-allowlist-is-a-convenience-not-a-security-boundary) lists the known traps.
+- **The release check is Zest's only request apart from the model endpoint.** Each time the interactive UI starts, Zest asks `api.github.com` in the background whether a newer release exists, with no version, identifier or key, and never with `--print`. GitHub learns your IP address and that you run Zest. Set `updates.check = false` in the config file to turn it off; it is also off whenever `CI` or `GITHUB_ACTIONS` is set. See [The release check](reference/release.md).
+
+Your config, key and sessions live in folders only your account can read; a session holds your prompts, the model's replies, every command's output and every edit, so it can hold secrets. [Where Zest keeps its files](reference/files.md) gives the paths and how long sessions are kept.

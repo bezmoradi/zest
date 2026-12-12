@@ -1,0 +1,12 @@
+# Changelog
+
+What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
+
+## 0.1.0 (2026-12-11)
+
+- First release, for macOS 13 or later and Linux on amd64 and arm64, and on Windows inside WSL 2 with the Linux build.
+- `zest` sends your request to Claude and runs the model's `bash` and `edit` calls only after you approve each one, unless you put a command on the allowlist or turn on accepted edits.
+- A session journal records every action, so `zest --continue` and `zest --resume <id>` pick a session up after a crash without running anything twice.
+- `zest --print` runs once without the full-screen UI, and `--output jsonl` prints a versioned event stream.
+- `zest --isolate` runs each `bash` command in a new Docker or Podman container that sees only the project folder and has no network.
+- Theme files set the UI's colors.
