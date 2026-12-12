@@ -60,7 +60,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to go back", "› Claude Opus 5.5", "  Claude Sonnet 5.5"] }
+          contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to go back", "  Claude Fable 5.2", "› Claude Opus 5.5", "  Claude Sonnet 5.5"] }
       - id: model-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }

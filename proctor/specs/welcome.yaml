@@ -1,6 +1,6 @@
 scenarios:
   - id: wl-01-first-run-welcome
-    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, offers the models as a list, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
+    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, offers the models as a numbered list with Claude Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
     steps:
       - id: answer
         do: anthropic.respond
@@ -49,11 +49,23 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key", "? Model", "↑↓ to move, Return/Enter to choose", "› Claude Opus 5.5", "  Claude Sonnet 5.5", "  Claude Haiku 5.5", "$0.10 / $0.50 per million tokens"] }
+          contains: { $.stdout_text: ["✓ API key", "? Model", "↑↓ to move, Return/Enter to choose", "› 2 Claude Opus 5.5", "  3 Claude Sonnet 5.5", "  4 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens"] }
+          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n  › 2 Claude Opus 5\.5 .*' }
           excludes: { $.stdout_text: proctor-welcome-key }
+      - id: digit
+        do: zest.run
+        with: { command: tmux, args: [type, "w1-${run.id}", "1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: digit-jumped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› 1 Claude Fable 5.2", "  2 Claude Opus 5.5"] }
       - id: down
         do: zest.run
-        with: { command: tmux, args: [repeat, "w1-${run.id}", "2", Down] }
+        with: { command: tmux, args: [repeat, "w1-${run.id}", "3", Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: picked
         do: zest.run
@@ -61,7 +73,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Claude Haiku 5.5", "  Claude Opus 5.5"] }
+          contains: { $.stdout_text: ["› 4 Claude Haiku 5.5", "  1 Claude Fable 5.2", "  2 Claude Opus 5.5"] }
       - id: choose
         do: zest.run
         with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
@@ -247,7 +259,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "› Claude Opus 5.5"] }
+          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "› 2 Claude Opus 5.5"] }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }

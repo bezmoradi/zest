@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -319,8 +320,8 @@ func (w *welcome) indented(text string, style lipgloss.Style) string {
 
 func (w *welcome) modelRows() []string {
 	choices := make([]settingChoice, 0, len(w.cfg.Models))
-	for _, c := range w.cfg.Models {
-		choices = append(choices, settingChoice{value: c.ID, cols: []string{w.reveal(c.Name), w.reveal(c.About), w.reveal(c.Rates)}})
+	for i, c := range w.cfg.Models {
+		choices = append(choices, settingChoice{value: c.ID, cols: []string{strconv.Itoa(i+1) + " " + w.reveal(c.Name), w.reveal(c.About), w.reveal(c.Rates)}})
 	}
 	rows := choiceRows(w.th, choices, w.choice, w.width-2)
 	for i, r := range rows {

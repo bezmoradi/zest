@@ -8,6 +8,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Every hint that names the Enter key says Return/Enter, the name on Mac keyboards and the name on others, such as `y or Return/Enter run it` and `Shift+Return/Enter or Ctrl+J` in `/help`.
 - `/settings` in the session opens a panel of the model, effort, spending limit per run, theme and accept edits. Choosing a value applies it to the session and saves it in the config file, except accept edits, which is for this session only.
 
+- The welcome screen and `/settings` offer Claude Fable 5.2, the most capable model at twice Opus's price ($8 / $40 per million input and output tokens), first in their model lists; Claude Opus 5.5 stays the default and the preselected row. The welcome screen's model list shows each row's number, which jumps to it.
 - The "no API key found" message of `zest --print`, `zest key status` and the other commands that need a key also says that plain `zest` opens the welcome screen to add one.
 - With `key_source = "env"` and its variable unset, the "no API key found" message says to set the variable, instead of pointing at `zest key set`, which can't store a key for that source.
 - `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.

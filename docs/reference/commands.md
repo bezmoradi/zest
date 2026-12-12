@@ -87,7 +87,7 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
 `zest` shows it when no API key is set up yet, and `zest acp setup` always does. It asks two things and writes each answer you change, as `zest key set` and `zest config set` would:
 
 1. **API key.** While you type or paste, it shows only `********` and how many characters the key has, such as `******** 108 characters`, never the key or one mark per character. Return/Enter stores it in the key file with mode 0600. A key with a space or a control character is refused, and the screen stays on the key. When a key is already set, Return/Enter on an empty field keeps it. When `key_source` is `env`, it leaves the key to you.
-2. **Default model** (`model.id`): Up and Down move, the digits 1 to 3 jump, and Return/Enter chooses Claude Opus 5.5 (the most capable), Sonnet 5.5 (balanced) or Haiku 5.5 (the fastest and cheapest), each with its price per million input and output tokens. Choosing the model already set writes nothing.
+2. **Default model** (`model.id`): a numbered list of Claude Fable 5.2 (the most capable, at twice Opus's price), Opus 5.5 (the most capable), Sonnet 5.5 (balanced) and Haiku 5.5 (the fastest and cheapest), each with its price per million input and output tokens. Opus 5.5, the default, is preselected. Up and Down move, the digits 1 to 4 jump to a row, and Return/Enter chooses. Choosing the model already set writes nothing.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
