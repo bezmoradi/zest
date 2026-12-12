@@ -22,14 +22,19 @@ import (
 const (
 	journalSuffix   = ".jsonl"
 	lockSuffix      = ".lock"
+	outputSuffix    = ".output"
 	firstPromptRune = 80
 )
 
 type Store struct {
-	dir string
+	dir  string
+	real string
 }
 
-var _ ports.JournalStore = (*Store)(nil)
+var (
+	_ ports.JournalStore = (*Store)(nil)
+	_ ports.OutputStore  = (*Store)(nil)
+)
 
 func NewStore(dir string) (*Store, error) {
 	if !filepath.IsAbs(dir) {
@@ -50,7 +55,11 @@ func NewStore(dir string) (*Store, error) {
 			return nil, fmt.Errorf("make the sessions folder private: %w", err)
 		}
 	}
-	return &Store{dir: dir}, nil
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the sessions folder: %w", err)
+	}
+	return &Store{dir: dir, real: real}, nil
 }
 
 func (s *Store) Dir() string {
@@ -450,6 +459,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
 	defer unlock(lock)
 	if due != nil && !due(inspect(path, id)) {
 		return false, nil
+	}
+	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
+		return false, fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
 	}
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

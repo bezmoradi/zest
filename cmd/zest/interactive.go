@@ -185,6 +185,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Instructions: instructionsFor{sink: ui.Sink()},
 		Provider:     provider,
 		Sink:         ui.Sink(),
+		Outputs:      store,
 	}, agentservices.SessionConfig{
 		ZestVersion:     VERSION,
 		AcceptEditsFlag: opts.accept,
@@ -233,10 +234,11 @@ type uiSessions struct {
 	modelFlag string
 	mcp       *uiMCP
 
-	mu     sync.Mutex
-	first  *sessionports.Opened
-	policy *services.Policy
-	shells map[string]shell
+	mu          sync.Mutex
+	first       *sessionports.Opened
+	policy      *services.Policy
+	shells      map[string]shell
+	savedOutput savedOutputFolder
 	isolateOptions
 }
 
@@ -274,7 +276,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
-	registry, err := newTools(cfg, root, sh, s.sanitizer)
+	registry, err := newTools(cfg, root, sh, s.sanitizer, &s.savedOutput)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
@@ -405,6 +407,11 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
+	folder, err := s.store.OutputFolder(started.Header.SessionID)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	s.savedOutput.set(folder)
 	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))
 	if err != nil {

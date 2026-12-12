@@ -23,6 +23,7 @@ type SessionDeps struct {
 	Instructions ports.ProjectInstructions
 	Provider     conversationports.Provider
 	Sink         ports.EventSink
+	Outputs      sessionports.OutputStore
 }
 
 type SessionConfig struct {
@@ -44,6 +45,7 @@ type SessionSettings struct {
 	StopRepeats         bool
 	ContinueOutputLimit bool
 	SummarizeAtLimit    bool
+	ReadTool            bool
 }
 
 type Session struct {
@@ -128,6 +130,10 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 			return nil, err
 		}
 	}
+	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
+	if err != nil {
+		return nil, err
+	}
 	return NewRunner(Deps{
 		Provider: s.deps.Provider,
 		Tools:    sess.workspace.Tools,
@@ -135,6 +141,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,
+		Outputs:  s.deps.Outputs,
 	}, Config{
 		Model:                 sess.Info.Model,
 		System:                sess.Header.System,
@@ -142,6 +149,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Limits:                settings.Limits,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
+		SavedOutput:           outputFolder,
+		ReadTool:              settings.ReadTool,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		ContinueOutputLimit:   settings.ContinueOutputLimit,

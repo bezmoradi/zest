@@ -225,8 +225,12 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	}
 	defer func() { _ = gateWrite.Close() }()
 
-	stdout := newCapture(opts.MaxOutputBytes)
-	stderr := newCapture(opts.MaxOutputBytes)
+	var copies *fullCopy
+	if opts.SaveOutput != nil {
+		copies = &fullCopy{save: opts.SaveOutput}
+	}
+	stdout := newCapture(opts.MaxOutputBytes, copies)
+	stderr := newCapture(opts.MaxOutputBytes, copies)
 	var termAt atomic.Int64
 	var cancelled atomic.Bool
 	cmd := exec.CommandContext(runCtx, info.Path, append([]string{"-c", gateScript, gateName}, program...)...)

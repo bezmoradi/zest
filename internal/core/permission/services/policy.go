@@ -15,6 +15,7 @@ const (
 	detailCancelled       = "the approval prompt was cancelled"
 	detailReadOnly        = "the skill tool only reads files inside a skill's folder"
 	detailInsideRead      = "a read inside the project"
+	detailSavedOutput     = "a read of this session's saved full output"
 	DetailAcceptEditsFlag = "--accept-edits"
 	DetailAcceptEditsMode = "accept edits is on"
 )
@@ -98,6 +99,9 @@ func (p *Policy) SetEditMode(ctx context.Context, on bool) error {
 func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
 	if req.Action.Kind == domain.ActionSkill {
 		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailReadOnly}, nil
+	}
+	if req.Action.Kind == domain.ActionRead && req.Action.Read.SavedOutputOf(req.SavedOutput) {
+		return domain.Decision{Allowed: true, Source: domain.SourceSavedOutput, Detail: detailSavedOutput}, nil
 	}
 	if req.Action.Kind == domain.ActionRead && req.Action.Read.RunsWithoutAsking() && !p.cfg.RootHoldsHome {
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil

@@ -21,6 +21,7 @@ const (
 	SourceHook        Source = "hook"
 	SourceInsideRead  Source = "inside-project"
 	SourceDenyRule    Source = "deny-rule"
+	SourceSavedOutput Source = "saved-output"
 )
 
 type Decision struct {
@@ -34,6 +35,7 @@ type ApprovalRequest struct {
 	CallID               string
 	Action               Action
 	SessionRoot          string
+	SavedOutput          string
 	OutcomeUnknownRepeat bool
 	EditMode             EditMode
 	Shell                Classification

@@ -467,6 +467,19 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator, and start `zest --isolate --clean`.
 - Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers and command tools are off for this run` and not `MCP is off under --isolate`; the request offers only `bash`, `edit` and `read`, with no skills block; `hook-ran` isn't created.
+## Saved full output checks
+
+`proctor/specs/full-output.yaml` checks through `--print` and JSON Lines that a cut `bash` or MCP result is saved whole, that the read tool reads the current session's saved file without asking and refuses another session's, and that deleting a session deletes its saved outputs. `--isolate` needs Docker, and switching sessions inside the session UI needs a person at the terminal, so both are checked by hand.
+
+### HC-140: Reading a saved full output under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print --yes` against the simulator and have the model call `bash` with `seq 1 100000`, then `read` on the path the result names, then `read` on another session's saved file (make one first with a run without `--isolate`).
+- Expected: the `bash` result ends with `The full output is saved in <path>; read it with the read tool.`, and the file under the state folder's `sessions/<id>.output/` holds all 100,000 lines. The first read is allowed with source `saved-output` and gives lines 1-2000; the second is refused with `read refused: … Zest's own config and state folders …`.
+
+### HC-141: Switching sessions in the session UI
+
+- Steps: start `zest` against the simulator in a real terminal, have the model run a command whose output is cut, and note the path the result names. Run `/new`, then have the model `read` that path. Then `/resume` the first session and have the model read it again.
+- Expected: in the new session the read is refused as one of Zest's own folders, without a prompt; after `/resume` it is read without asking, and the session shows one `read` line.
 
 ## Results
 

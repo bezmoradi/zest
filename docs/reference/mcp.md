@@ -84,7 +84,7 @@ When the fingerprint of an always-allowed tool differs from the one saved, the c
 
 ## Results
 
-Claude gets the tool's text, an image or audio as a short placeholder (Zest doesn't send media on), a resource link or an embedded resource as its address and text, and, when there is no other content, the structured content as JSON. A result the server marks as an error reaches Claude as an error. A result over `shell.max_output_bytes` keeps its head and tail with `[... N bytes omitted ...]` between. Every result is sanitized like command output. A reply over 16 MiB, one that isn't valid MCP, or a server that stops is a failed call; a call past `call_timeout_seconds` times out and tells Claude the server may still carry it out.
+Claude gets the tool's text, an image or audio as a short placeholder (Zest doesn't send media on), a resource link or an embedded resource as its address and text, and, when there is no other content, the structured content as JSON. A result the server marks as an error reaches Claude as an error. A result over `shell.max_output_bytes` keeps its head and tail with `[... N bytes omitted ...]` between, and Zest saves the whole text to a file the result names ([Saved full output](read.md#saved-full-output)). Every result is sanitized like command output. A reply over 16 MiB, one that isn't valid MCP, or a server that stops is a failed call; a call past `call_timeout_seconds` times out and tells Claude the server may still carry it out.
 
 ## Remote servers and sign-in
 

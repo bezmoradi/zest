@@ -25,6 +25,7 @@ type Deps struct {
 	Sink     ports.EventSink
 	Journal  sessionports.Journal
 	Hooks    ports.HookRunner
+	Outputs  sessionports.OutputStore
 }
 
 type Config struct {
@@ -34,6 +35,8 @@ type Config struct {
 	Limits                domain.Limits
 	SessionID             string
 	SessionRoot           string
+	SavedOutput           string
+	ReadTool              bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
 	ContinueOutputLimit   bool

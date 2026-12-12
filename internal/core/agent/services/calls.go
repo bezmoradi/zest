@@ -154,9 +154,13 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
-	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID)}
+	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: call.ID}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID), SaveOutput: saved.save}
 	prepared.HardenGit = decision.HardenGit
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
+	if h := rn.noteSaved(call.ID, saved, &out); h != nil {
+		return out, h
+	}
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}
 		if out.Status != 0 {
@@ -171,11 +175,26 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	return out, nil
 }
 
+func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome) *halt {
+	path, cut, err := saved.finish()
+	if err != nil {
+		if emitErr := rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.SavedOutputWarning(callID, err)}); emitErr != nil {
+			return &halt{end: outputError(emitErr), rest: domain.NotRunInterrupted}
+		}
+		return nil
+	}
+	if path != "" && out.Truncated {
+		out.Content += "\n" + domain.SavedOutputNote(path, cut, rn.cfg.ReadTool)
+	}
+	return nil
+}
+
 func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode, later []conversation.ToolCall) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
+		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
 		EditMode:             mode,
 		Batch:                rn.lookahead(later, mode),

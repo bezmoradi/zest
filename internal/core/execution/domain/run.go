@@ -16,6 +16,7 @@ type RunOptions struct {
 	Env            []string
 	Timeout        time.Duration
 	MaxOutputBytes int
+	SaveOutput     func([]byte)
 }
 
 type Launch struct {

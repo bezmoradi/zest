@@ -31,11 +31,11 @@ func newShell(ctx context.Context, cfg configs.Config, root string, kills *killS
 	return shell{runner: runner, info: info}, nil
 }
 
-func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) (agentports.ToolRegistry, error) {
-	return newEvalTools(cfg, root, sh, sanitizer, evalOff{})
+func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
+	return newEvalTools(cfg, root, sh, sanitizer, evalOff{}, saved)
 }
 
-func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff) (agentports.ToolRegistry, error) {
+func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.ReadTool = off.keeps(switchRead)
@@ -48,7 +48,7 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		}
 	}
 	if off.keeps(switchRead) {
-		tool, err := newReadTool(cfg, root, sh, sanitizer)
+		tool, err := newReadTool(cfg, root, sh, sanitizer, saved)
 		if err != nil {
 			return nil, err
 		}

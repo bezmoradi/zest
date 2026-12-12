@@ -88,7 +88,7 @@ timeout_seconds = 300
 | `shell.executable` | `"bash"` | The shell, as a name looked up on `PATH` or a path: 1 to 4096 bytes with no control characters. A shell inside the session root is refused when the session starts. |
 | `shell.runner` | `"local"` | `"local"` runs commands on this machine after approval; `"container"` runs each one in a container without asking, as `--isolate` does (see [Container isolation](isolation.md)). `--isolate` overrides only this key. |
 | `shell.timeout_seconds` | `120` | A whole number of seconds from 1 to 86400. |
-| `shell.max_output_bytes` | `65536` | The model-facing output cap per command, stdout and stderr together: a whole number from 1024 to 1048576. |
+| `shell.max_output_bytes` | `65536` | The model-facing output cap per command, stdout and stderr together: a whole number from 1024 to 1048576. A result over it keeps its head and tail, and Zest saves the whole output, up to 32 MiB, to a file in the session's output folder that the result names ([Saved full output](read.md#saved-full-output)). |
 | `context.compaction` | `"auto"` | `"auto"` asks the API to compact the conversation automatically at `compact_at_tokens`, and after `/compact` Zest compacts it on demand at the same size ([Compaction](#compaction)); `"off"` does neither. `/compact` works either way. |
 | `context.compact_at_tokens` | `150000` | The input size, in tokens, at which the API compacts the conversation: a whole number from 50000 to 100000000. |
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last record is older than that, except the session it opened, one in use and one it can't read. |

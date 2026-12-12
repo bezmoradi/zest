@@ -118,7 +118,7 @@ What happened to the action. Every action the model asked for gets exactly one.
 | `status` | string | what happened (values below) |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run (values below) |
 | `exit_code` | integer, optional | the command's exit code, when it has one |
-| `truncated` | boolean | `true` if the output was cut to the output cap, keeping its start and end |
+| `truncated` | boolean | `true` if the output was cut to the output cap, keeping its start and end; the output then ends with a line naming the file that holds the whole output ([read.md](read.md#saved-full-output)), unless saving it failed |
 | `output` | string | what the model was given: the command's output, or an error message |
 
 A command that exits nonzero still has status `completed`; check `exit_code`.
@@ -213,6 +213,7 @@ These are the values version 1 writes. Expect new ones.
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
 | `inside-project` | a `read` inside the project that doesn't look like a secret, which never asks ([read.md](read.md)) |
+| `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry |
 

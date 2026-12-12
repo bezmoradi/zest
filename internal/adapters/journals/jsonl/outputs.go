@@ -1,0 +1,73 @@
+package jsonl
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
+	"golang.org/x/sys/unix"
+)
+
+const outputFileSuffix = ".txt"
+
+var callIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+func (s *Store) OutputFolder(sessionID string) (string, error) {
+	if !domain.ValidSessionID(sessionID) {
+		return "", fmt.Errorf("%q is %w", sessionID, domain.ErrInvalidID)
+	}
+	return filepath.Join(s.real, sessionID+outputSuffix), nil
+}
+
+func (s *Store) CreateOutput(sessionID, callID string) (io.WriteCloser, string, error) {
+	dir, err := s.OutputFolder(sessionID)
+	if err != nil {
+		return nil, "", err
+	}
+	if !callIDPattern.MatchString(callID) {
+		return nil, "", fmt.Errorf("the call ID %q can't name a file", callID)
+	}
+	if err := privateFolder(dir); err != nil {
+		return nil, "", err
+	}
+	path := filepath.Join(dir, callID+outputFileSuffix)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, "", fmt.Errorf("create %s: %w", path, err)
+	}
+	if err := f.Chmod(0o600); err != nil {
+		return nil, "", fmt.Errorf("make %s private: %w", path, closeAfter(f, err))
+	}
+	return f, path, nil
+}
+
+func privateFolder(dir string) error {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("create the output folder %s: %w", dir, err)
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("check the output folder %s: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("the output folder %s is not a folder", dir)
+	}
+	if info.Mode().Perm() != 0o700 {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return fmt.Errorf("make the output folder %s private: %w", dir, err)
+		}
+	}
+	return nil
+}
+
+func closeAfter(f *os.File, err error) error {
+	if cerr := f.Close(); cerr != nil {
+		return fmt.Errorf("%w; closing it failed too: %w", err, cerr)
+	}
+	return err
+}

@@ -141,3 +141,5 @@ specifications:
     path: specs/limit-summary.yaml
   - id: clean-start
     path: specs/clean-start.yaml
+  - id: full-output
+    path: specs/full-output.yaml

@@ -40,6 +40,14 @@ func (r FileRead) RunsWithoutAsking() bool {
 	return r.Location == LocationInside && !SecretName(r.Path) && !SecretName(r.Real)
 }
 
+func (r FileRead) SavedOutputOf(folder string) bool {
+	if folder == "" {
+		return false
+	}
+	rel, err := filepath.Rel(folder, r.Real)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
 func (r FileRead) Where() string {
 	if r.Location == LocationProtected {
 		return readSecretDescription

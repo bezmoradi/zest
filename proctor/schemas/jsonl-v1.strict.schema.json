@@ -271,7 +271,8 @@
             "read-only",
             "hook",
             "inside-project",
-            "deny-rule"
+            "deny-rule",
+            "saved-output"
           ]
         },
         "detail": {

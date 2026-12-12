@@ -20,8 +20,9 @@ type EditHashes struct {
 }
 
 type ExecHooks struct {
-	Launched func(execution.Launch) error
-	Writing  func(EditHashes) error
+	Launched   func(execution.Launch) error
+	Writing    func(EditHashes) error
+	SaveOutput func([]byte)
 }
 
 type RejectedError struct {

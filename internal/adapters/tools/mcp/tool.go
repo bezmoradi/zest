@@ -150,7 +150,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}, nil
 }
 
-func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
 	if a.Kind != permission.ActionMCP || a.Tool != t.name || a.MCP.Server != t.server.Name || a.MCP.Tool != t.remote {
 		return domain.Outcome{}, fmt.Errorf("mcp tool %s: call %s is not a call of this tool", t.name, call.CallID)
@@ -166,7 +166,11 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 	case err != nil:
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the MCP server %s failed the call to %s: %v", t.server.Name, t.remote, err)), IsError: true}, nil
 	}
-	text, truncated := t.capped(render(res))
+	full := render(res)
+	text, truncated := t.capped(full)
+	if truncated && hooks.SaveOutput != nil {
+		hooks.SaveOutput([]byte(full))
+	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}, nil
 }
 

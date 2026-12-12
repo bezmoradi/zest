@@ -33,13 +33,15 @@ const (
 		"A folder gives a sorted list of its names, folders ending in /. A PNG, JPEG, GIF or WebP image comes back as an image. " +
 		"Binary files, named pipes, sockets and devices are refused. " +
 		"Reading inside the project runs without asking, except names that look like secrets, such as .env or *.pem; " +
-		"a path outside the project asks first, and Zest's own config and state folders are refused."
+		"a path outside the project asks first, and Zest's own config and state folders are refused, " +
+		"except the files where this session saved the full output of a cut tool result: those are read without asking."
 )
 
 type Config struct {
 	Sanitizer   contracts.Sanitizer
 	SessionRoot string
 	Guarded     []string
+	SavedOutput func() string
 	InsideOnly  bool
 	Images      conversation.ImageLimits
 }
@@ -57,8 +59,8 @@ type input struct {
 }
 
 func New(cfg Config) (*Tool, error) {
-	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.Images.MaxBytes <= 0 {
-		return nil, errors.New("read tool: sanitizer, session root or image limits not configured")
+	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 {
+		return nil, errors.New("read tool: sanitizer, session root, saved output folder or image limits not configured")
 	}
 	return &Tool{cfg: cfg}, nil
 }
@@ -93,7 +95,8 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if err != nil {
 		return domain.PreparedCall{}, t.refused(fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
-	if t.guarded(read.Path, real) {
+	saved := t.savedOutput(real)
+	if !saved && t.guarded(read.Path, real) {
 		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
 	if !exists {
@@ -101,7 +104,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := within(realRoot, real)
-	if !inside && t.cfg.InsideOnly {
+	if !inside && !saved && t.cfg.InsideOnly {
 		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and under --isolate the read tool reads only inside it")
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
@@ -288,6 +291,15 @@ func (t *Tool) guarded(paths ...string) bool {
 		}
 	}
 	return false
+}
+
+func (t *Tool) savedOutput(real string) bool {
+	folder := t.cfg.SavedOutput()
+	if folder == "" {
+		return false
+	}
+	rel, ok := within(folder, real)
+	return ok && rel != "."
 }
 
 func resolve(path string) (string, bool, error) {

@@ -110,7 +110,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	tools, err := newEvalTools(cfg, root, shell, sanitizer, off)
+	saved := &savedOutputFolder{}
+	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -145,6 +146,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Instructions: instructionsFor{sink: sink},
 		Provider:     provider,
 		Sink:         sink,
+		Outputs:      store,
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
@@ -171,6 +173,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		defer closeJournal(ctx, started.Journal, logger)
 	}
 	applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr)
+	folder, err := store.OutputFolder(started.Header.SessionID)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	saved.set(folder)
 
 	info := started.Info
 	switchNote, switching := modelFlagSwitch(info, opts.model)

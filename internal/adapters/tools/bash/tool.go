@@ -152,7 +152,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		started = hookErr == nil
 		return hookErr
 	}
-	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes
+	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.SaveOutput
 	res, err := c.Runner.Run(ctx, opts, launched)
 	if hookErr != nil {
 		return domain.Outcome{}, fmt.Errorf("%s: launch hook: %w", what, hookErr)
