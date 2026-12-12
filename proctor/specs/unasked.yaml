@@ -76,6 +76,36 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: una-05-yes-read-counts
+    name: in --print with --yes, a read outside the project that --yes approved is counted as a read, while a read inside the project, which never asks, is not
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo cmd-u05-${run.id}" } } }
+                  - { tool_use: { name: read, input: { path: /etc/hosts } } }
+                  - { tool_use: { name: read, input: { path: "." } } }
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--yes, "Read with yes for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: ran without asking: 1 command (--yes), 1 read (--yes)\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
+
   - id: una-03-nothing-unasked
     name: in --print, a run where the only call needed an answer and had none prints no ran-without-asking line
     steps:

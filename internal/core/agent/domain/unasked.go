@@ -29,6 +29,7 @@ var unaskedKinds = []struct {
 }{
 	{permission.ActionCommand, "command", "commands"},
 	{permission.ActionEdit, "edit", "edits"},
+	{permission.ActionRead, "read", "reads"},
 	{permission.ActionMCP, "MCP call", "MCP calls"},
 }
 
