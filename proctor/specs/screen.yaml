@@ -100,7 +100,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {6}Summarize the conversation so\n {28}far to free context\n    /retry {18}Send the request whose answer\n {28}was discarded again\n.*\n\n  Keys\n    Return/Enter {18}Send; during a run, queue\n {34}the prompt until the run\n {34}ends\n    Shift\+Return/Enter or Ctrl\+J  New line\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {6}Summarize the conversation so\n {28}far to free context\n    /retry {18}Send the request whose answer\n {28}was discarded again\n.*\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until\n {18}the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the\n {18}end of a line also adds one\n.*' }
           excludes: { $.stdout_text: [free co…, answer…, queue…] }
 
   - id: scr-003-resize-gap

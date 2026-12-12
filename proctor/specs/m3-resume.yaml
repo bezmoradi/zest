@@ -143,7 +143,7 @@ scenarios:
           contains: { "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
 
   - id: r14-ui-resume-announced
-    name: resuming a session with accept edits on in the UI says so before the first prompt, and /status shows edits accept
+    name: resuming a session with accept edits on in the UI says so before the first prompt, and /status says edits apply without asking
     steps:
       - id: state
         do: zest.run

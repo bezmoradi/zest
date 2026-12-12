@@ -71,7 +71,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model claude-sonnet-5-5 from the next request, and the default for new sessions", "› Model            Claude Sonnet 5.5\n", " claude-sonnet-5-5 "] }
+          contains: { $.stdout_text: ["model claude-sonnet-5-5 from the next request, and the default for new sessions", "› Model            Claude Sonnet 5.5\n", " Sonnet 5.5 · "] }
       - id: effort-open
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }
@@ -455,7 +455,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["accept edits: on. Edits inside the project now apply without asking", "edits accept", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["accept edits: on. Edits inside the project now apply without asking", " · accepting edits · ", "cursor-row=› Ask Zest to do something\n"] }
       - id: model-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /model] }
@@ -481,7 +481,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  model claude-sonnet-5-5 from the next request, and the default for new sessions\n", " claude-sonnet-5-5 ", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["  model claude-sonnet-5-5 from the next request, and the default for new sessions\n", " Sonnet 5.5 · ", "cursor-row=› Ask Zest to do something\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", "Hello after the pickers ${run.id}"] }
