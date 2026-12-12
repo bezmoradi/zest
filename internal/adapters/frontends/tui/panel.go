@@ -19,6 +19,8 @@ const (
 	modelDefault    = "the model's default"
 	thisSession     = ", this session only"
 	limitFieldMax   = 32
+	alreadyInUse    = " is already in use"
+	savedForNew     = "saved for new sessions"
 )
 
 type Settings interface {
@@ -350,6 +352,10 @@ func (m *model) applyModel(id string) error {
 	if m.session.Model == nil || m.cfg.SaveModel == nil {
 		return errors.New("the model can't be changed in this session")
 	}
+	when := " from the next request"
+	if id == m.session.Info.Model && m.next == "" {
+		when = alreadyInUse
+	}
 	if err := m.session.Model.SetModel(m.parent, id); err != nil {
 		return fmt.Errorf("couldn't switch the model: %w", err)
 	}
@@ -357,7 +363,11 @@ func (m *model) applyModel(id string) error {
 	m.next = ""
 	m.chosen = true
 	if err := m.cfg.SaveModel(id); err != nil {
-		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request, but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {when + ", but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		return nil
+	}
+	if when == alreadyInUse {
+		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" is already in use, and is the default for new sessions", m.th.muted}})
 		return nil
 	}
 	m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request, and the default for new sessions", m.th.muted}})
@@ -368,6 +378,10 @@ func (m *model) applyEffort(level string) error {
 	if m.cfg.Effort == nil || m.cfg.Settings == nil {
 		return errors.New("the effort can't be changed in this session")
 	}
+	when := " from the next request"
+	if level == m.cfg.Effort.Effort() {
+		when = alreadyInUse
+	}
 	if err := m.cfg.Effort.SetEffort(level); err != nil {
 		return fmt.Errorf("couldn't change the effort: %w", err)
 	}
@@ -376,11 +390,18 @@ func (m *model) applyEffort(level string) error {
 		shown = "effort: " + modelDefault
 	}
 	if err := m.cfg.Settings.SaveEffort(level); err != nil {
-		m.commitInfo([]span{{m.reveal(shown) + " from the next request, but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		m.commitInfo([]span{{m.reveal(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
 		return nil
 	}
-	m.commitInfo([]span{{m.reveal(shown), m.th.plain}, {" from the next request, and saved for new sessions", m.th.muted}})
+	m.commitInfo([]span{{m.reveal(shown), m.th.plain}, {savedLine(when), m.th.muted}})
 	return nil
+}
+
+func savedLine(when string) string {
+	if when == alreadyInUse {
+		return when + ", and is " + savedForNew
+	}
+	return when + ", and " + savedForNew
 }
 
 func (m *model) applyLimit(text string) {
@@ -401,12 +422,16 @@ func (m *model) applyLimit(text string) {
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
 		m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
 	}
-	m.commitInfo([]span{{shown, m.th.plain}, {" from the next request, and saved for new sessions", m.th.muted}})
+	m.commitInfo([]span{{shown, m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
 }
 
 func (m *model) applyTheme(name string) error {
 	if m.cfg.Themes == nil || m.cfg.Settings == nil {
 		return errors.New("the theme can't be changed in this session")
+	}
+	when := " now"
+	if name == m.theme.Name() {
+		when = alreadyInUse
 	}
 	t, err := m.cfg.Themes.Load(name)
 	if err != nil {
@@ -414,10 +439,10 @@ func (m *model) applyTheme(name string) error {
 	}
 	m.setTheme(t)
 	if err := m.cfg.Settings.SaveTheme(name); err != nil {
-		m.commitInfo([]span{{"theme " + m.reveal(name) + " now, but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		m.commitInfo([]span{{"theme " + m.reveal(name) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
 		return nil
 	}
-	m.commitInfo([]span{{"theme " + m.reveal(name), m.th.plain}, {" now, and saved for new sessions", m.th.muted}})
+	m.commitInfo([]span{{"theme " + m.reveal(name), m.th.plain}, {savedLine(when), m.th.muted}})
 	return nil
 }
 

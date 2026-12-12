@@ -161,26 +161,14 @@ func (m *model) statusLine(hint bool) string {
 	if m.next != "" {
 		name += " → " + m.friendlyModel(m.next)
 	}
-	var flags []span
-	if m.cfg.Yes {
-		flags = append(flags, sep, span{"--yes", th.warning})
-	}
-	if m.editsOn {
-		flags = append(flags, sep, span{"accepting edits", th.warning})
-	}
-	if fill, warn := m.contextStatus(); fill != "" {
-		style := th.muted
-		if warn {
-			style = th.warning
-		}
-		flags = append(flags, sep, span{fill, style})
-	}
 	cost := m.costItem()
-	fixed := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 2
-	for _, f := range flags {
-		fixed += ansi.StringWidth(f.text)
-	}
 	root := shortPath(m.reveal(info.Root), m.home)
+	flags := m.statusFlags(editsKeyHint)
+	fixed := statusFixed(name, cost, flags)
+	if m.width < fixed+ansi.StringWidth(root) {
+		flags = m.statusFlags("")
+		fixed = statusFixed(name, cost, flags)
+	}
 	left := span{" ", th.plain}
 	if hint && m.width >= fixed+ansi.StringWidth(root)+ansi.StringWidth(commandsHint)+hintGap {
 		left.text += commandsHint
@@ -194,6 +182,36 @@ func (m *model) statusLine(hint bool) string {
 	pad := max(m.width-ansi.StringWidth(left.text)-ansi.StringWidth(right), 0)
 	line := spans(left, span{strings.Repeat(" ", pad), th.plain}) + right
 	return ansi.Truncate(line, max(m.width, 1), ellipsis)
+}
+
+const editsKeyHint = " (Shift+Tab to turn off)"
+
+func (m *model) statusFlags(editsHint string) []span {
+	th := m.th
+	sep := span{separator, th.rule}
+	var flags []span
+	if m.cfg.Yes {
+		flags = append(flags, sep, span{"--yes", th.warning})
+	}
+	if m.editsOn {
+		flags = append(flags, sep, span{"accepting edits" + editsHint, th.warning})
+	}
+	if fill, warn := m.contextStatus(); fill != "" {
+		style := th.muted
+		if warn {
+			style = th.warning
+		}
+		flags = append(flags, sep, span{fill, style})
+	}
+	return flags
+}
+
+func statusFixed(name, cost string, flags []span) int {
+	fixed := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 2
+	for _, f := range flags {
+		fixed += ansi.StringWidth(f.text)
+	}
+	return fixed
 }
 
 func (m *model) costItem() string {

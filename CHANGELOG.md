@@ -27,6 +27,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/clear` clears the screen and keeps the session; `/new` still starts a new one.
 - Typing `/` into an input that holds only spaces, tabs or empty lines drops them, so the command starts at the left edge and the `/` list opens.
 - While the terminal window is out of focus, the input's cursor is hidden.
+- Shift+Tab turns accept edits on and off, like `/accept-edits on|off`; while it's on, the status line says `accepting edits (Shift+Tab to turn off)` when there is room.
+- Choosing the model, effort or theme already in use says it is already in use, instead of claiming a switch from the next request; it is still saved for new sessions.
 - The `/` list closes once you've typed a whole command that is the only one it would show, such as `/help`, without a space; and a command Zest knows shows in the theme's accent color as you type it.
 - A prompt that starts with a file path, such as a dropped Markdown file followed by a question, goes to Claude instead of being refused as an unknown command. Only `/` and a name with no other `/` is a command.
 - An image a terminal pastes as the path of its own saved clipboard file, as Rex does on Cmd+V, shows as `clipboard` in its chip, like Ctrl+V.

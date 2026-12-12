@@ -61,6 +61,14 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	return nil
 }
 
+func (m *model) toggleAcceptEdits() {
+	state := "on"
+	if m.editsOn {
+		state = "off"
+	}
+	m.acceptEditsCommand([]string{state})
+}
+
 func (m *model) acceptEditsCommand(args []string) {
 	switcher := m.session.EditMode
 	if len(args) == 0 {

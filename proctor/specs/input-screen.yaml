@@ -121,7 +121,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · --yes · accepting edits · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.5 · [^\n·]+ · --yes · accepting edits \(Shift\+Tab to turn off\) · \$0\.00\n.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits off"] }
@@ -1276,3 +1276,165 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.exited: true } }
+  - id: ins-19-shift-tab-accept-edits
+    name: Shift+Tab turns accept edits on and off as /accept-edits does, the status line names the key while it is on, /status agrees, and /help lists the key
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          excludes: { $.stdout_text: "accepting edits" }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: turned-on
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["accept edits: on. Edits inside the project now apply without asking", " · accepting edits (Shift+Tab to turn off) · "] }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /status] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-on
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Edits +apply without asking, except protec.*' }
+      - id: off
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: turned-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  accept edits: off\n" }
+          excludes: { $.stdout_text: "accepting edits (" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /help] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Shift\+Tab +Turn accept edits on or off.*' }
+  - id: ins-20-same-choice-unchanged
+    name: choosing the model, effort or theme the session already uses says it is already in use instead of claiming a switch from the next request, and still saves it for new sessions
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ins20-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: same-model
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/model claude-opus-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: same-model-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-unchanged
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  model claude-opus-5-5 is already in use, and is the default for new sessions\n" }
+          excludes: { $.stdout_text: "from the next request" }
+      - id: model-saved
+        do: files.read
+        with: { root: state, path: "keys/ins20-${run.id}/config.toml" }
+        expect: { contains: { $.text: "id = \"claude-opus-5-5\"" } }
+      - id: effort
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/effort high"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-changed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  effort high from the next request, and saved for new sessions\n" }
+      - id: effort-again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/effort high"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-unchanged
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  effort high is already in use, and is saved for new sessions\n" }
+      - id: theme
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme default"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-unchanged
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  theme default is already in use, and is saved for new sessions\n" }
+          excludes: { $.stdout_text: "theme default now" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/ins20-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["effort = \"high\"", "theme = \"default\""] } }

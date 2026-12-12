@@ -191,7 +191,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*Quit when the input is empty\n\n─{100}\n› gap-${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*Turn accept edits on or off\n\n─{100}\n› gap-${run.id}\n.*' }
 
   - id: scr-004-banner
     name: the startup banner shows Zest's version and its notices, and no longer repeats the model and root the status line shows

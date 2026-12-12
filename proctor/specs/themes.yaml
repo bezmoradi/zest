@@ -396,7 +396,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*' }
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*theme probe(?:\x1b\[[0-9;:]*m)* is already in use, and is saved for new sessions.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -639,7 +639,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*theme high-contrast(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*' }
+          matches: { $.stdout_text: '(?s).*theme high-contrast(?:\x1b\[[0-9;:]*m)* is already in use, and is saved for new sessions.*' }
       - id: calm
         do: zest.stdin
         on: zest

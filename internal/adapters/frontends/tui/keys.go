@@ -59,6 +59,11 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.submit()
 	case "ctrl+v":
 		return m.readClipboard()
+	case "shift+tab":
+		if m.opening == nil && m.ready && len(m.menuItems()) == 0 {
+			m.toggleAcceptEdits()
+		}
+		return nil
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
 			m.takeBack()
