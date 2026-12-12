@@ -274,8 +274,8 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*couldn.t resume ses05-${run.id}.*runner.*container.*fixed.*isolate.*' }
-          excludes: { $.stdout_text: [Fixture prompt for ses05.] }
+          matches: { $.stdout_text: '(?s).*session ses05-${run.id} uses the runner.*container.*fixed.*isolate.*' }
+          excludes: { $.stdout_text: [Fixture prompt for ses05., "couldn't resume ses05"] }
       - id: exit
         do: zest.stdin
         on: zest
