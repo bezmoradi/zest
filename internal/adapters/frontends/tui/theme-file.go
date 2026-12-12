@@ -30,8 +30,31 @@ type Theme struct {
 	light      palette
 }
 
+var builtInThemes = []Theme{
+	{name: DefaultThemeName, dark: darkPalette, light: lightPalette},
+	{name: "calm", dark: calmDark, light: calmLight},
+	{name: "high-contrast", dark: highContrastDark, light: highContrastLight},
+}
+
 func DefaultTheme() Theme {
-	return Theme{name: DefaultThemeName, dark: darkPalette, light: lightPalette}
+	return builtInThemes[0]
+}
+
+func BuiltInTheme(name string) (Theme, bool) {
+	for _, t := range builtInThemes {
+		if t.name == name {
+			return t, true
+		}
+	}
+	return Theme{}, false
+}
+
+func BuiltInThemeNames() []string {
+	names := make([]string, 0, len(builtInThemes))
+	for _, t := range builtInThemes {
+		names = append(names, t.name)
+	}
+	return names
 }
 
 func (t Theme) Name() string {

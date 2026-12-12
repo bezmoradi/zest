@@ -209,7 +209,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: st-02-settings-theme
-    name: choosing a theme in /settings applies it now and saves ui.theme; the list shows the theme files beside the built-in default
+    name: choosing a theme in /settings applies it now and saves ui.theme; the list shows the theme files after the built-in themes
     steps:
       - id: theme-file
         do: zest.run
@@ -245,10 +245,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Theme · ↑↓ to move · Return/Enter to choose · Esc to go back", "› default", "  st02"] }
+          contains: { $.stdout_text: ["Theme · ↑↓ to move · Return/Enter to choose · Esc to go back", "› default ", "  calm ", "  high-contrast ", "  st02 "] }
       - id: pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st2-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st2-${run.id}", Up, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set
         do: zest.run
@@ -609,7 +609,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  theme nosuch isn't on the list; choose default or st04\n" }
+          contains: { $.stdout_text: "  theme nosuch isn't on the list; choose default, calm, high-contrast or st04\n" }
       - id: nothing-saved
         do: files.read
         with: { root: state, path: "keys/st04-${run.id}/config.toml" }
