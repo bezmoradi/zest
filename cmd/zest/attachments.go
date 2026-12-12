@@ -25,7 +25,7 @@ func newAttachments(cfg configs.Config) (*agentservices.Attachments, error) {
 		Getenv:   os.Getenv,
 		LookPath: exec.LookPath,
 	})
-	return agentservices.NewAttachments(files.Reader{}, reader, wiring.images()), nil
+	return agentservices.NewAttachments(files.Reader{}, reader, wiring.images(), os.TempDir()), nil
 }
 
 func printImages(attach *agentservices.Attachments, flagged []string, prompt string, scan bool) ([]conversation.Prepared, error) {

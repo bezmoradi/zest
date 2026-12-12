@@ -28,6 +28,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Typing `/` into an input that holds only spaces, tabs or empty lines drops them, so the command starts at the left edge and the `/` list opens.
 - While the terminal window is out of focus, the input's cursor is hidden.
 - A prompt that starts with a file path, such as a dropped Markdown file followed by a question, goes to Claude instead of being refused as an unknown command. Only `/` and a name with no other `/` is a command.
+- An image a terminal pastes as the path of its own saved clipboard file, as Rex does on Cmd+V, shows as `clipboard` in its chip, like Ctrl+V.
 - A line ending in `\` followed by Return/Enter starts a new line in every terminal. In a terminal that can't tell Shift+Return/Enter from Return/Enter, `/help` names only Ctrl+J for a new line.
 - A one-line prompt brought back with Up has the cursor at its end, so you can add to it at once.
 

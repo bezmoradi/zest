@@ -325,8 +325,8 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 ### HC-61: Ctrl+V with a real clipboard
 
-- Steps: against the simulator, on macOS take a screenshot to the clipboard (Ctrl+Shift+Cmd+4), start `zest` and press Ctrl+V; then copy text only and press Ctrl+V again. Repeat on Linux under Wayland with `wl-paste` installed, under X11 with `xclip`, with neither tool on `PATH`, and in WSL 2 after copying an image in Windows.
-- Expected: the image shows as `[image 1: clipboard, <size>]`, and the request holds it as a PNG image block before the text; with text only, `the clipboard holds no image`; without the tool, a warning naming `wl-paste` or `xclip` and its package; the input is unchanged after each warning.
+- Steps: against the simulator, on macOS take a screenshot to the clipboard (Ctrl+Shift+Cmd+4), start `zest` and press Ctrl+V; then copy text only and press Ctrl+V again. Repeat on Linux under Wayland with `wl-paste` installed, under X11 with `xclip`, with neither tool on `PATH`, and in WSL 2 after copying an image in Windows. On macOS, also press Cmd+V with the screenshot on the clipboard, in Terminal.app and in Rex.
+- Expected: the image shows as `[image 1: clipboard, <size>]` (in Rex on Cmd+V too, while Terminal.app's Cmd+V adds nothing), and the request holds it as a PNG image block before the text; with text only, `the clipboard holds no image`; without the tool, a warning naming `wl-paste` or `xclip` and its package; the input is unchanged after each warning.
 
 ### HC-62: Dragging an image file into the terminal
 

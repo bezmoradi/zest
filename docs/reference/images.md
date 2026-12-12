@@ -55,6 +55,8 @@ Ctrl+V asks the operating system's own tool for the clipboard's image; Zest adds
 | Linux on X11 (`DISPLAY` set) | `xclip` |
 | WSL | `powershell.exe` from Windows, which reads the Windows clipboard |
 
+On macOS, Cmd+V pastes only text in most terminals, Terminal.app among them: with nothing but an image on the clipboard, the terminal sends Zest nothing, so press Ctrl+V for an image. Some terminals, such as Rex, save a copied image to a file in the system temp folder and paste its path on Cmd+V; Zest attaches that file like a dropped one, and names it `clipboard` when the file is directly in the temp folder (`TMPDIR`) and its name contains `clipboard`.
+
 When the tool isn't on `PATH`, or the clipboard holds no image, the session says so and the input is unchanged. The Wayland and X11 tools offer whichever of PNG, JPEG, GIF and WebP the clipboard holds, in that order of preference.
 
 ## In the journal and in `/export`

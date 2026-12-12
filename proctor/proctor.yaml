@@ -1866,6 +1866,13 @@ drivers:
               FAKE
               chmod 755 "$d/osascript" "$d/wl-paste" "$d/xclip"
               ;;
+              clip-saved)
+              mkdir -p "$TMPDIR"
+              put "$TMPDIR/term-clipboard-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
+              put "$d/clipboard-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
+              cd "$d"
+              printf '%s\n%s\n' "$TMPDIR/term-clipboard-$3.png" "$(pwd -P)/clipboard-$3.png"
+              ;;
               *) echo "img-fixture: unknown operation $op" >&2; exit 2;;
               esac
             - img-fixture
@@ -1874,6 +1881,9 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 30s
+          fixed_env:
+            PATH: "/usr/bin:/bin"
+            TMPDIR: "${instance.dir}/run/tmp"
         img-print:
           program: zest
           args: [--print]
@@ -1932,6 +1942,7 @@ drivers:
             PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
             ZEST_TMUX_ID: "${instance.dir}"
             WAYLAND_DISPLAY: proctor-fake-wayland
+            TMPDIR: "${instance.dir}/run/tmp"
         img-tmux:
           program: "${instance.dir}/run/bin/zest-tmux"
           args: []
@@ -1948,6 +1959,7 @@ drivers:
             PATH: "${instance.dir}/run/project/clip-bin:${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
             ZEST_TMUX_ID: "${instance.dir}"
             WAYLAND_DISPLAY: proctor-fake-wayland
+            TMPDIR: "${instance.dir}/run/tmp"
         ui-nocolor:
           program: sh
           args:

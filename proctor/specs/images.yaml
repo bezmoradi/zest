@@ -515,3 +515,90 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
             "$.entries[0].body.messages[0].content[1].text": "[image 1: clipboard, 84 B] what is this for ${run.id}"
           length: { "$.entries[0].body.messages[0].content": 2 }
+  - id: img-009-ui-terminal-clipboard-file
+    name: an image a terminal pastes as the path of the clipboard file it saved in the system temp folder shows as clipboard, like Ctrl+V, while a project image whose name says clipboard keeps its name
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [clip-saved, "project/clip-${run.id}", "${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save:
+          saved: { from: $.stdout_text, capture: '^(/[^\n]+)\n' }
+          own: { from: $.stdout_text, capture: '\n(/[^\n]+)\n$' }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "clip-${run.id}/clipboard-${run.id}.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Two images seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: img-tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: img-tmux, args: [start, "t-${run.id}", "160", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: paste-saved
+        do: zest.run
+        with: { command: img-tmux, args: [paste, "t-${run.id}", "${saved}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clipboard-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [image 1: clipboard, 84 B]\n" }
+          excludes: { $.stdout_text: "term-clipboard-" }
+      - id: and
+        do: zest.run
+        with: { command: img-tmux, args: [type, "t-${run.id}", " and "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-own
+        do: zest.run
+        with: { command: img-tmux, args: [paste, "t-${run.id}", "${own}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [image 1: clipboard, 84 B] and [image 2: clipboard-${run.id}.png, 84 B]\n" }
+      - id: send
+        do: zest.run
+        with: { command: img-tmux, args: [keys, "t-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Two images seen for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[2].text": "[image 1: clipboard, 84 B] and [image 2: clipboard-${run.id}.png, 84 B]"
+          length: { "$.entries[0].body.messages[0].content": 3 }
