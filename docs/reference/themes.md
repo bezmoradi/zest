@@ -113,10 +113,10 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 | When | Settings |
 |---|---|
 | applied now | the theme (`ui.theme`, or a changed theme file) |
-| from the next request | `permissions.allow`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
-| with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes` |
-| when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days` and the provider's settings |
+| from the next request | `permissions.allow`, `permissions.deny`, `permissions.allow_mcp_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
+| with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
+| when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers` and the provider's settings |
 
-The system prompt and the tools of a session never change during it (CTX-01): the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead (D-19). `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
+The system prompt and the tools of a session never change during it (CTX-01): the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead (D-19). Hooks and command tools are set up when a session opens, so a changed list leaves the session you're in as it was: the session `/new` opens runs the new hooks and offers the new tools, and a session you `/resume` runs the new hooks and offers the tools it was created with ([command tools](command-tools.md)). With `--clean`, hooks and command tools stay off, so `/reload` doesn't list them. `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
 
 `/reload` isn't accepted while a run is active: like every slash command, it stays in the input box with a hint until the run ends.

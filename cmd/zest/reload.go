@@ -153,6 +153,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	}
 	s := r.sessions
 	s.mu.Lock()
+	extensions := extensionsChanged(s.cfg.User, fresh.User)
 	next, out := reloadedConfig(s.cfg, fresh)
 	if r.flagModel == "" && fresh.Model != r.fileModel {
 		next.Model = fresh.Model
@@ -165,6 +166,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		s.shells = map[string]shell{}
 	}
 	s.mu.Unlock()
+	out.NextSession = append(out.NextSession, extensions...)
 	if r.allowlist.replaceDenylist(fresh.User.Denylist()) {
 		listsChanged = append(listsChanged, "permissions.deny")
 	}
@@ -250,6 +252,17 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	next.Model = old.Model
 	next.Paths = old.Paths
 	return next, out
+}
+
+func extensionsChanged(old, fresh configs.User) []string {
+	var changed []string
+	if !reflect.DeepEqual(old.Hooks, fresh.Hooks) {
+		changed = append(changed, "hooks")
+	}
+	if !reflect.DeepEqual(old.Tools, fresh.Tools) {
+		changed = append(changed, "tools")
+	}
+	return changed
 }
 
 func (u *userConfig) replace(list permission.Allowlist, tools []permission.MCPAllowEntry) {
