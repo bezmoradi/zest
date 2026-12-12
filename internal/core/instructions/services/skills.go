@@ -53,7 +53,7 @@ func FindSkills(ctx context.Context, src ports.SkillSource, home, project string
 	}
 	for _, s := range proj {
 		if mine, ok := byName[s.Name]; ok {
-			out.Notices = append(out.Notices, fmt.Sprintf("two skills are named %s: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
+			out.Notices = append(out.Notices, fmt.Sprintf("%s: two skills have this name: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
 			continue
 		}
 		byName[s.Name] = s
@@ -96,7 +96,7 @@ func (s *Skills) scan(ctx context.Context, src ports.SkillSource, scope domain.S
 			continue
 		}
 		if first, dup := seen[skill.Name]; dup {
-			s.note("two skills in %s are named %s: Zest uses the one in %s and ignores the one in %s", dir, skill.Name, first.Found, skill.Found)
+			s.note("%s: two skills in %s have this name: Zest uses the one in %s and ignores the one in %s", skill.Name, dir, first.Found, skill.Found)
 			continue
 		}
 		seen[skill.Name] = skill
@@ -125,21 +125,21 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 	}
 	description, cut := domain.ListedDescription(fm.Description)
 	if description == "" {
-		s.note("skipped the skill in %s: its %s has no description", f.Found, domain.SkillFileName)
+		s.note("%s: skipped the skill in %s: its %s has no description", fm.Name, f.Found, domain.SkillFileName)
 		return domain.Skill{}, false
 	}
 	if problem := domain.NameProblem(fm.Name); problem != "" {
-		s.note("the skill in %s: %s; loaded anyway", f.Found, problem)
+		s.note("%s: the skill in %s: %s; loaded anyway", fm.Name, f.Found, problem)
 	}
 	if folder := filepath.Base(f.Found); fm.Name != folder {
-		s.note("the skill in %s is named %s, not %s like its folder; loaded anyway", f.Found, fm.Name, folder)
+		s.note("%s: the skill in %s isn't named %s like its folder; loaded anyway", fm.Name, f.Found, folder)
 	}
 	if cut {
-		s.note("the skill in %s has a description longer than %d characters, so the list gives only the first %d", f.Found, domain.MaxDescription, domain.MaxDescription)
+		s.note("%s: the skill in %s has a description longer than %d characters, so the list gives only the first %d", fm.Name, f.Found, domain.MaxDescription, domain.MaxDescription)
 	}
 	commandOnly, err := domain.CommandOnly(fm.DisableModelInvocation)
 	if err != nil {
-		s.note("the skill in %s: %v", f.Found, err)
+		s.note("%s: the skill in %s: %v", fm.Name, f.Found, err)
 	}
 	return domain.Skill{Name: fm.Name, Description: description, Scope: scope, Folder: f.Real, Found: f.Found, CommandOnly: commandOnly}, true
 }

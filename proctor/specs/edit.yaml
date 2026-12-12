@@ -635,7 +635,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*edits(?:\x1b\[[0-9;:]*m|[ ])+accept.*' }
+          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking, except protected paths.*' }
       - id: first-prompt
         do: zest.stdin
         on: zest
@@ -844,7 +844,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*edits(?:\x1b\[[0-9;:]*m|[ ])+accept.*' }
+          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking, except protected paths.*' }
       - id: exit
         do: zest.stdin
         on: zest

@@ -32,14 +32,14 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "quit when the input is empty" }
+          contains: { $.stdout_text: "Quit when the input is empty" }
       - id: cursor-after-help
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*quit when the input is empty.*' }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*Quit when the input is empty.*' }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /status] }
@@ -54,7 +54,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*  cache write [0-9]+ tok\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*\n\n  Status\n    Session   [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    Folder    [^\n]+\n(?: {14}[^\n]+\n)*    Model     Opus 5\.5 · default effort\n    Context   not measured yet\n\n    Cost      \$0\.00 this session · [^\n]+\n    Tokens    0 in · 0 out · 0 cache read · 0 cache written\n\n    Commands  ask before running\n    Edits     ask before applying\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "typed-${run.id}"] }
@@ -77,7 +77,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "60", "40"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "60", "70"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -100,8 +100,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  /compact \[<focus>\] {5}summarize the conversation so far\n {25}to free context\n  /retry {17}send the request whose answer was\n {25}discarded again\n.*' }
-          excludes: { $.stdout_text: [free co…, answer was disc…] }
+          matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {6}Summarize the conversation so\n {28}far to free context\n    /retry {18}Send the request whose answer\n {28}was discarded again\n.*\n\n  Keys\n    Return/Enter {18}Send; during a run, queue\n {34}the prompt until the run\n {34}ends\n    Shift\+Return/Enter or Ctrl\+J  New line\n.*' }
+          excludes: { $.stdout_text: [free co…, answer…, queue…] }
 
   - id: scr-003-resize-gap
     name: narrowing and widening the window with the cursor in the input box leaves exactly one blank line between the printed output and the input box's top border
@@ -136,7 +136,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "quit when the input is empty" }
+          contains: { $.stdout_text: "Quit when the input is empty" }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "gap-${run.id}"] }
@@ -191,7 +191,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*quit when the input is empty\n\n─{100}\n› gap-${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*Quit when the input is empty\n\n─{100}\n› gap-${run.id}\n.*' }
 
   - id: scr-004-banner
     name: the startup banner shows Zest's version and its notices, and no longer repeats the model and root the status line shows
@@ -249,7 +249,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n▸ /accept-edits \[on\|off\] +apply edits inside the project without asking, or ask again\n  /allowlist-defaults +offer ls, pwd and git status --porcelain for the allowlist\n  /compact \[<focus>\] +summarize the conversation so far to free context\n  /context +[^\n]+\n  /effort \[<level>\] +[^\n]+\n  /exit +quit\n  /export \[<file>\] +[^\n]+\n  /help +show this list\n  /model \[<id>\] +switch the model from the next request and make it the default\n  /new +start a new session\n  /reload +[^\n]+\n  /resume \[<id>\] +switch to a saved session, or pick one from this folder''s\n  /retry +[^\n]+\n  /sessions +[^\n]+\n  /settings +[^\n]+\n  /skills +[^\n]+\n  /status +[^\n]+\n  /theme \[<name>\] +[^\n]+\n  /update +[^\n]+\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /accept-edits \[on\|off\]  Apply edits inside the project without asking, or ask again\n  /allowlist-defaults {5}[A-Z][^\n]+\n  /compact \[<focus>\] {6}[A-Z][^\n]+\n  /context {16}[A-Z][^\n]+\n  /effort \[<level>\] {7}[A-Z][^\n]+\n  /exit {19}[A-Z][^\n]+\n  /export \[<file>\] {8}Save the conversation as Markdown, by default in zest-<session>\.md\n  /help {19}[A-Z][^\n]+\n  /model \[<id>\] {11}Switch the model from the next request and make it the default\n  /new {20}[A-Z][^\n]+\n  /reload {17}Read config\.toml and the theme again\n  /resume \[<id>\] {10}Switch to a saved session, or pick one from this folder''s\n  /retry {18}[A-Z][^\n]+\n  /sessions {15}[A-Z][^\n]+\n  /settings {15}[A-Z][^\n]+\n  /skills {17}[A-Z][^\n]+\n  /status {17}[A-Z][^\n]+\n  /theme \[<name>\] {9}[A-Z][^\n]+\n  /update {17}[A-Z][^\n]+\n─+\n.*' }
+          contains: { $.stdout_text: ["▸ /accept-edits [on|off]  Apply edits inside the project without asking, or ask again\n", "  /allowlist-defaults     Offer ls, pwd and git status --porcelain for the allowlist\n", "  /compact [<focus>]      Summarize the conversation so far to free context\n", "  /exit                   Quit\n", "  /help                   Show this list\n", "  /model [<id>]           Switch the model from the next request and make it the default\n", "  /new                    Start a new session\n", "  /status                 Session, model, tokens and cost\n", "  /update                 Install the newest Zest release, if there is a newer one\n"] }
       - id: filter
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", re] }
@@ -260,8 +261,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +read config\.toml and the theme again\n  /resume \[<id>\] +switch to a saved session, or pick one from this folder''s\n  /retry +send the request whose answer was discarded again\n─+\n.*' }
-          excludes: { $.stdout_text: [show this list, start a new session] }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +Read config\.toml and the theme again\n  /resume \[<id>\] {10}Switch to a saved session, or pick one from this folder''s\n  /retry {18}Send the request whose answer was discarded again\n─+\n.*' }
+          excludes: { $.stdout_text: [Show this list, Start a new session] }
       - id: down
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Down, Down] }
@@ -295,7 +296,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› /retry\n" }
-          excludes: { $.stdout_text: [send the request whose answer was discarded again, "▸ "] }
+          excludes: { $.stdout_text: [Send the request whose answer was discarded again, "▸ "] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -356,7 +357,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /help\n", "  Shift+Return/Enter or Ctrl+J  new line\n", "  Return/Enter                  send; during a run", "cursor-row=› Ask Zest to do something. /help lists commands\n"] }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          matches: { $.stdout_text: '(?s).*\n\n  Commands\n    /help {19}Show this list\n    /new {20}Start a new session\n(?:    /[^\n]+\n){16}    /exit {19}Quit\n\n  Keys\n    Return/Enter {18}Send; during a run, queue the prompt until the run ends\n    Shift\+Return/Enter or Ctrl\+J  New line\n(?:    [^\n]+\n){4}    Ctrl\+D {24}Quit when the input is empty\n.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }

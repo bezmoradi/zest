@@ -59,6 +59,7 @@ scenarios:
             - { anthropic: { text: "First answer for ${run.id}." } }
             - { anthropic: { text: "Second answer for ${run.id}." } }
         expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
       - id: first
         do: zest.run
         with: { command: print-home, args: ["First run for ${run.id}"], env: { ZEST_HOME: "${state}/s03-${run.id}" } }
@@ -80,5 +81,5 @@ scenarios:
           excludes: { $.stderr_text: ["not a sandbox"] }
       - id: requests
         do: anthropic.received
-        with: { where: { $.route: messages }, text_contains: "Second run for ${run.id}" }
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Second run for ${run.id}" }
         expect: { equal: { $.count: 1 } }

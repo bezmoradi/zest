@@ -268,21 +268,19 @@ func (m *model) sessionsCommand(args []string) {
 		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 		return
 	}
-	rows := [][]span{{{"sessions in ", m.th.muted}, {shown, m.th.plain}, {separator + "newest first" + separator + "/resume <id> opens one", m.th.muted}}}
+	rows := make([]reportRow, 0, len(mine))
 	for _, s := range mine {
 		cols := m.sessionCols(s)
-		row := []span{
-			{"  " + cols[0], m.th.accent},
-			{"  " + cols[1], m.th.muted},
-			{"  " + cols[2], m.th.muted},
-			{"  " + cols[3], m.th.plain},
+		row := reportRow{
+			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}, {cols[2], m.th.muted}},
+			value: []span{{cols[3], m.th.plain}},
 		}
 		if s.ID == m.session.Info.ID {
-			row = append(row, span{"  (this session)", m.th.warning})
+			row.mark = span{"→ ", m.th.accent}
 		}
 		rows = append(rows, row)
 	}
-	m.commitInfo(rows...)
+	m.commitReport(report{heading: "Sessions in " + shown, groups: [][]reportRow{rows}, closing: "/resume <id> switches to one", oneLine: true})
 }
 
 func (m *model) folderSessions() ([]session.Summary, error) {
@@ -308,7 +306,7 @@ func (m *model) sessionCols(s session.Summary) []string {
 	if s.Unreadable != "" {
 		prompt = "(" + m.sanitize(s.Unreadable) + ")"
 	}
-	return []string{m.reveal(s.ID), when, m.reveal(s.Model), prompt}
+	return []string{m.reveal(s.ID), when, m.friendlyModel(s.Model), prompt}
 }
 
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {

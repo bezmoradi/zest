@@ -216,7 +216,7 @@ scenarios:
         on: resumed
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*edits(?:\x1b\[[0-9;:]*m|[ ])+accept.*' }
+          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking, except protected paths.*' }
       - id: resumed-exit
         do: zest.stdin
         on: resumed

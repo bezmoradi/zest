@@ -772,31 +772,31 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
       - id: status-model
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-opus-5-5.*' }
+          matches: { $.stdout_text: '(?s).*Model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5 · default effort.*' }
       - id: status-root
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*root(?:\x1b\[[0-9;:]*m|[ ])+/[^\r\n]*/run/project.*' }
+          matches: { $.stdout_text: '(?s).*Folder(?:\x1b\[[0-9;:]*m|[ ])+/[^\r\n]*/run/project.*' }
       - id: status-cost
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*cost(?:\x1b\[[0-9;:]*m|[ ])+\$[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$[0-9]+\.[0-9]+ this session.*' }
       - id: status-approval
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*approval(?:\x1b\[[0-9;:]*m|[ ])+ask.*' }
+          matches: { $.stdout_text: '(?s).*Commands(?:\x1b\[[0-9;:]*m|[ ])+ask before running.*Edits(?:\x1b\[[0-9;:]*m|[ ])+ask before applying.*' }
       - id: unknown
         do: zest.stdin
         on: zest

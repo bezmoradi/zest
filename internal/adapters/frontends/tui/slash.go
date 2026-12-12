@@ -1,13 +1,13 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 func (m *model) slash(line, expanded string) tea.Cmd {
@@ -71,25 +71,25 @@ func (c slashCommand) matches(typed string) bool {
 }
 
 var slashCommands = []slashCommand{
-	{"/help", "show this list", "/help"},
-	{"/new", "start a new session", "/new"},
-	{"/sessions", "list this folder's saved sessions", "/sessions"},
-	{"/resume [<id>]", "switch to a saved session, or pick one from this folder's", "/resume"},
-	{"/model [<id>]", "switch the model from the next request and make it the default", "/model"},
-	{"/effort [<level>]", "change the effort level from the next request and make it the default", "/effort"},
-	{"/status", "session, model, tokens and cost", "/status"},
-	{"/context", "how full the context window is, and an estimate of what fills it", "/context"},
-	{"/skills", "the skills this session found, and any problem with them", "/skills"},
-	{"/compact [<focus>]", "summarize the conversation so far to free context", "/compact"},
-	{"/retry", "send the request whose answer was discarded again", "/retry"},
-	{"/export [<file>]", "save the conversation as Markdown, by default in zest-<session>.md", "/export"},
-	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
-	{"/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
-	{"/theme [<name>]", "switch the theme now and make it the default", "/theme"},
-	{"/settings", "change the model, effort, spending limit, theme and accept edits", "/settings"},
-	{"/update", "install the newest Zest release, if there is a newer one", "/update"},
-	{"/reload", "read config.toml and the theme again", "/reload"},
-	{"/exit", "quit", "/exit"},
+	{"/help", "Show this list", "/help"},
+	{"/new", "Start a new session", "/new"},
+	{"/sessions", "List this folder's saved sessions", "/sessions"},
+	{"/resume [<id>]", "Switch to a saved session, or pick one from this folder's", "/resume"},
+	{"/model [<id>]", "Switch the model from the next request and make it the default", "/model"},
+	{"/effort [<level>]", "Change the effort level from the next request and make it the default", "/effort"},
+	{"/status", "Session, model, tokens and cost", "/status"},
+	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
+	{"/skills", "The skills this session found, and any problem with them", "/skills"},
+	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
+	{"/retry", "Send the request whose answer was discarded again", "/retry"},
+	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
+	{"/accept-edits [on|off]", "Apply edits inside the project without asking, or ask again", "/accept-edits"},
+	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
+	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
+	{"/settings", "Change the model, effort, spending limit, theme and accept edits", "/settings"},
+	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
+	{"/reload", "Read config.toml and the theme again", "/reload"},
+	{"/exit", "Quit", "/exit"},
 }
 
 var listedCommands = func() []slashCommand {
@@ -99,69 +99,107 @@ var listedCommands = func() []slashCommand {
 }()
 
 var keyRows = [][2]string{
-	{"Return/Enter", "send; during a run, queue the prompt until the run ends"},
-	{"Shift+Return/Enter or Ctrl+J", "new line"},
-	{"Up, Down", "earlier prompts; Up also takes back a queued prompt"},
-	{"/", "list the commands: Up and Down select, Tab completes, Esc closes"},
-	{"Esc", "stop the run, or close the command list"},
-	{"Ctrl+C", "stop the run, clear the input, or quit"},
-	{"Ctrl+D", "quit when the input is empty"},
+	{"Return/Enter", "Send; during a run, queue the prompt until the run ends"},
+	{"Shift+Return/Enter or Ctrl+J", "New line"},
+	{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
+	{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+	{"Esc", "Stop the run, or close the command list"},
+	{"Ctrl+C", "Stop the run, clear the input, or quit"},
+	{"Ctrl+D", "Quit when the input is empty"},
 }
 
-const helpKeyWidth = 30
-
 func (m *model) commitHelp() {
-	m.commit(func() string {
-		th := m.th
-		lines := []string{spans(span{"  commands", th.strong})}
-		row := func(key, about string) {
-			indent := 2 + helpKeyWidth
-			for i, part := range wrapLines(about, m.width-indent) {
-				lead := span{fmt.Sprintf("  %-*s", helpKeyWidth, key), th.accent}
-				if i > 0 {
-					lead = span{strings.Repeat(" ", indent), th.plain}
-				}
-				lines = append(lines, fit(spans(lead, span{part, th.muted}), m.width))
-			}
-		}
-		for _, c := range slashCommands {
-			row(c.key, c.about)
-		}
-		lines = append(lines, spans(span{"  keys", th.strong}))
-		for _, k := range keyRows {
-			row(k[0], k[1])
-		}
-		return strings.Join(lines, "\n")
-	})
+	commands := make([]reportRow, 0, len(slashCommands))
+	for _, c := range slashCommands {
+		commands = append(commands, m.helpRow(c.key, c.about))
+	}
+	keys := make([]reportRow, 0, len(keyRows))
+	for _, k := range keyRows {
+		keys = append(keys, m.helpRow(k[0], k[1]))
+	}
+	m.commitReport(
+		report{heading: "Commands", groups: [][]reportRow{commands}},
+		report{heading: "Keys", groups: [][]reportRow{keys}},
+	)
+}
+
+func (m *model) helpRow(key, about string) reportRow {
+	return reportRow{cols: []span{{key, m.th.accent}}, value: []span{{about, m.th.muted}}}
 }
 
 func (m *model) commitStatus() {
 	info := m.session.Info
 	u := m.usage
-	mode := "ask"
-	if m.cfg.Yes {
-		mode = "--yes"
+	row := func(label string, value span) reportRow {
+		return reportRow{cols: []span{{label, m.th.muted}}, value: []span{value}}
 	}
-	label := func(name string) span { return span{name + " ", m.th.muted} }
-	value := func(v string) span { return span{v, m.th.plain} }
-	rows := [][]span{
-		{label("session"), value(m.reveal(info.ID))},
-		{label("model"), value(m.reveal(info.Model))},
+	plain := func(text string) span { return span{text, m.th.plain} }
+	session := []reportRow{
+		row("Session", plain(m.reveal(info.ID))),
+		row("Folder", plain(shortPath(m.reveal(info.Root), m.home))),
+		row("Model", plain(m.modelAndEffort(info.Model))),
 	}
+	closing := ""
 	if m.next != "" {
-		rows = append(rows, []span{label("next model"), value(m.reveal(m.next)), {" (takes effect with /new)", m.th.muted}})
+		session = append(session, row("Next model", plain(m.friendlyModel(m.next))))
+		closing = "The next model takes effect with /new"
 	}
-	rows = append(rows,
-		[]span{label("root"), value(m.reveal(info.Root))},
-		[]span{label("input"), value(fmt.Sprintf("%d tok", u.InputTokens))},
-		[]span{label("output"), value(fmt.Sprintf("%d tok", u.OutputTokens))},
-		[]span{label("cache read"), value(fmt.Sprintf("%d tok", u.CacheReadTokens))},
-		[]span{label("cache write"), value(fmt.Sprintf("%d tok", u.CacheWrite5mTokens+u.CacheWrite1hTokens))},
-		[]span{label("cost"), value(agentdomain.FormatMicroUSD(u.CostMicroUSD))},
-		[]span{label("approval"), value(mode)},
-		[]span{label("edits"), value(m.editsLabel())},
-	)
-	m.commitInfo(rows...)
+	if fill, ok := m.contextFill(); ok {
+		session = append(session, row("Context", plain(fill)))
+	}
+	tokens := strings.Join([]string{
+		conversation.GroupDigits(u.InputTokens) + " in",
+		conversation.GroupDigits(u.OutputTokens) + " out",
+		conversation.GroupDigits(u.CacheReadTokens) + " cache read",
+		conversation.GroupDigits(u.CacheWrite5mTokens+u.CacheWrite1hTokens) + " cache written",
+	}, separator)
+	usage := []reportRow{
+		row("Cost", plain(m.costAndLimit())),
+		row("Tokens", plain(tokens)),
+	}
+	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
+	switch {
+	case m.cfg.Yes:
+		commands, edits = span{"run without asking", m.th.warning}, span{"apply without asking", m.th.warning}
+	case m.editsOn:
+		edits = span{"apply without asking, except protected paths", m.th.warning}
+	}
+	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
+	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})
+}
+
+func (m *model) modelAndEffort(id string) string {
+	name := m.friendlyModel(id)
+	if m.cfg.Effort == nil {
+		return name
+	}
+	level := m.cfg.Effort.Effort()
+	if level == "" {
+		return name + separator + "default effort"
+	}
+	return name + separator + m.reveal(level) + " effort"
+}
+
+func (m *model) contextFill() (string, bool) {
+	if m.session.Context == nil {
+		return "", false
+	}
+	fill := m.session.Context.ContextFill()
+	switch {
+	case fill.Used == 0:
+		return "not measured yet", true
+	case fill.Window == 0:
+		return conversation.GroupDigits(fill.Used) + " tokens", true
+	}
+	return percent(fill.Used, fill.Window) + " of " + conversation.GroupDigits(fill.Window) + " tokens", true
+}
+
+func (m *model) costAndLimit() string {
+	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD) + " this session"
+	if m.cfg.Settings == nil {
+		return cost
+	}
+	return cost + separator + m.readLimit()
 }
 
 func (m *model) modelCommand(args []string) {

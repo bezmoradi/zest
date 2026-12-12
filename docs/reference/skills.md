@@ -98,7 +98,7 @@ There is no command for it: put the skill's folder in one of the two places, and
 - [`npx skills add <repository>`](https://github.com/vercel-labs/skills) installs a repository's skills into the project's `.agents/skills/`; with `-g -a codex` it installs them into `~/.agents/skills/`.
 - Ask Zest to write one: it writes `SKILL.md` with the `edit` tool, which asks first.
 
-`/skills` lists the skills the session found, whether each is yours or the project's, its folder, and each notice. With none, it says where to put one.
+`/skills` lists the skills the session found, yours and the project's apart, each with its description, and each notice. With none, it says where to put one.
 
 ## Trust
 

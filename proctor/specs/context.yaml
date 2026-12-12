@@ -41,8 +41,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  context  ~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\), estimated: no response yet in this conversation\n  system prompt +~[1-9][0-9,]*\n  tool definitions +~[1-9][0-9,]*\n  AGENTS\.md +~[0-9,]+\n  skills list +~[0-9,]+\n  loaded skills +~0\n  messages +~0\n  free space +~[1-9][0-9,]*\n  ~ marks an estimate, at about 4 characters a token\n.*' }
-          excludes: { $.stdout_text: "% context" }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\)\n    Free {14}~[1-9][0-9,]* tokens\n\n    System prompt {5} *[1-9][0-9,]*\n    Tool definitions {2} *[1-9][0-9,]*\n    Skills list {7} *[0-9,]+\n    AGENTS\.md {9} *[0-9,]+\n    Loaded skills {5} *0\n    Messages {10} *0\n\n    Estimated: no response yet in this conversation; parts are estimated at about 4 characters a token\n.*' }
+          excludes: { $.stdout_text: ["% context", "~0\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Fill the context for ${run.id}"] }
@@ -73,7 +73,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  context  251,000 of 1,000,000 tokens \(25%\), measured from the last response\n  system prompt +~[1-9][0-9,]*\n  tool definitions +~[1-9][0-9,]*\n  AGENTS\.md +~[0-9,]+\n  skills list +~[0-9,]+\n  loaded skills +~0\n  messages +~2[0-9][0-9],[0-9]{3}\n  free space +749,000\n  ~ marks an estimate, at about 4 characters a token; messages are what the measured total leaves after the other parts\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}251,000 of 1,000,000 tokens \(25%\)\n    Free {14}749,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n    Tool definitions {2} +[1-9][0-9,]*\n    Skills list {7} +[0-9,]+\n    AGENTS\.md {9} +[0-9,]+\n    Loaded skills {11}0\n    Messages {10}2[0-9][0-9],[0-9]{3}\n\n    Measured from the last response; parts are estimated at about 4 characters a token, and Messages is what the total leaves\n.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
@@ -111,7 +111,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  context  251,000 tokens, measured from the last response; Zest doesn''t know the context window of claude-fixture-unknown-window\n  system prompt +~[1-9][0-9,]*\n.*\n  messages +~2[0-9][0-9],[0-9]{3}\n  ~ marks an estimate.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}251,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n.*\n    Messages {10}2[0-9][0-9],[0-9]{3}\n\n    Measured from the last response; Zest doesn''t know the context window of claude-fixture-unknown-window; parts are estimated at about 4 characters a token.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -166,7 +166,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  context  102,000 of 1,000,000 tokens \(10%\), measured from the last response\n.*\n  free space +898,000\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}102,000 of 1,000,000 tokens \(10%\)\n    Free {14}898,000 tokens\n\n.*\n    Measured from the last response; parts are estimated at about 4 characters a token, and Messages is what the total leaves\n.*' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

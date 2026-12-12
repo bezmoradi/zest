@@ -49,9 +49,9 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move, Return/Enter to choose", "› 2 Claude Opus 5.5", "  3 Claude Sonnet 5.5", "  4 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens"] }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move, Return/Enter to choose", "› 2 Claude Opus 5.5", "  3 Claude Sonnet 5.5", "  4 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
           matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n  › 2 Claude Opus 5\.5 .*' }
-          excludes: { $.stdout_text: proctor-welcome-key }
+          excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest] }
       - id: digit
         do: zest.run
         with: { command: tmux, args: [type, "w1-${run.id}", "1"] }
