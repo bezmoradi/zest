@@ -82,7 +82,7 @@ scenarios:
             "$.stdout_json.records[?@.type=='decision'].allowed": true
             "$.stdout_json.records[?@.type=='decision'].source": saved-output
             "$.stdout_json.records[?@.type=='action_result'].status": completed
-            "$.stdout_json.records[?@.type=='action_result'].output": " 19999\tfo line 19999\n 20000\tfo line 20000\n\n[lines 19999-20000 of 20000: the end of the file]"
+            "$.stdout_json.records[?@.type=='action_result'].output": " 19999\tfout line 19999\n 20000\tfout line 20000\n\n[lines 19999-20000 of 20000: the end of the file]"
             "$.stdout_json.records[-1].reason": finished
           excludes: { $.stderr_text: [approval, "no terminal"] }
       - id: read-requests
@@ -93,7 +93,7 @@ scenarios:
             $.count: 2
             $.unmatched: 0
           contains:
-            "$.entries[1].body.messages[-1].content[0].content": " 20000\tfo line 20000\n"
+            "$.entries[1].body.messages[-1].content[0].content": " 20000\tfout line 20000\n"
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
