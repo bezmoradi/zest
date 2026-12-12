@@ -51,7 +51,7 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest config show` | Print the effective config, every key with its value after defaults, the file and the environment, and which key source is in use. It never prints the key. |
 | `zest config path` | Print the config file and the folders Zest uses: config folder, key file, themes, state folder, sessions and logs. Works even when the config file is missing or invalid. |
 | `zest config check` | Check the config file, and print a `warning:` line for each allowlist entry that can run code the project controls. Exits 0 for a valid file or no file, 2 for an invalid one. |
-| `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, or nothing is written and it exits 2 with the problem. It refuses `schema_version`; `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add; and `permissions.deny`, `tools` and `hooks`, which you edit by hand ([details](config.md#changing-the-file-with-zest-config-set)). |
+| `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, or nothing is written and it exits 2 with the problem. It refuses `schema_version`; `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add; `permissions.allow_mcp_tools`, whose entries `a` at an MCP approval prompt adds; and `permissions.deny`, `mcp.servers`, `tools` and `hooks`, which you edit by hand ([details](config.md#changing-the-file-with-zest-config-set)). |
 
 `zest config` alone prints its help.
 
@@ -154,7 +154,7 @@ Type these at the input of the interactive session. `/help` lists them.
 |---|---|
 | Enter | Send. During a run, a prompt or a skill command waits above the input as `queued:` and is sent when the run ends; any other slash command is refused until then. |
 | Shift+Enter or Ctrl+J | New line. |
-| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one; Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
+| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one (a saved session Zest can't read is left out and named in the log); Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
 | `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |

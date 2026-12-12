@@ -116,6 +116,7 @@ type run struct {
 	unasked         []domain.Unasked
 	sentBack        int
 	continued       int
+	textErr         error
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -246,6 +247,9 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 }
 
 func (rn *run) emitKept(resp conversation.Response) error {
+	if rn.textErr != nil {
+		return rn.textErr
+	}
 	if resp.Usage.Compactions > 0 {
 		rn.resendBlocks = true
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
@@ -264,6 +268,9 @@ func (rn *run) discard(resp conversation.Response, reason session.DiscardReason,
 	rn.emitText(conversation.TextDelta{Discard: true})
 	if err != nil {
 		return journalEnd(err)
+	}
+	if rn.textErr != nil {
+		return outputError(rn.textErr)
 	}
 	return end
 }
@@ -367,8 +374,11 @@ func (r *Runner) emit(ev domain.Event) error {
 	return r.deps.Sink.Emit(ev)
 }
 
-func (r *Runner) emitText(d conversation.TextDelta) {
-	_ = r.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
+func (rn *run) emitText(d conversation.TextDelta) {
+	if rn.textErr != nil {
+		return
+	}
+	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
 }
 
 func cancelledEnd() domain.RunEnd {

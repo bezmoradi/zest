@@ -2,6 +2,15 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
+## Unreleased
+
+- `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.
+- `zest --print` stops with exit code 1 when it can't write one of its notices to stderr, such as the warning that `--yes` is on, instead of running on without it; the `--yes` warning comes before any session is created. With `--output jsonl`, a notice that can't be written ends the run the same way.
+- Resuming a session whose journal Zest can't make private (mode 0600), such as one another user owns, is refused with the reason, instead of resuming and leaving the file readable by others.
+- A journal whose `hook_run` record has `text` on a hook that didn't fail is refused as damaged, so resuming it can't send Claude a message nobody wrote.
+- The Up history leaves out a saved session it can't read and names it in Zest's log, instead of leaving it out without a trace.
+- `/reload` with only a new `model.id` no longer makes the next session check the shell again, or start a new probe of the `--isolate` container.
+
 ## 0.2.0 (2026-12-11)
 
 - **Breaking:** the session journal is now in [schema version 2](docs/reference/journal.md#versions), so Zest 0.1.0 refuses sessions saved by this version as written by a newer version of Zest. Sessions saved by 0.1.0 are still listed, and can be deleted, but can't be resumed or continued: Zest says they were written by an older version and leaves them as they were. Finish a session you still need with 0.1.0 before you upgrade, or start a new one.

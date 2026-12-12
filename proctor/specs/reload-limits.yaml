@@ -237,3 +237,126 @@ scenarios:
             $.unmatched: 0
             "$.entries[1].body.tools[3].name": rl07_tool
           length: { "$.entries[0].body.tools": 3, "$.entries[1].body.tools": 4 }
+
+  - id: rl-08-reload-model-keeps-shell
+    name: /reload with only a new model.id waits for /new but keeps the checked shell, so the session /new opens doesn't check the shell again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: wrapper
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl08-${run.id}/shell", "#!/bin/sh\ncase \"$2\" in *BASH_VERSION*) echo probe >> \"${state}/rl08-${run.id}/probes\";; esac\n[ -n \"$PATH\" ] || PATH=/usr/local/bin:/usr/bin:/bin\nexec bash \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapper-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/rl08-${run.id}/shell", "0700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapper-written
+        do: files.read
+        with: { root: state, path: "rl08-${run.id}/shell" }
+        expect: { equal: { $.type: file, $.mode: "0700" }, contains: { $.text: "exec bash" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl08-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-5-5\"\n\n[shell]\nexecutable = \"${state}/rl08-${run.id}/shell\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "rl08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-opus-5-5" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "New model answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rl08-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: checked-once
+        do: files.read
+        with: { root: state, path: "rl08-${run.id}/probes" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "probe\n" } }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl08-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-fable-5-2\"\n\n[shell]\nexecutable = \"${state}/rl08-${run.id}/shell\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "rl08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-fable-5-2" } }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*waits for /new:(?:\x1b\[[0-9;:]*m|[ ])+model\.id.*' }
+      - id: new
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/new\r" }
+        expect: { equal: { $.closed: false } }
+      - id: new-session
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*new session.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Ask the new model for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ['New model answer for ${run.id}'] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: still-once
+        do: files.read
+        with: { root: state, path: "rl08-${run.id}/probes" }
+        expect: { equal: { $.type: file, $.text: "probe\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-fable-5-2

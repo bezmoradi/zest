@@ -1,6 +1,6 @@
 tables:
   - id: s15e-damaged
-    name: a journal with a corrupt middle line, a sequence gap or a newer schema version is refused with a diagnostic, nothing is sent and the file is left as it was
+    name: a journal with a corrupt middle line, a sequence gap, a newer schema version or text on a hook that didn't fail is refused with a diagnostic, nothing is sent and the file is left as it was
     steps:
       - id: answer
         do: anthropic.respond
@@ -38,6 +38,7 @@ tables:
       - [s15e-corrupt-middle-line, f15e-corrupt, "line 3"]
       - [s15e-sequence-gap, f15e-gap, "sequence"]
       - [s15e-newer-schema, f15e-newer, "newer version of Zest"]
+      - [s15e-hook-text-not-failed, f15e-hook-text, "line 4: a hook_run record with text, which only a failed turn_end hook has"]
 
   - id: s15f-lifecycle
     name: each lifecycle state of a crashed call gets the result SES-05 names, nothing runs, and resuming twice adds no second recovery record or result

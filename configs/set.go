@@ -35,9 +35,11 @@ var valueKinds = map[string]valueKind{
 }
 
 const (
-	schemaKey = "schema_version"
-	allowKey  = "permissions.allow"
-	denyKey   = "permissions.deny"
+	schemaKey     = "schema_version"
+	allowKey      = "permissions.allow"
+	denyKey       = "permissions.deny"
+	allowMCPKey   = "permissions.allow_mcp_tools"
+	mcpServersKey = "mcp.servers"
 )
 
 type KeyError struct{ Problem string }
@@ -108,12 +110,16 @@ func checkKey(src Sources, key string) error {
 		return &KeyError{Problem: "permissions.deny is a list: edit the file by hand"}
 	case toolsKey, hooksKey:
 		return &KeyError{Problem: key + " is a list of tables: edit the file by hand"}
+	case allowMCPKey:
+		return &KeyError{Problem: allowMCPKey + " is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"}
+	case mcpServersKey:
+		return &KeyError{Problem: mcpServersKey + " is a table of servers: edit the file by hand"}
 	}
 	keys := SettableKeys(src)
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey, denyKey, toolsKey, hooksKey}, keys...) {
+	for _, k := range append([]string{schemaKey, allowKey, denyKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey}, keys...) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}

@@ -126,20 +126,23 @@ func (c *releaseCheck) finish() {
 
 type releaseNoticeSessions struct {
 	tui.Sessions
-	once  sync.Once
-	newer <-chan string
-	sink  agentports.EventSink
+	once   sync.Once
+	newer  <-chan string
+	sink   agentports.EventSink
+	logger contracts.Logger
 }
 
-func (n releaseNotices) showIn(sessions tui.Sessions, sink agentports.EventSink) tui.Sessions {
-	return &releaseNoticeSessions{Sessions: sessions, newer: n.newer, sink: sink}
+func (n releaseNotices) showIn(sessions tui.Sessions, sink agentports.EventSink, logger contracts.Logger) tui.Sessions {
+	return &releaseNoticeSessions{Sessions: sessions, newer: n.newer, sink: sink, logger: logger}
 }
 
 func (s *releaseNoticeSessions) Open(ctx context.Context) (tui.Session, error) {
 	s.once.Do(func() {
 		go func() {
 			if text, ok := <-s.newer; ok {
-				_ = s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: text})
+				if err := s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: text}); err != nil {
+					s.logger.Warn(ctx, "newer-release notice not shown", "error", err.Error())
+				}
 			}
 		}()
 	})

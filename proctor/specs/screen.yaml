@@ -418,7 +418,7 @@ scenarios:
           excludes: { $.stdout_text: [/accept-edits, /allowlist-defaults] }
 
   - id: scr-007-history
-    name: Up recalls this folder's earlier prompts from its saved sessions after a restart, and Down brings back the unsent draft
+    name: Up recalls this folder's earlier prompts from its saved sessions after a restart, and Down brings back the unsent draft; a saved session whose middle can't be read is left out of the history and named in the log
     steps:
       - id: answer
         do: anthropic.respond
@@ -524,6 +524,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Draft ${run.id}\n" }
+      - id: skipped-logged
+        do: files.read
+        with: { root: state, path: logs/zest.log }
+        expect:
+          contains: { $.text: ["prompt history left out a session it couldn't read", "session f15e-corrupt: "] }
 
   - id: scr-008-esc-stops
     name: Esc stops a run like the first Ctrl+C, and Esc never quits Zest
