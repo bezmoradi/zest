@@ -972,3 +972,68 @@ scenarios:
             $.count: 1
             $.unmatched: 0
             "$.entries[0].body.messages[0].content[0].text": 'path a\b ${run.id}'
+
+  - id: ins-15-list-reopens
+    name: the command list closed with Esc opens again when the / is deleted and typed again
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› /\n▸ /accept-edits " }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /\n" }
+          excludes: { $.stdout_text: "▸ " }
+      - id: erase
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: erased
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› /\n▸ /accept-edits " }

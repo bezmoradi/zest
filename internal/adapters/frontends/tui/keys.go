@@ -88,6 +88,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(k)
+	if m.input.Value() != m.menuClosed {
+		m.menuClosed = ""
+	}
 	return cmd
 }
 
