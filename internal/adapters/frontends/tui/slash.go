@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 func (m *model) slash(line, expanded string) tea.Cmd {
@@ -143,30 +144,76 @@ func (m *model) commitHelp() {
 func (m *model) commitStatus() {
 	info := m.session.Info
 	u := m.usage
-	mode := "ask"
-	if m.cfg.Yes {
-		mode = "--yes"
+	row := func(label string, value span) reportRow {
+		return reportRow{cols: []span{{label, m.th.muted}}, value: []span{value}}
 	}
-	label := func(name string) span { return span{name + " ", m.th.muted} }
-	value := func(v string) span { return span{v, m.th.plain} }
-	rows := [][]span{
-		{label("session"), value(m.reveal(info.ID))},
-		{label("model"), value(m.reveal(info.Model))},
+	plain := func(text string) span { return span{text, m.th.plain} }
+	session := []reportRow{
+		row("Session", plain(m.reveal(info.ID))),
+		row("Folder", plain(shortPath(m.reveal(info.Root), m.home))),
+		row("Model", plain(m.modelAndEffort(info.Model))),
 	}
+	closing := ""
 	if m.next != "" {
-		rows = append(rows, []span{label("next model"), value(m.reveal(m.next)), {" (takes effect with /new)", m.th.muted}})
+		session = append(session, row("Next model", plain(m.friendlyModel(m.next))))
+		closing = "The next model takes effect with /new"
 	}
-	rows = append(rows,
-		[]span{label("root"), value(m.reveal(info.Root))},
-		[]span{label("input"), value(fmt.Sprintf("%d tok", u.InputTokens))},
-		[]span{label("output"), value(fmt.Sprintf("%d tok", u.OutputTokens))},
-		[]span{label("cache read"), value(fmt.Sprintf("%d tok", u.CacheReadTokens))},
-		[]span{label("cache write"), value(fmt.Sprintf("%d tok", u.CacheWrite5mTokens+u.CacheWrite1hTokens))},
-		[]span{label("cost"), value(agentdomain.FormatMicroUSD(u.CostMicroUSD))},
-		[]span{label("approval"), value(mode)},
-		[]span{label("edits"), value(m.editsLabel())},
-	)
-	m.commitInfo(rows...)
+	if fill, ok := m.contextFill(); ok {
+		session = append(session, row("Context", plain(fill)))
+	}
+	tokens := strings.Join([]string{
+		conversation.GroupDigits(u.InputTokens) + " in",
+		conversation.GroupDigits(u.OutputTokens) + " out",
+		conversation.GroupDigits(u.CacheReadTokens) + " cache read",
+		conversation.GroupDigits(u.CacheWrite5mTokens+u.CacheWrite1hTokens) + " cache written",
+	}, separator)
+	usage := []reportRow{
+		row("Cost", plain(m.costAndLimit())),
+		row("Tokens", plain(tokens)),
+	}
+	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
+	switch {
+	case m.cfg.Yes:
+		commands, edits = span{"run without asking", m.th.warning}, span{"apply without asking", m.th.warning}
+	case m.editsOn:
+		edits = span{"apply without asking, except protected paths", m.th.warning}
+	}
+	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
+	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})
+}
+
+func (m *model) modelAndEffort(id string) string {
+	name := m.friendlyModel(id)
+	if m.cfg.Effort == nil {
+		return name
+	}
+	level := m.cfg.Effort.Effort()
+	if level == "" {
+		return name + separator + "default effort"
+	}
+	return name + separator + m.reveal(level) + " effort"
+}
+
+func (m *model) contextFill() (string, bool) {
+	if m.session.Context == nil {
+		return "", false
+	}
+	fill := m.session.Context.ContextFill()
+	switch {
+	case fill.Used == 0:
+		return "not measured yet", true
+	case fill.Window == 0:
+		return conversation.GroupDigits(fill.Used) + " tokens", true
+	}
+	return percent(fill.Used, fill.Window) + " of " + conversation.GroupDigits(fill.Window) + " tokens", true
+}
+
+func (m *model) costAndLimit() string {
+	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD) + " this session"
+	if m.cfg.Settings == nil {
+		return cost
+	}
+	return cost + separator + m.readLimit()
 }
 
 func (m *model) modelCommand(args []string) {

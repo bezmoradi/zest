@@ -155,7 +155,7 @@ When anything ran without asking, the run ends with a line that counts it by kin
 
 ## More
 
-- `/status` shows the session, model, tokens, cost, approval mode and accepted edits.
+- `/status` shows the session, folder, model and effort, context, cost and spending limit, tokens, and whether commands and edits ask first.
 - `/compact` summarizes the conversation so far to free context, and `/compact <focus>` says what the summary must keep; Zest also compacts automatically, by default at 150,000 input tokens.
 - `/retry` sends a request again after its answer was discarded, for example when the run ended at the output limit.
 - `/theme` and `/reload` change the colors and read the config file again ([Themes](../reference/themes.md)).
