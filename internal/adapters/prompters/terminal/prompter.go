@@ -40,12 +40,16 @@ func New(cfg Config) *Prompter {
 	return &Prompter{sanitizer: cfg.Sanitizer}
 }
 
-func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.Answer, error) {
+func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domain.Answer, err error) {
 	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
 	if err != nil {
 		return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
 	}
-	defer func() { _ = tty.Close() }()
+	defer func() {
+		if cerr := tty.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
+		}
+	}()
 	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
 
 	intro := p.describe(req) + p.others(req)
@@ -146,21 +150,27 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 	}
 }
 
-func (p *Prompter) Report(_ context.Context, effect domain.Effect) {
+func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	reason := ""
 	if effect.Err != nil {
 		reason = p.sanitizer.Sanitize(effect.Err.Error())
 	}
 	text := effect.Describe(p.exact(effect.Path), reason)
 	if text == "" {
-		return
+		return nil
 	}
 	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
 	if err != nil {
-		return
+		return fmt.Errorf("opening the terminal to show %q: %w", text, err)
 	}
-	defer func() { _ = tty.Close() }()
-	_, _ = io.WriteString(tty, text+"\n")
+	_, err = io.WriteString(tty, text+"\n")
+	if err != nil {
+		err = fmt.Errorf("showing %q on the terminal: %w", text, err)
+	}
+	if cerr := tty.Close(); cerr != nil {
+		err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
+	}
+	return err
 }
 
 type ttyLine struct {

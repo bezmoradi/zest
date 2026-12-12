@@ -264,7 +264,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 			if err != nil {
 				effect = domain.Effect{Kind: domain.EffectAcceptEditsFailed, Err: err}
 			}
-			p.prompter.Report(ctx, effect)
+			if err := p.prompter.Report(ctx, effect); err != nil {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			}
 			return userDecision(true), nil
 		case domain.ChoiceAllowBatch, domain.ChoiceDenyBatch:
 			if len(req.Batch) == 0 {
@@ -285,11 +287,11 @@ func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) error {
 	case added == 0:
 		effect.Kind = domain.EffectAllowlistHad
 	}
-	p.prompter.Report(ctx, effect)
+	reportErr := p.prompter.Report(ctx, effect)
 	if effect.Kind != domain.EffectAllowlistAdded {
-		return nil
+		return reportErr
 	}
-	return p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, Added: entry, AcceptEdits: p.AcceptingEdits()})
+	return errors.Join(reportErr, p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, Added: entry, AcceptEdits: p.AcceptingEdits()}))
 }
 
 func (p *Policy) addMCPTool(ctx context.Context, entry domain.MCPAllowEntry) error {
@@ -298,11 +300,11 @@ func (p *Policy) addMCPTool(ctx context.Context, entry domain.MCPAllowEntry) err
 	if err != nil {
 		effect.Kind, effect.Err = domain.EffectAllowlistFailed, err
 	}
-	p.prompter.Report(ctx, effect)
+	reportErr := p.prompter.Report(ctx, effect)
 	if effect.Kind != domain.EffectAllowlistAdded && effect.Kind != domain.EffectAllowlistUpdated {
-		return nil
+		return reportErr
 	}
-	return p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, AddedMCPTool: entry.Tool, AcceptEdits: p.AcceptingEdits()})
+	return errors.Join(reportErr, p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, AddedMCPTool: entry.Tool, AcceptEdits: p.AcceptingEdits()}))
 }
 
 func userDecision(allowed bool) domain.Decision {

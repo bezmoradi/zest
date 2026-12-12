@@ -76,15 +76,21 @@ func (p *prompter) Ask(ctx context.Context, req permission.ApprovalRequest) (per
 	case answer := <-reply:
 		return answer, nil
 	case <-ctx.Done():
-		_ = p.ui.send(approvalGoneMsg{id: id})
-		return permission.Answer{}, fmt.Errorf("%w: %w", permission.ErrPromptCancelled, ctx.Err())
+		cancelled := fmt.Errorf("%w: %w", permission.ErrPromptCancelled, ctx.Err())
+		if err := p.ui.send(approvalGoneMsg{id: id}); err != nil {
+			return permission.Answer{}, errors.Join(cancelled, fmt.Errorf("taking the approval off the screen: %w", err))
+		}
+		return permission.Answer{}, cancelled
 	case <-p.ui.done:
 		return permission.Answer{}, fmt.Errorf("%w: %w", permission.ErrPromptCancelled, errClosed)
 	}
 }
 
-func (p *prompter) Report(_ context.Context, effect permission.Effect) {
-	_ = p.ui.send(effectMsg{effect: effect})
+func (p *prompter) Report(_ context.Context, effect permission.Effect) error {
+	if err := p.ui.send(effectMsg{effect: effect}); err != nil {
+		return fmt.Errorf("showing what the approval changed: %w", err)
+	}
+	return nil
 }
 
 type chooser struct {
@@ -109,7 +115,9 @@ func (c *chooser) Choose(ctx context.Context, call session.RunningCall) (session
 		}
 		return choice, nil
 	case <-ctx.Done():
-		_ = c.ui.send(choiceGoneMsg{id: id})
+		if err := c.ui.send(choiceGoneMsg{id: id}); err != nil {
+			return session.ChoiceNone, errors.Join(ctx.Err(), fmt.Errorf("taking the choice off the screen: %w", err))
+		}
 		return session.ChoiceNone, ctx.Err()
 	case <-c.ui.done:
 		return session.ChoiceNone, errors.Join(errChoiceCancelled, errClosed)
