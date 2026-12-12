@@ -123,12 +123,12 @@ screen)
 $state
 STATE
 	printf 'cursor=%s,%s\n' "$x" "$y"
-	printf 'cursor-row=%s\n' "$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | expand)"
+	printf 'cursor-row=%s\n' "$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | LC_ALL=C.UTF-8 expand)"
 	printf 'exited=%s\n' "$dead"
 	printf 'exit-code=%s\n' "$status"
 	printf 'cursor-visible=%s\n' "$visible"
 	printf 'screen:\n'
-	t capture-pane -p -t "$pane" | expand
+	t capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
 	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
