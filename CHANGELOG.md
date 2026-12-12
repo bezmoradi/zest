@@ -9,6 +9,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/settings` in the session opens a panel of the model, effort, spending limit per run, theme and accept edits. Choosing a value applies it to the session and saves it in the config file, except accept edits, which is for this session only.
 - The status line is quieter: the model's name (`Opus 5.5`), the folder and the cost with the spending limit (`$0.40 of $20`); `--yes` and `accepting edits` only while they are on, in the warning color; the context fill only from 50%, in the warning color from 80%. The `ask` and `edits ask` labels and the token count are gone from it; `/status` still shows them.
 - The empty input says `Ask Zest to do something`, and the line under it shows `/ for commands` until you type.
+- `/clear` clears the screen and keeps the session; `/new` still starts a new one.
 - While the terminal window is out of focus, the input's cursor is hidden.
 - A line ending in `\` followed by Return/Enter starts a new line in every terminal. In a terminal that can't tell Shift+Return/Enter from Return/Enter, `/help` names only Ctrl+J for a new line.
 - A one-line prompt brought back with Up has the cursor at its end, so you can add to it at once.

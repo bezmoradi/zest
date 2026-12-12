@@ -541,3 +541,106 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ins-10-clear
+    name: /clear clears the screen and keeps the session, so the next prompt goes on with the same conversation; /help lists it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Before clear answer ${run.id}" } }
+            - { anthropic: { text: "After clear answer ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "160", "50"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\ncursor-row=› [^\n]*\n.*' }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /help] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-printed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  /clear {24}clear the screen; the session goes on, and /new starts a new one\n.*' }
+      - id: before
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Before clear ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Before clear answer ${run.id}" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /clear] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n─{160}\n› [^\n]*\n─{160}\n[^\n]*\n\n*$' }
+          excludes: { $.stdout_text: ["Before clear answer ${run.id}", "/clear", "commands\n"] }
+      - id: after
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "After clear ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: after-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: after-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "After clear answer ${run.id}" }
+          excludes: { $.stdout_text: "Before clear answer ${run.id}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Before clear ${run.id}"
+            "$.entries[1].body.messages[1].role": assistant
+            "$.entries[1].body.messages[2].content[0].text": "After clear ${run.id}"
+          length: { "$.entries[1].body.messages": 3 }

@@ -130,6 +130,7 @@ The line under the input shows `/ for commands` on the left while the input is e
 |---|---|
 | `/help` | Show the commands and keys. |
 | `/new` | Start a new session in the same folder. |
+| `/clear` | Clear the screen and the terminal's scrollback. The session goes on with the same conversation; `/new` starts a new one. |
 | `/sessions` | List this folder's saved sessions, newest first. |
 | `/resume <id>` | Switch to a saved session. |
 | `/model` | Show the session's model, and the one a reloaded `model.id` waits to use at `/new`, if any. |

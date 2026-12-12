@@ -6,15 +6,21 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 func (m *model) slash(line, expanded string) tea.Cmd {
-	m.commitUser(line)
 	fields := strings.Fields(line)
 	name, args := fields[0], fields[1:]
+	if name == "/clear" && len(args) == 0 {
+		return clearScreen()
+	}
+	m.commitUser(line)
 	switch name {
+	case "/clear":
+		m.commitInfo([]span{{"usage: /clear, with no arguments", m.th.danger}})
 	case "/help":
 		m.commitHelp()
 	case "/exit":
@@ -60,6 +66,10 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	return nil
 }
 
+func clearScreen() tea.Cmd {
+	return tea.Sequence(tea.Raw(ansi.CursorHomePosition+ansi.EraseEntireScreen+ansi.EraseEntireDisplay), tea.ClearScreen)
+}
+
 type slashCommand struct {
 	key   string
 	about string
@@ -77,6 +87,7 @@ func (c slashCommand) matches(typed string) bool {
 var slashCommands = []slashCommand{
 	{"/help", "show this list", "/help"},
 	{"/new", "start a new session", "/new"},
+	{"/clear", "clear the screen; the session goes on, and /new starts a new one", "/clear"},
 	{"/sessions", "list this folder's saved sessions", "/sessions"},
 	{"/resume <id>", "switch to a saved session", "/resume "},
 	{"/model <id>", "switch the model from the next request", "/model "},

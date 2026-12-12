@@ -113,7 +113,8 @@ Zest saves every session as it goes. In the UI:
 
 - `/sessions` lists this folder's saved sessions, newest first;
 - `/resume <id>` switches to one;
-- `/new` starts a new session in the same folder.
+- `/new` starts a new session in the same folder;
+- `/clear` clears the screen and keeps the session.
 
 From the shell:
 
