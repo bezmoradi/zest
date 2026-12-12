@@ -45,7 +45,7 @@ The session this run belongs to.
 | `shell_version` | string, optional | that shell's version |
 
 ```json
-{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.1.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release"}
+{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release"}
 ```
 
 ### `user_message`
