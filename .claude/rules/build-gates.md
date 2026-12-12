@@ -7,7 +7,7 @@ paths:
   - "scripts/**"
   - ".gitleaks.toml"
   - ".typos.toml"
-  - ".markdownlint-cli2.jsonc"
+  - ".markdownlint-cli2.yaml"
   - "CHANGELOG.md"
   - "CLAUDE.md"
   - ".github/CODEOWNERS"

@@ -9,4 +9,4 @@
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
 /.typos.toml @bezmoradi
-/.markdownlint-cli2.jsonc @bezmoradi
+/.markdownlint-cli2.yaml @bezmoradi
