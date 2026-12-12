@@ -76,8 +76,12 @@ type slashCommand struct {
 	fill  string
 }
 
+func (c slashCommand) name() string {
+	return strings.TrimSuffix(c.fill, " ")
+}
+
 func (c slashCommand) matches(typed string) bool {
-	return strings.HasPrefix(strings.TrimSuffix(c.fill, " "), typed)
+	return strings.HasPrefix(c.name(), typed)
 }
 
 var slashCommands = []slashCommand{

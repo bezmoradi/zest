@@ -50,6 +50,9 @@ func (m *model) menuItems() []slashCommand {
 			items = append(items, c)
 		}
 	}
+	if len(items) == 1 && items[0].name() == typed {
+		return nil
+	}
 	if typed != m.menuFor {
 		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
 	}
@@ -296,4 +299,27 @@ func (m *model) deleteChip(backward bool) bool {
 		return true
 	}
 	return false
+}
+
+func (m *model) inputView() string {
+	view := m.input.View()
+	word := m.knownCommand()
+	if word == "" {
+		return view
+	}
+	return strings.Replace(view, word, m.th.typed.Render(word), 1)
+}
+
+func (m *model) knownCommand() string {
+	value := m.input.Value()
+	if !strings.HasPrefix(value, "/") {
+		return ""
+	}
+	word := strings.Fields(value)[0]
+	for _, c := range m.slashItems() {
+		if c.name() == word {
+			return word
+		}
+	}
+	return ""
 }

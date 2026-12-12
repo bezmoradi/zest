@@ -319,7 +319,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*History docs for ${run.id}\..*/write-docs the history for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*History docs for ${run.id}\..*/write-docs(?:\x1b\[[0-9;:]*m)* the history for ${run.id}.*' }
           excludes: { $.stdout_text: ["<skill", "Write docs about the history"] }
       - id: clear
         do: zest.stdin

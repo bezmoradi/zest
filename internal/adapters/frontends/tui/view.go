@@ -105,7 +105,7 @@ func (m *model) bottomLines() []string {
 	lines = append(lines, m.queuedLines()...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
-	lines = append(lines, strings.Split(m.input.View(), "\n")...)
+	lines = append(lines, strings.Split(m.inputView(), "\n")...)
 	if items := m.menuItems(); len(items) > 0 {
 		lines = append(lines, m.menuLines(items, m.height-len(lines)-3)...)
 	}

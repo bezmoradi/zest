@@ -111,6 +111,7 @@ type theme struct {
 	user      lipgloss.Style
 	assistant lipgloss.Style
 	command   lipgloss.Style
+	typed     lipgloss.Style
 	muted     lipgloss.Style
 	faint     lipgloss.Style
 	success   lipgloss.Style
@@ -150,6 +151,7 @@ func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
 		user:      paint(p.user).Bold(true),
 		assistant: paint(p.assistant).Bold(true),
 		command:   paint(p.command),
+		typed:     paint(p.accent),
 		muted:     paint(p.muted),
 		faint:     paint(p.muted).Faint(true),
 		success:   paint(p.success),

@@ -221,7 +221,7 @@ scenarios:
           excludes: { $.stdout_text: ["· root ", "model claude-opus-5-5"] }
 
   - id: scr-005-slash-list
-    name: typing / opens every slash command in alphabetical order with its /help description; typing filters by prefix, Up and Down select, Tab completes, Esc closes and keeps the text, and Enter runs the selected command, which for /resume opens its picker
+    name: typing / opens every slash command in alphabetical order with its /help description; typing filters by prefix, Up and Down select, Tab completes and the list closes on the whole command, Esc keeps the text, and Enter runs the selected command, which for /resume opens its picker
     steps:
       - id: server
         do: zest.start
@@ -284,7 +284,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /retry\n", "\n▸ /retry "] }
+          contains: { $.stdout_text: "cursor-row=› /retry\n" }
+          excludes: { $.stdout_text: "▸ " }
       - id: esc
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
