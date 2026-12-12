@@ -72,8 +72,8 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 	_, _ = fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tROOT\tFIRST PROMPT")
 	for _, s := range summaries {
 		prompt := sanitizer.Sanitize(s.FirstPrompt)
-		if s.Damaged != "" {
-			prompt = "(damaged: " + sanitizer.Sanitize(s.Damaged) + ")"
+		if s.Unreadable != "" {
+			prompt = "(" + sanitizer.Sanitize(s.Unreadable) + ")"
 		}
 		when := "-"
 		if !s.LastActivity.IsZero() {

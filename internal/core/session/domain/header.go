@@ -50,7 +50,7 @@ type Summary struct {
 	Created      time.Time
 	LastActivity time.Time
 	FirstPrompt  string
-	Damaged      string
+	Unreadable   string
 }
 
 func ValidSessionID(id string) bool {

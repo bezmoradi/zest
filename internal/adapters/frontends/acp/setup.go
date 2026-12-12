@@ -291,7 +291,7 @@ func (a *Agent) listSessions(_ context.Context, params jsontext.Value) (any, err
 	}
 	var matched []session.Summary
 	for _, sum := range summaries {
-		if sum.Damaged == "" && (root == "" || sum.Root == root) {
+		if sum.Unreadable == "" && (root == "" || sum.Root == root) {
 			matched = append(matched, sum)
 		}
 	}

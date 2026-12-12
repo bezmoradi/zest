@@ -197,3 +197,12 @@ conversation() {
 	assistant_text 2 "$now" "Earlier answer for fui-elsewhere."
 	run_completed 3 "$now"
 } | write fui-elsewhere
+
+{
+	header 3 f32-v3 "$now"
+	user 1 "$now" "Fixture prompt for f32-v3."
+	assistant_text 2 "$now" "Earlier answer for f32-v3."
+	run_completed 3 "$now"
+} | write f32-v3
+
+printf '{"schema_version":1,"type":"header","session_id":"f33-damaged"}\n' | write f33-damaged

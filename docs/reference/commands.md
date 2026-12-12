@@ -105,7 +105,7 @@ Zest reads the API key from its key file, `api-key` in the config folder, if tha
 
 | Command | What it does |
 |---|---|
-| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model, folder and first prompt. |
+| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model, folder and first prompt, or, for a session Zest can't read, why. |
 | `zest sessions rm <id>` | Delete a saved session, with its [saved full outputs](read.md#saved-full-output). A session another Zest process is using isn't deleted. |
 
 `zest sessions` alone prints its help.

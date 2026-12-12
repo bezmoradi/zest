@@ -250,8 +250,8 @@ func (m *model) sessionsCommand(args []string) {
 			when = s.LastActivity.Local().Format("2006-01-02 15:04")
 		}
 		prompt := m.sanitize(s.FirstPrompt)
-		if s.Damaged != "" {
-			prompt = "(damaged: " + m.sanitize(s.Damaged) + ")"
+		if s.Unreadable != "" {
+			prompt = "(" + m.sanitize(s.Unreadable) + ")"
 		}
 		row := []span{
 			{"  " + m.reveal(s.ID), m.th.accent},

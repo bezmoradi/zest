@@ -282,7 +282,7 @@ func (s *Store) summarize(id string) domain.Summary {
 	sum := domain.Summary{ID: id}
 	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	defer func() { _ = f.Close() }()
@@ -291,15 +291,15 @@ func (s *Store) summarize(id string) domain.Summary {
 	var loaded domain.Loaded
 	headerLine, complete, err := readLine(r)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	if !complete {
-		sum.Damaged = incompleteHeader(headerLine).Error()
+		sum.Unreadable = incompleteHeader(headerLine).Error()
 		return sum
 	}
 	if err := parseLine(&loaded, 1, headerLine); err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	h := loaded.Header
@@ -308,14 +308,14 @@ func (s *Store) summarize(id string) domain.Summary {
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
 		line, complete, err := readLine(r)
 		if err != nil {
-			sum.Damaged = err.Error()
+			sum.Unreadable = err.Error()
 			return sum
 		}
 		if !complete {
 			break
 		}
 		if err := parseLine(&loaded, lineNo, line); err != nil {
-			sum.Damaged = err.Error()
+			sum.Unreadable = err.Error()
 			return sum
 		}
 		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
@@ -324,7 +324,7 @@ func (s *Store) summarize(id string) domain.Summary {
 	}
 	last, err := lastCompleteLine(f, info.Size(), headerEnd)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	if last == nil {
@@ -333,7 +333,7 @@ func (s *Store) summarize(id string) domain.Summary {
 	}
 	e, err := decodeEntry(last)
 	if err != nil {
-		sum.Damaged = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
+		sum.Unreadable = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
 		return sum
 	}
 	sum.LastActivity = e.Time
@@ -409,19 +409,19 @@ func inspect(path, id string) domain.Summary {
 	sum := domain.Summary{ID: id}
 	f, info, err := openForReading(path)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	defer func() { _ = f.Close() }()
 	sum.LastActivity = info.ModTime().UTC()
 	data, err := io.ReadAll(f)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	loaded, _, err := parse(data)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	sum.Root, sum.Model, sum.Created = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created
@@ -507,7 +507,7 @@ func (s *Store) Prompts(root string) ([]string, error) {
 	}
 	var all []prompt
 	for _, sum := range sums {
-		if sum.Root != root || sum.Damaged != "" {
+		if sum.Root != root || sum.Unreadable != "" {
 			continue
 		}
 		loaded, err := s.readStripped(filepath.Join(s.dir, sum.ID+journalSuffix))
