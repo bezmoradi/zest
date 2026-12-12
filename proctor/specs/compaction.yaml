@@ -91,35 +91,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - headers: { Content-Type: text/event-stream }
-              text: |+
-                event: message_start
-                data: {"type":"message_start","message":{"id":"msg_hand_c04","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
-
-                event: content_block_start
-                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
-
-                event: content_block_delta
-                data: {"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"Summary c04 for ${run.id}."}}
-
-                event: content_block_stop
-                data: {"type":"content_block_stop","index":0}
-
-                event: content_block_start
-                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
-
-                event: content_block_delta
-                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted answer for ${run.id}."}}
-
-                event: content_block_stop
-                data: {"type":"content_block_stop","index":1}
-
-                event: message_delta
-                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":7,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":7}]}}
-
-                event: message_stop
-                data: {"type":"message_stop"}
-
+            - { anthropic: { model: claude-opus-5-5, usage: { input_tokens: 50, output_tokens: 7, iterations: [{ type: compaction, input_tokens: 160000, output_tokens: 900 }, { type: message, input_tokens: 50, output_tokens: 7 }] }, content: [{ compaction: { content: "Summary c04 for ${run.id}.", encrypted_content: "enc-c04-${run.id}", signature: "sig-c04-${run.id}" } }, { text: "Compacted answer for ${run.id}." }] } }
             - { anthropic: { text: "Answer after the block for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -155,7 +127,7 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[0].role": assistant
-            "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary c04 for ${run.id}." }
+            "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary c04 for ${run.id}.", encrypted_content: "enc-c04-${run.id}", signature: "sig-c04-${run.id}" }
             "$.entries[1].body.messages[0].content[1]": { type: text, text: "Compacted answer for ${run.id}." }
             "$.entries[1].body.messages[1].content[0].text": "After the block for ${run.id}"
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
