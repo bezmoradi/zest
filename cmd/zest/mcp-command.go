@@ -195,6 +195,12 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		*exitCode = agentdomain.ExitError
 		return err
 	}
+	if result.PageErr != nil {
+		if err := printNotice(stderr, sanitizer.Sanitize(result.PageErr.Error())); err != nil {
+			*exitCode = agentdomain.ExitError
+			return err
+		}
+	}
 	_, err = fmt.Fprintf(stdout, "signed in to %s, which lists %s; the sign-in is saved in %s\n", name, plural(result.Tools, "tool", "tools"), sanitizer.Reveal(tokens.Path()))
 	return err
 }

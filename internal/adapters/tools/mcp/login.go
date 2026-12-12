@@ -35,15 +35,17 @@ type SignInConfig struct {
 }
 
 type SignInResult struct {
-	Tools int
+	Tools   int
+	PageErr error
 }
 
 type callback struct {
-	result *auth.AuthorizationResult
-	err    error
+	result  *auth.AuthorizationResult
+	err     error
+	pageErr error
 }
 
-func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
+func SignIn(ctx context.Context, cfg SignInConfig) (_ SignInResult, err error) {
 	if cfg.Server.URL == "" {
 		return SignInResult{}, fmt.Errorf("%s is a program Zest starts, not a remote server, so it has no sign-in", cfg.Server.Name)
 	}
@@ -59,14 +61,17 @@ func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
 	defer func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			_ = srv.Close()
+		if serr := srv.Shutdown(shutdown); serr != nil {
+			if cerr := srv.Close(); cerr != nil {
+				err = errors.Join(err, fmt.Errorf("stopping the listener for the browser's answer: %w", errors.Join(serr, cerr)))
+			}
 		}
 	}()
 
 	client := newHTTPClient()
 	var mu sync.Mutex
 	var saved *savedSource
+	var pageErr error
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
 		Client:              client,
@@ -80,6 +85,9 @@ func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
 			}
 			select {
 			case answer := <-answers:
+				mu.Lock()
+				pageErr = answer.pageErr
+				mu.Unlock()
 				return answer.result, answer.err
 			case err := <-serveErr:
 				return nil, fmt.Errorf("waiting for the browser's answer: %w", err)
@@ -141,7 +149,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
 		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, err)
 	}
 	mu.Lock()
-	source := saved
+	source, page := saved, pageErr
 	mu.Unlock()
 	if source == nil {
 		return SignInResult{}, ErrNoSignIn
@@ -149,10 +157,12 @@ func SignIn(ctx context.Context, cfg SignInConfig) (SignInResult, error) {
 	if _, err := source.Token(); err != nil {
 		return SignInResult{}, err
 	}
-	return SignInResult{Tools: len(tools.Tools)}, nil
+	return SignInResult{Tools: len(tools.Tools), PageErr: page}, nil
 }
 
 func callbackHandler(answers chan<- callback) http.Handler {
+	var mu sync.Mutex
+	answered := false
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+callbackPath, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -162,14 +172,19 @@ func callbackHandler(answers chan<- callback) http.Handler {
 		} else if answer.result.Code == "" {
 			answer = callback{err: errors.New("the browser came back without a sign-in code")}
 		}
-		select {
-		case answers <- answer:
-		default:
+		mu.Lock()
+		first := !answered
+		answered = true
+		mu.Unlock()
+		if !first {
 			http.Error(w, "Zest already has an answer for this sign-in.", http.StatusConflict)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, callbackPage)
+		if _, err := io.WriteString(w, callbackPage); err != nil {
+			answer.pageErr = fmt.Errorf("the browser didn't get Zest's page saying it has the answer: %w", err)
+		}
+		answers <- answer
 	})
 	return mux
 }
