@@ -63,7 +63,9 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		return shell{}, fmt.Errorf(isolateRefusal, err)
 	}
 	if notice != nil {
-		_, _ = fmt.Fprintf(notice, "zest: %s\n", isolateNotice(runner.Runtime().Flavor.String(), runner.Image()))
+		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
+			return shell{}, err
+		}
 	}
 	return shell{runner: runner, info: info, isolated: true}, nil
 }

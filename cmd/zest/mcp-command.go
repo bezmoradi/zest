@@ -164,6 +164,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	tokens := mcp.NewTokenFile(cfg.Paths.Config)
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
+	var browser <-chan error
 	result, err := mcp.SignIn(wait, mcp.SignInConfig{
 		Server:       mcpServer(server),
 		Tokens:       tokens,
@@ -174,13 +175,18 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			if _, err := io.WriteString(stdout, text); err != nil {
 				return err
 			}
-			if err := openBrowser(address, stderr); err != nil {
-				_, werr := fmt.Fprintf(stderr, "zest: couldn't open a browser (%s); open the address yourself\n", sanitizer.Sanitize(err.Error()))
-				return werr
+			ended, err := openBrowser(address)
+			if err != nil {
+				return printNotice(stderr, fmt.Sprintf("couldn't open a browser (%s); open the address yourself", sanitizer.Sanitize(err.Error())))
 			}
+			browser = ended
 			return nil
 		},
 	})
+	if werr := browserEnded(browser, stderr, sanitizer); werr != nil {
+		*exitCode = agentdomain.ExitError
+		return errors.Join(err, werr)
+	}
 	if errors.Is(err, mcp.ErrNoSignIn) {
 		_, werr := fmt.Fprintf(stdout, "%s: %v\n", name, err)
 		return werr
@@ -199,8 +205,11 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("opening the terminal to read the client secret: %w", err)
 		}
-		defer func() { _ = tty.Close() }()
-		return readHidden(ctx, tty, secretPrompt)
+		secret, err := readHidden(ctx, tty, secretPrompt)
+		if cerr := tty.Close(); cerr != nil {
+			return "", errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
+		}
+		return secret, err
 	}
 	data, err := io.ReadAll(io.LimitReader(stdin, maxSecretBytes+1))
 	if err != nil {
@@ -212,7 +221,7 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-func openBrowser(address string, stderr io.Writer) error {
+func openBrowser(address string) (<-chan error, error) {
 	argv := strings.Fields(os.Getenv("BROWSER"))
 	if len(argv) == 0 {
 		switch runtime.GOOS {
@@ -224,13 +233,27 @@ func openBrowser(address string, stderr io.Writer) error {
 	}
 	cmd := exec.Command(argv[0], append(argv[1:], address)...)
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
+	ended := make(chan error, 1)
 	go func() {
 		if err := cmd.Wait(); err != nil {
-			_, _ = fmt.Fprintf(stderr, "zest: the browser command %s ended with %v\n", argv[0], err)
+			ended <- fmt.Errorf("the browser command %s ended with %w", argv[0], err)
+			return
 		}
+		ended <- nil
 	}()
+	return ended, nil
+}
+
+func browserEnded(ended <-chan error, stderr io.Writer, sanitizer contracts.Sanitizer) error {
+	select {
+	case err := <-ended:
+		if err != nil {
+			return printNotice(stderr, sanitizer.Sanitize(err.Error()))
+		}
+	default:
+	}
 	return nil
 }
 

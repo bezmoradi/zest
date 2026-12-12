@@ -57,13 +57,17 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 	if err != nil {
 		return nil, err
 	}
-	if sources.configured == "" && store == keyports.KeyStore(sources.env) && takeEnvKeyNotice(cfg.Paths) {
-		_, _ = fmt.Fprintf(notices, "zest: using the key from %s; zest key set stores it in Zest's key file\n", sources.env.Describe())
+	if sources.configured != "" || store != keyports.KeyStore(sources.env) {
+		return store, nil
+	}
+	first, err := firstTime(cfg.Paths, "env-key-notice-shown")
+	if err != nil {
+		return nil, err
+	}
+	if first {
+		if err := printNotice(notices, "using the key from "+sources.env.Describe()+"; zest key set stores it in Zest's key file"); err != nil {
+			return nil, err
+		}
 	}
 	return store, nil
-}
-
-func takeEnvKeyNotice(paths configs.Paths) bool {
-	first, recorded := firstTime(paths, "env-key-notice-shown")
-	return first && recorded
 }

@@ -26,13 +26,19 @@ var ciEnv = []string{"CI", "GITHUB_ACTIONS"}
 type releaseCheck struct {
 	cancel context.CancelFunc
 	done   chan struct{}
-	newer  chan string
+	result chan releaseResult
 	source string
 }
 
+type releaseResult struct {
+	outcome releasedomain.Outcome
+	err     error
+}
+
 type releaseNotices struct {
-	start []string
-	newer <-chan string
+	start  []string
+	result <-chan releaseResult
+	stop   context.CancelFunc
 }
 
 func releaseNotice(outcome releasedomain.Outcome) string {
@@ -62,9 +68,17 @@ func releaseSourceNotice(override string) string {
 }
 
 func noReleaseCheck() *releaseCheck {
-	check := &releaseCheck{cancel: func() {}, done: make(chan struct{}), newer: make(chan string)}
+	check := &releaseCheck{cancel: func() {}, done: make(chan struct{}), result: make(chan releaseResult)}
 	close(check.done)
-	close(check.newer)
+	close(check.result)
+	return check
+}
+
+func failedReleaseCheck(err error) *releaseCheck {
+	check := &releaseCheck{cancel: func() {}, done: make(chan struct{}), result: make(chan releaseResult, 1)}
+	check.result <- releaseResult{err: err}
+	close(check.done)
+	close(check.result)
 	return check
 }
 
@@ -75,27 +89,20 @@ func startReleaseCheck(ctx context.Context, getenv func(string) string, configFi
 		return noReleaseCheck()
 	}
 	rawURL, override := releaseSourceURL(getenv)
-	logger, closeLog := newLogger(cfg.Paths, io.Discard)
 	source, err := github.New(rawURL)
 	if err != nil {
-		logger.Warn(ctx, "release check failed", "error", err.Error())
-		closeLog()
-		return noReleaseCheck()
+		return failedReleaseCheck(err)
 	}
-	check := &releaseCheck{done: make(chan struct{}), newer: make(chan string, 1)}
+	check := &releaseCheck{done: make(chan struct{}), result: make(chan releaseResult, 1)}
 	if override != "" {
 		check.source = releaseSourceNotice(override)
 	}
 	ctx, check.cancel = context.WithTimeout(ctx, github.Timeout)
 	go func() {
 		defer close(check.done)
-		defer close(check.newer)
-		defer closeLog()
+		defer close(check.result)
 		outcome, err := releaseservices.NewChecker(source, current).Check(ctx)
-		logReleaseCheck(ctx, logger, outcome, err)
-		if err == nil && outcome.Newer {
-			check.newer <- releaseNotice(outcome)
-		}
+		check.result <- releaseResult{outcome: outcome, err: err}
 	}()
 	return check
 }
@@ -112,7 +119,7 @@ func logReleaseCheck(ctx context.Context, logger contracts.Logger, outcome relea
 }
 
 func (c *releaseCheck) notices() releaseNotices {
-	n := releaseNotices{newer: c.newer}
+	n := releaseNotices{result: c.result, stop: c.cancel}
 	if c.source != "" {
 		n.start = []string{c.source}
 	}
@@ -126,23 +133,41 @@ func (c *releaseCheck) finish() {
 
 type releaseNoticeSessions struct {
 	tui.Sessions
-	once   sync.Once
-	newer  <-chan string
-	sink   agentports.EventSink
-	logger contracts.Logger
+	once    sync.Once
+	running chan struct{}
+	result  <-chan releaseResult
+	stop    context.CancelFunc
+	sink    agentports.EventSink
+	logger  contracts.Logger
 }
 
-func (n releaseNotices) showIn(sessions tui.Sessions, sink agentports.EventSink, logger contracts.Logger) tui.Sessions {
-	return &releaseNoticeSessions{Sessions: sessions, newer: n.newer, sink: sink, logger: logger}
+func (n releaseNotices) showIn(sessions tui.Sessions, sink agentports.EventSink, logger contracts.Logger) *releaseNoticeSessions {
+	return &releaseNoticeSessions{Sessions: sessions, result: n.result, stop: n.stop, sink: sink, logger: logger}
+}
+
+func (s *releaseNoticeSessions) finish() {
+	s.stop()
+	s.once.Do(func() {})
+	if s.running != nil {
+		<-s.running
+	}
 }
 
 func (s *releaseNoticeSessions) Open(ctx context.Context) (tui.Session, error) {
 	s.once.Do(func() {
+		s.running = make(chan struct{})
 		go func() {
-			if text, ok := <-s.newer; ok {
-				if err := s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: text}); err != nil {
-					s.logger.Warn(ctx, "newer-release notice not shown", "error", err.Error())
-				}
+			defer close(s.running)
+			r, ok := <-s.result
+			if !ok {
+				return
+			}
+			logReleaseCheck(ctx, s.logger, r.outcome, r.err)
+			if r.err != nil || !r.outcome.Newer {
+				return
+			}
+			if err := s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: releaseNotice(r.outcome)}); err != nil {
+				s.logger.Warn(ctx, "newer-release notice not shown", "error", err.Error())
 			}
 		}()
 	})

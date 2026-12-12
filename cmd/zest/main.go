@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -15,7 +14,7 @@ import (
 )
 
 const (
-	stoppingNotice      = "zest: stopping running commands and removing their containers..."
+	stoppingNotice      = "stopping running commands and removing their containers..."
 	stoppingNoticeAfter = time.Second
 )
 
@@ -63,7 +62,7 @@ func (k *killSwitch) fire() {
 	}()
 }
 
-func (k *killSwitch) wait(w io.Writer) {
+func (k *killSwitch) wait(w io.Writer) error {
 	k.mu.Lock()
 	pending := slices.Clone(k.pending)
 	k.mu.Unlock()
@@ -76,18 +75,26 @@ func (k *killSwitch) wait(w io.Writer) {
 	}()
 	select {
 	case <-all:
-		return
+		return nil
 	case <-time.After(stoppingNoticeAfter):
 	}
-	_, _ = fmt.Fprintln(w, stoppingNotice)
+	err := printNotice(w, stoppingNotice)
 	<-all
+	return err
+}
+
+func exitWith(code int, stderr io.Writer, text string) int {
+	if err := printNotice(stderr, text); err != nil && code == agentdomain.ExitSuccess {
+		return agentdomain.ExitError
+	}
+	return code
 }
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	brokenPipes := make(chan os.Signal, 1)
@@ -97,7 +104,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
 	kills := &killSwitch{}
-	defer kills.wait(stderr)
+	defer func() {
+		if err := kills.wait(stderr); err != nil && code == agentdomain.ExitSuccess {
+			code = agentdomain.ExitError
+		}
+	}()
 	go func() {
 		received := 0
 		for range signals {
@@ -107,9 +118,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				if kills.forceQuit() {
 					continue
 				}
-				kills.wait(stderr)
-				_, _ = fmt.Fprintln(stderr, "zest: interrupted")
-				os.Exit(agentdomain.ExitInterrupted)
+				interrupted := agentdomain.ExitInterrupted
+				if err := kills.wait(stderr); err == nil {
+					interrupted = exitWith(interrupted, stderr, "interrupted")
+				}
+				os.Exit(interrupted)
 			}
 			cancel()
 		}
@@ -118,16 +131,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	exitCode := agentdomain.ExitSuccess
 	root, err := newRootCommand(stdin, stdout, stderr, &exitCode, kills)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "zest: %v\n", err)
-		return agentdomain.ExitError
+		return exitWith(agentdomain.ExitError, stderr, err.Error())
 	}
 	root.SetArgs(args)
 	if err := root.ExecuteContext(ctx); err != nil {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", newSanitizer().Reveal(err.Error()))
-		if exitCode != agentdomain.ExitSuccess {
-			return exitCode
+		failed := exitCode
+		if failed == agentdomain.ExitSuccess {
+			failed = agentdomain.ExitUsage
 		}
-		return agentdomain.ExitUsage
+		return exitWith(failed, stderr, newSanitizer().Reveal(err.Error()))
 	}
 	return exitCode
 }

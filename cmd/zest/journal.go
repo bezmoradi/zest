@@ -19,10 +19,12 @@ import (
 func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
 	store, err := jsonl.NewStore(paths.Sessions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
 	if warning := store.NetworkWarning(); warning != "" {
-		_, _ = fmt.Fprintf(stderr, "zest: warning: %s\n", sanitizer.Sanitize(warning))
+		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(warning)); err != nil {
+			return nil, err
+		}
 	}
 	return store, nil
 }
@@ -47,13 +49,15 @@ func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer c
 	return notes
 }
 
-func printRecovery(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) bool {
+func printRecovery(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) (bool, error) {
 	for _, note := range recoveredNotes(h, report, sanitizer) {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
+		if err := printNotice(stderr, note); err != nil {
+			return false, err
+		}
 	}
 	b := report.Blocked
 	if b == nil {
-		return true
+		return true, nil
 	}
 	id := sanitizer.Reveal(h.SessionID)
 	var msg strings.Builder
@@ -65,8 +69,10 @@ func printRecovery(h session.Header, report session.RecoveryReport, sanitizer co
 		msg.WriteString("zest: that process group still exists, but Zest can't confirm it is the same process: its leader is gone or was started at another time.\n")
 	}
 	msg.WriteString("zest: Zest didn't stop it and ran nothing. Resume this session interactively to wait for it, stop it, or carry on with its outcome unknown.\n")
-	_, _ = io.WriteString(stderr, msg.String())
-	return false
+	if _, err := io.WriteString(stderr, msg.String()); err != nil {
+		return false, fmt.Errorf("writing a notice to stderr: %w", err)
+	}
+	return false, nil
 }
 
 func recoveredStatus(r session.Result) string {
@@ -114,18 +120,19 @@ func redactURL(raw string) string {
 	return u.String()
 }
 
-func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) {
+func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) error {
 	deleted, err := sessions.Retain(keep)
 	for _, id := range deleted {
 		logger.Info(ctx, "session deleted by retention", "session", id, "retention_days", cfg.RetentionDays)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "zest: warning: retention: %v\n", err)
+		return printNotice(stderr, fmt.Sprintf("warning: retention: %v", err))
 	}
+	return nil
 }
 
 func closeJournal(ctx context.Context, journal sessionports.Journal, logger contracts.Logger) {
 	if err := journal.Close(); err != nil {
-		logger.Error(ctx, "closing the session journal failed")
+		logger.Error(ctx, "closing the session journal failed", "error", err.Error())
 	}
 }

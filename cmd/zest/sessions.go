@@ -69,7 +69,10 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 	}
 	sanitizer := newSanitizer()
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tROOT\tFIRST PROMPT")
+	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tROOT\tFIRST PROMPT"); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
 	for _, s := range summaries {
 		prompt := sanitizer.Sanitize(s.FirstPrompt)
 		if s.Unreadable != "" {
@@ -79,7 +82,10 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 		if !s.LastActivity.IsZero() {
 			when = s.LastActivity.Local().Format("2006-01-02 15:04")
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(s.Model), sanitizer.Reveal(s.Root), prompt)
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(s.Model), sanitizer.Reveal(s.Root), prompt); err != nil {
+			*exitCode = agentdomain.ExitError
+			return err
+		}
 	}
 	if err := w.Flush(); err != nil {
 		*exitCode = agentdomain.ExitError

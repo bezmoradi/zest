@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -19,7 +21,7 @@ type printPrompt struct {
 	typed bool
 }
 
-func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
 	if opts.output != "text" && opts.output != "jsonl" {
 		return agentdomain.ExitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
 	}
@@ -49,8 +51,18 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
-	logger, closeLog := newLogger(cfg.Paths, stderr)
-	defer closeLog()
+	logger, closeLog, err := newLogger(cfg.Paths, stderr)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if cerr := closeLog(); cerr != nil {
+			err = errors.Join(err, cerr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 	if opts.clean {
 		if err := printNotice(stderr, cleanNotice); err != nil {
 			return agentdomain.ExitError, err
@@ -69,7 +81,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sanitizer := newSanitizer()
 	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
 	if err != nil {
-		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
+		return agentdomain.ExitError, err
 	}
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, false)
 	var opened sessionports.Opened
@@ -101,9 +113,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.accept && home {
 		return agentdomain.ExitUsage, acceptEditsRefused()
 	}
-	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header, stderr)
+	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header)
 	if err != nil {
 		return agentdomain.ExitUsage, err
+	}
+	if len(off.names) > 0 {
+		if err := printNotice(stderr, "eval switches off for this session: "+strings.Join(off.names, ", ")); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {
@@ -130,7 +147,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	showFirstRunNotice(cfg.Paths, stderr)
+	if err := showFirstRunNotice(cfg.Paths, stderr); err != nil {
+		return agentdomain.ExitError, err
+	}
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if off.keeps(switchSkills) && !opts.clean {
@@ -173,8 +192,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		if !printRecovery(started.Header, started.Recovery, sanitizer, stderr) {
-			return agentdomain.ExitError, nil
+		if carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr); err != nil || !carryOn {
+			return agentdomain.ExitError, err
 		}
 	} else {
 		started, err = sessions.Create(ctx, root, settings)
@@ -183,7 +202,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		defer closeJournal(ctx, started.Journal, logger)
 	}
-	applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr)
+	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
+		return agentdomain.ExitError, err
+	}
 	folder, err := store.OutputFolder(started.Header.SessionID)
 	if err != nil {
 		return agentdomain.ExitError, err
