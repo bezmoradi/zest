@@ -103,14 +103,22 @@ var listedCommands = func() []slashCommand {
 	return sorted
 }()
 
-var keyRows = [][2]string{
-	{"Return/Enter", "send; during a run, queue the prompt until the run ends"},
-	{"Shift+Return/Enter or Ctrl+J", "new line"},
-	{"Up, Down", "earlier prompts; Up also takes back a queued prompt"},
-	{"/", "list the commands: Up and Down select, Tab completes, Esc closes"},
-	{"Esc", "stop the run, or close the command list"},
-	{"Ctrl+C", "stop the run, clear the input, or quit"},
-	{"Ctrl+D", "quit when the input is empty"},
+const newLineAbout = "new line; Return/Enter after a \\ at the end of a line also adds one"
+
+func (m *model) keyRows() [][2]string {
+	newLine := "Ctrl+J"
+	if m.shiftEnter {
+		newLine = "Shift+Return/Enter or Ctrl+J"
+	}
+	return [][2]string{
+		{"Return/Enter", "send; during a run, queue the prompt until the run ends"},
+		{newLine, newLineAbout},
+		{"Up, Down", "earlier prompts; Up also takes back a queued prompt"},
+		{"/", "list the commands: Up and Down select, Tab completes, Esc closes"},
+		{"Esc", "stop the run, or close the command list"},
+		{"Ctrl+C", "stop the run, clear the input, or quit"},
+		{"Ctrl+D", "quit when the input is empty"},
+	}
 }
 
 const helpKeyWidth = 30
@@ -133,7 +141,7 @@ func (m *model) commitHelp() {
 			row(c.key, c.about)
 		}
 		lines = append(lines, spans(span{"  keys", th.strong}))
-		for _, k := range keyRows {
+		for _, k := range m.keyRows() {
 			row(k[0], k[1])
 		}
 		return strings.Join(lines, "\n")

@@ -134,8 +134,9 @@ type model struct {
 	quitAfterRun bool
 	exitCode     int
 
-	drawn drawnFrame
-	focus focusState
+	drawn      drawnFrame
+	focus      focusState
+	shiftEnter bool
 
 	edits       map[string]permission.EditChange
 	skillReads  map[string]permission.SkillRead
@@ -343,6 +344,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
 	case skillFailedMsg:
 		return m.onSkillFailed(msg)
+	case tea.KeyboardEnhancementsMsg:
+		m.shiftEnter = msg.SupportsKeyDisambiguation()
+		return nil
 	case tea.FocusMsg:
 		m.onFocus(true)
 		return nil

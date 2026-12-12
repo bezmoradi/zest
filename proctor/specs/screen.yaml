@@ -348,7 +348,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /help\n", "  Shift+Return/Enter or Ctrl+J  new line\n", "  Return/Enter                  send; during a run", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["\n› /help\n", "  Ctrl+J                        new line; Return/Enter after a \\ at the end of a line also adds one\n", "  Return/Enter                  send; during a run", "cursor-row=› Ask Zest to do something\n"] }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }
