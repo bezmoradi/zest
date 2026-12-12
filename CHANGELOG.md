@@ -11,6 +11,13 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The Up history leaves out a saved session it can't read and names it in Zest's log, instead of leaving it out without a trace.
 - `/reload` with only a new `model.id` no longer makes the next session check the shell again, or start a new probe of the `--isolate` container.
 
+- With `--accept-edits` or accepted edits on, an edit whose protection Zest can't check, for example because a `.git` file on the way is unreadable, is refused with the reason. Before, such a `.git` file was skipped, so an edit in the folder it names ran without asking.
+- `zest --isolate` refuses to start when it can't read a `.git` file or a repository's settings, since they name folders the container must only read. Before, an unreadable one was treated as empty and those folders stayed writable.
+- Zest reports what it couldn't clean up instead of carrying on silently: processes a command left that it couldn't stop, a container it couldn't remove (also on Ctrl+C, where the exit code becomes a failure), and a temporary copy of the API key, the MCP tokens or the config file it couldn't delete.
+- `zest --print` ends the run when it can't write its progress lines to stderr, so it no longer runs commands nobody can see; first-run, eval-off, `--isolate` and key notices that can't be written end the run the same way, with exit code 1.
+- The log file is set to mode 0600; if Zest can't do that, it says so and runs with logging off.
+- `zest key set`, `zest setup` and the MCP client secret prompt say when they couldn't turn the terminal's echo back on, and `zest mcp login` says when the browser command failed or the browser didn't get the page saying Zest has the answer.
+
 ## 0.2.0 (2026-12-11)
 
 - **Breaking:** the session journal is now in [schema version 2](docs/reference/journal.md#versions), so Zest 0.1.0 refuses sessions saved by this version as written by a newer version of Zest. Sessions saved by 0.1.0 are still listed, and can be deleted, but can't be resumed or continued: Zest says they were written by an older version and leaves them as they were. Finish a session you still need with 0.1.0 before you upgrade, or start a new one.
