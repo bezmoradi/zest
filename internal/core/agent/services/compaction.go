@@ -16,7 +16,13 @@ const (
 )
 
 var (
-	ErrNothingToRetry   = errors.New("nothing to retry: the last request got a complete answer, or no request was sent yet")
+	errNothingSent      = errors.New("nothing to retry: nothing has been sent yet")
+	errAnswerArrived    = errors.New("nothing to retry: the last answer arrived in full")
+	errRunStopped       = errors.New("nothing to retry: you stopped the last run")
+	errRunFailed        = errors.New("nothing to retry: the last run ended with an error")
+	errRunAtLimit       = errors.New("nothing to retry: the last run stopped at a limit")
+	errJustCompacted    = errors.New("nothing to retry: the conversation was just compacted")
+	errRunUnfinished    = errors.New("nothing to retry: the last run was interrupted before it ended")
 	ErrNothingToCompact = errors.New("nothing to compact yet")
 	ErrCallsPending     = errors.New("a tool call is waiting for its result; /compact works once the run has ended")
 	ErrBusy             = errors.New("a run is active")
@@ -78,10 +84,30 @@ func (r *Runner) CanRetry() error {
 	if r.activeRun != "" {
 		return ErrBusy
 	}
-	if !domain.Retryable(r.lastEnd) || len(r.messages) == 0 || r.messages[len(r.messages)-1].Role != conversation.RoleUser {
-		return ErrNothingToRetry
+	if domain.Retryable(r.lastEnd) && len(r.messages) > 0 && r.messages[len(r.messages)-1].Role == conversation.RoleUser {
+		return nil
 	}
-	return nil
+	return r.nothingToRetry()
+}
+
+func (r *Runner) nothingToRetry() error {
+	if len(r.messages) == 0 {
+		return errNothingSent
+	}
+	switch r.lastEnd {
+	case domain.EndCancelled.String():
+		return errRunStopped
+	case domain.EndError.String():
+		return errRunFailed
+	case domain.EndLimit.String():
+		return errRunAtLimit
+	case "":
+		if r.resendBlocks {
+			return errJustCompacted
+		}
+		return errRunUnfinished
+	}
+	return errAnswerArrived
 }
 
 func (r *Runner) CanCompact() error {

@@ -162,9 +162,37 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 			m.commitError("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
 			return nil
 		}
-		m.commitError("couldn't resume " + m.reveal(o.target) + ": " + text)
+		m.commitError(resumeFailure(m.reveal(o.target), err, text))
 	}
 	return nil
+}
+
+func resumeFailure(target string, err error, text string) string {
+	switch {
+	case errors.Is(err, session.ErrNotFound), errors.Is(err, session.ErrInvalidID):
+		return text + separator + "/sessions lists them"
+	case namesSession(text, target):
+		return text
+	}
+	return "couldn't resume " + target + ": " + text
+}
+
+func namesSession(text, id string) bool {
+	for from := 0; ; {
+		i := strings.Index(text[from:], id)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(id)
+		if (start == 0 || !sessionIDByte(text[start-1])) && (end == len(text) || !sessionIDByte(text[end])) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+func sessionIDByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
 }
 
 func closeSession(s Session) error {

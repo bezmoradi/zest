@@ -305,7 +305,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 5 }
 
   - id: uis-04-sessions-and-resume
-    name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, and /help lists both commands
+    name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, /resume of a missing or invalid ID names it once and points to /sessions, and /help lists both commands
     steps:
       - id: answer
         do: anthropic.respond
@@ -378,7 +378,20 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*couldn.t resume fui-missing-${run.id}.*no such session.*' }
+          contains: { $.stdout_text: "no such session fui-missing-${run.id} · /sessions lists them" }
+          excludes: { $.stdout_text: "resume fui-missing-${run.id}:" }
+      - id: resume-invalid
+        do: zest.stdin
+        on: zest
+        with: { text: "/resume bad..${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: invalid-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: '"bad..${run.id}" is not a valid session ID · /sessions lists them' }
+          excludes: { $.stdout_text: "resume bad..${run.id}:" }
       - id: resume-b
         do: zest.stdin
         on: zest
@@ -454,7 +467,7 @@ scenarios:
             "$.lines[5]": '\{"seq":5,.*"type":"user_message",.*"text":"Talk in switch b ${run.id}".*'
 
   - id: uis-05-crash-terminate
-    name: after a crash, an interactive resume shows the still-running command with its process group, terminating it means its marker never appears, and the model gets outcome unknown
+    name: after a crash, an interactive resume shows the still-running command with its process group, terminating it means its marker never appears, /retry says the last run was interrupted before it ended and sends nothing, and the model gets outcome unknown
     steps:
       - id: answer
         do: anthropic.respond
@@ -525,9 +538,21 @@ scenarios:
         consistently: { for: 14s, every: 500ms }
         expect:
           equal: { $.exists: false }
+      - id: retry
+        do: zest.stdin
+        on: zest
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: retry-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: the last run was interrupted before it ended" }
       - id: prompt
         do: zest.stdin
         on: zest
+        wait: 500ms
         with: { text: "After terminating ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown

@@ -159,7 +159,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: r-nothing-to-retry
-    name: /help lists /compact and /retry, and /retry with nothing discarded, before any prompt or after a finished answer, sends nothing
+    name: /help lists /compact and /retry, and /retry with nothing discarded sends nothing and names the one case that applies, before any prompt or after a finished answer
     steps:
       - id: answer
         do: anthropic.respond
@@ -204,7 +204,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "nothing to retry" }
+          contains: { $.stdout_text: "nothing to retry: nothing has been sent yet" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -233,13 +233,144 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*nothing to retry.*Finished answer rn for ${run.id}.*nothing to retry.*' }
+          matches: { $.stdout_text: '(?s).*nothing to retry: nothing has been sent yet.*Finished answer rn for ${run.id}.*nothing to retry: the last answer arrived in full.*' }
+          excludes: { $.stdout_text: "no request was sent yet" }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         wait: 2s
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: r-nothing-to-retry-cases
+    name: /retry after a run you stopped, a run that ended with an error, or a run that stopped at a limit sends nothing and says which of these happened
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer rc for ${run.id} that keeps going for a long while.", stream: { pause: 3s } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "rc refused the request for ${run.id}" } } }
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch rc-${run.id}" } }
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Summary rc for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: slow-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Answer slowly rc for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stop
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\u0003" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: stopped }
+      - id: retry-stopped
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: you stopped the last run" }
+      - id: error-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Fail rc for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "rc refused the request for ${run.id}" }
+      - id: retry-failed
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: the last run ended with an error" }
+      - id: limit-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Spend past the budget rc for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Summary rc for ${run.id}." }
+      - id: retry-limited
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limited-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: the last run stopped at a limit" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        wait: 2s
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "rc-${run.id}" }
+        expect:
+          equal: { $.exists: false }
       - id: exit
         do: zest.stdin
         on: zest
