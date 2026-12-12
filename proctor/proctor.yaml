@@ -1722,6 +1722,17 @@ drivers:
           fixed_env:
             PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
             ZEST_TMUX_ID: "${instance.dir}"
+        tmux-colors:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: [colors]
+          kind: observe
+          targets: [screen]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 20s
+          fixed_env:
+            PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
         ext-print:
           program: /bin/sh
           args: [-c, 'd=$1; shift; mkdir -p "$d" && cd "$d" && exec zest --print "$@"', ext-print]

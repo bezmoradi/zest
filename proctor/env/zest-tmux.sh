@@ -65,7 +65,7 @@ start)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- zest "$@"
 	;;
-start-home | start-nokey)
+start-home | start-nokey | start-truecolor)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
@@ -80,6 +80,8 @@ start-home | start-nokey)
 	fresh
 	if [ "$op" = start-nokey ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
+	elif [ "$op" = start-truecolor ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
 	else
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	fi
@@ -130,7 +132,11 @@ STATE
 	printf 'screen:\n'
 	t capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
+colors)
+	[ $# -eq 0 ] || fail "usage: colors SESSION"
+	t capture-pane -p -e -t "$pane" | LC_ALL=C.UTF-8 expand
+	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION"
 	;;
 esac

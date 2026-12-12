@@ -1209,73 +1209,100 @@ scenarios:
   - id: ins-18-command-highlighted
     name: a command Zest knows is drawn in the theme's accent color while it is typed, without its arguments, and an unknown /word stays plain
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/ins18-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"exact\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/ins18-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"exact\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/ins18-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/keys/ins18-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
-        with: { root: state, path: "ins18-${run.id}/themes/exact.json" }
+        with: { root: state, path: "keys/ins18-${run.id}/themes/exact.json" }
         expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"exact\"" } }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui-home-truecolor, args: [], env: { ZEST_HOME: "${state}/ins18-${run.id}" } }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "200", "40", "ins18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          contains: { $.stdout_text: "Ask Zest to do something" }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: unknown
-        do: zest.stdin
-        on: zest
-        with: { text: "/nosuch" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /nosuch] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: unknown-typed
-        do: zest.output
-        on: zest
-        eventually: { within: 5s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "/nosuch" }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /nosuch\n" }
+      - id: unknown-plain
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/nosuch\n" }
+          excludes: { $.stdout_text: "\x1b[38;2;161;178;195m/nosuch" }
       - id: clear
-        do: zest.stdin
-        on: zest
-        with: { text: "\u0003" }
-        expect: { equal: { $.closed: false } }
-      - id: known
-        do: zest.stdin
-        on: zest
-        with: { text: "/compact now" }
-        expect: { equal: { $.closed: false } }
-      - id: highlighted
-        do: zest.output
-        on: zest
-        eventually: { within: 5s, every: 100ms }
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[38;2;161;178;195m/compact.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: known
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: known-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /compact now\n" }
+      - id: highlighted
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;161;178;195m/compact(?:\x1b\[[0-9;]*m)+ now\n.*' }
           excludes: { $.stdout_text: ["\x1b[38;2;161;178;195m/nosuch", "\x1b[38;2;161;178;195m/compact now"] }
       - id: exit
-        do: zest.stdin
-        on: zest
-        with: { text: "\u0003/exit\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /exit] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect: { equal: { $.exited: true } }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
   - id: ins-19-shift-tab-accept-edits
     name: Shift+Tab turns accept edits on and off as /accept-edits does, the status line names the key while it is on, /status agrees, and /help lists the key
     steps:
