@@ -11,6 +11,8 @@ specifications:
     path: specs/stops.yaml
   - id: streams
     path: specs/streams.yaml
+  - id: sse-split
+    path: specs/sse-split.yaml
   - id: errors
     path: specs/errors.yaml
   - id: processes
