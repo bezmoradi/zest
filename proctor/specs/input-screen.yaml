@@ -1112,7 +1112,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
   - id: ins-17-whole-command-closes-list
-    name: the command list closes once the input holds a whole command that is the only one it would show, opens again when a letter is erased, stays open while several commands match, and Return/Enter then runs the command
+    name: the command list closes once the input holds a whole command that is the only one it would show, opens again when letters are erased, stays open while several commands match, and Return/Enter then runs the command
     steps:
       - id: server
         do: zest.start
@@ -1132,7 +1132,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: part
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", /hel] }
+        with: { command: tmux, args: [type, "s-${run.id}", /he] }
         expect: { equal: { $.exit_code: 0 } }
       - id: part-listed
         do: zest.run
@@ -1140,10 +1140,10 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /hel\n▸ /help " }
+          contains: { $.stdout_text: "\n› /he\n▸ /help " }
       - id: whole
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", p] }
+        with: { command: tmux, args: [type, "s-${run.id}", lp] }
         expect: { equal: { $.exit_code: 0 } }
       - id: whole-closed
         do: zest.run
@@ -1155,7 +1155,7 @@ scenarios:
           excludes: { $.stdout_text: "▸ " }
       - id: erase
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace] }
         expect: { equal: { $.exit_code: 0 } }
       - id: reopened
         do: zest.run
@@ -1163,7 +1163,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /hel\n▸ /help " }
+          contains: { $.stdout_text: "\n› /he\n▸ /help " }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
