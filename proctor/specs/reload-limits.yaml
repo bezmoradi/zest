@@ -18,6 +18,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo rl05-a-${run.id}" } } }, { tool_use: { name: bash, input: { command: "echo rl05-b-${run.id}" } } }] } }
+            - { anthropic: { text: "Summary at the limit for ${run.id}" } }
             - { anthropic: { text: "New session answer for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -63,7 +64,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*stopped at a limit \(max_tool_calls\).*' }
+          matches: { $.stdout_text: '(?s).*Summary at the limit for ${run.id}.*stopped at a limit \(max_tool_calls\).*' }
       - id: new
         do: zest.stdin
         on: zest
@@ -108,10 +109,12 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal:
-            $.count: 2
+            $.count: 3
             $.unmatched: 0
             "$.entries[0].body.model": claude-opus-5-5
-            "$.entries[1].body.model": claude-rl05-model
+            "$.entries[1].body.model": claude-opus-5-5
+            "$.entries[1].body.tool_choice": { type: none }
+            "$.entries[2].body.model": claude-rl05-model
           contains:
             "$.entries[0].body.tools[0].description": "after 120 s is stopped"
-            "$.entries[1].body.tools[0].description": "after 30 s is stopped"
+            "$.entries[2].body.tools[0].description": "after 30 s is stopped"

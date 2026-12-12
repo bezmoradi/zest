@@ -29,6 +29,10 @@ type apiTool struct {
 	InputSchema jsontext.Value `json:"input_schema"`
 }
 
+type toolChoice struct {
+	Type string `json:"type"`
+}
+
 type blockBinding struct {
 	PrefixMismatchBehavior string `json:"prefix_mismatch_behavior"`
 }
@@ -75,6 +79,7 @@ type apiRequest struct {
 	CacheControl      cacheControl       `json:"cache_control"`
 	System            []systemBlock      `json:"system,omitzero"`
 	Tools             []apiTool          `json:"tools,omitzero"`
+	ToolChoice        *toolChoice        `json:"tool_choice,omitzero"`
 	Thinking          thinkingConfig     `json:"thinking"`
 	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
 	ContextManagement *contextManagement `json:"context_management,omitzero"`
@@ -168,6 +173,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
+	}
+	if req.NoToolUse && len(body.Tools) > 0 {
+		body.ToolChoice = &toolChoice{Type: "none"}
 	}
 	for i, m := range view(req.Messages) {
 		msg, err := wireMessage(m)

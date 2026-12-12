@@ -96,7 +96,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer) string {
 			if e.Text != "" {
 				section(&b, "## Hook", s.Sanitize(e.Text))
 			}
-		case session.RecordOutputLimitContinue:
+		case session.RecordOutputLimitContinue, session.RecordLimitSummary:
 			section(&b, "## Zest", s.Sanitize(e.Text))
 		case session.RecordModelChanged:
 			section(&b, "", "*The model changed to "+s.Sanitize(e.Model)+".*")

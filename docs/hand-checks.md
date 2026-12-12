@@ -446,6 +446,20 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 - Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --yes --resume <id> "go on"`.
 - Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --yes` exits 3 as `no-approval-channel`.
 
+## Limit summary checks
+
+`proctor/specs/limit-summary.yaml` checks against the simulator that a run stopped at its turn, tool-call or cost limit sends one more request with `tool_choice` `none` and shows the reply as the final answer. The simulator answers whatever it is given, so whether the real API accepts that request after a user message of tool results, and what the model writes, are checked by hand, and so is Ctrl+C in `--print` while the summary streams, since the main suite has no way to send Zest an interrupt signal.
+
+### HC-130: The summary at a limit against the real API
+
+- Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --yes "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --yes "List the files here, then count them"`, and set `agent.max_turns` back.
+- Expected: each run shows `zest: the run reached its max_tool_calls limit; asking Claude for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`.
+
+### HC-131: Ctrl+C in `--print` while the summary streams
+
+- Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --yes "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking Claude for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
+- Expected: Zest exits with code 130 and `run ended: cancelled`, prints no summary on stdout, and runs no tool after the notice.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

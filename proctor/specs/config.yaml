@@ -92,7 +92,7 @@ scenarios:
           absent: ["$.entries[0].body.context_management"]
 
   - id: cfg-03-max-turns
-    name: agent.max_turns from the config stops the run at that many model replies, names max_turns in run_end and exits 4
+    name: agent.max_turns from the config stops the run at that many model replies, then gets Claude's summary from one request that allows no tool, names max_turns in run_end and exits 4
     steps:
       - id: state
         do: zest.run
@@ -114,6 +114,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch c03-${run.id}" } } } }
+            - { anthropic: { text: "Summary c03 for ${run.id}." } }
             - { anthropic: { text: "A second reply for ${run.id} that must never be asked for." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -124,18 +125,19 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Summary c03 for ${run.id}."
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_turns
             "$.stdout_json.records[-1].exit_code": 4
-      - id: one-request
+      - id: summary-only
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-04-max-tool-calls
-    name: agent.max_tool_calls from the config gives every call past it one not-run (limit) result, names max_tool_calls in run_end and exits 4
+    name: agent.max_tool_calls from the config gives every call past it one not-run (limit) result, then gets Claude's summary from one request that allows no tool, names max_tool_calls in run_end and exits 4
     steps:
       - id: state
         do: zest.run
@@ -160,6 +162,7 @@ scenarios:
                 content:
                   - { tool_use: { name: bash, input: { command: "touch c04-${run.id}-a" } } }
                   - { tool_use: { name: bash, input: { command: "touch c04-${run.id}-b" } } }
+            - { anthropic: { text: "Summary c04 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -169,20 +172,21 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Summary c04 for ${run.id}."
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_tool_calls
             "$.stdout_json.records[-1].exit_code": 4
           count:
             $.stdout_json.records: { where: { type: action_result, not_run_reason: limit }, is: 1 }
-      - id: one-request
+      - id: summary-only
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-05-cost-budget
-    name: agent.max_run_cost_usd from the config is the run's budget, so a reply costing more than it runs no call and the run ends at max_run_cost_usd with exit 4
+    name: agent.max_run_cost_usd from the config is the run's budget, so a reply costing more than it runs no call, Claude's summary comes from one request that allows no tool, and the run ends at max_run_cost_usd with exit 4
     steps:
       - id: state
         do: zest.run
@@ -206,6 +210,7 @@ scenarios:
             - anthropic:
                 tool_use: { name: bash, input: { command: "touch c05-${run.id}" } }
                 usage: { input_tokens: 200000, output_tokens: 10 }
+            - { anthropic: { text: "Summary c05 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -216,6 +221,7 @@ scenarios:
             $.exit_code: 4
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='action_result'].not_run_reason": limit
+            "$.stdout_json.records[-2].text": "Summary c05 for ${run.id}."
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
             "$.stdout_json.records[-1].exit_code": 4
@@ -224,11 +230,11 @@ scenarios:
         with: { root: project, path: "c05-${run.id}" }
         expect:
           equal: { $.exists: false }
-      - id: one-request
+      - id: summary-only
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-06-cost-off
     name: agent.max_run_cost_usd = 0 turns the spending limit off, so a reply far past the default budget doesn't stop the run, and zest config show says the limit is off

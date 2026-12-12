@@ -53,6 +53,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
 	domain.RecordHookRun:       true,
+	domain.RecordLimitSummary:  true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -281,7 +282,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
-	case domain.RecordOutputLimitContinue:
+	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		text := e.Text
 		w.Text = &text
 	default:
@@ -543,9 +544,9 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err := decodeHook(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
-	case domain.RecordOutputLimitContinue:
+	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		if w.Text == nil || *w.Text == "" || w.CallID != "" {
-			return domain.Entry{}, errors.New("an output_limit_continue record whose text is missing or empty, or that names a tool call")
+			return domain.Entry{}, fmt.Errorf("a %s record whose text is missing or empty, or that names a tool call", e.Type)
 		}
 		e.Text = *w.Text
 	}

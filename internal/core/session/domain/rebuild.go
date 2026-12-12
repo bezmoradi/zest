@@ -135,7 +135,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordEditModeChanged:
 			r.AcceptEdits = e.AcceptEdits
-		case RecordHookRun, RecordOutputLimitContinue:
+		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
 				continue
 			}

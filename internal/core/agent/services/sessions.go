@@ -43,6 +43,7 @@ type SessionSettings struct {
 	ReadInstructions    bool
 	StopRepeats         bool
 	ContinueOutputLimit bool
+	SummarizeAtLimit    bool
 }
 
 type Session struct {
@@ -144,6 +145,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		ContinueOutputLimit:   settings.ContinueOutputLimit,
+		SummarizeAtLimit:      settings.SummarizeAtLimit,
 		Tools:                 sess.Header.Tools,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,

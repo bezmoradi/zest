@@ -88,6 +88,7 @@ The mechanism re-check (MEC-03) runs the eval once with a *model* mechanism swit
 | `skills` | No skill folder is read: neither the first message nor the first one after a compaction has a skills list, and the request offers no `skill` tool. | Skills list in the first message, and in the first message after each compaction, and the read-only `skill` tool |
 | `repeat-stop` | A run doesn't stop when the model repeats the same tool call; only the turn, tool-call and cost limits end it. | Repeated-call stop |
 | `output-limit-continue` | A reply cut off at the output limit ends the run as `output_limit` the first time, instead of Zest asking Claude to continue in smaller steps. | Continue after a reply hits the output limit |
+| `limit-summary` | A run that reaches its turn, tool-call or cost limit ends at once, without the last request asking Claude for a summary. | Summary at a run limit |
 
 - It works only with `--print`; with the interactive UI it is a usage error. Any other name, a *world* mechanism such as `approval` included, is a usage error (exit 2), before any request.
 - The session journal's header records the switches as `"eval_off": ["agents-md", "edit"]` (sorted, each once); a session without switches has no `eval_off` field. A resumed session keeps the recorded switches whether or not the flag is given again; giving different names, or names for a session started without any, is a usage error. Zest says on stderr which switches are off for the session.

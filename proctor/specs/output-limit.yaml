@@ -305,7 +305,7 @@ scenarios:
           equal: { "$.entries[2].body.messages[1].content[0].text": "${sent}" }
 
   - id: ol-06-turn-limit
-    name: each continue is a new request that counts toward agent.max_turns, so a turn limit reached after a cut-off reply ends the run at the limit with exit 4
+    name: each continue is a new request that counts toward agent.max_turns, so a turn limit reached after a cut-off reply ends the run at the limit with exit 4, after Claude's summary from one request that allows no tool
     steps:
       - id: state
         do: zest.run
@@ -328,6 +328,7 @@ scenarios:
           answers:
             - { anthropic: { text: "First cut ol06.", stop_reason: max_tokens } }
             - { anthropic: { text: "Second cut ol06.", stop_reason: max_tokens } }
+            - { anthropic: { text: "Summary ol06 for ${run.id}." } }
             - { anthropic: { text: "Past the limit for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -338,8 +339,9 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
-            $.stdout_json.types: [session, user_message, usage, output_limit_continue, usage, run_end]
+            $.stdout_json.types: [session, user_message, usage, output_limit_continue, usage, usage, assistant_text, run_end]
             "$.stdout_json.records[3]": { schema_version: 1, type: output_limit_continue, try: 1, max_tries: 2 }
+            "$.stdout_json.records[6].text": "Summary ol06 for ${run.id}."
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_turns
             "$.stdout_json.records[-1].exit_code": 4
@@ -347,10 +349,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0 }
+          equal: { $.count: 3, $.unmatched: 0, "$.entries[2].body.tool_choice": { type: none } }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: ol-07-cost-limit
-    name: a cut-off reply that takes the run past its spending limit isn't followed by a continue; the run ends at the limit with exit 4 after one request
+    name: a cut-off reply that takes the run past its spending limit isn't followed by a continue; the only request after it is the summary request that allows no tool, and the run ends at the limit with exit 4
     steps:
       - id: answer
         do: anthropic.respond
@@ -362,6 +365,7 @@ scenarios:
                 tool_use: { name: bash, input: { command: "touch ol07-${run.id}" } }
                 stop_reason: max_tokens
                 usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Summary ol07 for ${run.id}." } }
             - { anthropic: { text: "Past the budget for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -372,7 +376,8 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
-            $.stdout_json.types: [session, user_message, usage, run_end]
+            $.stdout_json.types: [session, user_message, usage, usage, assistant_text, run_end]
+            "$.stdout_json.records[4].text": "Summary ol07 for ${run.id}."
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
             "$.stdout_json.records[-1].exit_code": 4
@@ -381,8 +386,15 @@ scenarios:
         with: { root: project, path: "ol07-${run.id}" }
         expect:
           equal: { $.exists: false }
-      - id: one-request
+      - id: summary-not-continue
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.tool_choice": { type: none }
+            "$.entries[1].body.messages[1].role": user
+          length: { "$.entries[1].body.messages": 2 }
+          contains: { "$.entries[1].body.messages[1].content[0].text": "short summary" }
+          excludes: { "$.entries[1].body.messages": [smaller steps, tool_use, "ol07-${run.id}"] }

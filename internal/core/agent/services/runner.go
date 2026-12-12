@@ -37,6 +37,7 @@ type Config struct {
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
 	ContinueOutputLimit   bool
+	SummarizeAtLimit      bool
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
@@ -131,7 +132,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 		return refusedEnd(err)
 	}
 	defer r.setActiveRun("")
-	end := body(rn)
+	end := rn.summarize(body(rn))
 	r.setLastEnd(end.Reason.String())
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
@@ -181,7 +182,7 @@ func (rn *run) turns() domain.RunEnd {
 		if err := rn.sendBlocksIfDue(); err != nil {
 			return journalEnd(err)
 		}
-		resp, end, ok := rn.request()
+		resp, end, ok := rn.request(turnRequest)
 		if !ok {
 			return end
 		}
@@ -264,11 +265,20 @@ func (rn *run) discard(resp conversation.Response, reason session.DiscardReason,
 	return end
 }
 
-func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
+type requestKind int
+
+const (
+	turnRequest requestKind = iota
+	summaryRequest
+)
+
+func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, bool) {
 	resent := false
 	for {
-		if kind := rn.budget.BeforeRequest(); kind != domain.LimitNone {
-			return conversation.Response{}, rn.limitEnd(kind), false
+		if kind == turnRequest {
+			if limit := rn.budget.BeforeRequest(); limit != domain.LimitNone {
+				return conversation.Response{}, rn.limitEnd(limit), false
+			}
 		}
 		if rn.ctx.Err() != nil {
 			return conversation.Response{}, cancelledEnd(), false
@@ -279,6 +289,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			Tools:           rn.tools,
 			Messages:        append([]conversation.Message(nil), rn.messages...),
 			MaxOutputTokens: rn.maxOutputTokens,
+			NoToolUse:       kind == summaryRequest,
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {
@@ -299,7 +310,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
 			return conversation.Response{}, cancelledEnd(), false
 		}
-		if isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
+		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
 				return conversation.Response{}, outputError(err), false
