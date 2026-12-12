@@ -498,11 +498,12 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	return loaded, nil
 }
 
-func (s *Store) Prompts(root string) ([]string, error) {
+func (s *Store) Prompts(root string) ([]string, []error, error) {
 	sums, err := s.List()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var skipped []error
 	type prompt struct {
 		at   time.Time
 		text string
@@ -514,6 +515,7 @@ func (s *Store) Prompts(root string) ([]string, error) {
 		}
 		loaded, err := s.readStripped(filepath.Join(s.dir, sum.ID+journalSuffix))
 		if err != nil {
+			skipped = append(skipped, fmt.Errorf("session %s: %w", sum.ID, err))
 			continue
 		}
 		for _, e := range loaded.Entries {
@@ -532,7 +534,7 @@ func (s *Store) Prompts(root string) ([]string, error) {
 	if len(out) > maxPrompts {
 		out = out[len(out)-maxPrompts:]
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 func (s *Store) readStripped(path string) (domain.Loaded, error) {

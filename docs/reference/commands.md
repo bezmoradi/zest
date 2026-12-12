@@ -154,7 +154,7 @@ Type these at the input of the interactive session. `/help` lists them.
 |---|---|
 | Enter | Send. During a run, a prompt or a skill command waits above the input as `queued:` and is sent when the run ends; any other slash command is refused until then. |
 | Shift+Enter or Ctrl+J | New line. |
-| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one; Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
+| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one (a saved session Zest can't read is left out and named in the log); Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
 | `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |

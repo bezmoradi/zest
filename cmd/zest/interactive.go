@@ -357,7 +357,11 @@ func (s *uiSessions) List() ([]session.Summary, error) {
 }
 
 func (s *uiSessions) Prompts(root string) ([]string, error) {
-	return s.store.Prompts(root)
+	prompts, skipped, err := s.store.Prompts(root)
+	for _, e := range skipped {
+		s.logger.Warn(s.ctx, "prompt history left out a session it couldn't read", "error", e.Error())
+	}
+	return prompts, err
 }
 
 func (s *uiSessions) Transcript(id string) (session.Loaded, error) {
