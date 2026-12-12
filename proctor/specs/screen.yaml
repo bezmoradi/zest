@@ -17,7 +17,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /help] }
@@ -39,7 +39,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*quit when the input is empty.*' }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\nexited=0\n.*quit when the input is empty.*' }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /status] }
@@ -54,7 +54,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\. /help lists commands\nexited=0\n.*  cache write [0-9]+ tok\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\nexited=0\n.*  cache write [0-9]+ tok\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "typed-${run.id}"] }
@@ -85,7 +85,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /help] }
@@ -121,7 +121,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /help] }
@@ -211,13 +211,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: banner
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nscreen:\nzest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n claude-opus-5-5 · .*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\nzest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n[^\n]* Opus 5\.5 · .*' }
           excludes: { $.stdout_text: ["· root ", "model claude-opus-5-5"] }
 
   - id: scr-005-slash-list
@@ -238,7 +238,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: slash
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /] }
@@ -348,7 +348,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /help\n", "  Shift+Return/Enter or Ctrl+J  new line\n", "  Return/Enter                  send; during a run", "cursor-row=› Ask Zest to do something. /help lists commands\n"] }
+          contains: { $.stdout_text: ["\n› /help\n", "  Shift+Return/Enter or Ctrl+J  new line\n", "  Return/Enter                  send; during a run", "cursor-row=› Ask Zest to do something\n"] }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }
@@ -391,7 +391,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: slash
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /] }
@@ -444,7 +444,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "History prompt ${run.id}"] }
@@ -490,7 +490,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: draft
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Draft ${run.id}"] }
@@ -557,7 +557,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Answer slowly for ${run.id}"] }
@@ -595,7 +595,7 @@ scenarios:
         wait: 1s
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› Ask Zest to do something. /help lists commands\n"] }
+          contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -630,7 +630,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Answer slowly for ${run.id}"] }
@@ -699,7 +699,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
@@ -729,7 +729,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  queued: Queued for ${run.id}\n─+\n› Ask Zest to do something\. /help lists commands\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  queued: Queued for ${run.id}\n─+\n› Ask Zest to do something\n.*' }
           excludes: { $.stdout_text: "a run is in progress" }
       - id: both-sent
         do: anthropic.received
@@ -778,7 +778,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Long run for ${run.id}"] }
@@ -887,7 +887,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: paste
         do: zest.run
         with: { command: tmux, args: [paste, "s-${run.id}", "paste one ${run.id}\npaste two\npaste three\npaste four\npaste five"] }
@@ -910,7 +910,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: lead
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Read this: "] }
@@ -1002,7 +1002,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: paste
         do: zest.run
         with: { command: tmux, args: [paste, "s-${run.id}", "long-${run.id} 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789"] }

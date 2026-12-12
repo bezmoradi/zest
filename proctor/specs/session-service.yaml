@@ -262,7 +262,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: claude-opus-5-5 }
+          contains: { $.stdout_text: Opus 5.5 }
       - id: resume
         do: zest.stdin
         on: zest

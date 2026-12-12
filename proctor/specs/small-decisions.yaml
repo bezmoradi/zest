@@ -34,7 +34,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/sd01-${run.id}/AGENTS\.md">\nHard-linked guidance sd01-${run.id}\.\n</file>\n</project-instructions>\n\nFollow the hard-linked guidance for ${run.id}'
 
   - id: sd-02-resumed-totals
-    name: a resumed UI session's status line and /status show the whole session's tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
+    name: a resumed UI session's status line shows the whole session's cost, and /status its tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
     steps:
       - id: state
         do: zest.run
@@ -150,7 +150,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: ["resumed session", "4.0M tok", "$16.14"] }
+          contains: { $.stdout_text: ["resumed session", "$16.14 of $20"] }
       - id: status
         do: zest.stdin
         on: resumed

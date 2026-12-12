@@ -68,7 +68,7 @@ func (m *model) liveLines(room int) []string {
 
 func (m *model) approvalBottom() []string {
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
-	return []string{rule, m.statusLine()}
+	return []string{rule, m.statusLine(false)}
 }
 
 func (m *model) approvalRoom() int {
@@ -109,7 +109,7 @@ func (m *model) bottomLines() []string {
 	if items := m.menuItems(); len(items) > 0 {
 		lines = append(lines, m.menuLines(items, m.height-len(lines)-3)...)
 	}
-	lines = append(lines, rule, m.statusLine())
+	lines = append(lines, rule, m.statusLine(m.input.Value() == ""))
 	return lines
 }
 
@@ -148,45 +148,62 @@ func (m *model) activityLine() string {
 	), m.width)
 }
 
-func (m *model) statusLine() string {
+const (
+	commandsHint = "/ for commands"
+	hintGap      = 2
+)
+
+func (m *model) statusLine(hint bool) string {
 	th := m.th
 	info := m.session.Info
-	mode, modeStyle := "ask", th.muted
-	if m.cfg.Yes {
-		mode, modeStyle = "--yes", th.warning
-	}
-	modelID := m.reveal(info.Model)
+	sep := span{separator, th.rule}
+	name := m.friendlyModel(info.Model)
 	if m.next != "" {
-		modelID += " → " + m.reveal(m.next)
+		name += " → " + m.friendlyModel(m.next)
 	}
-	tokens := shortCount(m.usage.Tokens()) + " tok"
-	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
-	edits := "edits " + m.editsLabel()
-	editsStyle := th.muted
+	var flags []span
+	if m.cfg.Yes {
+		flags = append(flags, sep, span{"--yes", th.warning})
+	}
 	if m.editsOn {
-		editsStyle = th.warning
+		flags = append(flags, sep, span{"accepting edits", th.warning})
 	}
-	fill, fillSep := m.contextLabel(), span{}
-	if fill != "" {
-		fillSep = span{separator, th.rule}
+	if fill, warn := m.contextStatus(); fill != "" {
+		style := th.muted
+		if warn {
+			style = th.warning
+		}
+		flags = append(flags, sep, span{fill, style})
 	}
-	fixed := ansi.StringWidth(modelID) + ansi.StringWidth(mode) + ansi.StringWidth(edits) + ansi.StringWidth(tokens) + ansi.StringWidth(fillSep.text+fill) + ansi.StringWidth(cost) + 5*ansi.StringWidth(separator) + 1
+	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
+	if limit := m.cfg.MaxRunCostMicroUSD; limit > 0 {
+		cost += " of " + limitUSD(limit)
+	}
+	fixed := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 2
+	for _, f := range flags {
+		fixed += ansi.StringWidth(f.text)
+	}
 	root := shortPath(m.reveal(info.Root), m.home)
+	left := span{" ", th.plain}
+	if hint && m.width >= fixed+ansi.StringWidth(root)+ansi.StringWidth(commandsHint)+hintGap {
+		left.text += commandsHint
+		left.style = th.muted
+	}
 	if room := m.width - fixed; ansi.StringWidth(root) > room {
 		root = ansi.TruncateLeft(root, ansi.StringWidth(root)-max(room-1, 1), ellipsis)
 	}
-	sep := span{separator, th.rule}
-	line := spans(
-		span{" ", th.plain},
-		span{modelID, th.accent},
-		sep, span{root, th.muted},
-		sep, span{mode, modeStyle},
-		sep, span{edits, editsStyle},
-		sep, span{tokens, th.muted},
-		fillSep, span{fill, th.muted},
-		sep, span{cost, th.muted},
-	)
+	parts := append([]span{{name, th.accent}, sep, {root, th.muted}}, flags...)
+	right := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
+	pad := max(m.width-ansi.StringWidth(left.text)-ansi.StringWidth(right), 0)
+	line := spans(left, span{strings.Repeat(" ", pad), th.plain}) + right
 	return ansi.Truncate(line, max(m.width, 1), ellipsis)
+}
+
+func limitUSD(microUSD int64) string {
+	if microUSD%1_000_000 == 0 {
+		return fmt.Sprintf("$%d", microUSD/1_000_000)
+	}
+	return agentdomain.FormatMicroUSD(microUSD)
 }
 
 const execSame = "same"

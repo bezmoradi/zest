@@ -827,7 +827,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something\. /help lists commands.*' }
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
       - id: not-offered-again
         do: zest.output
         on: again

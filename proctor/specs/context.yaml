@@ -1,6 +1,6 @@
 scenarios:
   - id: ctx-01-measured
-    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the status line shows the percentage, and a model Zest has no window for shows the total without one
+    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the status line leaves out a fill under 50%, and a model Zest has no window for shows the total without one
     steps:
       - id: answer
         do: anthropic.respond
@@ -26,7 +26,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: empty-context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }
@@ -58,7 +58,8 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Context answer for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n claude-opus-5-5 · [^\n]*· 251k tok · 25% context · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
+          excludes: { $.stdout_text: "% context" }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }
@@ -88,7 +89,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n claude-fixture-unknown-window · [^\n]*· 251k tok · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
           excludes: { $.stdout_text: "% context ·" }
       - id: unknown
         do: zest.run
@@ -112,7 +113,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Fill the context for ${run.id}" }
 
   - id: ctx-02-resumed
-    name: a resumed session measures its context from the last response in its journal, so the status line and /context show it before anything is sent
+    name: a resumed session measures its context from the last response in its journal, so /context shows it before anything is sent, and the status line leaves out a fill under 50%
     steps:
       - id: answer
         do: anthropic.respond
@@ -144,7 +145,8 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Before resuming for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n claude-opus-5-5 · [^\n]*· 102k tok · 10% context · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+ of \$20\n.*' }
+          excludes: { $.stdout_text: "% context" }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }

@@ -80,6 +80,8 @@ type Config struct {
 	Update       func(notify func(string) error) (string, error)
 	Attach       Attacher
 	Notify       Notifier
+
+	MaxRunCostMicroUSD int64
 }
 
 type UI struct {

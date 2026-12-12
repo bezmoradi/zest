@@ -12,6 +12,8 @@ import (
 const (
 	charsPerToken    = 4
 	contextLabelSize = 18
+	contextShownFrom = 50
+	contextWarnFrom  = 80
 )
 
 type contextEstimate struct {
@@ -76,15 +78,19 @@ func percent(used, window int64) string {
 	return fmt.Sprintf("%d%%", p)
 }
 
-func (m *model) contextLabel() string {
+func (m *model) contextStatus() (string, bool) {
 	if m.session.Context == nil {
-		return ""
+		return "", false
 	}
 	fill := m.session.Context.ContextFill()
 	if fill.Used == 0 || fill.Window == 0 {
-		return ""
+		return "", false
 	}
-	return percent(fill.Used, fill.Window) + " context"
+	p := fill.Used * 100 / fill.Window
+	if p < contextShownFrom {
+		return "", false
+	}
+	return fmt.Sprintf("%d%% context", p), p >= contextWarnFrom
 }
 
 func (m *model) contextCommand(args []string) {

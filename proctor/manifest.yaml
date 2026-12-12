@@ -147,3 +147,5 @@ specifications:
     path: specs/full-output.yaml
   - id: acp
     path: specs/acp.yaml
+  - id: input-screen
+    path: specs/input-screen.yaml

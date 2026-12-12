@@ -27,7 +27,7 @@ const (
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
 	inputMaxContent = 10_000
-	placeholder     = "Ask Zest to do something. /help lists commands"
+	placeholder     = "Ask Zest to do something"
 )
 
 type (

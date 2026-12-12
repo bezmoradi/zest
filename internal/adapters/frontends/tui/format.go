@@ -101,19 +101,6 @@ func gutter(lead span, indent string, lines []string, textStyle lipgloss.Style) 
 	return out
 }
 
-func shortCount(n int64) string {
-	switch {
-	case n < 1_000:
-		return fmt.Sprintf("%d", n)
-	case n < 100_000:
-		return fmt.Sprintf("%d.%dk", n/1_000, n%1_000/100)
-	case n < 1_000_000:
-		return fmt.Sprintf("%dk", n/1_000)
-	default:
-		return fmt.Sprintf("%d.%dM", n/1_000_000, n%1_000_000/100_000)
-	}
-}
-
 func shortPath(path, home string) string {
 	if home == "" || home == "/" {
 		return path
