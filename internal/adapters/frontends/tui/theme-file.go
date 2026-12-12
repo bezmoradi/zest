@@ -74,7 +74,7 @@ func ReadTheme(dir, name string) (Theme, error) {
 	return t, nil
 }
 
-func readThemeFile(path string) ([]byte, string) {
+func readThemeFile(path string) (data []byte, problem string) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, "not found; Zest reads themes only from this folder"
@@ -95,7 +95,11 @@ func readThemeFile(path string) ([]byte, string) {
 	if err != nil {
 		return nil, err.Error()
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if err := f.Close(); err != nil && problem == "" {
+			data, problem = nil, "closing it failed: "+err.Error()
+		}
+	}()
 	opened, err := f.Stat()
 	if err != nil {
 		return nil, err.Error()
@@ -103,14 +107,14 @@ func readThemeFile(path string) ([]byte, string) {
 	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return nil, "it is not a regular file"
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxThemeBytes+1))
+	read, err := io.ReadAll(io.LimitReader(f, maxThemeBytes+1))
 	if err != nil {
 		return nil, err.Error()
 	}
-	if len(data) > maxThemeBytes {
+	if len(read) > maxThemeBytes {
 		return nil, "it is larger than 64 KiB"
 	}
-	return data, ""
+	return read, ""
 }
 
 type themeDoc struct {

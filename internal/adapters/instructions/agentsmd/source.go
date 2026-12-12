@@ -3,6 +3,7 @@ package agentsmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -34,12 +35,12 @@ func (Source) ProjectRoot(_ context.Context, sessionRoot string) (string, error)
 	}
 }
 
-func (Source) Read(_ context.Context, loc domain.Location, limit int) (domain.Content, error) {
+func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.Content, err error) {
 	root, err := os.OpenRoot(loc.Base)
 	if err != nil {
 		return domain.Content{}, err
 	}
-	defer func() { _ = root.Close() }()
+	defer closeChecked(root, loc.Base, &err)
 	info, err := root.Lstat(loc.Rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.Content{}, domain.ErrNotFound
@@ -61,7 +62,7 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (domain.Co
 		}
 		return domain.Content{}, err
 	}
-	defer func() { _ = f.Close() }()
+	defer closeChecked(f, loc.Rel, &err)
 	st, err := f.Stat()
 	if err != nil {
 		return domain.Content{}, err
@@ -77,4 +78,10 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (domain.Co
 		return domain.Content{Data: data[:limit], Truncated: true}, nil
 	}
 	return domain.Content{Data: data}, nil
+}
+
+func closeChecked(c io.Closer, what string, err *error) {
+	if cerr := c.Close(); cerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("closing %s: %w", what, cerr))
+	}
 }
