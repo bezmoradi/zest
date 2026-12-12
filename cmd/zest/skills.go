@@ -43,7 +43,7 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 		out.Entries = append(out.Entries, agentdomain.SkillEntry{
 			Name:        s.Name,
 			Scope:       s.Scope.String(),
-			Folder:      s.Folder,
+			Folder:      s.Found,
 			Description: s.Description,
 			CommandOnly: s.CommandOnly,
 			Command:     s.Typable() && !tui.BuiltIn(s.Name),

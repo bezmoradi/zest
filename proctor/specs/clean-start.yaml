@@ -221,7 +221,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           contains: { $.stdout_text: "skills are off for this run: Zest started with --clean" }
-          excludes: { $.stdout_text: ["no skills found", "write-docs"] }
+          excludes: { $.stdout_text: ["No skills found", "Yours (", "write-docs"] }
       - id: prompt
         do: zest.stdin
         on: zest

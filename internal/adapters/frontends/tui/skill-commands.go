@@ -84,8 +84,8 @@ func (m *model) slashItems() []slashCommand {
 	return items
 }
 
-func (m *model) skillProblems() [][]span {
-	var rows [][]span
+func (m *model) skillProblems() []string {
+	var problems []string
 	for _, e := range m.session.Skills.Entries {
 		if e.Command {
 			continue
@@ -94,13 +94,13 @@ func (m *model) skillProblems() [][]span {
 		var why string
 		switch {
 		case BuiltIn(e.Name) && e.CommandOnly:
-			why = "/" + name + " is Zest's own command, so the skill " + name + " can't be started with it, and as a command only, nothing can start it"
+			why = "/" + name + " is Zest's own command, so this skill can't be started with it, and as a command only, nothing can start it"
 		case BuiltIn(e.Name):
-			why = "/" + name + " is Zest's own command, so the skill " + name + " can't be started with it; Claude can still load the skill"
+			why = "/" + name + " is Zest's own command, so this skill can't be started with it; Claude can still load it"
 		default:
-			why = "the skill " + name + " can't be started as a command: its name isn't lowercase letters, digits and single hyphens"
+			why = "this skill can't be started as a command: its name isn't lowercase letters, digits and single hyphens"
 		}
-		rows = append(rows, []span{{why, m.th.muted}})
+		problems = append(problems, name+": "+why)
 	}
-	return rows
+	return problems
 }
