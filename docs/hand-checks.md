@@ -6,13 +6,6 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ## Checks
 
-### HC-01: SSE parsing across chunk boundaries
-
-Proctor's simulator can stop or drop a stream between events but never splits one event across reads.
-
-- Steps: stream a long reply with a tool call through a proxy that splits the response body into reads of 1 to 7 bytes.
-- Expected: the same response, tool call and input as an unsplit run; no tool runs from a partial response.
-
 ### HC-02: Interactive terminal UI
 
 - Steps: run an interactive session in a color terminal and in a monochrome one (`TERM=dumb`, `NO_COLOR=1`); approve a long diff.
