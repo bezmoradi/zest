@@ -1234,7 +1234,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "accepted ${run.id}\n" } }
 
   - id: acp-16-slash-commands
-    name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry with nothing to retry ends idle with an error stop reason, and an unadvertised /name passes through to Claude as an ordinary prompt
+    name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry right after it ends idle with an error stop reason that says the conversation was just compacted, and an unadvertised /name passes through to Claude as an ordinary prompt
     steps:
       - id: state
         do: zest.run
@@ -1316,7 +1316,7 @@ scenarios:
             $.stdout_json.got.idle3.params.update.stopReason: error
             $.stdout_json.got.idle4.params.update.stopReason: end_turn
           contains:
-            $.stdout_json.got.idle3.params.update.error.message: nothing to retry
+            $.stdout_json.got.idle3.params.update.error.message: "nothing to retry: the conversation was just compacted"
           present: [$.stdout_json.got.retry.result.messageId, $.stdout_json.got.passed.result.messageId]
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
