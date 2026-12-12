@@ -419,8 +419,8 @@ scenarios:
             $.stdout_json.types: { where: { $: action_result }, is: 6 }
             $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 1 }
           contains:
-            "$.stdout_json.records[?@.status=='completed'].output": { each: ["ls09 line 20000\n", "The full output is saved in /", ".txt"] }
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='completed'].output": { each: ["ls09 line 20000\n", "The full output is saved in /", ".txt"] }
       - id: six-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { present: ["$.entries[5]"] }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }

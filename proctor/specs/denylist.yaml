@@ -318,8 +318,8 @@ scenarios:
             "$.stdout_json.records[?@.allowed==false].source": deny-rule
             "$.stdout_json.records[?@.allowed==false].detail": "[\"touch\", \"dn05-${run.id}-denied\"]"
             "$.stdout_json.records[?@.allowed==true].source": yes-flag
-            "$.stdout_json.records[?@.status=='not_run'].not_run_reason": denied
-            "$.stdout_json.records[?@.status=='completed'].exit_code": 0
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='not_run'].not_run_reason": denied
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='completed'].exit_code": 0
       - id: denied-not-run
         do: files.read
         with: { root: project, path: "dn05-${run.id}-denied" }
