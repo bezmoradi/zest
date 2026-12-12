@@ -56,13 +56,16 @@ func New(cfg Config) *Runner {
 	return &Runner{cfg: cfg, live: map[int]struct{}{}}
 }
 
-func (r *Runner) KillActive() {
+func (r *Runner) KillActive() error {
 	procMu.Lock()
 	defer procMu.Unlock()
+	var errs []error
 	for pgid := range r.live {
-		_ = signalGroup(pgid, syscall.SIGKILL)
+		if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
+			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
+		}
 	}
-	killAdopted(shells, false)
+	return errors.Join(append(errs, killAdopted(shells, false))...)
 }
 
 func (r *Runner) start(cmd *exec.Cmd) error {
@@ -76,12 +79,12 @@ func (r *Runner) start(cmd *exec.Cmd) error {
 	return nil
 }
 
-func (r *Runner) finished(pid int) {
+func (r *Runner) finished(pid int) error {
 	procMu.Lock()
 	defer procMu.Unlock()
 	delete(r.live, pid)
 	delete(shells, pid)
-	killAdopted(shells, true)
+	return killAdopted(shells, true)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
@@ -178,7 +181,9 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
 	err := cmd.Wait()
-	r.finished(cmd.Process.Pid)
+	if ferr := r.finished(cmd.Process.Pid); ferr != nil {
+		return "", errors.Join(fmt.Errorf("get version of shell %s: %w", path, ferr), err)
+	}
 	if err != nil {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
@@ -223,7 +228,6 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil {
 		return domain.RunResult{}, fmt.Errorf("create launch gate pipe: %w", err)
 	}
-	defer func() { _ = gateWrite.Close() }()
 
 	var copies *fullCopy
 	if opts.SaveOutput != nil {
@@ -251,20 +255,22 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	}
 
 	err = r.start(cmd)
-	_ = gateRead.Close()
+	readErr := gateRead.Close()
+	if readErr != nil {
+		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)
+	}
 	if err != nil {
-		return domain.RunResult{}, fmt.Errorf("start shell %s: %w", info.Path, err)
+		return domain.RunResult{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite))
 	}
 	started := time.Now()
 	pgid := cmd.Process.Pid
 
-	gateErr := release(pgid, launched, gateWrite)
+	gateErr := release(pgid, launched, gateWrite, readErr)
 	waitErr := cmd.Wait()
 	duration := time.Since(started)
-	r.stopGroup(pgid, &termAt)
-	r.finished(pgid)
-	if gateErr != nil {
-		return domain.RunResult{}, gateErr
+	stopErr := r.stopGroup(pgid, &termAt)
+	if err := errors.Join(gateErr, stopErr, r.finished(pgid)); err != nil {
+		return domain.RunResult{}, err
 	}
 
 	state := cmd.ProcessState
@@ -296,20 +302,31 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	return result, nil
 }
 
-func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser) error {
-	start, err := processStartTime(pgid)
-	if err != nil {
-		err = fmt.Errorf("read start time of process %d: %w", pgid, err)
-	} else if hookErr := launched(domain.Launch{PGID: pgid, StartTime: start}); hookErr != nil {
-		err = fmt.Errorf("launch hook: %w", hookErr)
+func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, held error) error {
+	err := held
+	if err == nil {
+		start, serr := processStartTime(pgid)
+		if serr != nil {
+			err = fmt.Errorf("read start time of process %d: %w", pgid, serr)
+		} else if hookErr := launched(domain.Launch{PGID: pgid, StartTime: start}); hookErr != nil {
+			err = fmt.Errorf("launch hook: %w", hookErr)
+		}
 	}
 	line := "go\n"
 	if err != nil {
 		line = "no\n"
 	}
-	_, _ = io.WriteString(gate, line)
-	_ = gate.Close()
-	return err
+	if _, werr := io.WriteString(gate, line); werr != nil {
+		err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
+	}
+	return errors.Join(err, closeGate(gate))
+}
+
+func closeGate(gate io.Closer) error {
+	if err := gate.Close(); err != nil {
+		return fmt.Errorf("close the launch gate: %w", err)
+	}
+	return nil
 }
 
 func programArgs(shell string, opts domain.RunOptions) ([]string, string, error) {
@@ -342,25 +359,34 @@ func checkDir(dir string) error {
 	return nil
 }
 
-func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) {
-	if !groupAlive(pgid) {
-		return
+func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
+	alive, err := groupAlive(pgid)
+	if err != nil || !alive {
+		return err
 	}
 	if termAt.CompareAndSwap(0, time.Now().UnixNano()) {
-		_ = signalGroup(pgid, syscall.SIGTERM)
+		if err := signalGroup(pgid, syscall.SIGTERM); err != nil {
+			return fmt.Errorf("stopping what the command left in process group %d: %w", pgid, err)
+		}
 	}
 	deadline := time.Unix(0, termAt.Load()).Add(defaultGrace)
 	for time.Now().Before(deadline) {
 		time.Sleep(pollInterval)
-		if !groupAlive(pgid) {
-			return
+		if alive, err := groupAlive(pgid); err != nil || !alive {
+			return err
 		}
 	}
-	_ = signalGroup(pgid, syscall.SIGKILL)
+	if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
+		return fmt.Errorf("killing what the command left in process group %d: %w", pgid, err)
+	}
 	deadline = time.Now().Add(killWait)
-	for time.Now().Before(deadline) && groupAlive(pgid) {
+	for time.Now().Before(deadline) {
+		if alive, err := groupAlive(pgid); err != nil || !alive {
+			return err
+		}
 		time.Sleep(pollInterval)
 	}
+	return nil
 }
 
 func signalGroup(pgid int, sig syscall.Signal) error {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/signal"
@@ -20,9 +21,10 @@ const (
 
 type killSwitch struct {
 	mu      sync.Mutex
-	kills   []func()
+	kills   []func() error
 	force   func()
 	pending []chan struct{}
+	failed  []error
 }
 
 func (k *killSwitch) onForce(force func()) {
@@ -42,7 +44,7 @@ func (k *killSwitch) forceQuit() bool {
 	return true
 }
 
-func (k *killSwitch) add(kill func()) {
+func (k *killSwitch) add(kill func() error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.kills = append(k.kills, kill)
@@ -57,7 +59,11 @@ func (k *killSwitch) fire() {
 	go func() {
 		defer close(done)
 		for _, kill := range kills {
-			kill()
+			if err := kill(); err != nil {
+				k.mu.Lock()
+				k.failed = append(k.failed, err)
+				k.mu.Unlock()
+			}
 		}
 	}()
 }
@@ -73,13 +79,19 @@ func (k *killSwitch) wait(w io.Writer) error {
 			<-done
 		}
 	}()
+	var err error
 	select {
 	case <-all:
-		return nil
 	case <-time.After(stoppingNoticeAfter):
+		err = printNotice(w, stoppingNotice)
+		<-all
 	}
-	err := printNotice(w, stoppingNotice)
-	<-all
+	k.mu.Lock()
+	failed := slices.Clone(k.failed)
+	k.mu.Unlock()
+	for _, f := range failed {
+		err = errors.Join(err, f, printNotice(w, "couldn't stop everything: "+newSanitizer().Sanitize(f.Error())))
+	}
 	return err
 }
 

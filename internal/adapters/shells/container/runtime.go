@@ -50,7 +50,11 @@ func detect(ctx context.Context, root string, env []string) (Runtime, error) {
 	var problems []string
 	for _, name := range names {
 		found, err := exec.LookPath(name)
+		if errors.Is(err, exec.ErrNotFound) {
+			continue
+		}
 		if err != nil {
+			problems = append(problems, err.Error())
 			continue
 		}
 		path, err := resolveProgram(found, root)
@@ -158,8 +162,21 @@ func (rt Runtime) output(ctx context.Context, timeout time.Duration, args ...str
 	return stdout.String(), nil
 }
 
-func (rt Runtime) control(args ...string) {
-	_, _ = rt.output(context.Background(), controlTimeout, args...)
+func (rt Runtime) control(args ...string) error {
+	_, err := rt.output(context.Background(), controlTimeout, args...)
+	return err
+}
+
+func (rt Runtime) listed(name string, all bool) (bool, error) {
+	args := []string{"ps", "--quiet", "--filter", "name=^" + name + "$"}
+	if all {
+		args = append(args, "--all")
+	}
+	out, err := rt.output(context.Background(), controlTimeout, args...)
+	if err != nil {
+		return false, fmt.Errorf("checking for container %s: %w", name, err)
+	}
+	return strings.TrimSpace(out) != "", nil
 }
 
 func clean(s string) string {
