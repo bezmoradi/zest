@@ -127,7 +127,7 @@ zest config check   check the config file, risky allowlist entries and the model
 zest config set <key> <value>   set one key, keeping every other byte of the file
 ```
 
-All four take `--config <path>` like every other command. `zest setup` asks for the API key, `model.id`, `agent.max_run_cost_usd` and `provider.anthropic.effort` one question at a time and writes them the same way ([Commands](commands.md#zest-setup)), and `/model save` in the session writes the session's model as `model.id`.
+All four take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort`, `agent.max_run_cost_usd` and `ui.theme`, and `/model save` writes the session's model as `model.id`.
 
 - `zest config show` prints one `key = value` line per key (for `tools`, the command tools' names; for `hooks`, each hook's event, command and timeout), with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder. It works even when the config file is missing or invalid.

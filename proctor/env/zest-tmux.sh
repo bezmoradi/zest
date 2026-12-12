@@ -26,14 +26,31 @@ session() {
 	esac
 	pane=$1
 }
+fresh() {
+	tries=0
+	until t list-sessions >/dev/null 2>&1; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 100 ] || fail "the tmux server $name didn't answer within 10 s; start it with the server step first"
+		sleep 0.1
+	done
+	if t has-session -t "=$pane" 2>/dev/null; then
+		t kill-session -t "=$pane"
+	fi
+}
 op=${1:-}
 [ $# -gt 0 ] && shift
-if [ "$op" != server ]; then
+if [ "$op" != server ] && [ "$op" != hold ]; then
 	[ $# -ge 1 ] || fail "usage: $op SESSION ..."
 	session "$1"
 	shift
 fi
 case $op in
+hold)
+	status=0
+	zest "$@" || status=$?
+	sleep 2
+	exit "$status"
+	;;
 server)
 	[ $# -eq 0 ] || fail "usage: server"
 	t kill-server >/dev/null 2>&1 || true
@@ -45,16 +62,27 @@ start)
 	cols=$1
 	rows=$2
 	shift 2
-	tries=0
-	until t list-sessions >/dev/null 2>&1; do
-		tries=$((tries + 1))
-		[ "$tries" -lt 100 ] || fail "the tmux server $name didn't answer within 10 s; start it with the server step first"
-		sleep 0.1
-	done
-	if t has-session -t "=$pane" 2>/dev/null; then
-		t kill-session -t "=$pane"
-	fi
+	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- zest "$@"
+	;;
+start-home | start-nokey)
+	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | *[!A-Za-z0-9_-]*) fail "a folder name is letters, digits, - and _, not '$3'" ;;
+	esac
+	home="${ZEST_HOME:?ZEST_HOME is not set}/keys/$3"
+	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+	shift 3
+	mkdir -p "$home"
+	fresh
+	if [ "$op" = start-nokey ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
+	else
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	fi
 	;;
 type)
 	[ $# -eq 1 ] || fail "usage: type SESSION TEXT"
@@ -92,6 +120,6 @@ STATE
 	t capture-pane -p -t "$pane" | expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
 	;;
 esac

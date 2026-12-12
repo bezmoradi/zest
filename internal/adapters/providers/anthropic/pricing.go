@@ -99,6 +99,7 @@ type ModelChoice struct {
 	Name     string
 	Strength string
 	Price    string
+	Rates    string
 }
 
 func ModelChoices() []ModelChoice {
@@ -110,6 +111,7 @@ func ModelChoices() []ModelChoice {
 	for i, c := range choices {
 		m := priceTable[c.ID]
 		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(m.standard.input), dollars(m.standard.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", dollars(m.standard.input), dollars(m.standard.output))
 		if m.longOver > 0 {
 			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", dollars(m.longPrompt.input), dollars(m.longPrompt.output), domain.GroupDigits(m.longOver))
 		}

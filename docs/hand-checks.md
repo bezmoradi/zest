@@ -499,8 +499,8 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-92: Terminal sign-in from an editor
 
-- Steps: with no key file and no `ANTHROPIC_API_KEY`, start a thread in an editor that offers terminal sign-in (it advertises `auth.terminal`), choose *Set up Zest in a terminal*, answer `zest acp setup`'s questions with a dummy key, then retry the thread.
-- Expected: the editor runs `zest acp setup` in a terminal, the key file is written with mode 0600, and after the editor reconnects the thread starts; before that, the editor shows the sign-in error that names `zest setup`.
+- Steps: with no key file and no `ANTHROPIC_API_KEY`, start a thread in an editor that offers terminal sign-in (it advertises `auth.terminal`), choose *Set up Zest in a terminal*, paste a dummy key into the welcome screen `zest acp setup` opens and choose a model, then retry the thread.
+- Expected: the editor runs `zest acp setup` in a terminal, the key file is written with mode 0600, and after the editor reconnects the thread starts; before that, the editor shows the sign-in error that names `zest acp setup`.
 
 ### HC-93: `zest acp --isolate` with a container
 

@@ -24,6 +24,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.approval != nil {
 		return m.approvalKey(k)
 	}
+	if m.panel != nil {
+		return m.panelKey(k)
+	}
 	stroke := k.Keystroke()
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}

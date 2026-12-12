@@ -58,7 +58,7 @@ make build
 
 ## Store the API key
 
-Zest needs an Anthropic API key. `zest setup` asks for it and stores it, then asks for the default model, the spending limit per run and the effort level; Enter keeps each default, and plain `zest` offers to run it when no key is set up yet. To store only the key, use Zest's key file:
+Zest needs an Anthropic API key. The first time you run `zest` with no key, its welcome screen asks for the key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
 
 ```sh
 zest key set

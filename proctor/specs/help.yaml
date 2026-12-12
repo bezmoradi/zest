@@ -73,11 +73,11 @@ scenarios:
           contains: { $.stdout_text: ["  list        ", "  rm          "] }
       - id: setup
         do: zest.run
-        with: { command: help-for, args: [setup] }
+        with: { command: help-for, args: [acp, setup] }
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
-          contains: { $.stdout_text: "Usage:\n  zest setup" }
+          contains: { $.stdout_text: "Usage:\n  zest acp setup" }
       - id: version
         do: zest.run
         with: { command: help-for, args: [version] }

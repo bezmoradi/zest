@@ -87,8 +87,10 @@ specifications:
     path: specs/model-switch.yaml
   - id: config-set
     path: specs/config-set.yaml
-  - id: setup
-    path: specs/setup.yaml
+  - id: welcome
+    path: specs/welcome.yaml
+  - id: settings
+    path: specs/settings.yaml
   - id: pricing
     path: specs/pricing.yaml
   - id: screen

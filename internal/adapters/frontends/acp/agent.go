@@ -338,7 +338,7 @@ func (a *Agent) initialize(params jsontext.Value) (any, error) {
 			Type:        "terminal",
 			MethodID:    methodTerminal,
 			Name:        "Set up Zest in a terminal",
-			Description: "Runs `zest acp setup`, which asks for the API key, the model, the spending limit and the effort level, as `zest setup` does.",
+			Description: "Runs `zest acp setup`, which opens Zest's welcome screen to ask for the API key and the model.",
 			Args:        []string{setupArgument},
 		})
 	}
@@ -376,7 +376,7 @@ func (a *Agent) login(ctx context.Context, params jsontext.Value) (any, error) {
 	}
 	key := a.cfg.Host.Key(ctx)
 	if !key.Present {
-		return nil, newError(codeAuthRequired, "Authentication required: %s; run zest setup in a terminal to set one up", key.Problem)
+		return nil, newError(codeAuthRequired, "Authentication required: %s; run zest acp setup in a terminal to set one up", key.Problem)
 	}
 	a.mu.Lock()
 	a.loggedOut = false
@@ -412,7 +412,7 @@ func (a *Agent) requireAuth(ctx context.Context) error {
 		return newError(codeAuthRequired, "Authentication required: this connection signed out; sign in again with auth/login")
 	}
 	if key := a.cfg.Host.Key(ctx); !key.Present {
-		return newError(codeAuthRequired, "Authentication required: %s; run zest setup in a terminal to set one up", key.Problem)
+		return newError(codeAuthRequired, "Authentication required: %s; run zest acp setup in a terminal to set one up", key.Problem)
 	}
 	return nil
 }

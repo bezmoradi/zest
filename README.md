@@ -40,11 +40,7 @@ The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`
 
 ## Quick start
 
-Set Zest up once: `zest setup` asks for your Anthropic API key, reading it without echo, then the default model, the spending limit per run and the effort level. Enter keeps the default. Plain `zest` offers to run it when no key is set up yet. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`.
-
-```sh
-zest setup
-```
+The first time you run `zest` with no API key, it opens a welcome screen: paste your Anthropic API key (it shows only `********` and a count of its characters), pick the default model from a list, and the session opens. `/settings` in a session changes the model, effort, spending limit and theme later. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`.
 
 Zest has no undo, so commit or stash your work first. Then start Zest in your project folder:
 
@@ -53,7 +49,7 @@ cd ~/projects/my-app
 zest
 ```
 
-Type a request, such as `add a --verbose flag to the CLI`, and press Enter. For each command or edit, Zest shows exactly what will run and waits for `y` or Enter (run it) or `n` (don't). `/help` lists the session's commands; Ctrl+D on an empty line quits.
+Type a request, such as `add a --verbose flag to the CLI`, and press Return/Enter. For each command or edit, Zest shows exactly what will run and waits for `y` or Return/Enter (run it) or `n` (don't). `/help` lists the session's commands; Ctrl+D on an empty line quits.
 
 To run once, from a script or another program, without the full-screen UI:
 

@@ -47,7 +47,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	cfg, code, err = offerSetup(ctx, opts.config, cfg)
+	cfg, code, err = offerSetup(ctx, opts.config, cfg, in, out)
 	if err != nil {
 		return code, err
 	}
@@ -175,26 +175,29 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
 	ui := tui.New(tui.Config{
-		In:        in,
-		Out:       out,
-		Sanitizer: sanitizer,
-		Version:   VERSION,
-		Model:     cfg.Model,
-		Root:      root,
-		Yes:       opts.yes,
-		Clean:     opts.clean,
-		Notices:   notices,
-		Prompt:    prompt,
-		Kill:      kills.fire,
-		Allowlist: allowlist,
-		Theme:     theme,
-		Themes:    themes,
-		Reload:    reload.reload,
-		SaveModel: reload.saveModel,
-		Effort:    effortSwitch(provider),
-		Update:    func(notify func(string) error) (string, error) { return updateZest(ctx, os.Getenv, notify) },
-		Attach:    attach,
-		Notify:    notifier(cfg.Notify),
+		In:           in,
+		Out:          out,
+		Sanitizer:    sanitizer,
+		Version:      VERSION,
+		Model:        cfg.Model,
+		Root:         root,
+		Yes:          opts.yes,
+		Clean:        opts.clean,
+		Notices:      notices,
+		Prompt:       prompt,
+		Kill:         kills.fire,
+		Allowlist:    allowlist,
+		Theme:        theme,
+		Themes:       themes,
+		Reload:       reload.reload,
+		SaveModel:    reload.saveModel,
+		Models:       uiModels(cfg),
+		Settings:     uiSettings{src: configSources(cfg.Paths.File), provider: cfg.Provider},
+		EffortLevels: effortLevels,
+		Effort:       effortSwitch(provider),
+		Update:       func(notify func(string) error) (string, error) { return updateZest(ctx, os.Getenv, notify) },
+		Attach:       attach,
+		Notify:       notifier(cfg.Notify),
 	})
 	kills.onForce(ui.ForceQuit)
 	sessions.chooser = ui.Chooser()

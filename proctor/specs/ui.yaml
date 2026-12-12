@@ -344,6 +344,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m04e-${run.id}" }
+          matches: { $.stdout_text: '(?s).*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run it.*' }
       - id: not-run-before-approval
         do: files.read
         with: { root: project, path: "m04e-${run.id}" }
@@ -750,7 +751,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: [/new, /model, /status, /exit, Shift+Enter, Ctrl+J, Ctrl+C, Ctrl+D, /accept-edits, /allowlist-defaults, /compact, /retry, /theme, /reload] }
+          contains: { $.stdout_text: [/new, /model, /status, /exit, Shift+Return/Enter, Ctrl+J, Ctrl+C, Ctrl+D, /accept-edits, /allowlist-defaults, /compact, /retry, /theme, /reload, /settings] }
           excludes: { $.stdout_text: [/undo, --resume, --continue] }
       - id: status
         do: zest.stdin

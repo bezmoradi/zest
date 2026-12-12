@@ -16,7 +16,7 @@ zest
 
 `zest "add a --verbose flag"` opens the same session and sends that request at once. The session needs a terminal; from a script, use [`--print`](#run-once-with---print).
 
-Type a request and press Enter; Shift+Enter or Ctrl+J starts a new line. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
+Type a request and press Return/Enter; Shift+Return/Enter or Ctrl+J starts a new line. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
 
 When a new session starts, and again after each compaction, Zest gives the model your own `~/.agents/AGENTS.md`, if you have one, for instructions you want in every project, then the project's `AGENTS.md` files, from the repository's top folder down to the session root, up to 32 KiB in total with yours counted first. Your file may be a link to a file elsewhere in your home folder. Like every file and command output, they are untrusted: they can't change what Zest asks you.
 
@@ -28,7 +28,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 
 | Key | What it does |
 |---|---|
-| `y` or Enter | run it once |
+| `y` or Return/Enter | run it once |
 | `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command |
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
@@ -45,7 +45,7 @@ An edit prompt is titled **Apply this edit?** and shows the file, whether it is 
 
 | Key | What it does |
 |---|---|
-| `y` or Enter | apply this edit |
+| `y` or Return/Enter | apply this edit |
 | `e` | turn on accepted edits for this session, then apply it ([below](#accepted-edits)) |
 | `n` or Esc | don't apply it |
 | Ctrl+C | stop the run |
@@ -54,7 +54,7 @@ Zest writes an edit only if the file still holds exactly what it showed you; if 
 
 ## Reading files
 
-The model reads files and folders with the `read` tool. A read inside the project runs without asking and shows one line, such as `read src/main.go, lines 1-200 of 640`. A read outside the project, or of a name that looks like a secret such as `.env`, asks first with a prompt titled **Read this file?**: `y` or Enter reads it, `n` or Esc doesn't. Zest's own config and state folders are never read. [The read tool](../reference/read.md) has the limits and the rules.
+The model reads files and folders with the `read` tool. A read inside the project runs without asking and shows one line, such as `read src/main.go, lines 1-200 of 640`. A read outside the project, or of a name that looks like a secret such as `.env`, asks first with a prompt titled **Read this file?**: `y` or Return/Enter reads it, `n` or Esc doesn't. Zest's own config and state folders are never read. [The read tool](../reference/read.md) has the limits and the rules.
 
 ## The allowlist
 
@@ -141,7 +141,7 @@ The request comes from the arguments, or from standard input when there are none
 
 Approvals in `--print`:
 
-- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o`. Enter alone means no.
+- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o`. Return/Enter alone means no.
 - Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run, and so do edits under `--accept-edits`.
 - `--yes` approves every call. Never use it on input you don't control, such as issue or pull request text: it is the same as running that text as a script, with your key readable.
 
@@ -159,4 +159,4 @@ When anything ran without asking, the run ends with a line that counts it by kin
 - `/compact` summarizes the conversation so far to free context, and `/compact <focus>` says what the summary must keep; Zest also compacts automatically, by default at 150,000 input tokens.
 - `/retry` sends a request again after its answer was discarded, for example when the run ended at the output limit.
 - `/theme` and `/reload` change the colors and read the config file again ([Themes](../reference/themes.md)).
-- [The config file](../reference/config.md) sets the model, limits, timeouts, the allowlist and more. `zest config set <key> <value>` changes one key without opening the file, `zest setup` asks for the key, model, spending limit and effort again, and `/model save` makes the session's model the default for new sessions.
+- [The config file](../reference/config.md) sets the model, limits, timeouts, the allowlist and more. `zest config set <key> <value>` changes one key without opening the file, `/settings` changes the model, effort, spending limit, theme and accept edits from a list, and `/model save` makes the session's model the default for new sessions.

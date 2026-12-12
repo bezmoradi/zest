@@ -4,6 +4,10 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- **Breaking:** `zest setup` is gone. The first `zest` with no API key opens a welcome screen instead: the key you paste shows only as `********` and its number of characters, and you pick the default model from a list with its prices; then the session opens. `zest acp setup` opens the same screen for an editor's sign-in. The spending limit and effort are no longer asked; change them with `/settings`, or `zest config set`.
+- Every hint that names the Enter key says Return/Enter, the name on Mac keyboards and the name on others, such as `y or Return/Enter run it` and `Shift+Return/Enter or Ctrl+J` in `/help`.
+- `/settings` in the session opens a panel of the model, effort, spending limit per run, theme and accept edits. Choosing a value applies it to the session and saves it in the config file, except accept edits, which is for this session only.
+
 - `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.
 - `zest --print` stops with exit code 1 when it can't write one of its notices to stderr, such as the warning that `--yes` is on, instead of running on without it; the `--yes` warning comes before any session is created. With `--output jsonl`, a notice that can't be written ends the run the same way.
 - Resuming a session whose journal Zest can't make private (mode 0600), such as one another user owns, is refused with the reason, instead of resuming and leaving the file readable by others.
@@ -16,7 +20,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Zest reports what it couldn't clean up instead of carrying on silently: processes a command left that it couldn't stop, a container it couldn't remove (also on Ctrl+C, where the exit code becomes a failure), and a temporary copy of the API key, the MCP tokens or the config file it couldn't delete.
 - `zest --print` ends the run when it can't write its progress lines to stderr, so it no longer runs commands nobody can see; first-run, eval-off, `--isolate` and key notices that can't be written end the run the same way, with exit code 1.
 - The log file is set to mode 0600; if Zest can't do that, it says so and runs with logging off.
-- `zest key set`, `zest setup` and the MCP client secret prompt say when they couldn't turn the terminal's echo back on, and `zest mcp login` says when the browser command failed or the browser didn't get the page saying Zest has the answer.
+- `zest key set` and the MCP client secret prompt say when they couldn't turn the terminal's echo back on, and `zest mcp login` says when the browser command failed or the browser didn't get the page saying Zest has the answer.
 
 ## 0.2.0 (2026-12-11)
 

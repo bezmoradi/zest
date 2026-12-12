@@ -47,6 +47,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.reloadCommand(args)
 	case "/effort":
 		m.effortCommand(args)
+	case "/settings":
+		m.settingsCommand(args)
 	case "/export":
 		m.exportCommand(args)
 	case "/update":
@@ -89,6 +91,7 @@ var slashCommands = []slashCommand{
 	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
 	{"/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "list the themes, or use one for this session", "/theme"},
+	{"/settings", "change the model, effort, spending limit, theme and accept edits", "/settings"},
 	{"/update", "install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "read config.toml and the theme again", "/reload"},
 	{"/exit", "quit", "/exit"},
@@ -101,8 +104,8 @@ var listedCommands = func() []slashCommand {
 }()
 
 var keyRows = [][2]string{
-	{"Enter", "send; during a run, queue the prompt until the run ends"},
-	{"Shift+Enter or Ctrl+J", "new line"},
+	{"Return/Enter", "send; during a run, queue the prompt until the run ends"},
+	{"Shift+Return/Enter or Ctrl+J", "new line"},
 	{"Up, Down", "earlier prompts; Up also takes back a queued prompt"},
 	{"/", "list the commands: Up and Down select, Tab completes, Esc closes"},
 	{"Esc", "stop the run, or close the command list"},
@@ -110,7 +113,7 @@ var keyRows = [][2]string{
 	{"Ctrl+D", "quit when the input is empty"},
 }
 
-const helpKeyWidth = 23
+const helpKeyWidth = 30
 
 func (m *model) commitHelp() {
 	m.commit(func() string {

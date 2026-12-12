@@ -83,7 +83,7 @@ func (a *Adapter) Effort() string {
 }
 
 func (a *Adapter) SetEffort(level string) error {
-	if problem := EffortProblem(level); problem != "" {
+	if problem := EffortProblem(level); level != "" && problem != "" {
 		return errors.New("it " + problem)
 	}
 	a.effort.Store(&level)

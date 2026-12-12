@@ -119,6 +119,7 @@ type model struct {
 	run      *activeRun
 	live     *liveText
 	approval *pendingApproval
+	panel    *settingsPanel
 	opening  *openingSession
 
 	hint     string
@@ -289,6 +290,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.approval != nil || m.quitting {
 			return nil
 		}
+		if m.panel != nil {
+			if m.panel.editing && m.panel.text {
+				m.panel.field.insert(msg.Content)
+			}
+			return nil
+		}
 		if m.dropImages(msg.Content) || m.paste(msg.Content) {
 			return nil
 		}
@@ -375,7 +382,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	}
-	if m.approval == nil && !m.quitting {
+	if m.approval == nil && m.panel == nil && !m.quitting {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 		return cmd

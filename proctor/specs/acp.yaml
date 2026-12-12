@@ -138,7 +138,7 @@ scenarios:
           absent: [$.stdout_json.error]
 
   - id: acp-03-auth
-    name: without a key auth/status says unauthenticated and session/new and auth/login fail with -32000 pointing at zest setup; with a key file the connection starts signed in, auth/logout signs only it out until auth/login, with a status update each time, the key file stays, and the key never appears in a message
+    name: without a key auth/status says unauthenticated and session/new and auth/login fail with -32000 pointing at zest acp setup; with a key file the connection starts signed in, auth/logout signs only it out until auth/login, with a status update each time, the key file stays, and the key never appears in a message
     steps:
       - id: state
         do: zest.run
@@ -189,7 +189,7 @@ scenarios:
             $.stdout_json.got.login.error.code: -32000
             $.stdout_json.got.terminal.error.code: -32602
             $.stdout_json.got.unknown.error.code: -32602
-          contains: { $.stdout_json.got.new.error.message: zest setup, $.stdout_json.got.login.error.message: zest setup }
+          contains: { $.stdout_json.got.new.error.message: zest acp setup, $.stdout_json.got.login.error.message: zest acp setup }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error, $.stdout_json.got.status.result.accounts]
       - id: key

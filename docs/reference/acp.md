@@ -18,7 +18,7 @@ zest acp setup
 | `--model <id>` | The model for new sessions, and for resumed ones from their next request. The editor can switch it per session. |
 | `--effort <level>` | The effort level, as `--effort` for `zest` ([Commands](commands.md)). The editor can switch it per session. |
 
-`zest acp setup` runs [`zest setup`](commands.md#zest-setup) in a terminal: it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--yes`, `--resume` and `--continue`: approvals and sessions come from the editor.
+`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--yes`, `--resume` and `--continue`: approvals and sessions come from the editor.
 
 Stdout carries only protocol messages. Zest keeps a private copy of it for the protocol and points file descriptor 1 at stderr before anything else runs, so nothing else can write to the protocol stream, and no command or MCP server it starts gets the protocol's descriptor. Zest logs to its log file ([Where Zest keeps its files](files.md)) and writes warnings to stderr, which editors usually show in a log panel.
 
@@ -43,7 +43,7 @@ Zed must speak ACP version 2; an older Zed shows the version error. Other editor
 
 `initialize` advertises two sign-in methods:
 
-- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an Anthropic API key, from the key file or the variable, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest setup`. Zest never puts the key, or any part of it, in a message.
+- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an Anthropic API key, from the key file or the variable, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. Zest never puts the key, or any part of it, in a message.
 - `zest-setup` (type `terminal`), only for an editor that says it can run a terminal: the editor runs `zest acp setup` in a terminal, then starts a new connection.
 
 A connection starts signed in when Zest has a key. `auth/logout` signs out only that connection: `session/new`, `session/resume` and `session/prompt` then fail with `-32000` until `auth/login`, and the key stays where it is (`zest key rm` removes it). `auth/status` reports `authenticated` or `unauthenticated`, with the key's source, never the key, and `auth/status_update` reports each change.

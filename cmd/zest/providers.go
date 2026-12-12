@@ -37,6 +37,7 @@ type modelChoice struct {
 	name     string
 	strength string
 	price    string
+	rates    string
 }
 
 var providerWirings = map[string]providerWiring{
@@ -46,7 +47,7 @@ var providerWirings = map[string]providerWiring{
 func anthropicModels() []modelChoice {
 	var choices []modelChoice
 	for _, c := range anthropic.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price})
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price, rates: c.Rates})
 	}
 	return choices
 }

@@ -4,13 +4,13 @@ Every command, flag and slash command in Zest, as `zest --help`, each subcommand
 
 ```text
 zest [flags] [prompt]       open the interactive session, or run once with --print
-zest setup                  set up the API key, model, spending limit and effort
 zest config show|path|check show, locate or check the config file
 zest config set <key> <value>  set one key in the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
 zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
 zest acp                    serve an editor over the Agent Client Protocol, version 2
+zest acp setup              set up the API key and the model, as an editor's sign-in
 zest update                 replace this zest with the newest release, if there is one
 zest version                print Zest's version
 zest help [command]         print help for a command; --help or -h works on every command too
@@ -22,7 +22,7 @@ zest help [command]         print help for a command; --help or -h works on ever
 zest [flags] [prompt]
 ```
 
-Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first asks `No API key is set up yet. Run setup now? [Y/n]`: Enter or `y` runs [`zest setup`](#zest-setup) and then opens the session, and `n` exits with code 2 and the no-key error, as before. It never asks once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
+Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first opens the [welcome screen](#the-welcome-screen), then the session. It never shows it once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
 
 | Flag | What it does |
 |---|---|
@@ -72,22 +72,24 @@ zest acp [--isolate | --isolate=false] [--model <id>] [--effort <level>]
 zest acp setup
 ```
 
-The agent an editor starts: it speaks the Agent Client Protocol, version 2, on stdin and stdout, and takes its prompts, approvals and sessions from the editor. `--isolate`, `--model` and `--effort` mean what they mean for `zest`. `zest acp setup` runs [`zest setup`](#zest-setup), as the sign-in an editor runs in a terminal. It exits 0 when the editor closes its stdin or sends SIGTERM. [Editors over ACP](acp.md) has the details.
+The agent an editor starts: it speaks the Agent Client Protocol, version 2, on stdin and stdout, and takes its prompts, approvals and sessions from the editor. `--isolate`, `--model` and `--effort` mean what they mean for `zest`. `zest acp setup` opens the [welcome screen](#the-welcome-screen), as the sign-in an editor runs in a terminal. It exits 0 when the editor closes its stdin or sends SIGTERM. [Editors over ACP](acp.md) has the details.
 
-## `zest setup`
+## `zest acp setup`
 
 ```text
-zest setup
+zest acp setup
 ```
 
-Asks four questions on the terminal and writes each answer you change, as `zest config set` and `zest key set` would. Enter keeps what is set now.
+Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's sign-in, and ends with `Setup is done.` It needs a terminal and exits 2 without one, and takes no arguments.
 
-1. **API key.** When a key is available, it says where it comes from and asks `Replace it? [y/N]`. With no key, or `y`, it reads one hidden and stores it in the key file, as `zest key set` does. When `key_source` is `env`, it leaves the key to you.
-2. **Default model** (`model.id`): Claude Opus 5.5 (the most capable), Sonnet 5.5 (balanced) or Haiku 5.5 (the fastest and cheapest), each with its price per million input and output tokens.
-3. **Spending limit per run** (`agent.max_run_cost_usd`), in US dollars; `0` means no limit. An answer the config file wouldn't accept is refused with the reason, and asked again.
-4. **Effort level** (`provider.anthropic.effort`): `low`, `medium`, `high`, or `default`, which removes the key's line, a comment on that line included, so the model's own default applies.
+## The welcome screen
 
-It ends with what it set and where. It needs a terminal and exits 2 without one. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
+`zest` shows it when no API key is set up yet, and `zest acp setup` always does. It asks two things and writes each answer you change, as `zest key set` and `zest config set` would:
+
+1. **API key.** While you type or paste, it shows only `********` and how many characters the key has, such as `******** 108 characters`, never the key or one mark per character. Return/Enter stores it in the key file with mode 0600. A key with a space or a control character is refused, and the screen stays on the key. When a key is already set, Return/Enter on an empty field keeps it. When `key_source` is `env`, it leaves the key to you.
+2. **Default model** (`model.id`): Up and Down move, the digits 1 to 3 jump, and Return/Enter chooses Claude Opus 5.5 (the most capable), Sonnet 5.5 (balanced) or Haiku 5.5 (the fastest and cheapest), each with its price per million input and output tokens. Choosing the model already set writes nothing.
+
+It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
 ## `zest key`
 
@@ -146,14 +148,15 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
 | `/theme` | List the built-in theme and the theme files, and mark the current one. |
 | `/theme <name>` | Use that theme for this session ([Themes](themes.md)). |
+| `/settings` | Open a panel of the model, effort, spending limit per run, theme and accept edits. Up and Down move, Return/Enter opens a row's choices or field, Return/Enter there applies it, and Esc goes back or closes the panel. A change applies to this session, the model and effort from the next request and the theme at once, and is saved in the config file in use (`model.id`, `provider.anthropic.effort`, `agent.max_run_cost_usd`, `ui.theme`) for new sessions; accept edits is for this session only, like `/accept-edits`. A value the config file wouldn't accept is refused with the reason, and nothing is written. Refused during a run, like every slash command. |
 | `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does, without leaving the session; the new version runs from the next start. A failure leaves Zest unchanged and the session goes on. |
 | `/reload` | Read `config.toml` and the theme again. |
 | `/exit` | Quit. However you quit, `/exit`, Ctrl+D or Ctrl+C, Zest then prints `Continue: zest --resume <id>` as its last line when the session was saved, so you can pick it up later; a session with no prompt yet isn't saved and gets no line. |
 
 | Key | What it does |
 |---|---|
-| Enter | Send. During a run, a prompt or a skill command waits above the input as `queued:` and is sent when the run ends; any other slash command is refused until then. |
-| Shift+Enter or Ctrl+J | New line. |
+| Return/Enter | Send. During a run, a prompt or a skill command waits above the input as `queued:` and is sent when the run ends; any other slash command is refused until then. |
+| Shift+Return/Enter or Ctrl+J | New line. |
 | Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one (a saved session Zest can't read is left out and named in the log); Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
 | `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
@@ -161,7 +164,7 @@ Type these at the input of the interactive session. `/help` lists them.
 | Ctrl+D | Quit when the input is empty. |
 | Ctrl+V | Attach the image on the system clipboard as a chip ([Images](images.md)). |
 
-Typing `/` at the start of a one-line input lists every slash command in alphabetical order, with its `/help` text, under the input, then the skill commands, each with `skill:` and the skill's description; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it. During a run the list still opens, with the line `available when Claude finishes` above it, since a slash command is refused until the run ends.
+Typing `/` at the start of a one-line input lists every slash command in alphabetical order, with its `/help` text, under the input, then the skill commands, each with `skill:` and the skill's description; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Return/Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it. During a run the list still opens, with the line `available when Claude finishes` above it, since a slash command is refused until the run ends.
 
 A queued prompt is sent only when the run ends normally. When the run is stopped or fails, the queued prompts go back into the input, so nothing is sent without you.
 
@@ -181,13 +184,13 @@ Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its bac
 
 | Prompt | Keys |
 |---|---|
-| Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
-| Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
-| Call this MCP tool? | `y` or Enter call it, `a` always allow this tool (saves it with its fingerprint in `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
-| Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
-| Read this file? | `y` or Enter read it, `n` or Esc don't read, Ctrl+C stop the run ([The read tool](read.md)) |
-| Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
-| Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
+| Run this command? | `y` or Return/Enter run it, `a` always allow, `n` or Esc don't run, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
+| Always allow this command? | `y` or Return/Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
+| Call this MCP tool? | `y` or Return/Enter call it, `a` always allow this tool (saves it with its fingerprint in `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
+| Apply this edit? | `y` or Return/Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
+| Read this file? | `y` or Return/Enter read it, `n` or Esc don't read, Ctrl+C stop the run ([The read tool](read.md)) |
+| Allow these N calls? | `y` or Return/Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
+| Add these to the allowlist? | `y` or Return/Enter add them, `n` or Esc don't |
 | A command from before the crash may still be running | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
 
 Keys are ignored for 400 ms after a prompt appears. For a command or diff longer than the window, `y` works only once you have scrolled to its end with ↓, PgDn or End.
@@ -196,12 +199,12 @@ When one reply from the model holds several calls that would ask, each call's pr
 
 The prompt shows a command exactly as it will run. A line too long for the window continues on the next row after `↪`, and spaces at the start or end of a broken row show as `·`, so two commands that differ only in spacing never look alike. An edit of a file outside the project through a symbolic link adds a `leads to` line naming the file it really changes. When `PATH` could swap an allowlisted command for a program in the project, a `PATH` line says why Zest is asking, and `a` isn't offered ([config.md](config.md), the allowlist's known traps).
 
-With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no. It offers the same extra choices as the UI, for the same calls:
+With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Return/Enter alone means no. It offers the same extra choices as the UI, for the same calls:
 
-- `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Enter goes back to the first question.
+- `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Return/Enter goes back to the first question.
 - `[a]lways allow this tool`, as `Allow? [y]es once / [a]lways allow this tool / [n]o`, for an [MCP](mcp.md) call. `a` saves the tool with its fingerprint in `permissions.allow_mcp_tools` and calls it.
 - `accept [e]dits in the project`, as `Allow? [y]es once / accept [e]dits in the project / [n]o`, for an edit inside the project. `e` applies the edit and turns accepted edits on for the session, as `/accept-edits on` does.
-- `b`, when other calls in the reply also ask, which a line above the question names (`answer b to see all N and allow or deny them together`). `b` lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N / [o]ne at a time`, where Enter alone means no to all, and `o` goes back to the first call's own question.
+- `b`, when other calls in the reply also ask, which a line above the question names (`answer b to see all N and allow or deny them together`). `b` lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N / [o]ne at a time`, where Return/Enter alone means no to all, and `o` goes back to the first call's own question.
 
 `e` and `/accept-edits on` are refused when the session root is your home folder or holds it, compared by path and by file identity: Zest says to start it in a project folder and asks again, and each edit still asks. Accepted edits can't be undone, so commit or stash first; turning them on says so.
 

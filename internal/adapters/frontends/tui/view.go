@@ -26,6 +26,12 @@ func (m *model) View() tea.View {
 		v.SetContent(strings.Join(lines, "\n"))
 		return v
 	}
+	if m.panel != nil {
+		lines := append([]string{""}, m.panelLines()...)
+		lines = append(lines, m.approvalBottom()...)
+		v.SetContent(strings.Join(lines, "\n"))
+		return v
+	}
 	bottom := m.bottomLines()
 	var top []string
 	if m.live != nil {

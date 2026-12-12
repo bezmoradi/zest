@@ -57,26 +57,29 @@ type EffortSwitch interface {
 }
 
 type Config struct {
-	In        *os.File
-	Out       *os.File
-	Sanitizer contracts.Sanitizer
-	Version   string
-	Model     string
-	Root      string
-	Yes       bool
-	Clean     bool
-	Notices   []string
-	Prompt    string
-	Kill      func()
-	Allowlist permissionports.AllowlistStore
-	Theme     Theme
-	Themes    Themes
-	Reload    func() (Reloaded, error)
-	SaveModel func(id string) (string, error)
-	Effort    EffortSwitch
-	Update    func(notify func(string) error) (string, error)
-	Attach    Attacher
-	Notify    Notifier
+	In           *os.File
+	Out          *os.File
+	Sanitizer    contracts.Sanitizer
+	Version      string
+	Model        string
+	Root         string
+	Yes          bool
+	Clean        bool
+	Notices      []string
+	Prompt       string
+	Kill         func()
+	Allowlist    permissionports.AllowlistStore
+	Theme        Theme
+	Themes       Themes
+	Reload       func() (Reloaded, error)
+	SaveModel    func(id string) (string, error)
+	Models       []ModelChoice
+	Settings     Settings
+	EffortLevels []string
+	Effort       EffortSwitch
+	Update       func(notify func(string) error) (string, error)
+	Attach       Attacher
+	Notify       Notifier
 }
 
 type UI struct {
