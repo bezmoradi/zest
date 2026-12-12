@@ -78,7 +78,9 @@ func (s *Sink) Emit(ev domain.Event) error {
 	case domain.EventOutputLimitContinue:
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventNotice:
-		_, _ = io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n")
+		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n"); err != nil {
+			return fmt.Errorf("writing a notice to stderr: %w", err)
+		}
 	}
 	return nil
 }
