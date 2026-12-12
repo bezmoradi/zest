@@ -305,7 +305,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 5 }
 
   - id: uis-04-sessions-and-resume
-    name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, and /help lists both commands
+    name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, /resume of a missing or invalid ID names it once and points to /sessions, and /help lists both commands
     steps:
       - id: answer
         do: anthropic.respond
@@ -378,7 +378,20 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*couldn.t resume fui-missing-${run.id}.*no such session.*' }
+          contains: { $.stdout_text: "no such session fui-missing-${run.id} · /sessions lists them" }
+          excludes: { $.stdout_text: "resume fui-missing-${run.id}:" }
+      - id: resume-invalid
+        do: zest.stdin
+        on: zest
+        with: { text: "/resume bad..${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: invalid-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: '"bad..${run.id}" is not a valid session ID · /sessions lists them' }
+          excludes: { $.stdout_text: "resume bad..${run.id}:" }
       - id: resume-b
         do: zest.stdin
         on: zest
