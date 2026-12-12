@@ -62,9 +62,9 @@ scenarios:
           equal:
             $.count: 5
             $.unmatched: 0
-            "$.entries[0].body.tools[2].name": skill
-            "$.entries[0].body.tools[2].input_schema.properties.name.enum": [help, lint-rules, write-docs]
-            "$.entries[2].body.tools[2].input_schema.properties.name.enum": [help, lint-rules, write-docs]
+            "$.entries[0].body.tools[3].name": skill
+            "$.entries[0].body.tools[3].input_schema.properties.name.enum": [help, lint-rules, write-docs]
+            "$.entries[2].body.tools[3].input_schema.properties.name.enum": [help, lint-rules, write-docs]
           length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1, "$.entries[2].body.messages": 1 }
           matches:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<skills>\n.*<skill name="help" from="user".*<skill name="lint-rules" from="project".*<skill name="write-docs" from="user".*\n</skills>\n\n<skill name="write-docs" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/write-docs">\nWrite docs about the README for ${run.id} for skc-${run.id}-print\.\nKeep the README for ${run.id} short\.\n</skill>\n\nThe skill''s folder is /[^\n]*/write-docs, and the paths in the skill are relative to it\. Read one of its files with the skill tool''s file input; run its scripts with bash\.\nFiles in the folder:\nreferences/style\.md'
