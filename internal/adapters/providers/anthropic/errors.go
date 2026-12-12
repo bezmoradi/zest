@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net/http"
@@ -70,9 +71,17 @@ func statusKind(status int, errType string) domain.ErrorKind {
 }
 
 func statusFailure(res *http.Response, requestID string) attemptResult {
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
+	raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
 	var body apiErrorBody
-	_ = json.Unmarshal(raw, &body)
+	var bodyNote string
+	switch {
+	case readErr != nil:
+		bodyNote = fmt.Sprintf(" (reading the error body failed: %v)", readErr)
+	case len(raw) > 0:
+		if err := json.Unmarshal(raw, &body); err != nil {
+			bodyNote = " (the body isn't the API's error format)"
+		}
+	}
 	if requestID == "" {
 		requestID = body.RequestID
 	}
@@ -84,7 +93,7 @@ func statusFailure(res *http.Response, requestID string) attemptResult {
 		Message:   body.Error.Message,
 	}
 	if pe.Message == "" {
-		pe.Message = http.StatusText(status)
+		pe.Message = http.StatusText(status) + bodyNote
 	}
 	if status >= 300 && status < 400 {
 		pe.Message = "the API answered with a redirect, which Zest doesn't follow"

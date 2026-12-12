@@ -78,7 +78,7 @@ type wireRelease struct {
 	Prerelease bool   `json:"prerelease"`
 }
 
-func (s *Source) Latest(ctx context.Context) (domain.Release, error) {
+func (s *Source) Latest(ctx context.Context) (_ domain.Release, err error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, nil)
@@ -92,9 +92,15 @@ func (s *Source) Latest(ctx context.Context) (domain.Release, error) {
 	if err != nil {
 		return domain.Release{}, err
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if cerr := res.Body.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the response: %w", cerr))
+		}
+	}()
 	if res.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxBodySize))
+		if _, derr := io.Copy(io.Discard, io.LimitReader(res.Body, maxBodySize)); derr != nil {
+			return domain.Release{}, errors.Join(fmt.Errorf("%w: %d", ErrStatus, res.StatusCode), fmt.Errorf("reading the rest of the response: %w", derr))
+		}
 		return domain.Release{}, fmt.Errorf("%w: %d", ErrStatus, res.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBodySize+1))
