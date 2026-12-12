@@ -1332,7 +1332,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  accept edits: off\n" }
+          contains: { $.stdout_text: "\n✓ accept edits: off\n" }
           excludes: { $.stdout_text: "accepting edits (" }
       - id: help
         do: zest.run
@@ -1402,7 +1402,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  effort high from the next request, and saved for new sessions\n" }
+          contains: { $.stdout_text: "\n✓ effort high from the next request, and saved for new sessions\n" }
       - id: effort-again
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/effort high"] }
@@ -1438,3 +1438,257 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/ins20-${run.id}/config.toml" }
         expect: { contains: { $.text: ["effort = \"high\"", "theme = \"default\""] } }
+  - id: ins-21-message-marks
+    name: a one-line message says how it went with its mark, ✓ when an action finished and changed something, ✗ when it failed or was typed wrong, ! when it needs attention, and no mark when nothing happened
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Marked answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "50", "ins21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: nothing
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing-unmarked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  nothing to export yet: this session has no prompt\n" }
+      - id: usage
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: usage-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: usage-marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ usage: /clear, with no arguments\n" }
+      - id: unknown
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/nosuch"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ unknown command /nosuch; /help lists commands\n" }
+      - id: edits-on
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edits-on-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edits-on-marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n! accept edits: on. Edits inside the project now apply without asking" }
+      - id: edits-off
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edits-off-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edits-off-marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ accept edits: off\n" }
+      - id: effort
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/effort low"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ effort low from the next request, and saved for new sessions\n" }
+      - id: effort-again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/effort low"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-unmarked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  effort low is already in use, and is saved for new sessions\n" }
+      - id: effort-saved
+        do: files.read
+        with: { root: state, path: "keys/ins21-${run.id}/config.toml" }
+        expect: { contains: { $.text: "effort = \"low\"" } }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Mark this ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Marked answer for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export ins21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to ins21-${run.id}.md\n" }
+      - id: exported-file
+        do: files.read
+        with: { root: project, path: "ins21-${run.id}.md" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "Marked answer for ${run.id}." } }
+      - id: export-again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export ins21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ ins21-${run.id}.md already exists; /export <file> names another file\n" }
+  - id: ins-22-message-colors
+    name: the ✓ of a finished action is drawn in the theme's success color and a usage line's ✗ in its error color
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ins22-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"exact\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ins22-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "ins22-${run.id}/themes/exact.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"exact\"" } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home-truecolor, args: [], env: { ZEST_HOME: "${state}/ins22-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Ask Zest to do something" }
+      - id: usage
+        do: zest.stdin
+        on: zest
+        with: { text: "/clear now\r" }
+        expect: { equal: { $.closed: false } }
+      - id: usage-red
+        do: zest.output
+        on: zest
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;178;34;35[0-9;]*m✗ .*usage: /clear, with no arguments.*' }
+      - id: done
+        do: zest.stdin
+        on: zest
+        with: { text: "/accept-edits off\r" }
+        expect: { equal: { $.closed: false } }
+      - id: done-green
+        do: zest.output
+        on: zest
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;46;139;87[0-9;]*m✓ .*accept edits: off.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exited: true } }

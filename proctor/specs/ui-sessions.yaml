@@ -1303,7 +1303,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  usage: /resume [<id>], with at most one session ID; /sessions lists them\n" }
+          contains: { $.stdout_text: "✗ usage: /resume [<id>], with at most one session ID; /sessions lists them\n" }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "rp-${run.id}", /resume] }

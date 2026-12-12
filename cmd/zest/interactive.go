@@ -195,7 +195,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Settings:     uiSettings{src: configSources(cfg.Paths.File), provider: cfg.Provider},
 		EffortLevels: effortLevels,
 		Effort:       effortSwitch(provider),
-		Update:       func(notify func(string) error) (string, error) { return updateZest(ctx, os.Getenv, notify) },
+		Update:       func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
 		Attach:       attach,
 		Notify:       notifier(cfg.Notify),
 

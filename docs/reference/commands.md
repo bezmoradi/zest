@@ -178,6 +178,10 @@ Dropping an image file into the terminal, or pasting its path, attaches the imag
 
 The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one.
 
+### Messages
+
+A one-line message from Zest starts with a mark that says how it went, so it reads the same without colors: `✓` in the success color when something you asked for finished and changed something, such as `✓ conversation compacted; the full history stays saved` or `✓ exported the conversation to notes.md`; `✗` in the error color when it failed or was typed wrong, such as a usage line or an unknown command; `!` in the warning color when it worked only in part or needs your attention, such as a setting applied but not saved; and no mark, in grey, when nothing happened and nothing is wrong, such as `nothing to export yet: this session has no prompt` or a choice that is already in use.
+
 ### Claude's answers
 
 The session draws the Markdown in Claude's answers, as the text streams in and once it is complete: headings in bold, `**strong**` in bold, `*emphasis*` in italics, inline code in the code color without its backticks, code blocks indented under the answer, bullet lists with `•` and numbered lists numbered from their first item, each nested under its parent, block quotes behind `│`, horizontal rules as a line, and links as their text followed by the address in parentheses. Long lines wrap inside their list or quote. A fenced code block whose fence names a language, such as ```` ```go ````, has its keywords, names, strings, numbers and comments in colors of the [theme](themes.md); a block with no language or one Zest doesn't know, a block over 16 KiB, and one that takes more than 50 ms to color stay in the code color. Tables, HTML, images, strikethrough and footnotes stay as Claude wrote them. While the answer streams, a `**`, `*` or backtick span that hasn't closed yet is drawn styled at once, so its marks don't flash before the closing mark arrives.

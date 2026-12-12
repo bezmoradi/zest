@@ -62,7 +62,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  exported the conversation to zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
         save: { id: { from: $.stdout_text, capture: 'exported the conversation to zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
       - id: file
         do: files.read
@@ -223,7 +223,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  exported the conversation to e3-${run.id}.md\n" }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e3-${run.id}.md\n" }
       - id: bare-file
         do: files.read
         with: { root: project, path: "e3-${run.id}.md" }
@@ -270,7 +270,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  exported the conversation to e3-${run.id}.txt\n" }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e3-${run.id}.txt\n" }
       - id: txt-file
         do: files.read
         with: { root: project, path: "e3-${run.id}.txt" }
@@ -295,7 +295,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  exported the conversation to .e3-${run.id}\n" }
+          contains: { $.stdout_text: "\n✓ exported the conversation to .e3-${run.id}\n" }
       - id: dot-file
         do: files.read
         with: { root: project, path: ".e3-${run.id}" }
@@ -364,7 +364,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  exported the conversation to e4-${run.id}/inner/notes.md; created e4-${run.id}/inner\n" }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e4-${run.id}/inner/notes.md; created e4-${run.id}/inner\n" }
       - id: nested-file
         do: files.read
         with: { root: project, path: "e4-${run.id}/inner/notes.md" }
@@ -395,7 +395,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  exported the conversation to e4-${run.id}/top.md\n" }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e4-${run.id}/top.md\n" }
       - id: existing-file
         do: files.read
         with: { root: project, path: "e4-${run.id}/top.md" }
@@ -415,7 +415,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  exported the conversation to e4-${run.id}/second/notes.md; created e4-${run.id}/second\n" }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e4-${run.id}/second/notes.md; created e4-${run.id}/second\n" }
       - id: second-folder
         do: files.read
         with: { root: project, path: "e4-${run.id}/second" }

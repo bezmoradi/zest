@@ -26,11 +26,11 @@ func (m *model) commitSkillRead(o agentdomain.Outcome, read permission.SkillRead
 
 func (m *model) skillsCommand(args []string) {
 	if len(args) > 0 {
-		m.commitInfo([]span{{"usage: /skills, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /skills, with no arguments")
 		return
 	}
 	if m.cfg.Clean {
-		m.commitInfo([]span{{"skills are off for this run: Zest started with --clean", m.th.plain}})
+		m.commitInfo([]span{{"skills are off for this run: Zest started with --clean", m.th.muted}})
 		return
 	}
 	skills := m.session.Skills

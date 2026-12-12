@@ -268,6 +268,31 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 	}
 }
 
+func (m *model) commitDone(lines ...[]span) {
+	m.commit(func() string {
+		out := make([]string, 0, len(lines))
+		for i, parts := range lines {
+			lead := span{"  ", m.th.plain}
+			if i == 0 {
+				lead = span{glyphDone + " ", m.th.success.Bold(true)}
+			}
+			out = append(out, gutter(lead, "  ", wrapLines(spans(parts...), m.width-2), m.th.plain)...)
+		}
+		return strings.Join(out, "\n")
+	})
+}
+
+func (m *model) commitRefused(parts ...span) {
+	m.commit(func() string {
+		row := spans(append([]span{{glyphError + " ", m.th.danger.Bold(true)}}, parts...)...)
+		return ansi.Truncate(row, max(m.width, 1), ellipsis)
+	})
+}
+
+func (m *model) commitUsage(text string) {
+	m.commitRefused(span{text, m.th.danger})
+}
+
 func (m *model) commitInfo(lines ...[]span) {
 	m.commit(func() string {
 		out := make([]string, 0, len(lines))

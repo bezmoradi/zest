@@ -4,23 +4,28 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+type UpdateOutcome struct {
+	Text      string
+	Installed bool
+}
+
 type updateDoneMsg struct {
-	text    string
+	done    UpdateOutcome
 	notices []string
 	err     error
 }
 
 func (m *model) updateCommand(args []string) tea.Cmd {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /update, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /update, with no arguments")
 		return nil
 	}
 	if m.cfg.Update == nil {
-		m.commitInfo([]span{{"/update isn't available in this session", m.th.danger}})
+		m.commitUsage("/update isn't available in this session")
 		return nil
 	}
 	if m.updating {
-		m.commitInfo([]span{{"an update is already running", m.th.danger}})
+		m.commitInfo([]span{{"an update is already running", m.th.muted}})
 		return nil
 	}
 	m.updating = true
@@ -28,11 +33,11 @@ func (m *model) updateCommand(args []string) tea.Cmd {
 	update := m.cfg.Update
 	return func() tea.Msg {
 		var notices []string
-		text, err := update(func(notice string) error {
+		done, err := update(func(notice string) error {
 			notices = append(notices, notice)
 			return nil
 		})
-		return updateDoneMsg{text: text, notices: notices, err: err}
+		return updateDoneMsg{done: done, notices: notices, err: err}
 	}
 }
 
@@ -45,5 +50,10 @@ func (m *model) onUpdateDone(msg updateDoneMsg) {
 		m.commitFailure(msg.err, "Zest wasn't changed")
 		return
 	}
-	m.commitInfo([]span{{m.sanitize(msg.text), m.th.plain}})
+	line := []span{{m.sanitize(msg.done.Text), m.th.plain}}
+	if msg.done.Installed {
+		m.commitDone(line)
+		return
+	}
+	m.commitInfo(line)
 }

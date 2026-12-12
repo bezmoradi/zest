@@ -20,7 +20,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	m.commitUser(line)
 	switch name {
 	case "/clear":
-		m.commitInfo([]span{{"usage: /clear, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /clear, with no arguments")
 	case "/help":
 		m.commitHelp()
 	case "/exit":
@@ -61,7 +61,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.updateCommand(args)
 	default:
 		word := m.sanitize(name)
-		m.commitInfo([]span{{"unknown command ", m.th.danger}, {word, m.th.strong}, {"; /help lists commands", m.th.muted}})
+		m.commitRefused(span{"unknown command ", m.th.danger}, span{word, m.th.strong}, span{"; /help lists commands", m.th.muted})
 	}
 	return nil
 }
@@ -239,13 +239,13 @@ func (m *model) modelCommand(args []string) {
 			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
 		}
 	default:
-		m.commitInfo([]span{{"usage: /model [<id>], with at most one model ID", m.th.danger}})
+		m.commitUsage("usage: /model [<id>], with at most one model ID")
 	}
 }
 
 func (m *model) effortCommand(args []string) {
 	if m.cfg.Effort == nil {
-		m.commitInfo([]span{{"/effort isn't available with this provider", m.th.danger}})
+		m.commitUsage("/effort isn't available with this provider")
 		return
 	}
 	switch len(args) {
@@ -259,6 +259,6 @@ func (m *model) effortCommand(args []string) {
 			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
 		}
 	default:
-		m.commitInfo([]span{{"usage: /effort [<level>], with at most one effort level", m.th.danger}})
+		m.commitUsage("usage: /effort [<level>], with at most one effort level")
 	}
 }

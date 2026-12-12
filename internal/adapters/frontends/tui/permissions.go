@@ -27,10 +27,6 @@ func (m *model) commitWrapped(lead span, text string, style lipgloss.Style) {
 	})
 }
 
-func (m *model) commitPlain(text string) {
-	m.commitWrapped(span{"  ", m.th.plain}, text, m.th.plain)
-}
-
 func (m *model) commitWarning(text string) {
 	m.commitWrapped(span{glyphNotice + " ", m.th.warning.Bold(true)}, text, m.th.warning)
 }
@@ -51,12 +47,14 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 		m.commitWarning(text)
 	case permission.EffectAcceptEditsOn:
 		m.editsOn = true
-		m.commitPlain(text)
+		m.commitWarning(text)
 	case permission.EffectAcceptEditsFailed:
 		m.editsOn = m.session.EditMode != nil && m.session.EditMode.AcceptingEdits()
-		m.commitError(text)
-	default:
-		m.commitPlain(text)
+		m.commitWarning(text)
+	case permission.EffectAllowlistHad:
+		m.commitInfo([]span{{text, m.th.muted}})
+	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated:
+		m.commitDone([]span{{text, m.th.plain}})
 	}
 	return nil
 }
@@ -76,7 +74,7 @@ func (m *model) acceptEditsCommand(args []string) {
 		return
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-		m.commitInfo([]span{{"usage: /accept-edits [on|off]", m.th.danger}})
+		m.commitUsage("usage: /accept-edits [on|off]")
 		return
 	}
 	on := args[0] == "on"
@@ -92,15 +90,15 @@ func (m *model) acceptEditsCommand(args []string) {
 	case err != nil:
 		m.commitError("couldn't switch accept edits: " + m.sanitize(err.Error()))
 	case on:
-		m.commitPlain(permission.AcceptEditsOnNotice)
+		m.commitWarning(permission.AcceptEditsOnNotice)
 	default:
-		m.commitPlain("accept edits: off")
+		m.commitDone([]span{{"accept edits: off", m.th.plain}})
 	}
 }
 
 func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /allowlist-defaults, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /allowlist-defaults, with no arguments")
 		return nil
 	}
 	if m.cfg.Allowlist == nil {
@@ -118,7 +116,7 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 func (m *model) answerDefaults(add bool) {
 	m.closeApproval()
 	if !add {
-		m.commitPlain("nothing added")
+		m.commitInfo([]span{{"nothing added", m.th.muted}})
 		return
 	}
 	path := m.reveal(m.cfg.Allowlist.Path())
@@ -127,9 +125,9 @@ func (m *model) answerDefaults(add bool) {
 	case err != nil:
 		m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))
 	case added == 0:
-		m.commitPlain("nothing added: the allowlist in " + path + " already has them")
+		m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
 	default:
-		m.commitPlain(fmt.Sprintf("added %s to the allowlist in %s", plural(added, "entry", "entries"), path))
+		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", plural(added, "entry", "entries"), path), m.th.plain}})
 	}
 }
 

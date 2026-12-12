@@ -33,7 +33,7 @@ type Reloaded struct {
 
 func (m *model) themeCommand(args []string) {
 	if m.cfg.Themes == nil {
-		m.commitInfo([]span{{"themes aren't available in this session", m.th.danger}})
+		m.commitUsage("themes aren't available in this session")
 		return
 	}
 	switch len(args) {
@@ -52,7 +52,7 @@ func (m *model) themeCommand(args []string) {
 			m.commitFailure(err, "the theme stays "+m.reveal(m.theme.Name()))
 		}
 	default:
-		m.commitInfo([]span{{"usage: /theme [<name>], with at most one theme name", m.th.danger}})
+		m.commitUsage("usage: /theme [<name>], with at most one theme name")
 	}
 }
 
@@ -73,11 +73,11 @@ func (m *model) setTheme(t Theme) {
 
 func (m *model) reloadCommand(args []string) {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /reload, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /reload, with no arguments")
 		return
 	}
 	if m.cfg.Reload == nil {
-		m.commitInfo([]span{{"/reload isn't available in this session", m.th.danger}})
+		m.commitUsage("/reload isn't available in this session")
 		return
 	}
 	r, err := m.cfg.Reload()
@@ -113,7 +113,7 @@ func (m *model) reloadCommand(args []string) {
 		m.commitInfo([]span{{"config reloaded: nothing changed", m.th.muted}})
 		return
 	}
-	m.commitInfo(append([][]span{{{"config reloaded", m.th.strong}}}, rows...)...)
+	m.commitDone(append([][]span{{{"config reloaded", m.th.strong}}}, rows...)...)
 }
 
 func (m *model) reloadRow(label string, keys []string) []span {

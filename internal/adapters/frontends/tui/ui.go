@@ -77,7 +77,7 @@ type Config struct {
 	Settings     Settings
 	EffortLevels []string
 	Effort       EffortSwitch
-	Update       func(notify func(string) error) (string, error)
+	Update       func(notify func(string) error) (UpdateOutcome, error)
 	Attach       Attacher
 	Notify       Notifier
 

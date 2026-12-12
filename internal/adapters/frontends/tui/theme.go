@@ -12,6 +12,7 @@ const (
 	glyphCommand   = "$"
 	glyphResult    = "↳"
 	glyphError     = "✗"
+	glyphDone      = "✓"
 	glyphNotice    = "!"
 	glyphSelected  = "▸"
 	ruleChar       = "─"

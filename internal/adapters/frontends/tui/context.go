@@ -94,7 +94,7 @@ func (m *model) contextStatus() (string, bool) {
 
 func (m *model) contextCommand(args []string) {
 	if len(args) > 0 {
-		m.commitInfo([]span{{"usage: /context, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /context, with no arguments")
 		return
 	}
 	snap, err := m.session.Context.Context()

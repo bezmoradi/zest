@@ -79,11 +79,11 @@ type settingsPanel struct {
 
 func (m *model) settingsCommand(args []string) {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /settings, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /settings, with no arguments")
 		return
 	}
 	if m.cfg.Settings == nil {
-		m.commitInfo([]span{{"/settings isn't available in this session", m.th.danger}})
+		m.commitUsage("/settings isn't available in this session")
 		return
 	}
 	m.panel = &settingsPanel{limit: m.readLimit()}
@@ -108,7 +108,7 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 		}
 	}
 	text := fmt.Sprintf("%s %s isn't on the list; choose %s", what, m.reveal(value), orList(names))
-	m.commitWrapped(span{"  ", m.th.plain}, text, m.th.danger)
+	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, text, m.th.danger)
 	return false
 }
 
@@ -363,14 +363,14 @@ func (m *model) applyModel(id string) error {
 	m.next = ""
 	m.chosen = true
 	if err := m.cfg.SaveModel(id); err != nil {
-		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {when + ", but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		m.commitWarning("model " + m.reveal(id) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
 	}
 	if when == alreadyInUse {
 		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" is already in use, and is the default for new sessions", m.th.muted}})
 		return nil
 	}
-	m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request, and the default for new sessions", m.th.muted}})
+	m.commitDone([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request, and the default for new sessions", m.th.muted}})
 	return nil
 }
 
@@ -390,11 +390,19 @@ func (m *model) applyEffort(level string) error {
 		shown = "effort: " + modelDefault
 	}
 	if err := m.cfg.Settings.SaveEffort(level); err != nil {
-		m.commitInfo([]span{{m.reveal(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		m.commitWarning(m.reveal(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
 	}
-	m.commitInfo([]span{{m.reveal(shown), m.th.plain}, {savedLine(when), m.th.muted}})
+	m.commitChoice(when, span{m.reveal(shown), m.th.plain}, span{savedLine(when), m.th.muted})
 	return nil
+}
+
+func (m *model) commitChoice(when string, parts ...span) {
+	if when == alreadyInUse {
+		m.commitInfo(parts)
+		return
+	}
+	m.commitDone(parts)
 }
 
 func savedLine(when string) string {
@@ -416,13 +424,13 @@ func (m *model) applyLimit(text string) {
 	if m.session.Limits != nil && m.cfg.Reload != nil {
 		r, err := m.cfg.Reload()
 		if err != nil {
-			m.commitInfo([]span{{shown + " is saved, but it couldn't be applied to this session: " + m.sanitize(err.Error()), m.th.danger}})
+			m.commitWarning(shown + " is saved, but it couldn't be applied to this session: " + m.sanitize(err.Error()))
 			return
 		}
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
 		m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
 	}
-	m.commitInfo([]span{{shown, m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
+	m.commitDone([]span{{shown, m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
 }
 
 func (m *model) applyTheme(name string) error {
@@ -439,10 +447,10 @@ func (m *model) applyTheme(name string) error {
 	}
 	m.setTheme(t)
 	if err := m.cfg.Settings.SaveTheme(name); err != nil {
-		m.commitInfo([]span{{"theme " + m.reveal(name) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()), m.th.danger}})
+		m.commitWarning("theme " + m.reveal(name) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
 	}
-	m.commitInfo([]span{{"theme " + m.reveal(name), m.th.plain}, {savedLine(when), m.th.muted}})
+	m.commitChoice(when, span{"theme " + m.reveal(name), m.th.plain}, span{savedLine(when), m.th.muted})
 	return nil
 }
 

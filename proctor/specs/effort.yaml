@@ -127,7 +127,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  effort LOUD isn't on the list; choose low, medium or high\n" }
+          contains: { $.stdout_text: "✗ effort LOUD isn't on the list; choose low, medium or high\n" }
       - id: set
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /effort low] }
@@ -142,7 +142,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  effort low from the next request, and saved for new sessions\n" }
+          contains: { $.stdout_text: "✓ effort low from the next request, and saved for new sessions\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Low effort prompt ${run.id}"] }

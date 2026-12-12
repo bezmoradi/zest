@@ -37,7 +37,7 @@ func (e *folderError) Unwrap() error {
 
 func (m *model) exportCommand(args []string) {
 	if len(args) > 1 {
-		m.commitInfo([]span{{"usage: /export [<file>], with at most one file name", m.th.danger}})
+		m.commitUsage("usage: /export [<file>], with at most one file name")
 		return
 	}
 	id := m.session.Info.ID
@@ -66,9 +66,9 @@ func (m *model) exportCommand(args []string) {
 	case err != nil:
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 	case created != "":
-		m.commitInfo([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}})
 	default:
-		m.commitInfo([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
 	}
 }
 

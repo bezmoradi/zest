@@ -42,10 +42,10 @@ Proctor runs as one user and can't give a file to another.
 
 ### HC-07: The terminal after Ctrl+C at the key prompt
 
-Proctor reads what `script(1)` shows, but the pseudo-terminal is gone once `zest key set` exits, so it can't check the terminal's settings afterwards.
+k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, echoes nothing and stores no file. The pseudo-terminal is gone once `zest key set` exits, so only a person can see that the terminal echoes again afterwards.
 
 - Steps: in a real terminal, run `zest key set`, type a few characters, press Ctrl+C; then type at the shell prompt.
-- Expected: exit status 130, "nothing was stored", no key file, none of the typed characters shown, and the shell echoes what you type again.
+- Expected: the shell echoes what you type again.
 
 ### HC-08: Installing a release
 
@@ -144,7 +144,7 @@ These cover what `proctor/specs/compaction.yaml` can't: the specs answer with ha
 
 ## Theme checks
 
-Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, so it sees 256-color codes only, and the terminal never answers Zest's background-color query, so the specs only ever see the default's dark variant.
+Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, and with `COLORTERM=truecolor` where a spec asks for it, but the test terminal never answers Zest's background-color query, so the specs only ever see each theme's dark variant.
 
 ### HC-23: Themes in real terminals (CFG-06, CLI-03)
 

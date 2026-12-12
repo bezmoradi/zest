@@ -81,7 +81,7 @@ func (m *model) resumeCommand(args []string) tea.Cmd {
 		m.openPicker(settingSession)
 		return nil
 	case len(args) > 1:
-		m.commitInfo([]span{{"usage: /resume [<id>], with at most one session ID; /sessions lists them", m.th.danger}})
+		m.commitUsage("usage: /resume [<id>], with at most one session ID; /sessions lists them")
 		return nil
 	}
 	id := args[0]
@@ -129,7 +129,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	case o.purpose == openNew:
 		m.next = ""
 		m.chosen = false
-		m.commitInfo([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
+		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
 			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
 		m.commitResumed(msg.session)
@@ -154,7 +154,7 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 	switch o.purpose {
 	case openFirst:
 		if stopped {
-			m.commitError("stopped before the session opened; nothing was sent")
+			m.commitWarning("stopped before the session opened; nothing was sent")
 			return m.quit(agentdomain.ExitInterrupted)
 		}
 		m.commitError("couldn't open the session: " + text)
@@ -163,7 +163,7 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		m.commitError("couldn't start a new session: " + text)
 	default:
 		if stopped {
-			m.commitError("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
+			m.commitWarning("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
 			return nil
 		}
 		m.commitError(resumeFailure(m.reveal(o.target), err, text))
@@ -208,8 +208,8 @@ func closeSession(s Session) error {
 
 func (m *model) commitError(text string) {
 	m.commit(func() string {
-		lines := wrapLines(text, m.width-4)
-		return strings.Join(gutter(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "    ", lines, m.th.danger), "\n")
+		lines := wrapLines(text, m.width-2)
+		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.danger), "\n")
 	})
 }
 
@@ -255,7 +255,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 
 func (m *model) sessionsCommand(args []string) {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /sessions, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /sessions, with no arguments")
 		return
 	}
 	mine, err := m.folderSessions()
@@ -387,7 +387,7 @@ func (m *model) commitResumed(s Session) {
 	}
 	m.commit(func() string {
 		th := m.th
-		out := []string{"\n" + fit(spans(span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
+		out := []string{"\n" + fit(spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + ellipsis + " ", th.muted}, span{plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}
