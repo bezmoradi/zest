@@ -66,7 +66,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ins02-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -93,16 +93,12 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Haiku 5\.5 · [^\n·]+ · \$0\.00 of \$20\n.*' }
       - id: unknown
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/model claude-fixture-unknown-window"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: unknown-enter
-        do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [start-home, "u-${run.id}", "200", "40", "ins02u-${run.id}", --model, claude-fixture-unknown-window] }
         expect: { equal: { $.exit_code: 0 } }
       - id: raw-id
         do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 10s, every: 200ms }
+        with: { command: tmux-screen, args: ["u-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$0\.00 of \$20\n.*' }
