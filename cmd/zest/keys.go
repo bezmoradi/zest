@@ -42,11 +42,11 @@ func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keypor
 	case err == nil:
 		return store, nil
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == "":
-		return nil, fmt.Errorf("%w; run zest key set to store one, or set %s to your Anthropic API key", err, cfg.APIKeyEnv)
+		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set, or set %s to your Anthropic API key", err, cfg.APIKeyEnv)
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == k.env.Source():
 		return nil, fmt.Errorf("%w; set %s to your Anthropic API key", err, cfg.APIKeyEnv)
 	case errors.Is(err, keydomain.ErrKeyMissing):
-		return nil, fmt.Errorf("%w; run zest key set to store one", err)
+		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set", err)
 	case errors.Is(err, keydomain.ErrKeyRefused):
 		return nil, fmt.Errorf("%w; zest key set writes a new private one", err)
 	}

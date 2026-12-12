@@ -209,7 +209,7 @@ scenarios:
           equal: { $.exists: false }
 
   - id: k05-no-key
-    name: with neither a key file nor the variable, a run exits 2 before any request and points at zest key set, and zest key status says there is no key
+    name: with neither a key file nor the variable, a run exits 2 before any request and points at plain zest's welcome screen and zest key set, and zest key status says there is no key
     steps:
       - id: answer
         do: anthropic.respond
@@ -225,13 +225,13 @@ scenarios:
         with: { command: key-print, args: ["k05-${run.id}", "Never sent without a key ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["no API key", "k05-${run.id}/api-key", ANTHROPIC_API_KEY, "zest key set"] }
+          contains: { $.stderr_text: ["no API key", "k05-${run.id}/api-key", ANTHROPIC_API_KEY, "zest key set", "run plain zest, which opens the welcome screen"] }
       - id: status
         do: zest.run
         with: { command: key-cmd, args: ["k05-${run.id}", status] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["no API key", "zest key set"] }
+          contains: { $.stderr_text: ["no API key", "zest key set", "run plain zest, which opens the welcome screen"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -431,7 +431,7 @@ scenarios:
         with: { command: key-print, args: ["k09-${run.id}", "Never sent after rm ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["no API key", "zest key set"] }
+          contains: { $.stderr_text: ["no API key", "zest key set", "run plain zest, which opens the welcome screen"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

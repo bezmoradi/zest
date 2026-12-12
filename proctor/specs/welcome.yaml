@@ -324,7 +324,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
-          contains: { $.stdout_text: ["no API key found", "zest key set"] }
+          contains: { $.stdout_text: ["no API key found", "zest key set", "run plain zest, which opens the welcome screen"] }
           excludes: { $.stdout_text: ["Welcome to Zest", "API key (input is hidden)"] }
       - id: no-key
         do: files.read
