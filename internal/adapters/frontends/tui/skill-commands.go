@@ -77,7 +77,7 @@ func (m *model) slashItems() []slashCommand {
 		name := m.reveal(e.Name)
 		items = append(items, slashCommand{
 			key:   "/" + name + " [<arguments>]",
-			about: "skill: " + m.sanitize(e.Description),
+			about: "Skill: " + m.sanitize(e.Description),
 			fill:  "/" + name,
 		})
 	}

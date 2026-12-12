@@ -126,7 +126,7 @@ Type these at the input of the interactive session. `/help` lists them.
 
 | Command | What it does |
 |---|---|
-| `/help` | Show the commands and keys. |
+| `/help` | Show the commands and keys, under the headings Commands and Keys. |
 | `/new` | Start a new session in the same folder. |
 | `/sessions` | List this folder's saved sessions, newest first. |
 | `/resume <id>` | Switch to a saved session. |

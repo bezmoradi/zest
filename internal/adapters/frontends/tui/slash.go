@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -76,26 +75,26 @@ func (c slashCommand) matches(typed string) bool {
 }
 
 var slashCommands = []slashCommand{
-	{"/help", "show this list", "/help"},
-	{"/new", "start a new session", "/new"},
-	{"/sessions", "list this folder's saved sessions", "/sessions"},
-	{"/resume <id>", "switch to a saved session", "/resume "},
-	{"/model <id>", "switch the model from the next request", "/model "},
-	{"/model save", "make this session's model the default for new sessions", "/model save"},
-	{"/effort [<level>]", "show the effort level, or change it from the next request", "/effort"},
-	{"/status", "session, model, tokens and cost", "/status"},
-	{"/context", "how full the context window is, and an estimate of what fills it", "/context"},
-	{"/skills", "the skills this session found, and any problem with them", "/skills"},
-	{"/compact [<focus>]", "summarize the conversation so far to free context", "/compact"},
-	{"/retry", "send the request whose answer was discarded again", "/retry"},
-	{"/export [<file>]", "save the conversation as Markdown, by default in zest-<session>.md", "/export"},
-	{"/accept-edits [on|off]", "apply edits inside the project without asking, or ask again", "/accept-edits"},
-	{"/allowlist-defaults", "offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
-	{"/theme [<name>]", "list the themes, or use one for this session", "/theme"},
-	{"/settings", "change the model, effort, spending limit, theme and accept edits", "/settings"},
-	{"/update", "install the newest Zest release, if there is a newer one", "/update"},
-	{"/reload", "read config.toml and the theme again", "/reload"},
-	{"/exit", "quit", "/exit"},
+	{"/help", "Show this list", "/help"},
+	{"/new", "Start a new session", "/new"},
+	{"/sessions", "List this folder's saved sessions", "/sessions"},
+	{"/resume <id>", "Switch to a saved session", "/resume "},
+	{"/model <id>", "Switch the model from the next request", "/model "},
+	{"/model save", "Make this session's model the default for new sessions", "/model save"},
+	{"/effort [<level>]", "Show the effort level, or change it from the next request", "/effort"},
+	{"/status", "Session, model, tokens and cost", "/status"},
+	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
+	{"/skills", "The skills this session found, and any problem with them", "/skills"},
+	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
+	{"/retry", "Send the request whose answer was discarded again", "/retry"},
+	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
+	{"/accept-edits [on|off]", "Apply edits inside the project without asking, or ask again", "/accept-edits"},
+	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
+	{"/theme [<name>]", "List the themes, or use one for this session", "/theme"},
+	{"/settings", "Change the model, effort, spending limit, theme and accept edits", "/settings"},
+	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
+	{"/reload", "Read config.toml and the theme again", "/reload"},
+	{"/exit", "Quit", "/exit"},
 }
 
 var listedCommands = func() []slashCommand {
@@ -105,40 +104,32 @@ var listedCommands = func() []slashCommand {
 }()
 
 var keyRows = [][2]string{
-	{"Return/Enter", "send; during a run, queue the prompt until the run ends"},
-	{"Shift+Return/Enter or Ctrl+J", "new line"},
-	{"Up, Down", "earlier prompts; Up also takes back a queued prompt"},
-	{"/", "list the commands: Up and Down select, Tab completes, Esc closes"},
-	{"Esc", "stop the run, or close the command list"},
-	{"Ctrl+C", "stop the run, clear the input, or quit"},
-	{"Ctrl+D", "quit when the input is empty"},
+	{"Return/Enter", "Send; during a run, queue the prompt until the run ends"},
+	{"Shift+Return/Enter or Ctrl+J", "New line"},
+	{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
+	{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+	{"Esc", "Stop the run, or close the command list"},
+	{"Ctrl+C", "Stop the run, clear the input, or quit"},
+	{"Ctrl+D", "Quit when the input is empty"},
 }
 
-const helpKeyWidth = 30
-
 func (m *model) commitHelp() {
-	m.commit(func() string {
-		th := m.th
-		lines := []string{spans(span{"  commands", th.strong})}
-		row := func(key, about string) {
-			indent := 2 + helpKeyWidth
-			for i, part := range wrapLines(about, m.width-indent) {
-				lead := span{fmt.Sprintf("  %-*s", helpKeyWidth, key), th.accent}
-				if i > 0 {
-					lead = span{strings.Repeat(" ", indent), th.plain}
-				}
-				lines = append(lines, fit(spans(lead, span{part, th.muted}), m.width))
-			}
-		}
-		for _, c := range slashCommands {
-			row(c.key, c.about)
-		}
-		lines = append(lines, spans(span{"  keys", th.strong}))
-		for _, k := range keyRows {
-			row(k[0], k[1])
-		}
-		return strings.Join(lines, "\n")
-	})
+	commands := make([]reportRow, 0, len(slashCommands))
+	for _, c := range slashCommands {
+		commands = append(commands, m.helpRow(c.key, c.about))
+	}
+	keys := make([]reportRow, 0, len(keyRows))
+	for _, k := range keyRows {
+		keys = append(keys, m.helpRow(k[0], k[1]))
+	}
+	m.commitReport(
+		report{heading: "Commands", groups: [][]reportRow{commands}},
+		report{heading: "Keys", groups: [][]reportRow{keys}},
+	)
+}
+
+func (m *model) helpRow(key, about string) reportRow {
+	return reportRow{cols: []span{{key, m.th.accent}}, value: []span{{about, m.th.muted}}}
 }
 
 func (m *model) commitStatus() {

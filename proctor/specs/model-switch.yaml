@@ -306,7 +306,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model <id>(?:\x1b\[[0-9;:]*m|[ ])+switch the model from the next request.*' }
+          matches: { $.stdout_text: '(?s).*/model <id>(?:\x1b\[[0-9;:]*m|[ ])+Switch the model from the next request.*' }
           excludes: { $.stdout_text: choose the model for the next /new }
       - id: second-prompt
         do: zest.stdin
@@ -657,7 +657,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model save(?:\x1b\[[0-9;:]*m|[ ])+make this session.s model the default for new sessions.*' }
+          matches: { $.stdout_text: '(?s).*/model save(?:\x1b\[[0-9;:]*m|[ ])+Make this session.s model the default for new sessions.*' }
       - id: exit
         do: zest.stdin
         on: zest

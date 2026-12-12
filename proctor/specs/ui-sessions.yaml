@@ -339,7 +339,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/sessions(?:\x1b\[[0-9;:]*m|[ ])+list .*/resume <id>(?:\x1b\[[0-9;:]*m|[ ])+.*' }
+          matches: { $.stdout_text: '(?s).*/sessions(?:\x1b\[[0-9;:]*m|[ ])+List .*/resume <id>(?:\x1b\[[0-9;:]*m|[ ])+Switch .*' }
       - id: sessions
         do: zest.stdin
         on: zest

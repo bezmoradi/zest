@@ -90,6 +90,10 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		m.menuTop = m.menuSel - rows + 1
 	}
 	th := m.th
+	keyWidth := 0
+	for _, c := range m.slashItems() {
+		keyWidth = max(keyWidth, ansi.StringWidth(c.key))
+	}
 	lines := make([]string, 0, rows+1)
 	if m.run != nil {
 		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when Claude finishes", th.muted}), m.width))
@@ -100,7 +104,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		if i == m.menuSel {
 			lead, keyStyle = span{glyphSelected + " ", th.accent}, th.accent
 		}
-		key := fmt.Sprintf("%-*s ", helpKeyWidth-1, c.key)
+		key := c.key + strings.Repeat(" ", keyWidth-ansi.StringWidth(c.key)+reportGap)
 		about := fit(c.about, m.width-2-ansi.StringWidth(key))
 		lines = append(lines, fit(spans(lead, span{key, keyStyle}, span{about, th.muted}), m.width))
 	}
