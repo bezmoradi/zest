@@ -237,7 +237,7 @@ tables:
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 
   - id: cs-04-set-refuses-unknown-keys
-    name: zest config set refuses an unknown key with exit 2 naming the keys it takes, hints at the right case, refuses schema_version and permissions.allow saying why, and creates no file
+    name: zest config set refuses an unknown key with exit 2 naming the keys it takes, hints at the right case, refuses schema_version, permissions.allow and the MCP lists saying why, never offers the MCP lists as settable, and creates no file
     steps:
       - id: state
         do: zest.run
@@ -263,6 +263,9 @@ tables:
       - [cs-04-provider-other, provider-other, provider.other.effort, "unknown key \"provider.other.effort\""]
       - [cs-04-schema, schema, schema_version, "schema_version is the config file's format version, which Zest writes itself"]
       - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session"]
+      - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"]
+      - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: edit the file by hand"]
+      - [cs-04-list-end, list-end, ui.colour, "sessions.retention_days, isolate.image, updates.check, ui.theme and ui.notify"]
 
   - id: cs-05-set-refuses-what-it-cant-edit-safely
     name: zest config set refuses, with exit 2 and a message to edit the file by hand, a key written as a dotted key or inside an inline table, and a table defined by dotted keys, and leaves the file as it was

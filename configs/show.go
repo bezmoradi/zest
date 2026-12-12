@@ -37,7 +37,7 @@ func (c Config) Settings() []Setting {
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
 		{Key: allowKey, Value: entriesValue(c.User.Allow)},
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
-		{Key: "permissions.allow_mcp_tools", Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
+		{Key: allowMCPKey, Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
 		{Key: "ui.theme", Value: Quote(c.Theme)},
@@ -108,13 +108,13 @@ func quotedArray(items []string) string {
 
 func mcpSetting(c Config) Setting {
 	if len(c.MCPServers) == 0 {
-		return Setting{Key: "mcp.servers", Note: "unset: no MCP servers"}
+		return Setting{Key: mcpServersKey, Note: "unset: no MCP servers"}
 	}
 	names := make([]string, len(c.MCPServers))
 	for i, server := range c.MCPServers {
 		names[i] = server.Name
 	}
-	return Setting{Key: "mcp.servers", Value: quotedArray(names), Note: "zest mcp list shows each server and its tools"}
+	return Setting{Key: mcpServersKey, Value: quotedArray(names), Note: "zest mcp list shows each server and its tools"}
 }
 
 func FormatUSD(micro int64) string {
