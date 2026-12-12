@@ -6,3 +6,4 @@
 /evals/build/
 /evals/out/
 __pycache__/
+.claude/worktrees/
