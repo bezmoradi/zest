@@ -24,14 +24,52 @@ func wrapLines(text string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for line := range strings.SplitSeq(expandTabs(text), "\n") {
-		for row := range strings.SplitSeq(ansi.Wrap(line, width, ""), "\n") {
-			for ansi.StringWidth(row) > width && strings.HasSuffix(row, " ") {
-				row = row[:len(row)-1]
-			}
-			out = append(out, row)
-		}
+		out = append(out, wordRows(line, width)...)
 	}
 	return out
+}
+
+func wordRows(line string, width int) []string {
+	if ansi.StringWidth(line) <= width {
+		return []string{line}
+	}
+	var rows []string
+	row, gap := "", ""
+	for _, token := range spaceRuns(line) {
+		if strings.HasPrefix(token, " ") {
+			if row == "" && len(rows) == 0 {
+				row = token
+			} else {
+				gap = token
+			}
+			continue
+		}
+		if ansi.StringWidth(row+gap+token) <= width {
+			row, gap = row+gap+token, ""
+			continue
+		}
+		if strings.TrimSpace(ansi.Strip(row)) != "" {
+			rows = append(rows, row)
+			row = ""
+		}
+		gap = ""
+		pieces := exactRows(row+token, width, width)
+		rows = append(rows, pieces[:len(pieces)-1]...)
+		row = pieces[len(pieces)-1]
+	}
+	return append(rows, row)
+}
+
+func spaceRuns(line string) []string {
+	var runs []string
+	start := 0
+	for i := 1; i <= len(line); i++ {
+		if i == len(line) || (line[i] == ' ') != (line[start] == ' ') {
+			runs = append(runs, line[start:i])
+			start = i
+		}
+	}
+	return runs
 }
 
 func exactRows(text string, first, rest int) []string {

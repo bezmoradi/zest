@@ -102,6 +102,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {6}Summarize the conversation so\n {28}far to free context\n    /retry {18}Send the request whose answer\n {28}was discarded again\n.*\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until\n {18}the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the\n {18}end of a line also adds one\n.*' }
           excludes: { $.stdout_text: [free co…, answer…, queue…] }
+      - id: words-whole
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest-<session>.md\n", "--porcelain"] }
+          excludes: { $.stdout_text: ["zest-\n", "--\n"] }
 
   - id: scr-003-resize-gap
     name: narrowing and widening the window with the cursor in the input box leaves exactly one blank line between the printed output and the input box's top border

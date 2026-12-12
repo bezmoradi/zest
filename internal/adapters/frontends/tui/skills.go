@@ -92,18 +92,22 @@ func (m *model) skillWarnings(skills agentdomain.Skills) []reportRow {
 	for _, problem := range m.skillProblems() {
 		warn(problem)
 	}
+	shorten := skillFolders(skills, m.home)
+	for _, notice := range skills.Notices {
+		warn(m.sanitize(shorten.Replace(notice)))
+	}
+	return rows
+}
+
+func skillFolders(skills agentdomain.Skills, home string) *strings.Replacer {
 	var pairs []string
 	for _, folder := range [][2]string{
-		{skills.UserFolder, shortPath(skills.UserFolder, m.home)},
+		{skills.UserFolder, shortPath(skills.UserFolder, home)},
 		{skills.ProjectFolder, instructions.SkillsFolder("")},
 	} {
 		if folder[0] != "" {
 			pairs = append(pairs, folder[0]+string(filepath.Separator), folder[1]+string(filepath.Separator))
 		}
 	}
-	shorten := strings.NewReplacer(pairs...)
-	for _, notice := range skills.Notices {
-		warn(m.sanitize(shorten.Replace(notice)))
-	}
-	return rows
+	return strings.NewReplacer(pairs...)
 }
