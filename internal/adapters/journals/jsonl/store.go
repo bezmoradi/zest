@@ -189,7 +189,9 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 			return fail(fmt.Errorf("session %s: sync after dropping the incomplete last line: %w", id, err))
 		}
 	}
-	_ = f.Chmod(0o600)
+	if err := f.Chmod(0o600); err != nil {
+		return fail(fmt.Errorf("session %s: make its journal private: %w", id, err))
+	}
 	j := &Journal{file: f, lock: lock}
 	if n := len(loaded.Entries); n > 0 {
 		j.seq = loaded.Entries[n-1].Seq
