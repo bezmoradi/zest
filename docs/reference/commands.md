@@ -159,7 +159,7 @@ The line under the input shows `/ for commands` on the left while the input is e
 |---|---|
 | Return/Enter | Send. During a run, a prompt or a skill command waits above the input as `queued:` and is sent when the run ends; any other slash command is refused until then. |
 | Ctrl+J, or Shift+Return/Enter | New line. Shift+Return/Enter works only in a terminal that tells it apart from Return/Enter, which Zest learns when the terminal answers its keyboard query; elsewhere `/help` names only Ctrl+J. In every terminal, Return/Enter right after a `\` at the end of a line also starts a new line, and the `\` goes. |
-| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one (a saved session Zest can't read is left out and named in the log); Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
+| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one (a saved session Zest can't read is left out and named in the log); Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. Up brings back a one-line prompt with the cursor at its end, and a multi-line one with the cursor at its start, so another Up goes on to older prompts. |
 | `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |

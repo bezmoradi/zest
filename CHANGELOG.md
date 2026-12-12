@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The empty input says `Ask Zest to do something`, and the line under it shows `/ for commands` until you type.
 - While the terminal window is out of focus, the input's cursor is hidden.
 - A line ending in `\` followed by Return/Enter starts a new line in every terminal. In a terminal that can't tell Shift+Return/Enter from Return/Enter, `/help` names only Ctrl+J for a new line.
+- A one-line prompt brought back with Up has the cursor at its end, so you can add to it at once.
 
 - `zest config set` no longer lists `permissions.allow_mcp_tools` and `mcp.servers` among the keys it takes: it refuses both at once and says how to change them, instead of refusing every value you gave.
 - `zest --print` stops with exit code 1 when it can't write one of its notices to stderr, such as the warning that `--yes` is on, instead of running on without it; the `--yes` warning comes before any session is created. With `--output jsonl`, a notice that can't be written ends the run the same way.

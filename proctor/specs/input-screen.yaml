@@ -447,3 +447,97 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\ncursor-visible=1\n" }
           matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› [^\n]*\n.*' }
+
+  - id: ins-09-recall-cursor
+    name: a one-line prompt recalled with Up puts the cursor at its end, and a multi-line one keeps it at the start so Up goes on to older prompts
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Multi answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\ncursor-row=› [^\n]*\n.*' }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /status] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-printed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› /status\n" }
+      - id: multi-one
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "multi one ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: multi-break
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-j] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: multi-two
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "multi two"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: multi-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Multi answer for ${run.id}" }
+      - id: up-multi
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: multi-at-start
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› multi one ${run.id}\n.*' }
+      - id: up-one
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=9,[0-9]+\ncursor-row=› /status\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

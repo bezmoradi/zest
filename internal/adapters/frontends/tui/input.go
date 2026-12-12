@@ -159,7 +159,7 @@ func (m *model) recall(older bool) bool {
 	}
 	m.input.SetValue(m.history[len(m.history)-pos])
 	m.menuClosed = m.input.Value()
-	if older {
+	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
 	return true
