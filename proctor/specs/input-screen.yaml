@@ -274,3 +274,47 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ins-08-cursor-out-of-focus
+    name: while the terminal says its window is out of focus the input cursor is hidden, and it shows again when the window gets focus back
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\ncursor-visible=1\n" }
+          matches: { $.stdout_text: '(?s).*\ncursor-row=› [^\n]*\n.*' }
+      - id: blur
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", 1b, 5b, 4f] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\ncursor-visible=0\n" }
+      - id: focus
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", 1b, 5b, "49"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\ncursor-visible=1\n" }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› [^\n]*\n.*' }

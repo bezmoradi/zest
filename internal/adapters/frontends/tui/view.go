@@ -42,7 +42,7 @@ func (m *model) View() tea.View {
 	above := len(lines) + m.inputOffset()
 	lines = append(lines, bottom...)
 	v.SetContent(strings.Join(lines, "\n"))
-	if c := m.input.Cursor(); c != nil {
+	if c := m.input.Cursor(); c != nil && m.focus.shows() {
 		c.Y += above
 		v.Cursor = c
 		m.drawn = newDrawnFrame(lines, c.Y)

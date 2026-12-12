@@ -296,6 +296,13 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: in iTerm2, Terminal.app and one Linux terminal (GNOME Terminal or Kitty), start `zest` against the simulator, run `/help`, type a few characters, then drag the window narrower and wider several times. Repeat in xterm, which cuts lines instead of rewrapping them.
 - Expected: one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. In xterm, note whether each narrowing erases a line of `/help` above the box: Zest assumes the terminal rewraps, as tmux and most current terminals do.
 
+### HC-171: The input cursor while the window is out of focus
+
+`ins-08-cursor-out-of-focus` sends tmux the focus reports a terminal would; whether the terminal hides its hollow cursor box needs a look.
+
+- Steps: in iTerm2, Ghostty, kitty and Terminal.app, start `zest`, click another window, then click back. Repeat with `ui.notify = "off"`.
+- Expected: while another window has focus, no cursor box shows in the input; it is back after `›` when the window has focus again. With `ui.notify = "off"`, and in a terminal that doesn't report focus, the cursor stays as it was.
+
 ## Command tool and hook checks
 
 The main Proctor suite has no Docker, so how command tools and hooks run under `--isolate` is checked by hand.
