@@ -147,13 +147,18 @@ func (m *model) interrupt() tea.Cmd {
 	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
 }
 
+func commandLine(line string) bool {
+	word := strings.Fields(line)[0]
+	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
+}
+
 func (m *model) submit() tea.Cmd {
 	text := m.input.Value()
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil
 	}
-	slash := strings.HasPrefix(trimmed, "/") && !m.skillCommand(trimmed)
+	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash {
 			return m.setHint(hintRunActive, true)

@@ -1037,3 +1037,77 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n› /\n▸ /accept-edits " }
+  - id: ins-16-path-first-is-a-prompt
+    name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to Claude as typed instead of being refused as an unknown command, while a / and a name alone is still a command
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read the verdict for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: drop
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "/Users/someone/Downloads/Verdict-${run.id}.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: question
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", " what is the final verdict"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Read the verdict for ${run.id}." }
+          excludes: { $.stdout_text: "unknown command" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].text": "/Users/someone/Downloads/Verdict-${run.id}.md what is the final verdict"
+      - id: unknown
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/nosuch-${run.id} now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "unknown command /nosuch-${run.id}; /help lists commands" }
+      - id: still-one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
