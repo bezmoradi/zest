@@ -66,10 +66,6 @@ type slashCommand struct {
 	fill  string
 }
 
-func (c slashCommand) needsArgument() bool {
-	return strings.HasSuffix(c.fill, " ")
-}
-
 func (c slashCommand) matches(typed string) bool {
 	return strings.HasPrefix(strings.TrimSuffix(c.fill, " "), typed)
 }
@@ -78,7 +74,7 @@ var slashCommands = []slashCommand{
 	{"/help", "show this list", "/help"},
 	{"/new", "start a new session", "/new"},
 	{"/sessions", "list this folder's saved sessions", "/sessions"},
-	{"/resume <id>", "switch to a saved session", "/resume "},
+	{"/resume [<id>]", "switch to a saved session, or pick one from this folder's", "/resume"},
 	{"/model [<id>]", "switch the model from the next request and make it the default", "/model"},
 	{"/effort [<level>]", "change the effort level from the next request and make it the default", "/effort"},
 	{"/status", "session, model, tokens and cost", "/status"},

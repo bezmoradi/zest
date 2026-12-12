@@ -112,7 +112,7 @@ Turn it on in one of these ways:
 Zest saves every session as it goes. In the UI:
 
 - `/sessions` lists this folder's saved sessions, newest first;
-- `/resume <id>` switches to one;
+- `/resume` lists them to pick one, and `/resume <id>` switches to one;
 - `/new` starts a new session in the same folder.
 
 From the shell:

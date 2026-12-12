@@ -10,14 +10,15 @@ import (
 )
 
 const (
-	panelLabel     = 17
-	panelRowsKeys  = "↑↓ to move · Return/Enter to change · Esc to close"
-	panelListKeys  = "↑↓ to move · Return/Enter to choose · Esc to go back"
-	panelPickKeys  = "↑↓ to move · Return/Enter to choose · Esc to close"
-	panelLimitKeys = "Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back"
-	modelDefault   = "the model's default"
-	thisSession    = ", this session only"
-	limitFieldMax  = 32
+	panelLabel      = 17
+	panelRowsKeys   = "↑↓ to move · Return/Enter to change · Esc to close"
+	panelListKeys   = "↑↓ to move · Return/Enter to choose · Esc to go back"
+	panelPickKeys   = "↑↓ to move · Return/Enter to choose · Esc to close"
+	panelSwitchKeys = "↑↓ to move · Return/Enter to switch · Esc to close"
+	panelLimitKeys  = "Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back"
+	modelDefault    = "the model's default"
+	thisSession     = ", this session only"
+	limitFieldMax   = 32
 )
 
 type Settings interface {
@@ -36,6 +37,7 @@ const (
 	settingLimit
 	settingTheme
 	settingEdits
+	settingSession
 )
 
 var settingLabels = map[settingKind]string{
@@ -62,9 +64,11 @@ type settingsPanel struct {
 	editing bool
 	direct  bool
 	kind    settingKind
+	title   string
 	note    string
 	choices []settingChoice
 	pick    int
+	top     int
 	field   lineField
 	text    bool
 	problem string
@@ -182,8 +186,8 @@ func (m *model) panelKey(k tea.KeyPressMsg) tea.Cmd {
 func (m *model) openSetting(kind settingKind) {
 	p := m.panel
 	p.problem, p.note = "", ""
-	p.choices, p.pick, p.text = nil, 0, false
-	p.kind = kind
+	p.choices, p.pick, p.top, p.text = nil, 0, 0, false
+	p.kind, p.title = kind, settingLabels[kind]
 	switch kind {
 	case settingModel:
 		p.choices, p.pick = m.modelChoices()
@@ -203,6 +207,21 @@ func (m *model) openSetting(kind settingKind) {
 		if m.editsOn {
 			p.pick = 1
 		}
+	case settingSession:
+		mine, err := m.folderSessions()
+		if err != nil {
+			m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
+			return
+		}
+		shown := shortPath(m.reveal(m.session.Info.Root), m.home)
+		if len(mine) == 0 {
+			m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
+			return
+		}
+		p.choices = m.sessionChoices(mine)
+		p.pick = max(pickOf(p.choices, m.session.Info.ID), 0)
+		p.title = "Sessions"
+		p.note = "sessions started in " + shown
 	case settingLimit:
 		saved, err := m.cfg.Settings.Limit()
 		if err != nil {
@@ -279,13 +298,13 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		p.pick = (p.pick + 1) % len(p.choices)
 	case "enter":
 		if p.pick >= 0 {
-			m.applySetting(p.kind, p.choices[p.pick].value)
+			return m.applySetting(p.kind, p.choices[p.pick].value)
 		}
 	}
 	return nil
 }
 
-func (m *model) applySetting(kind settingKind, value string) {
+func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	var err error
 	switch kind {
 	case settingModel:
@@ -297,13 +316,17 @@ func (m *model) applySetting(kind settingKind, value string) {
 	case settingEdits:
 		m.panelDone()
 		m.acceptEditsCommand([]string{value})
-		return
+		return nil
+	case settingSession:
+		m.panelDone()
+		return m.resumeCommand([]string{value})
 	}
 	if err != nil {
 		m.panel.problem = m.sanitize(err.Error())
-		return
+		return nil
 	}
 	m.panelDone()
+	return nil
 }
 
 func (m *model) panelDone() {
@@ -411,11 +434,14 @@ func (m *model) panelLines() []string {
 		lines = append(lines, spans(span{glyphUser + " ", th.accent})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	} else {
 		keys := panelListKeys
-		if p.direct {
+		switch {
+		case p.kind == settingSession:
+			keys = panelSwitchKeys
+		case p.direct:
 			keys = panelPickKeys
 		}
-		lines = append(lines, fit(spans(span{settingLabels[p.kind], th.strong}, span{separator + keys, th.muted}), m.width))
-		lines = append(lines, choiceRows(th, p.choices, p.pick, m.width)...)
+		lines = append(lines, fit(spans(span{p.title, th.strong}, span{separator + keys, th.muted}), m.width))
+		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width))...)
 		if p.note != "" {
 			lines = append(lines, th.muted.Render(fit(p.note, m.width)))
 		}
@@ -424,6 +450,25 @@ func (m *model) panelLines() []string {
 		lines = append(lines, spans(span{glyphError + " ", th.danger.Bold(true)}, span{fit(p.problem, m.width-2), th.danger}))
 	}
 	return lines
+}
+
+func (m *model) visibleChoices(rows []string) []string {
+	p := m.panel
+	room := m.approvalRoom() - 1
+	if p.note != "" {
+		room--
+	}
+	if p.problem != "" {
+		room--
+	}
+	shown := min(len(rows), max(room, 1))
+	pick := max(p.pick, 0)
+	p.top = min(p.top, pick)
+	if pick >= p.top+shown {
+		p.top = pick - shown + 1
+	}
+	p.top = min(p.top, len(rows)-shown)
+	return rows[p.top : p.top+shown]
 }
 
 func choiceRows(th theme, choices []settingChoice, pick, width int) []string {
