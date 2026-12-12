@@ -52,10 +52,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	logger, closeLog := newLogger(cfg.Paths, stderr)
 	defer closeLog()
 	if opts.clean {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", cleanNotice)
+		if err := printNotice(stderr, cleanNotice); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 	if opts.isolate && len(cfg.MCPServers) > 0 {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", mcpOffNotice)
+		if err := printNotice(stderr, mcpOffNotice); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 
 	root, err := sessionRoot()
@@ -78,8 +82,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		defer closeJournal(ctx, opened.Journal, logger)
 		h := opened.Loaded.Header
 		if h.Root != root {
-			_, _ = fmt.Fprintf(stderr, "zest: session %s belongs to %s, so its commands run there, not in %s\n",
+			moved := fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 				sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root), sanitizer.Reveal(root))
+			if err := printNotice(stderr, moved); err != nil {
+				return agentdomain.ExitError, err
+			}
 		}
 		root = h.Root
 		cfg.Model = opened.Loaded.Model()
@@ -119,7 +126,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	policy := newApprover(opts.yes, sanitizer, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if opts.yes {
-		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
+		if err := printNotice(stderr, yesNotice); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 	showFirstRunNotice(cfg.Paths, stderr)
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
@@ -156,7 +165,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	var started agentservices.Session
 	if resuming {
 		if note, ok := droppedNote(opened, sanitizer); ok {
-			_, _ = fmt.Fprintf(stderr, "zest: %s\n", note)
+			if err := printNotice(stderr, note); err != nil {
+				return agentdomain.ExitError, err
+			}
 		}
 		started, err = sessions.Resume(ctx, opened, nil)
 		if err != nil {
@@ -182,7 +193,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	info := started.Info
 	switchNote, switching := modelFlagSwitch(info, opts.model)
 	if resuming && switching {
-		_, _ = fmt.Fprintf(stderr, "zest: %s\n", sanitizer.Sanitize(switchNote))
+		if err := printNotice(stderr, sanitizer.Sanitize(switchNote)); err != nil {
+			return agentdomain.ExitError, err
+		}
 		info.Model = opts.model
 	}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
@@ -245,4 +258,11 @@ func sentPrompt(ctx context.Context, started agentservices.Session, line string)
 		return agentdomain.Prompt{}, fmt.Errorf("couldn't start the skill %s: %w", name, err)
 	}
 	return agentdomain.Prompt{Text: text, Typed: line, Skill: name}, nil
+}
+
+func printNotice(stderr io.Writer, text string) error {
+	if _, err := fmt.Fprintf(stderr, "zest: %s\n", text); err != nil {
+		return fmt.Errorf("writing a notice to stderr: %w", err)
+	}
+	return nil
 }
