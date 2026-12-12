@@ -78,7 +78,10 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if err := checkMountPath(root); err != nil {
 		return nil, err
 	}
-	scan := scanGit(root)
+	scan, err := scanGit(root)
+	if err != nil {
+		return nil, err
+	}
 	protected, err := protectedPaths(root, scan)
 	if err != nil {
 		return nil, err

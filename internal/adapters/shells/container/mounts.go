@@ -16,7 +16,7 @@ func checkMountPath(p string) error {
 	return nil
 }
 
-func mountsBeneath(root string) ([]string, error) {
+func mountsBeneath(root string) (_ []string, err error) {
 	if mountInfoFile == "" {
 		return nil, nil
 	}
@@ -24,7 +24,7 @@ func mountsBeneath(root string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the mount table: %w", err)
 	}
-	defer func() { _ = f.Close() }()
+	defer closeRead(f, &err)
 	var found []string
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)

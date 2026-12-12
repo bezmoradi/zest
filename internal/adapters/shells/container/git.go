@@ -28,9 +28,9 @@ type gitScan struct {
 	blocked []string
 }
 
-func scanGit(root string) gitScan {
+func scanGit(root string) (gitScan, error) {
 	s := gitScan{entries: map[string]fs.FileMode{}}
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if d == nil || d.IsDir() {
 				if mayHide(path) {
@@ -49,7 +49,10 @@ func scanGit(root string) gitScan {
 		}
 		return nil
 	})
-	return s
+	if err != nil {
+		return gitScan{}, fmt.Errorf("looking for .git folders and files under %s: %w", root, err)
+	}
+	return s, nil
 }
 
 func mayHide(dir string) bool {
@@ -111,11 +114,15 @@ func (p *protector) add(path string) {
 func (p *protector) place(path, what string) (string, bool, error) {
 	path = filepath.Clean(path)
 	real, err := filepath.EvalSymlinks(path)
+	missing := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !missing {
+		return "", false, fmt.Errorf("%s names %s, which Zest can't resolve: %w", what, path, err)
+	}
 	if within(p.root, path) {
 		switch {
 		case path == p.root:
 			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
-		case err != nil:
+		case missing:
 			return "", false, fmt.Errorf("%s names %s inside the project, which doesn't exist, so a command could create it; create it or change the setting", what, path)
 		case real != path:
 			return "", false, fmt.Errorf("%s names %s inside the project through a symbolic link, which a command could change", what, path)
@@ -123,7 +130,7 @@ func (p *protector) place(path, what string) (string, bool, error) {
 		p.add(path)
 		return path, true, nil
 	}
-	if err != nil {
+	if missing {
 		return "", false, nil
 	}
 	if within(p.root, real) {
@@ -136,9 +143,9 @@ func (p *protector) place(path, what string) (string, bool, error) {
 }
 
 func (p *protector) gitdirOf(file string) (string, bool, error) {
-	line, ok := firstLine(file)
-	if !ok {
-		return "", false, nil
+	line, ok, err := firstLine(file)
+	if err != nil || !ok {
+		return "", false, err
 	}
 	dir, ok := strings.CutPrefix(line, "gitdir:")
 	dir = strings.TrimSpace(dir)
@@ -153,7 +160,11 @@ func (p *protector) gitdirOf(file string) (string, bool, error) {
 
 func (p *protector) repository(gitdir, worktree string) error {
 	files := []string{filepath.Join(gitdir, "config"), filepath.Join(gitdir, "config.worktree")}
-	if common, ok := firstLine(filepath.Join(gitdir, "commondir")); ok && common != "" {
+	common, ok, err := firstLine(filepath.Join(gitdir, "commondir"))
+	if err != nil {
+		return err
+	}
+	if ok && common != "" {
 		if !filepath.IsAbs(common) {
 			common = filepath.Join(gitdir, common)
 		}
@@ -178,7 +189,11 @@ func (p *protector) config(file, worktree string, depth int) error {
 		return nil
 	}
 	p.visited[file] = true
-	for _, s := range readGitConfig(file) {
+	settings, err := readGitConfig(file)
+	if err != nil {
+		return err
+	}
+	for _, s := range settings {
 		base := filepath.Dir(file)
 		switch s.key {
 		case "core.hookspath":
@@ -187,7 +202,10 @@ func (p *protector) config(file, worktree string, depth int) error {
 		default:
 			continue
 		}
-		path, ok := expandGitPath(s.value, base)
+		path, ok, err := expandGitPath(s.value, base)
+		if err != nil {
+			return fmt.Errorf("%s in %s: %w", s.name, file, err)
+		}
 		if !ok {
 			continue
 		}
@@ -207,7 +225,11 @@ func (p *protector) config(file, worktree string, depth int) error {
 func (p *protector) enclosing() error {
 	for dir := filepath.Dir(p.root); ; dir = filepath.Dir(dir) {
 		dotgit := filepath.Join(dir, ".git")
-		if info, err := os.Stat(dotgit); err == nil {
+		info, err := os.Stat(dotgit)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("checking %s, which may hold the git settings of the repository the project is in: %w", dotgit, err)
+		}
+		if err == nil {
 			switch {
 			case info.IsDir():
 				return p.repository(dotgit, dir)
@@ -226,34 +248,46 @@ func (p *protector) enclosing() error {
 	}
 }
 
-func expandGitPath(v, base string) (string, bool) {
+func expandGitPath(v, base string) (string, bool, error) {
 	switch {
 	case v == "":
-		return "", false
+		return "", false, nil
 	case strings.HasPrefix(v, "~/"):
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", false
+			return "", false, fmt.Errorf("finding the home folder %s starts from: %w", v, err)
 		}
-		return filepath.Join(home, v[2:]), true
+		return filepath.Join(home, v[2:]), true, nil
 	case strings.HasPrefix(v, "~"), strings.HasPrefix(v, "%(prefix)/"):
-		return "", false
+		return "", false, nil
 	case filepath.IsAbs(v):
-		return filepath.Clean(v), true
+		return filepath.Clean(v), true, nil
 	}
-	return filepath.Join(base, v), true
+	return filepath.Join(base, v), true, nil
 }
 
-func firstLine(file string) (string, bool) {
+func firstLine(file string) (_ string, _ bool, err error) {
 	f, err := os.Open(file)
-	if err != nil {
-		return "", false
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
 	}
-	defer func() { _ = f.Close() }()
+	if err != nil {
+		return "", false, fmt.Errorf("reading %s: %w", file, err)
+	}
+	defer closeRead(f, &err)
 	buf := make([]byte, maxGitFileBytes)
-	n, _ := io.ReadFull(f, buf)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", false, fmt.Errorf("reading %s: %w", file, err)
+	}
 	line, _, _ := strings.Cut(string(buf[:n]), "\n")
-	return strings.TrimSpace(line), true
+	return strings.TrimSpace(line), true, nil
+}
+
+func closeRead(f *os.File, err *error) {
+	if cerr := f.Close(); cerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("closing %s: %w", f.Name(), cerr))
+	}
 }
 
 type gitSetting struct {
@@ -262,15 +296,18 @@ type gitSetting struct {
 	value string
 }
 
-func readGitConfig(file string) []gitSetting {
+func readGitConfig(file string) (_ []gitSetting, err error) {
 	f, err := os.Open(file)
-	if err != nil {
-		return nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	defer func() { _ = f.Close() }()
+	if err != nil {
+		return nil, fmt.Errorf("reading the git settings in %s: %w", file, err)
+	}
+	defer closeRead(f, &err)
 	data, err := io.ReadAll(io.LimitReader(f, maxGitConfigBytes))
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("reading the git settings in %s: %w", file, err)
 	}
 	var settings []gitSetting
 	section, display := "", ""
@@ -298,7 +335,7 @@ func readGitConfig(file string) []gitSetting {
 			value: configValue(value),
 		})
 	}
-	return settings
+	return settings, nil
 }
 
 func configLines(data string) []string {
@@ -410,7 +447,10 @@ func byDepth(paths []string) []string {
 }
 
 func (r *Runner) recheck(callID string) error {
-	now := scanGit(r.root)
+	now, err := scanGit(r.root)
+	if err != nil {
+		return err
+	}
 	var changes []string
 	for _, path := range byDepth(slices.Collect(maps.Keys(now.entries))) {
 		mode := now.entries[path]
