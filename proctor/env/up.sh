@@ -23,13 +23,13 @@ for tool in curl proctor-sim; do
 	command -v "$tool" >/dev/null || missing="$missing $tool"
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
-for program in zest zest-jsonl-check zest-mcp-fake; do
+for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client; do
 	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
 done
 
 printf 'loopback\n' >"$home/topology"
 mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/bin"
-cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$home/bin/"
+cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$home/bin/"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
@@ -78,6 +78,7 @@ programs:
   zest: { path: $(q "$home/bin/zest") }
   zest-jsonl-check: { path: $(q "$home/bin/zest-jsonl-check") }
   zest-mcp-fake: { path: $(q "$home/bin/zest-mcp-fake") }
+  zest-acp-client: { path: $(q "$home/bin/zest-acp-client") }
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"

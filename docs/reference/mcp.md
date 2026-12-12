@@ -4,7 +4,7 @@ Zest can give Claude more tools through [Model Context Protocol](https://modelco
 
 ## Setting up a server
 
-Servers come only from your [config file](config.md), never from the project: a `.mcp.json`, `.zest/config.toml` or anything else in the project adds no server. `zest --clean` starts no server ([`--clean`](commands.md#zest)).
+Servers come only from your [config file](config.md), never from the project: a `.mcp.json`, `.zest/config.toml` or anything else in the project adds no server. `zest --clean` starts no server ([`--clean`](commands.md#zest)). An editor that runs [`zest acp`](acp.md#sessions) can add servers of its own for one session; Zest never saves them.
 
 ```toml
 [mcp.servers.files]

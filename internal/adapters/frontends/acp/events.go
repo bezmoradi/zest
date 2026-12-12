@@ -1,0 +1,324 @@
+package acp
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"strconv"
+	"strings"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	statusPending    = "pending"
+	statusInProgress = "in_progress"
+	statusCompleted  = "completed"
+	statusFailed     = "failed"
+	statusCancelled  = "cancelled"
+	microUSD         = 1e6
+)
+
+var _ agentports.EventSink = (*sess)(nil)
+
+type toolCall struct {
+	snapshot toolCallUpdate
+	final    bool
+}
+
+func (s *sess) Emit(ev agentdomain.Event) error {
+	switch ev.Kind {
+	case agentdomain.EventUserMessage:
+		s.inserted()
+		if ev.Skill != "" {
+			s.notice("info", "started the skill "+ev.Skill)
+		}
+	case agentdomain.EventTextDelta:
+		s.delta(ev.Text, ev.Discard)
+	case agentdomain.EventAssistantText:
+		s.assistantText(ev.Text)
+	case agentdomain.EventActionRequested:
+		s.toolRequested(ev.CallID, ev.Action)
+	case agentdomain.EventDecision:
+		s.toolDecided(ev.CallID, ev.Decision)
+	case agentdomain.EventActionResult:
+		s.toolResult(ev.CallID, ev.Outcome)
+	case agentdomain.EventUsage:
+		s.usage(ev.Usage)
+	case agentdomain.EventNotice:
+		s.notice("info", ev.Text)
+	case agentdomain.EventHookRun:
+		s.hookRun(ev.Hook)
+	case agentdomain.EventOutputLimitContinue:
+		s.notice("warning", ev.Continue.Notice())
+	case agentdomain.EventSessionStarted, agentdomain.EventRunEnd:
+		return nil
+	}
+	return nil
+}
+
+func (s *sess) delta(text string, discard bool) {
+	s.mu.Lock()
+	if discard {
+		id, streamed := s.message, s.streamed
+		s.message, s.stream, s.streamed = "", nil, false
+		s.mu.Unlock()
+		if streamed {
+			s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: id, Content: []any{}})
+		}
+		return
+	}
+	if s.message == "" {
+		s.message = "agent-" + strconv.Itoa(s.responses+1)
+		s.stream = s.a.cfg.Sanitizer.NewStream()
+	}
+	clean := s.stream.Write([]byte(text))
+	id := s.message
+	if clean != "" {
+		s.streamed = true
+	}
+	s.mu.Unlock()
+	if clean != "" {
+		s.send(chunkUpdate{SessionUpdate: "agent_message_chunk", MessageID: id, Content: textBlock{Type: "text", Text: clean}})
+	}
+}
+
+func (s *sess) assistantText(text string) {
+	s.mu.Lock()
+	streamed := s.streamed
+	s.mu.Unlock()
+	if streamed {
+		s.endMessage()
+		return
+	}
+	s.mu.Lock()
+	s.message, s.stream = "", nil
+	id := "agent-" + strconv.Itoa(s.responses)
+	s.mu.Unlock()
+	s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: id, Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(text)}}})
+}
+
+func (s *sess) endMessage() {
+	s.mu.Lock()
+	id, stream := s.message, s.stream
+	s.message, s.stream, s.streamed = "", nil, false
+	s.mu.Unlock()
+	if stream == nil {
+		return
+	}
+	if rest := stream.Flush(); rest != "" {
+		s.send(chunkUpdate{SessionUpdate: "agent_message_chunk", MessageID: id, Content: textBlock{Type: "text", Text: rest}})
+	}
+}
+
+func (s *sess) toolRequested(callID string, action permission.Action) {
+	s.endMessage()
+	update := s.describe(callID, action)
+	update.Status = statusPending
+	s.mu.Lock()
+	s.tools[callID] = &toolCall{snapshot: update}
+	s.mu.Unlock()
+	update.SessionUpdate = "tool_call_update"
+	s.send(update)
+}
+
+func (s *sess) describe(callID string, action permission.Action) toolCallUpdate {
+	reveal := s.a.cfg.Sanitizer.Reveal
+	u := toolCallUpdate{ToolCallID: callID, Name: reveal(action.Tool)}
+	switch action.Kind {
+	case permission.ActionCommand:
+		u.Kind, u.Title = "execute", reveal(firstLine(action.Command))
+		u.RawInput = map[string]string{"command": reveal(action.Command)}
+	case permission.ActionEdit:
+		e := action.Edit
+		u.Kind, u.Title = "edit", "Edit "+reveal(e.Path)
+		if e.Create {
+			u.Title = "Write " + reveal(e.Path)
+		}
+		u.Locations = []location{{Path: e.Path}}
+		u.RawInput = map[string]any{"path": reveal(e.Path), "old_text": e.OldText, "new_text": e.NewText}
+		u.Content = []any{editDiff(e)}
+	case permission.ActionSkill:
+		u.Kind, u.Title = "read", "Read "+reveal(action.Skill.File)+" of skill "+reveal(action.Skill.Name)
+		u.RawInput = map[string]string{"name": reveal(action.Skill.Name), "file": reveal(action.Skill.File)}
+	case permission.ActionRead:
+		r := action.Read
+		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
+		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
+		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionMCP:
+		m := action.MCP
+		u.Kind, u.Title = "other", "Call "+reveal(m.Tool)+" on MCP server "+reveal(m.Server)
+		u.RawInput = mcpArguments(m.Arguments)
+	}
+	return u
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return line
+}
+
+func mcpArguments(raw string) any {
+	var v jsontext.Value
+	if err := json.Unmarshal([]byte(raw), &v); err == nil && v.Kind() == '{' {
+		return v
+	}
+	return raw
+}
+
+func editDiff(e permission.EditChange) diffContent {
+	op := "modify"
+	if e.Create {
+		op = "add"
+	}
+	d := diffContent{Type: "diff", Changes: []diffChange{{Operation: op, Path: e.Path}}}
+	if text, ok := gitPatch(e); ok {
+		d.Patch = &diffPatch{Format: "git_patch", Text: text}
+	}
+	return d
+}
+
+func gitPatch(e permission.EditChange) (string, bool) {
+	if e.Diff == "" || !plainPath(e.Path) {
+		return "", false
+	}
+	header := "--- " + e.Path + "\n+++ " + e.Path + "\n"
+	hunks, ok := strings.CutPrefix(e.Diff, header)
+	if !ok {
+		return "", false
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "diff --git %s %s\n", e.Path, e.Path)
+	if e.Create {
+		fmt.Fprintf(&b, "new file mode 100644\n--- /dev/null\n+++ %s\n", e.Path)
+	} else {
+		b.WriteString(header)
+	}
+	b.WriteString(hunks)
+	return b.String(), true
+}
+
+func plainPath(path string) bool {
+	for i := 0; i < len(path); i++ {
+		if c := path[i]; c < 0x21 || c > 0x7e || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return path != ""
+}
+
+func (s *sess) toolDecided(callID string, d permission.Decision) {
+	if !d.Allowed {
+		return
+	}
+	s.mu.Lock()
+	tc, ok := s.tools[callID]
+	if ok {
+		tc.snapshot.Status = statusInProgress
+	}
+	s.mu.Unlock()
+	s.send(toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: statusInProgress})
+}
+
+func outcomeStatus(o agentdomain.Outcome) string {
+	switch o.Status {
+	case agentdomain.StatusCompleted:
+		return statusCompleted
+	case agentdomain.StatusCancelled, agentdomain.StatusNotRun:
+		return statusCancelled
+	}
+	return statusFailed
+}
+
+func (s *sess) toolResult(callID string, o agentdomain.Outcome) {
+	update := toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: outcomeStatus(o)}
+	text := toolContent{Type: "content", Content: textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(o.Content)}}
+	s.mu.Lock()
+	tc, ok := s.tools[callID]
+	if ok {
+		tc.final = true
+		update.Content = append(onlyDiffs(tc.snapshot.Content), text)
+	} else {
+		s.tools[callID] = &toolCall{final: true}
+		update.Title, update.Content = "Tool call "+s.a.cfg.Sanitizer.Reveal(callID), []any{text}
+	}
+	s.mu.Unlock()
+	out := commandOutput{Truncated: o.Truncated}
+	if o.HasExitCode {
+		code := o.ExitCode
+		out.ExitCode = &code
+	}
+	update.RawOutput = out
+	s.send(update)
+}
+
+func onlyDiffs(content []any) []any {
+	var out []any
+	for _, c := range content {
+		if d, ok := c.(diffContent); ok {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (s *sess) finalizeTools(cancelled bool) {
+	status := statusFailed
+	if cancelled {
+		status = statusCancelled
+	}
+	s.mu.Lock()
+	var open []string
+	for id, tc := range s.tools {
+		if !tc.final {
+			tc.final = true
+			open = append(open, id)
+		}
+	}
+	s.tools = map[string]*toolCall{}
+	s.mu.Unlock()
+	for _, id := range open {
+		s.send(toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: id, Status: status})
+	}
+}
+
+func (s *sess) usage(u conversation.Usage) {
+	s.mu.Lock()
+	s.responses++
+	s.costMicro += u.CostMicroUSD
+	total := s.costMicro
+	s.mu.Unlock()
+	used := u.InputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.OutputTokens
+	s.send(usageUpdate{SessionUpdate: "usage_update", Used: &used, Cost: cost{Amount: float64(total) / microUSD, Currency: "USD"}})
+}
+
+func (s *sess) hookRun(h agentdomain.HookRun) {
+	if h.Status == agentdomain.HookPassed {
+		return
+	}
+	text := fmt.Sprintf("the %s hook %s did not pass", h.Hook.Event, strings.Join(h.Hook.Command, " "))
+	if h.HasExitCode {
+		text += fmt.Sprintf(" (exit code %d)", h.ExitCode)
+	}
+	if line := firstLine(h.Output); line != "" {
+		text += ": " + line
+	}
+	s.notice("warning", text)
+}
+
+type readInput struct {
+	Path   string `json:"path"`
+	Offset *int   `json:"offset,omitzero"`
+	Limit  *int   `json:"limit,omitzero"`
+}
+
+func positive(n int) *int {
+	if n < 1 {
+		return nil
+	}
+	return &n
+}

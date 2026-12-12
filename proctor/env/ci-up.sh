@@ -73,6 +73,7 @@ cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 ln -sf /usr/local/bin/zest "$root/bin/zest"
 ln -sf /usr/local/bin/zest-jsonl-check "$root/bin/zest-jsonl-check"
 ln -sf /usr/local/bin/zest-mcp-fake "$root/bin/zest-mcp-fake"
+ln -sf /usr/local/bin/zest-acp-client "$root/bin/zest-acp-client"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	ZEST_DOCKER_GID=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
 	export ZEST_DOCKER_GID
@@ -135,7 +136,7 @@ cid=$(compose ps -q zest)
 running=$(docker inspect --format '{{.Image}}' "$cid") || fail "can't read the image the zest container runs"
 [ "$running" = "$built" ] || fail "the zest container runs $running, not $built"
 version=$(docker exec "$cid" zest version) || fail "zest doesn't run in its container"
-docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake' >/dev/null || fail "the test image has no bash, zest-jsonl-check or zest-mcp-fake"
+docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake && command -v zest-acp-client' >/dev/null || fail "the test image has no bash, zest-jsonl-check, zest-mcp-fake or zest-acp-client"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi

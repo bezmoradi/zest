@@ -1,0 +1,448 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/acp"
+	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	"github.com/bezmoradi/zest/internal/core/permission/services"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
+)
+
+type acpOptions struct {
+	isolateOptions
+	model  string
+	effort string
+}
+
+func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, sources func() configs.Sources) *cobra.Command {
+	var opts acpOptions
+	cmd := &cobra.Command{
+		Use:   "acp",
+		Short: "Serve an editor over ACP version 2 on stdin and stdout",
+		Long:  "zest acp is the agent an editor starts: it speaks the Agent Client Protocol\n(ACP), version 2, as newline-delimited JSON-RPC on stdin and stdout, and logs\nto its log file and stderr. Prompts, approvals, sessions, the model, the effort\nand the edit mode come from the editor. zest acp setup is the sign-in an\neditor runs in a terminal.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			opts.isolateSet = cmd.Flags().Changed("isolate")
+			code, err := runACP(cmd.Context(), opts, load, stdin, stdout, stderr, kills)
+			*exitCode = code
+			return err
+		},
+	}
+	flags := cmd.Flags()
+	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
+	flags.StringVar(&opts.model, "model", "", "model for new sessions (default claude-opus-5-5)")
+	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
+	cmd.AddCommand(newSetupCommand(exitCode, load, sources))
+	return cmd
+}
+
+func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
+	if stdout != io.Writer(os.Stdout) {
+		return stdout, func() error { return nil }, nil
+	}
+	fd, err := unix.FcntlInt(uintptr(unix.Stdout), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		return nil, nil, fmt.Errorf("keeping stdout for the protocol: %w", err)
+	}
+	if err := unix.Dup2(unix.Stderr, unix.Stdout); err != nil {
+		closeErr := unix.Close(fd)
+		return nil, nil, errors.Join(fmt.Errorf("pointing stdout at stderr: %w", err), closeErr)
+	}
+	out := os.NewFile(uintptr(fd), "acp-protocol")
+	return out, out.Close, nil
+}
+
+func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+	out, closeOut, err := protocolOutput(stdout)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	cfg, err := load()
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	if opts.model != "" {
+		cfg.Model = opts.model
+	}
+	opts.isolateOptions = opts.settle(cfg)
+	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
+	}
+	logger, closeLog := newLogger(cfg.Paths, stderr)
+	defer closeLog()
+	defer func() {
+		if err := closeOut(); err != nil {
+			logger.Error(ctx, "closing the protocol output failed", "error", err.Error())
+		}
+	}()
+	sanitizer := newSanitizer()
+	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
+	if err != nil {
+		return agentdomain.ExitError, fmt.Errorf("opening the sessions folder: %w", err)
+	}
+	attach, err := newAttachments(cfg)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	wiring := providerWirings[cfg.Provider]
+	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
+	applyRetention(ctx, lifecycle, cfg, "", logger, stderr)
+	host := &acpHost{
+		ctx:       ctx,
+		cfg:       cfg,
+		iso:       opts.isolateOptions,
+		flagModel: opts.model,
+		store:     store,
+		lifecycle: lifecycle,
+		sanitizer: sanitizer,
+		logger:    logger,
+		kills:     kills,
+		allowlist: newUserConfig(cfg),
+		shells:    map[string]shell{},
+	}
+	var models []acp.Model
+	for _, m := range wiring.models() {
+		models = append(models, acp.Model{ID: m.id, Name: m.name, Description: m.strength + "; " + m.price})
+	}
+	agent := acp.New(acp.Config{
+		In:           stdin,
+		Out:          out,
+		Host:         host,
+		Images:       acpImages{limits: wiring.images(), check: attach.Check},
+		Sanitizer:    sanitizer,
+		Logger:       logger,
+		Version:      VERSION,
+		Models:       models,
+		EffortLevels: effortLevels,
+	})
+	logger.Info(ctx, "acp started", "isolate", opts.isolate)
+	if err := agent.Serve(ctx); err != nil {
+		return agentdomain.ExitError, err
+	}
+	logger.Info(ctx, "acp ended")
+	return agentdomain.ExitSuccess, nil
+}
+
+type acpImages struct {
+	limits conversation.ImageLimits
+	check  func([]conversation.Image) error
+}
+
+func (i acpImages) Prepare(name string, data []byte) (conversation.Image, error) {
+	p, err := conversation.PrepareImage(name, data, i.limits)
+	if err != nil {
+		return conversation.Image{}, fmt.Errorf("%s %w", name, err)
+	}
+	return p.Image, nil
+}
+
+func (i acpImages) Check(images []conversation.Image) error {
+	return i.check(images)
+}
+
+type acpHost struct {
+	ctx       context.Context
+	cfg       configs.Config
+	iso       isolateOptions
+	flagModel string
+	store     *jsonl.Store
+	lifecycle *sessionservices.Sessions
+	sanitizer contracts.Sanitizer
+	logger    contracts.Logger
+	kills     *killSwitch
+	allowlist *userConfig
+
+	mu     sync.Mutex
+	shells map[string]shell
+}
+
+var _ acp.Host = (*acpHost)(nil)
+
+func (h *acpHost) Key(ctx context.Context) acp.KeyState {
+	store, err := newKeySources(h.cfg).selectStore(ctx, h.cfg)
+	if err != nil {
+		return acp.KeyState{Problem: err.Error()}
+	}
+	return acp.KeyState{Present: true, Source: store.Describe()}
+}
+
+func (h *acpHost) List() ([]session.Summary, error) {
+	return h.store.List()
+}
+
+func (h *acpHost) Transcript(id string) (session.Loaded, error) {
+	return h.store.Transcript(id)
+}
+
+func (h *acpHost) Delete(id string) error {
+	if !session.ValidSessionID(id) {
+		return fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
+	}
+	return h.store.Remove(id)
+}
+
+func (h *acpHost) shellFor(root string) (shell, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if sh, ok := h.shells[root]; ok {
+		return sh, nil
+	}
+	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, nil)
+	if err != nil {
+		return shell{}, err
+	}
+	h.shells[root] = sh
+	return sh, nil
+}
+
+type acpWorkspace struct {
+	agentservices.Session
+	core     *agentservices.Sessions
+	provider conversationports.Provider
+	client   *mcp.Client
+	notices  []string
+	saved    *savedOutputFolder
+}
+
+func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, setup acp.Setup, saved *savedOutputFolder) (*agentservices.Sessions, conversationports.Provider, *mcp.Client, []string, error) {
+	servers, notices, err := h.servers(setup.MCPServers)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	sh, err := h.shellFor(root)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	keys, err := newKeySources(cfg).selectStore(ctx, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	provider, err := buildProvider(cfg, keys, h.logger)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	registry, err := newTools(cfg, root, sh, h.sanitizer, saved)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	ws := withHooks(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
+	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, h.sanitizer, setup.Sink); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	var client *mcp.Client
+	if len(servers) > 0 {
+		client = connectServers(h.ctx, cfg, servers, root, h.sanitizer)
+		notices = append(notices, mcpNotices(client)...)
+		if err := registerMCP(client, registry); err != nil {
+			closeMCP(ctx, client, h.logger)
+			return nil, nil, nil, nil, err
+		}
+	}
+	core := agentservices.NewSessions(agentservices.SessionDeps{
+		Sessions:     h.lifecycle,
+		Workspaces:   fixedWorkspace(ws),
+		Instructions: instructionsFor{sink: setup.Sink},
+		Provider:     provider,
+		Sink:         setup.Sink,
+		Outputs:      h.store,
+	}, agentservices.SessionConfig{ZestVersion: VERSION})
+	return core, provider, client, notices, nil
+}
+
+func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, error) {
+	if h.iso.isolate {
+		if len(h.cfg.MCPServers) > 0 || len(fromEditor) > 0 {
+			return nil, []string{mcpOffNotice}, nil
+		}
+		return nil, nil, nil
+	}
+	servers := mcpServers(h.cfg)
+	for _, s := range fromEditor {
+		if !configs.ValidMCPServerName(s.Name) {
+			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server name %q must be 1 to 32 letters, digits or hyphens", h.sanitizer.Reveal(s.Name))}
+		}
+		if slices.ContainsFunc(h.cfg.MCPServers, func(c configs.MCPServer) bool { return c.Name == s.Name }) {
+			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q is already in the user's config; give the editor's server another name", s.Name)}
+		}
+		server := mcp.Server{Name: s.Name, Command: s.Command, Args: s.Args, URL: s.URL, StartTimeout: configs.DefaultMCPStartTimeout, CallTimeout: configs.DefaultMCPCallTimeout}
+		if s.URL != "" {
+			if problem := configs.MCPURLProblem(s.URL); problem != "" {
+				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: url %s", s.Name, problem)}
+			}
+		}
+		for _, e := range s.Env {
+			if strings.ContainsAny(e.Name, "=\x00") {
+				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: %q isn't an environment variable name", s.Name, h.sanitizer.Reveal(e.Name))}
+			}
+			server.Env = append(server.Env, e.Name+"="+e.Value)
+		}
+		for _, hd := range s.Headers {
+			server.Headers = append(server.Headers, mcp.Header{Name: hd.Name, Value: hd.Value})
+		}
+		servers = append(servers, server)
+	}
+	return servers, nil, nil
+}
+
+func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error) {
+	saved := &savedOutputFolder{}
+	core, provider, client, notices, err := h.build(ctx, h.cfg, setup.Root, setup, saved)
+	if err != nil {
+		return acp.Session{}, err
+	}
+	settings := sessionSettings(h.cfg, false, h.iso, evalOff{})
+	started, err := core.Create(ctx, setup.Root, settings)
+	if err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acp.Session{}, err
+	}
+	h.logger.Info(ctx, "acp session started", "session", started.Header.SessionID, "model", started.Info.Model)
+	return h.finish(ctx, acpWorkspace{Session: started, core: core, provider: provider, client: client, notices: notices, saved: saved}, settings, setup, false)
+}
+
+func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.Session, error) {
+	if !session.ValidSessionID(id) {
+		return acp.Session{}, fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
+	}
+	opened, err := h.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(h.iso, h.cfg)})
+	if err != nil {
+		return acp.Session{}, withRunnerHint(err, h.cfg)
+	}
+	resumed, err := h.resume(ctx, opened, setup)
+	if err != nil {
+		closeJournal(ctx, opened.Journal, h.logger)
+		return acp.Session{}, err
+	}
+	return resumed, nil
+}
+
+func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup acp.Setup) (acp.Session, error) {
+	hdr := opened.Loaded.Header
+	id := h.sanitizer.Reveal(hdr.SessionID)
+	if hdr.Root != setup.Root {
+		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s belongs to %s, not %s", id, h.sanitizer.Reveal(hdr.Root), h.sanitizer.Reveal(setup.Root))}
+	}
+	if hdr.Provider != h.cfg.Provider {
+		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s uses the provider %s, which this Zest isn't set up for", id, h.sanitizer.Reveal(hdr.Provider))}
+	}
+	if err := evalSessionRefused(hdr, h.sanitizer); err != nil {
+		return acp.Session{}, &acp.InvalidError{Err: err}
+	}
+	cfg := h.cfg
+	cfg.Model = opened.Loaded.Model()
+	saved := &savedOutputFolder{}
+	core, provider, client, notices, err := h.build(ctx, cfg, hdr.Root, setup, saved)
+	if err != nil {
+		return acp.Session{}, err
+	}
+	if note, ok := droppedNote(opened, h.sanitizer); ok {
+		notices = append(notices, note)
+	}
+	started, err := core.Resume(ctx, opened, nil)
+	if err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acp.Session{}, err
+	}
+	if b := started.Recovery.Blocked; b != nil {
+		closeMCP(ctx, client, h.logger)
+		return acp.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, h.sanitizer.Reveal(b.CallID), b.Launch.PGID, id)
+	}
+	notices = append(notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
+	if started.State.AcceptEdits && !rootHoldsHome(hdr.Root) {
+		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
+	}
+	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
+	settings := sessionSettings(cfg, false, h.iso, evalOff{})
+	w := acpWorkspace{Session: started, core: core, provider: provider, client: client, notices: notices, saved: saved}
+	return h.finish(ctx, w, settings, setup, true)
+}
+
+func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentservices.SessionSettings, setup acp.Setup, resumed bool) (acp.Session, error) {
+	folder, err := h.store.OutputFolder(w.Header.SessionID)
+	if err != nil {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, err
+	}
+	w.saved.set(folder)
+	policy := services.NewPolicy(policyConfig(false, h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
+	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))
+	if err != nil {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, err
+	}
+	policy.UseEditMode(runner)
+	policy.UseRecorder(runner)
+	if resumed {
+		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
+			closeMCP(ctx, w.client, h.logger)
+			return acp.Session{}, err
+		}
+	}
+	info := w.Info
+	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
+		if err := runner.SetModel(ctx, h.flagModel); err != nil {
+			closeMCP(ctx, w.client, h.logger)
+			return acp.Session{}, err
+		}
+		info.Model = h.flagModel
+		w.notices = append(w.notices, note)
+	}
+	effort, ok := w.provider.(acp.EffortSwitch)
+	if !ok {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, fmt.Errorf("the provider %s can't change its effort level", h.cfg.Provider)
+	}
+	var entries []session.Entry
+	if resumed {
+		loaded, err := h.store.Transcript(w.Header.SessionID)
+		if err != nil {
+			closeMCP(ctx, w.client, h.logger)
+			return acp.Session{}, err
+		}
+		entries = loaded.Entries
+	}
+	journal, client := w.Journal, w.client
+	return acp.Session{
+		Info:          info,
+		Skills:        w.Skills,
+		SkillCommands: w.SkillCommands,
+		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
+		EditMode:      policy,
+		Model:         runner,
+		Effort:        effort,
+		Entries:       entries,
+		Usage:         w.State.Usage,
+		Notices:       w.notices,
+		Close: func() error {
+			var mcpErr error
+			if client != nil {
+				mcpErr = client.Close()
+			}
+			return errors.Join(mcpErr, journal.Close())
+		},
+	}, nil
+}

@@ -22,6 +22,7 @@ It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it run
 - **You approve every action.** Each command and edit is shown exactly as it will run and waits for your answer, unless you put it on the allowlist or turn on accepted edits; only reading a file inside the project doesn't ask ([Getting started](docs/guides/getting-started.md)).
 - **Sessions survive a crash.** A journal records every action, so `zest --continue` or `zest --resume <id>` picks a session up without running anything twice ([Getting started](docs/guides/getting-started.md#sessions-and-resuming)).
 - **Scriptable.** `zest --print` runs once without the full-screen UI, and `--output jsonl` prints a stable, versioned event stream ([JSONL output](docs/reference/jsonl.md)).
+- **In your editor.** `zest acp` is an Agent Client Protocol (version 2) agent, so an editor that speaks ACP, such as Zed, can run Zest and ask you to approve its actions there ([Editors over ACP](docs/reference/acp.md)).
 - **Optional container isolation.** `zest --isolate` runs each `bash` command in a new Docker or Podman container that sees only the project folder and has no network ([Container isolation](docs/reference/isolation.md)).
 - **Themes.** Theme files set the UI's colors, and the UI reads the same without color ([Themes](docs/reference/themes.md)).
 

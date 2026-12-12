@@ -143,3 +143,5 @@ specifications:
     path: specs/clean-start.yaml
   - id: full-output
     path: specs/full-output.yaml
+  - id: acp
+    path: specs/acp.yaml

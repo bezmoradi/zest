@@ -33,11 +33,18 @@ type Server struct {
 	Name         string
 	Command      string
 	Args         []string
+	Env          []string
 	URL          string
+	Headers      []Header
 	ClientID     string
 	Tools        []string
 	StartTimeout time.Duration
 	CallTimeout  time.Duration
+}
+
+type Header struct {
+	Name  string
+	Value string
 }
 
 type Config struct {
@@ -165,16 +172,20 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, error) {
 		if err != nil {
 			return nil, stderr, err
 		}
+		client, err := c.clientFor(server)
+		if err != nil {
+			return nil, stderr, err
+		}
 		return &sdk.StreamableClientTransport{
 			Endpoint:             server.URL,
-			HTTPClient:           c.http,
+			HTTPClient:           client,
 			OAuthHandler:         handler,
 			DisableStandaloneSSE: true,
 		}, stderr, nil
 	}
 	cmd := exec.Command(server.Command, server.Args...)
 	cmd.Dir = c.cfg.Root
-	cmd.Env = c.cfg.Env
+	cmd.Env = append(slices.Clone(c.cfg.Env), server.Env...)
 	cmd.Stderr = stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return &sdk.CommandTransport{Command: cmd}, stderr, nil

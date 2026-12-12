@@ -1,0 +1,107 @@
+package acp
+
+import (
+	"encoding/base64"
+	"strconv"
+
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+var recordedKinds = map[string]permission.ActionKind{
+	session.ActionCommand: permission.ActionCommand,
+	session.ActionEdit:    permission.ActionEdit,
+	session.ActionSkill:   permission.ActionSkill,
+	session.ActionMCP:     permission.ActionMCP,
+	session.ActionRead:    permission.ActionRead,
+}
+
+var recordedLocations = map[string]permission.Location{
+	"inside":    permission.LocationInside,
+	"outside":   permission.LocationOutside,
+	"protected": permission.LocationProtected,
+}
+
+func recordedAction(a session.Action) permission.Action {
+	return permission.Action{
+		Kind:    recordedKinds[a.Kind],
+		Tool:    a.Tool,
+		Command: a.Command,
+		Edit:    permission.EditChange{Path: a.Path, Create: a.Create, OldText: a.OldText, NewText: a.NewText},
+		Skill:   permission.SkillRead{Name: a.Skill, File: a.File},
+		MCP:     permission.MCPCall{Server: a.Server, Tool: a.Name, Arguments: a.Args},
+		Read:    permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
+	}
+}
+
+func resultStatus(r session.Result) string {
+	switch r.Status {
+	case session.ResultCompleted:
+		return statusCompleted
+	case session.ResultCancelled, session.ResultNotRun:
+		return statusCancelled
+	}
+	return statusFailed
+}
+
+func (s *sess) replay(entries []session.Entry) {
+	sanitize := s.a.cfg.Sanitizer.Sanitize
+	users, responses := 0, 0
+	names := map[string]string{}
+	requested := map[string]toolCallUpdate{}
+	for _, e := range entries {
+		switch e.Type {
+		case session.RecordUserMessage:
+			users++
+			content := make([]any, 0, len(e.Images)+1)
+			for _, img := range e.Images {
+				content = append(content, imageBlock{Type: "image", MimeType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)})
+			}
+			content = append(content, textBlock{Type: "text", Text: sanitize(instructions.StripBlocks(e.Prompt()))})
+			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
+		case session.RecordAssistantMessage:
+			responses++
+			for _, call := range e.Assistant.Message.ToolCalls() {
+				names[call.ID] = call.Name
+			}
+			if text := e.Assistant.Message.Text(); e.Assistant.Kept && text != "" {
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: "agent-" + strconv.Itoa(responses), Content: []any{textBlock{Type: "text", Text: sanitize(text)}}})
+			}
+		case session.RecordToolRequested:
+			u := s.describe(e.CallID, recordedAction(e.Action))
+			requested[e.CallID] = u
+			u.SessionUpdate, u.Status = "tool_call_update", statusPending
+			s.sendNow(u)
+		case session.RecordCompaction:
+			responses++
+			status := "completed"
+			if e.Assistant.Discard != "" {
+				status = "failed"
+			}
+			s.sendNow(compactionUpdate{SessionUpdate: "compaction_update", CompactionID: "compaction-" + strconv.Itoa(responses), Status: status})
+		default:
+			if e.ResultRecord() {
+				s.replayResult(e, requested, names)
+			}
+		}
+	}
+	s.sendNow(plainUpdate{SessionUpdate: "replay_complete"})
+}
+
+func (s *sess) replayResult(e session.Entry, requested map[string]toolCallUpdate, names map[string]string) {
+	result := e.Result
+	if e.Type == session.RecordRecovery {
+		result = e.Recovery.Result
+	}
+	text := toolContent{Type: "content", Content: textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(result.Content)}}
+	u := toolCallUpdate{ToolCallID: e.CallID}
+	if earlier, ok := requested[e.CallID]; ok {
+		u = earlier
+		u.Content = append(onlyDiffs(earlier.Content), text)
+	} else {
+		u.Title, u.Name, u.Content = "Call "+s.a.cfg.Sanitizer.Reveal(names[e.CallID]), s.a.cfg.Sanitizer.Reveal(names[e.CallID]), []any{text}
+	}
+	u.SessionUpdate, u.Status = "tool_call_update", resultStatus(result)
+	s.sendNow(u)
+}

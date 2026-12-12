@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -127,4 +128,35 @@ func (b *limitedBody) Read(p []byte) (int, error) {
 
 func newHTTPClient() *http.Client {
 	return &http.Client{Transport: limitedTransport{base: http.DefaultTransport}}
+}
+
+func (c *Client) clientFor(server Server) (*http.Client, error) {
+	if len(server.Headers) == 0 {
+		return c.http, nil
+	}
+	origin, err := url.Parse(server.URL)
+	if err != nil {
+		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
+	}
+	return &http.Client{Transport: headerTransport{base: c.http.Transport, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}}, nil
+}
+
+type headerTransport struct {
+	base    http.RoundTripper
+	scheme  string
+	host    string
+	headers []Header
+}
+
+func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != t.scheme || req.URL.Host != t.host {
+		return t.base.RoundTrip(req)
+	}
+	req = req.Clone(req.Context())
+	for _, h := range t.headers {
+		if req.Header.Get(h.Name) == "" {
+			req.Header.Set(h.Name, h.Value)
+		}
+	}
+	return t.base.RoundTrip(req)
 }

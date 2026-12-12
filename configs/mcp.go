@@ -126,7 +126,7 @@ func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServe
 		if _, ok := t["args"]; ok {
 			return MCPServer{}, d.err("%s.args is for a program Zest starts, one with command", prefix)
 		}
-		if problem := mcpURLProblem(address); problem != "" {
+		if problem := MCPURLProblem(address); problem != "" {
 			return MCPServer{}, d.err("%s.url %s, got %s", prefix, problem, Quote(address))
 		}
 		s.URL = address
@@ -205,7 +205,7 @@ func (d *userDecoder) mcpServerTools(prefix string, t map[string]any) ([]string,
 	return tools, nil
 }
 
-func mcpURLProblem(address string) string {
+func MCPURLProblem(address string) string {
 	u, err := url.Parse(address)
 	switch {
 	case address == "" || len(address) > maxMCPURLBytes || !PrintableASCII(address):

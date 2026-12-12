@@ -10,6 +10,7 @@ zest config set <key> <value>  set one key in the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
 zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
+zest acp                    serve an editor over the Agent Client Protocol, version 2
 zest update                 replace this zest with the newest release, if there is one
 zest version                print Zest's version
 zest help [command]         print help for a command; --help or -h works on every command too
@@ -63,6 +64,15 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
 
 A server name that isn't in the config file, or `login` for a server Zest starts, exits 2. [MCP servers](mcp.md) has the details.
+
+## `zest acp`
+
+```text
+zest acp [--isolate | --isolate=false] [--model <id>] [--effort <level>]
+zest acp setup
+```
+
+The agent an editor starts: it speaks the Agent Client Protocol, version 2, on stdin and stdout, and takes its prompts, approvals and sessions from the editor. `--isolate`, `--model` and `--effort` mean what they mean for `zest`. `zest acp setup` runs [`zest setup`](#zest-setup), as the sign-in an editor runs in a terminal. It exits 0 when the editor closes its stdin or sends SIGTERM. [Editors over ACP](acp.md) has the details.
 
 ## `zest setup`
 

@@ -54,6 +54,7 @@ components:
   classifiers:           { in: internal/adapters/classifiers/** }
   frontends:             { in: [internal/adapters/frontends/print/**, internal/adapters/frontends/jsonl/**] }
   tui:                   { in: internal/adapters/frontends/tui/** }
+  acp:                   { in: internal/adapters/frontends/acp/** }
   instructions:          { in: internal/adapters/instructions/** }
   attachments:           { in: internal/adapters/attachments/** }
   configs:               { in: configs/** }
@@ -131,13 +132,15 @@ deps:
   tui:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, instructions-domain, contracts]
     canUse: [charm-ui, ansi, chroma]
+  acp:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, instructions-domain, contracts]
   instructions:
     mayDependOn: [instructions-domain, instructions-ports]
   attachments:
     mayDependOn: [agent-ports, conversation-domain]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

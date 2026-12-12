@@ -459,6 +459,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --yes "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking Claude for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
 - Expected: Zest exits with code 130 and `run ended: cancelled`, prints no summary on stdout, and runs no tool after the notice.
+
 ## Clean start checks
 
 `proctor/specs/clean-start.yaml` checks `--clean` with `--print`, `--continue` and the UI under `script`. The main suite has no Docker, so `--clean` with `--isolate` is checked by hand.
@@ -467,6 +468,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator, and start `zest --isolate --clean`.
 - Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers and command tools are off for this run` and not `MCP is off under --isolate`; the request offers only `bash`, `edit` and `read`, with no skills block; `hook-ran` isn't created.
+
 ## Saved full output checks
 
 `proctor/specs/full-output.yaml` checks through `--print` and JSON Lines that a cut `bash` or MCP result is saved whole, that the read tool reads the current session's saved file without asking and refuses another session's, and that deleting a session deletes its saved outputs. `--isolate` needs Docker, and switching sessions inside the session UI needs a person at the terminal, so both are checked by hand.
@@ -480,6 +482,35 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 - Steps: start `zest` against the simulator in a real terminal, have the model run a command whose output is cut, and note the path the result names. Run `/new`, then have the model `read` that path. Then `/resume` the first session and have the model read it again.
 - Expected: in the new session the read is refused as one of Zest's own folders, without a prompt; after `/resume` it is read without asking, and the session shows one `read` line.
+
+## ACP checks
+
+`proctor/specs/acp.yaml` drives `zest acp` with `proctor/tools/acpclient`, a scripted client that only frames JSON-RPC and answers permission requests. Real editors, the official conformance kit, the terminal sign-in, `--isolate` with a container, and a real remote MCP server an editor names are covered only here.
+
+### HC-90: Zed runs Zest over ACP version 2
+
+- Steps: with a Zed build that speaks ACP version 2, add Zest under `agent_servers` as in [Editors over ACP](reference/acp.md#zed), point `ANTHROPIC_BASE_URL` at Proctor's Anthropic simulator with a dummy key in Zed's environment for the agent, open a scratch project, start a Zest thread and send a prompt that makes the simulator answer with a `bash` call, then an `edit`. Allow the command once, choose *Always allow* on the edit, then switch the model and the effort in the thread's settings, send `/compact`, close the thread and reopen it from the history.
+- Expected: Zed shows the answer streaming, the command with its output, the edit as a diff before it is approved, the model, effort and *Edits* selectors with Zest's values, `compact` and `retry` in the command list, and the reopened thread with its history; `zest sessions list` in the project lists the thread's session; Zed's ACP log shows no error from Zest and nothing that isn't JSON on Zest's stdout.
+
+### HC-91: The ACP conformance kit, version 2
+
+- Steps: start Proctor's Anthropic simulator, then run the official kit against the built binary with a dummy key: `uvx --from git+https://github.com/agentclientprotocol/acp-tck@<pinned tag> acp-tck --protocol-version 2 --agent-cwd <scratch project> --agent-env ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret --agent-env ANTHROPIC_BASE_URL=<simulator> --agent-env ZEST_HOME=<scratch folder> --auth-method zest-key --report-json <out.json> -- zest acp`.
+- Expected: no FAIL for a requirement Zest says it supports in [Editors over ACP](reference/acp.md); every FAIL or SKIP is either listed under *Not supported* there or reported as a bug with the kit's requirement ID.
+
+### HC-92: Terminal sign-in from an editor
+
+- Steps: with no key file and no `ANTHROPIC_API_KEY`, start a thread in an editor that offers terminal sign-in (it advertises `auth.terminal`), choose *Set up Zest in a terminal*, answer `zest acp setup`'s questions with a dummy key, then retry the thread.
+- Expected: the editor runs `zest acp setup` in a terminal, the key file is written with mode 0600, and after the editor reconnects the thread starts; before that, the editor shows the sign-in error that names `zest setup`.
+
+### HC-93: `zest acp --isolate` with a container
+
+- Steps: with Docker running, start `zest acp --isolate` from an editor (or the Proctor client), create a session in a scratch project with an MCP server in the editor's list, and have the model run `curl -sS https://example.com` and `touch made-here`.
+- Expected: the session starts with a notice that MCP is off under `--isolate` and no MCP server process starts; the commands run without a permission request, `curl` fails for lack of network, `made-here` appears in the project, and `zest sessions list` shows the session; resuming it without `--isolate` fails and says to start Zest with `--isolate`.
+
+### HC-94: A remote MCP server an editor names, with a header
+
+- Steps: run an MCP server over streamable HTTP on `https://` (or `http://127.0.0.1`) that requires a bearer token, and list it in the editor's `mcpServers` for a session with `headers: [{"name": "Authorization", "value": "Bearer <token>"}]`; have the model call one of its tools.
+- Expected: the call asks first and succeeds, the server's log shows the header on its requests and no request to another origin carries it, and neither Zest's log, its stderr nor any ACP message holds the token.
 
 ## Results
 

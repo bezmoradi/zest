@@ -29,10 +29,12 @@ loopback)
 	CGO_ENABLED=0 go build -C "$checkout" -trimpath -o "$shared/bin/zest.part" ./cmd/zest
 	CGO_ENABLED=0 go build -C "$here/../tools/jsonlcheck" -trimpath -o "$shared/bin/zest-jsonl-check.part" .
 	CGO_ENABLED=0 go build -C "$here/../tools/mcpfake" -trimpath -o "$shared/bin/zest-mcp-fake.part" .
+	CGO_ENABLED=0 go build -C "$here/../tools/acpclient" -trimpath -o "$shared/bin/zest-acp-client.part" .
 	mv -f "$shared/bin/zest.part" "$shared/bin/zest"
 	mv -f "$shared/bin/zest-jsonl-check.part" "$shared/bin/zest-jsonl-check"
 	mv -f "$shared/bin/zest-mcp-fake.part" "$shared/bin/zest-mcp-fake"
-	echo "prepare: built $("$shared/bin/zest" version), zest-jsonl-check and zest-mcp-fake into $shared/bin"
+	mv -f "$shared/bin/zest-acp-client.part" "$shared/bin/zest-acp-client"
+	echo "prepare: built $("$shared/bin/zest" version), zest-jsonl-check, zest-mcp-fake and zest-acp-client into $shared/bin"
 	;;
 *)
 	fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"

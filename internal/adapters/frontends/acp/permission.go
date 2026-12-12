@@ -1,0 +1,189 @@
+package acp
+
+import (
+	"context"
+	"encoding/json/v2"
+	"fmt"
+	"strings"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+)
+
+const (
+	optionAllowOnce   = "allow-once"
+	optionAllowAlways = "allow-always"
+	optionReject      = "reject-once"
+	mcpAllowKey       = "permissions.allow_mcp_tools"
+)
+
+var _ permissionports.Prompter = (*sess)(nil)
+
+func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permission.Answer, error) {
+	s.mu.Lock()
+	tc, ok := s.tools[req.CallID]
+	snapshot := toolCallUpdate{ToolCallID: req.CallID}
+	if ok {
+		snapshot = tc.snapshot
+	}
+	s.mu.Unlock()
+	params := permissionParams{
+		SessionID:   s.id,
+		Title:       askTitle(req.Action),
+		Description: s.askDescription(req),
+		Subject:     permissionSubject{Type: "tool_call", ToolCall: snapshot},
+		Options:     s.options(req),
+	}
+	s.endMessage()
+	s.setState(stateBlocked)
+	raw, err := s.a.conn.call(ctx, methodPermission, params)
+	if ctx.Err() != nil {
+		return permission.Answer{}, permission.ErrPromptCancelled
+	}
+	s.setState(stateRunning)
+	if err != nil {
+		s.notice("warning", fmt.Sprintf("the permission request for %s got no answer, so it counts as rejected: %v", req.CallID, err))
+		return permission.Answer{Choice: permission.ChoiceDeny}, nil
+	}
+	return answer(raw, req), nil
+}
+
+func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
+	var r permissionResult
+	if err := json.Unmarshal(raw, &r); err != nil || r.Outcome == nil || r.Outcome.Outcome == nil || *r.Outcome.Outcome != "selected" || r.Outcome.OptionID == nil {
+		return permission.Answer{Choice: permission.ChoiceDeny}
+	}
+	switch *r.Outcome.OptionID {
+	case optionAllowOnce:
+		return permission.Answer{Choice: permission.ChoiceAllowOnce}
+	case optionAllowAlways:
+		switch {
+		case req.Action.Kind == permission.ActionEdit && req.Offer.AcceptEdits:
+			return permission.Answer{Choice: permission.ChoiceAcceptEdits}
+		case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
+			return permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: permission.ExactEntry(req.Shell.Words...)}
+		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
+			return permission.Answer{Choice: permission.ChoiceAlwaysAllow}
+		}
+	}
+	return permission.Answer{Choice: permission.ChoiceDeny}
+}
+
+func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
+	opts := []permissionOption{{OptionID: optionAllowOnce, Name: "Allow once", Kind: "allow_once"}}
+	reveal := s.a.cfg.Sanitizer.Reveal
+	switch {
+	case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
+		opts = append(opts, permissionOption{
+			OptionID: optionAllowAlways,
+			Name:     fmt.Sprintf("Always allow %s (adds it to the allowlist in %s)", reveal(strings.Join(req.Shell.Words, " ")), reveal(req.Offer.AllowlistPath)),
+			Kind:     "allow_always",
+		})
+	case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
+		opts = append(opts, permissionOption{
+			OptionID: optionAllowAlways,
+			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), mcpAllowKey, reveal(req.Offer.AllowlistPath)),
+			Kind:     "allow_always",
+		})
+	case req.Action.Kind == permission.ActionEdit && req.Offer.AcceptEdits:
+		opts = append(opts, permissionOption{
+			OptionID: optionAllowAlways,
+			Name:     "Always allow: accept edits inside the project for the rest of this session, except protected paths",
+			Kind:     "allow_always",
+		})
+	}
+	return append(opts, permissionOption{OptionID: optionReject, Name: "Reject", Kind: "reject_once"})
+}
+
+func askTitle(a permission.Action) string {
+	switch a.Kind {
+	case permission.ActionCommand:
+		return "Run this command?"
+	case permission.ActionEdit:
+		if a.Edit.Create {
+			return "Write this file?"
+		}
+		return "Apply this edit?"
+	case permission.ActionMCP:
+		return "Call this MCP tool?"
+	case permission.ActionRead:
+		return "Read this file?"
+	}
+	return "Allow this tool call?"
+}
+
+func (s *sess) askDescription(req permission.ApprovalRequest) string {
+	reveal := s.a.cfg.Sanitizer.Reveal
+	var b strings.Builder
+	a := req.Action
+	switch a.Kind {
+	case permission.ActionCommand:
+		b.WriteString(fenced(reveal(a.Command)))
+		for _, hint := range req.Shell.Hints {
+			b.WriteString("\n- " + string(hint))
+		}
+		if req.Shell.PathTrap != "" {
+			b.WriteString("\n- " + reveal(req.Shell.PathTrap))
+		}
+	case permission.ActionEdit:
+		b.WriteString(fenced(reveal(a.Edit.Path)))
+		switch a.Edit.Location {
+		case permission.LocationOutside:
+			b.WriteString("\nThis file is outside the project.")
+		case permission.LocationProtected:
+			b.WriteString("\nThis is a protected path, so it always asks.")
+		}
+		if a.Edit.Target != "" {
+			b.WriteString("\nIt is a symbolic link to " + fenced(reveal(a.Edit.Target)))
+		}
+	case permission.ActionRead:
+		r := a.Read
+		b.WriteString(fenced(reveal(r.Shown)))
+		fmt.Fprintf(&b, "\n%s, %s.", r.Range(), r.Where())
+		if r.Linked {
+			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+		}
+	case permission.ActionMCP:
+		fmt.Fprintf(&b, "Server %s, tool %s, arguments:\n%s", inlineCode(reveal(a.MCP.Server)), inlineCode(reveal(a.MCP.Tool)), fenced(reveal(a.MCP.Arguments)))
+	}
+	if req.OutcomeUnknownRepeat {
+		b.WriteString("\nThis repeats an action whose outcome is unknown after a crash.")
+	}
+	if req.Notice != "" {
+		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))
+	}
+	return b.String()
+}
+
+func fenced(text string) string {
+	fence := "```"
+	for strings.Contains(text, fence) {
+		fence += "`"
+	}
+	return fence + "\n" + text + "\n" + fence
+}
+
+func inlineCode(text string) string {
+	fence := "`"
+	for strings.Contains(text, fence) {
+		fence += "`"
+	}
+	return fence + " " + text + " " + fence
+}
+
+func (s *sess) Report(_ context.Context, effect permission.Effect) {
+	path := effect.Path
+	reason := ""
+	if effect.Err != nil {
+		reason = effect.Err.Error()
+	}
+	text := effect.Describe(path, reason)
+	if text == "" {
+		return
+	}
+	severity := "info"
+	if effect.Kind == permission.EffectAllowlistFailed || effect.Kind == permission.EffectAcceptEditsFailed {
+		severity = "warning"
+	}
+	s.notice(severity, text)
+}

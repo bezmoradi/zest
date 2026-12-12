@@ -36,8 +36,12 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 }
 
 func connectMCP(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer) *mcp.Client {
+	return connectServers(ctx, cfg, mcpServers(cfg), root, sanitizer)
+}
+
+func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, root string, sanitizer contracts.Sanitizer) *mcp.Client {
 	return mcp.Connect(ctx, mcp.Config{
-		Servers:        mcpServers(cfg),
+		Servers:        servers,
 		Root:           root,
 		Env:            commandEnv(cfg),
 		Tokens:         mcp.NewTokenFile(cfg.Paths.Config),
