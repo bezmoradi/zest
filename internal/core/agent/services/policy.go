@@ -19,11 +19,13 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		return nil
 	}
 	policy := session.Policy{
-		Trigger:     string(change.Trigger),
-		Allowlist:   allowEntries(change.Allowlist.Entries),
-		Added:       session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
-		AcceptEdits: change.AcceptEdits,
-		Yes:         change.Yes,
+		Trigger:      string(change.Trigger),
+		Allowlist:    allowEntries(change.Allowlist.Entries),
+		Added:        session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
+		MCPTools:     slices.Clone(change.MCPTools),
+		AddedMCPTool: change.AddedMCPTool,
+		AcceptEdits:  change.AcceptEdits,
+		Yes:          change.Yes,
 	}
 	if err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
 		return fmt.Errorf("recording the session journal: %w", err)

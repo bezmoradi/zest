@@ -1,0 +1,162 @@
+scenarios:
+  - id: exp-001-export
+    name: /export writes the conversation as Markdown to zest-<session-id>.md in the current folder with mode 0600, every untrusted string sanitized, and never overwrites a file; /export <file> names the file
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo exported-${run.id}" } } } }
+            - { anthropic: { text: "Done \e[31mred-${run.id}\e[0m here" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40", --yes] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "red-${run.id} here" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt ${run.id}" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  exported the conversation to zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+        save: { id: { from: $.stdout_text, capture: 'exported the conversation to zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: file
+        do: files.read
+        with: { root: project, path: "zest-${id}.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains:
+            $.text:
+              - "# Zest session ${id}\n"
+              - "## You\n\nExport prompt ${run.id}\n"
+              - "echo exported-${run.id}"
+              - "exit 0"
+              - "exported-${run.id}\n"
+              - "## Claude\n\nDone red-${run.id} here\n"
+          excludes: { $.text: "\e" }
+        save: { hash: $.sha256 }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-${id}.md already exists; /export <file> names another file" }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "zest-${id}.md" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${hash}" }
+      - id: named
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export notes-${run.id}.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exported the conversation to notes-${run.id}.md" }
+      - id: named-file
+        do: files.read
+        with: { root: project, path: "notes-${run.id}.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains: { $.text: ["# Zest session ${id}\n", "Export prompt ${run.id}"] }
+
+  - id: exp-002-nothing-yet
+    name: /export before the first prompt says there is nothing to export and writes no file
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export empty-${run.id}.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "nothing to export yet: this session has no prompt" }
+      - id: no-file
+        do: files.read
+        with: { root: project, path: "empty-${run.id}.md" }
+        expect:
+          equal: { $.exists: false }

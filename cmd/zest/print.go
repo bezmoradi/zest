@@ -14,7 +14,12 @@ import (
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
+type printPrompt struct {
+	text  string
+	typed bool
+}
+
+func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (int, error) {
 	if opts.output != "text" && opts.output != "jsonl" {
 		return agentdomain.ExitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
 	}
@@ -26,12 +31,32 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	if opts.clean {
+		cfg = withoutExtensions(cfg)
+	}
 	opts.isolateOptions = opts.settle(cfg)
+	attach, err := newAttachments(cfg)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	attached, err := printImages(attach, opts.images, prompt.text, prompt.typed)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
 	logger, closeLog := newLogger(cfg.Paths, stderr)
 	defer closeLog()
+	if opts.clean {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", cleanNotice)
+	}
+	if opts.isolate && len(cfg.MCPServers) > 0 {
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", mcpOffNotice)
+	}
 
 	root, err := sessionRoot()
 	if err != nil {
@@ -85,24 +110,43 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	tools, err := newEvalTools(cfg, root, shell, sanitizer, off)
+	saved := &savedOutputFolder{}
+	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	policy := newApprover(opts.yes, sanitizer, cfg, home)
-	approver := isolateApprover(opts.isolateOptions, policy)
+	userCfg := newUserConfig(cfg)
+	policy := newApprover(opts.yes, sanitizer, userCfg, cfg, home)
+	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if opts.yes {
 		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
 	}
 	showFirstRunNotice(cfg.Paths, stderr)
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
+	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
+	if off.keeps(switchSkills) && !opts.clean {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	if !opts.isolate && len(cfg.MCPServers) > 0 {
+		client := connectMCP(ctx, cfg, root, sanitizer)
+		defer closeMCP(ctx, client, logger)
+		if err := emitNotices(sink, mcpNotices(client)); err != nil {
+			return agentdomain.ExitError, err
+		}
+		if err := registerMCP(client, tools); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
-		Workspaces:   fixedWorkspace(newWorkspace(opts.isolateOptions, shell, tools)),
+		Workspaces:   fixedWorkspace(workspace),
 		Instructions: instructionsFor{sink: sink},
 		Provider:     provider,
 		Sink:         sink,
+		Outputs:      store,
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
@@ -129,6 +173,11 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 		defer closeJournal(ctx, started.Journal, logger)
 	}
 	applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr)
+	folder, err := store.OutputFolder(started.Header.SessionID)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	saved.set(folder)
 
 	info := started.Info
 	switchNote, switching := modelFlagSwitch(info, opts.model)
@@ -142,7 +191,10 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
-	runner := sessions.Runner(ctx, started, settings, approver)
+	runner, err := sessions.Runner(ctx, started, settings, approver)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
 	policy.UseEditMode(runner)
 	policy.UseRecorder(runner)
 	if resuming {
@@ -155,8 +207,18 @@ func runPrint(ctx context.Context, opts options, prompt string, stdout, stderr i
 			return agentdomain.ExitError, err
 		}
 	}
-	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming)
-	end := runner.Run(ctx, prompt)
+	run, err := sentPrompt(ctx, started, prompt.text)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	for _, p := range attached {
+		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: "attached image " + p.Describe()}); err != nil {
+			return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+		}
+		run.Images = append(run.Images, p.Image)
+	}
+	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
+	end := runner.Run(ctx, run)
 	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
 	return end.ExitCode, nil
 }
@@ -171,4 +233,16 @@ func sessionRoot() (string, error) {
 		return "", fmt.Errorf("resolving the current folder: %w", err)
 	}
 	return root, nil
+}
+
+func sentPrompt(ctx context.Context, started agentservices.Session, line string) (agentdomain.Prompt, error) {
+	name, arguments, ok := started.Skills.Command(line)
+	if !ok {
+		return agentdomain.Prompt{Text: line}, nil
+	}
+	text, err := started.SkillCommands.Expand(ctx, name, arguments)
+	if err != nil {
+		return agentdomain.Prompt{}, fmt.Errorf("couldn't start the skill %s: %w", name, err)
+	}
+	return agentdomain.Prompt{Text: text, Typed: line, Skill: name}, nil
 }

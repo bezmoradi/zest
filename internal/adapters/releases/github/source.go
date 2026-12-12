@@ -38,12 +38,9 @@ type Source struct {
 var _ ports.ReleaseSource = (*Source)(nil)
 
 func New(rawURL string) (*Source, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Fragment != "" {
-		return nil, ErrBadURL
-	}
-	if u.Scheme == "http" && !loopback(u.Hostname()) {
-		return nil, ErrPlainHTTP
+	u, err := parseSourceURL(rawURL)
+	if err != nil {
+		return nil, err
 	}
 	return &Source{
 		url: u.String(),
@@ -54,6 +51,17 @@ func New(rawURL string) (*Source, error) {
 			},
 		},
 	}, nil
+}
+
+func parseSourceURL(rawURL string) (*url.URL, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Fragment != "" {
+		return nil, ErrBadURL
+	}
+	if u.Scheme == "http" && !loopback(u.Hostname()) {
+		return nil, ErrPlainHTTP
+	}
+	return u, nil
 }
 
 func loopback(host string) bool {

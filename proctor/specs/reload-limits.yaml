@@ -18,6 +18,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo rl05-a-${run.id}" } } }, { tool_use: { name: bash, input: { command: "echo rl05-b-${run.id}" } } }] } }
+            - { anthropic: { text: "Summary at the limit for ${run.id}" } }
             - { anthropic: { text: "New session answer for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -63,7 +64,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*stopped at a limit \(max_tool_calls\).*' }
+          matches: { $.stdout_text: '(?s).*Summary at the limit for ${run.id}.*stopped at a limit \(max_tool_calls\).*' }
       - id: new
         do: zest.stdin
         on: zest
@@ -108,10 +109,131 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal:
-            $.count: 2
+            $.count: 3
             $.unmatched: 0
             "$.entries[0].body.model": claude-opus-5-5
-            "$.entries[1].body.model": claude-rl05-model
+            "$.entries[1].body.model": claude-opus-5-5
+            "$.entries[1].body.tool_choice": { type: none }
+            "$.entries[2].body.model": claude-rl05-model
           contains:
             "$.entries[0].body.tools[0].description": "after 120 s is stopped"
-            "$.entries[1].body.tools[0].description": "after 30 s is stopped"
+            "$.entries[2].body.tools[0].description": "after 30 s is stopped"
+
+  - id: rl-07-reload-hooks-and-tools-wait
+    name: /reload names a changed hooks and tools list among the settings that wait for /new; the running session keeps its tools and runs no hook, and the session /new opens offers the command tool and runs the hook
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl07-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Old session answer for ${run.id}" } }
+            - { anthropic: { text: "New session answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rl07-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl07-${run.id}\"]]\n\n[[tools]]\nname = \"rl07_tool\"\ndescription = \"A command tool for rl07-${run.id}.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"/bin/sh\", \"-c\", \"cat >> rl07-${run.id}-hook-runs\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "rl07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "[[hooks]]" } }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*waits for /new:(?:\x1b\[[0-9;:]*m|[ ])+hooks, tools.*' }
+          excludes: { $.stdout_text: ['nothing changed'] }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Ask the old session for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: old-answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ['Old session answer for ${run.id}'] }
+      - id: new
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/new\r" }
+        expect: { equal: { $.closed: false } }
+      - id: new-session
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Old session answer for ${run.id}.*new session.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Ask the new session for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: new-answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ['New session answer for ${run.id}'] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: hook-ran-once
+        do: files.read
+        with: { root: project, path: "rl07-${run.id}-hook-runs" }
+        expect:
+          equal: { $.type: file }
+          matches: { $.text: '^\{"hook_event_name":"turn_end"[^\n]*\}\n$' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.tools[3].name": rl07_tool
+          length: { "$.entries[0].body.tools": 3, "$.entries[1].body.tools": 4 }

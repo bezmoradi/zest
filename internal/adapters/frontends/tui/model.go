@@ -133,9 +133,28 @@ type model struct {
 	quitAfterRun bool
 	exitCode     int
 
+	drawn drawnFrame
+	focus focusState
+
 	edits       map[string]permission.EditChange
+	skillReads  map[string]permission.SkillRead
+	mcpCalls    map[string]permission.MCPCall
+	fileReads   map[string]permission.FileRead
 	editsOn     bool
 	localPrompt uint64
+
+	menuFor    string
+	menuSel    int
+	menuTop    int
+	menuClosed string
+	updating   bool
+
+	history []string
+	histPos int
+	draft   string
+
+	queued []queuedPrompt
+	pastes []pastedText
 }
 
 func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
@@ -148,13 +167,15 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 			Root:        cfg.Root,
 			ZestVersion: cfg.Version,
 		}},
-		home:    homeDir(),
-		edits:   map[string]permission.EditChange{},
-		width:   80,
-		height:  24,
-		dark:    true,
-		convert: func(c color.Color) color.Color { return c },
-		theme:   cfg.Theme,
+		home:       homeDir(),
+		edits:      map[string]permission.EditChange{},
+		skillReads: map[string]permission.SkillRead{},
+		fileReads:  map[string]permission.FileRead{},
+		width:      80,
+		height:     24,
+		dark:       true,
+		convert:    func(c color.Color) color.Color { return c },
+		theme:      cfg.Theme,
 	}
 	if m.theme.name == "" {
 		m.theme = DefaultTheme()
@@ -239,11 +260,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		reflow := m.drawn.reflowedRows(msg.Width)
 		m.width, m.height = max(msg.Width, 20), max(msg.Height, 1)
 		m.markApprovalSeen()
 		m.haveSize = true
 		m.input.SetWidth(m.width)
-		return m.checkReady()
+		return tea.Batch(m.checkReady(), reflow)
 	case tea.ColorProfileMsg:
 		profile := msg.Profile
 		m.convert = profile.Convert
@@ -267,9 +289,15 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.approval != nil || m.quitting {
 			return nil
 		}
+		if m.dropImages(msg.Content) || m.paste(msg.Content) {
+			return nil
+		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 		return cmd
+	case clipboardMsg:
+		m.onClipboard(msg)
+		return nil
 	case eventMsg:
 		if m.quitting {
 			return nil
@@ -304,9 +332,24 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case runDoneMsg:
 		cmd := m.onRunDone()
 		m.retryHint(msg.end)
-		return cmd
+		next := m.afterRun(msg.end.Reason == agentdomain.EndFinished)
+		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
+	case skillFailedMsg:
+		return m.onSkillFailed(msg)
+	case tea.FocusMsg:
+		m.onFocus(true)
+		return nil
+	case tea.BlurMsg:
+		m.onFocus(false)
+		return nil
 	case compactDoneMsg:
-		return m.onCompactDone(msg.end)
+		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+	case updateDoneMsg:
+		m.onUpdateDone(msg)
+		return nil
+	case historyMsg:
+		m.onHistory(msg)
+		return nil
 	case sessionMsg:
 		return m.onSession(msg)
 	case printedMsg:
@@ -352,7 +395,7 @@ func (m *model) checkReady() tea.Cmd {
 	}
 	m.ready = true
 	m.commitHeader()
-	return m.openSession(openFirst, "", m.sessions.Open)
+	return tea.Batch(m.openSession(openFirst, "", m.sessions.Open), m.loadHistory())
 }
 
 func (m *model) flush() tea.Cmd {
@@ -380,7 +423,7 @@ func (m *model) flush() tea.Cmd {
 		body = ansi.Strip(body)
 	}
 	m.printing = true
-	return tea.Sequence(tea.Println(body), func() tea.Msg { return printedMsg{} })
+	return tea.Sequence(tea.Println(body), tea.ClearScreen, func() tea.Msg { return printedMsg{} })
 }
 
 func (m *model) commit(render func() string) {
@@ -407,12 +450,11 @@ func (m *model) quit(code int) tea.Cmd {
 	return nil
 }
 
-func (m *model) startRun(prompt string) tea.Cmd {
-	m.commitUser(prompt)
-	runner := m.session.Runner
-	return m.startWork("working", func(ctx context.Context) tea.Msg {
-		return runDoneMsg{end: runner.Run(ctx, prompt)}
-	})
+func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
+	m.commitUser(shown)
+	m.commitAttached(att.listed)
+	m.remember(prompt)
+	return m.startWork("working", m.runPrompt(prompt, att.images))
 }
 
 func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {

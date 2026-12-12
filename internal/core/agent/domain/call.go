@@ -6,10 +6,12 @@ import (
 )
 
 type PreparedCall struct {
-	CallID string
-	Tool   string
-	Action permission.Action
-	Edit   execution.EditPlan
+	CallID    string
+	Tool      string
+	Action    permission.Action
+	Edit      execution.EditPlan
+	Args      []string
+	HardenGit bool
 }
 
 type EditHashes struct {
@@ -18,8 +20,9 @@ type EditHashes struct {
 }
 
 type ExecHooks struct {
-	Launched func(execution.Launch) error
-	Writing  func(EditHashes) error
+	Launched   func(execution.Launch) error
+	Writing    func(EditHashes) error
+	SaveOutput func([]byte)
 }
 
 type RejectedError struct {

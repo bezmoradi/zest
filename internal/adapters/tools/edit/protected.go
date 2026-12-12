@@ -13,7 +13,7 @@ const gitFileLimit = 4 << 10
 var protectedNames = []string{
 	".git", ".envrc", ".husky", ".vscode", ".idea",
 	"Makefile", "GNUmakefile", "package.json", "pyproject.toml", "setup.py", "go.mod", ".pre-commit-config.yaml",
-	"mise.toml", ".mise.toml", "conftest.py", "build.rs",
+	"mise.toml", ".mise.toml", "conftest.py", "build.rs", "AGENTS.md", ".agents",
 }
 
 var protectedPairs = [][2]string{

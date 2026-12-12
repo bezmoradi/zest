@@ -17,12 +17,58 @@ type PendingCall struct {
 }
 
 type Resumed struct {
-	History     []conversation.Message
-	Pending     []PendingCall
-	Unknown     []Action
-	AcceptEdits bool
-	LastEnd     string
-	Usage       conversation.Usage
+	History                      []conversation.Message
+	Pending                      []PendingCall
+	Unknown                      []Action
+	AcceptEdits                  bool
+	LastEnd                      string
+	Usage                        conversation.Usage
+	NoUserMessageSinceCompaction bool
+	Typed                        map[int]string
+	FromZest                     map[int]ZestMessage
+	Context                      int64
+	ContextFrom                  int
+}
+
+type ZestMessage struct {
+	Type  RecordType
+	Hook  HookRecord
+	Try   int
+	Limit string
+}
+
+func (r *Resumed) addFromZest(e Entry, tries map[string]int, summaries map[string]int) {
+	z := ZestMessage{Type: e.Type, Hook: e.Hook}
+	switch e.Type {
+	case RecordOutputLimitContinue:
+		tries[e.RunID]++
+		z.Try = tries[e.RunID]
+	case RecordLimitSummary:
+		summaries[e.RunID] = len(r.History)
+	}
+	if r.FromZest == nil {
+		r.FromZest = map[int]ZestMessage{}
+	}
+	r.FromZest[len(r.History)] = z
+	r.History = append(r.History, conversation.UserMessage(e.Text, nil))
+}
+
+func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
+	i, ok := summaries[e.RunID]
+	if !ok {
+		return
+	}
+	z := r.FromZest[i]
+	z.Limit = e.End.Limit
+	r.FromZest[i] = z
+}
+
+func (r *Resumed) measure(a Assistant) {
+	used, measured := a.Usage.ContextAfter(a.Kept)
+	if !measured && a.Kept {
+		r.ContextFrom = len(r.History)
+	}
+	r.Context = used
 }
 
 type turn struct {
@@ -65,6 +111,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	var r Resumed
 	var open *turn
 	actions := map[string]Action{}
+	tries, summaries := map[string]int{}, map[string]int{}
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -83,33 +130,55 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
-			r.History = append(r.History, conversation.UserText(e.Text))
+			if e.Typed != "" {
+				if r.Typed == nil {
+					r.Typed = map[int]string{}
+				}
+				r.Typed[len(r.History)] = e.Typed
+			}
+			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
 			r.LastEnd = ""
+			r.NoUserMessageSinceCompaction = false
 		case RecordCompaction:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
+				r.ContextFrom, r.Context = len(r.History), 0
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
+				r.NoUserMessageSinceCompaction = true
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
+			r.endSummary(e, summaries)
 		case RecordAssistantMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
+			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
 				continue
 			}
 			r.History = append(r.History, e.Assistant.Message)
+			if e.Assistant.Usage.Compactions > 0 {
+				r.NoUserMessageSinceCompaction = true
+			}
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}
 		case RecordEditModeChanged:
 			r.AcceptEdits = e.AcceptEdits
+		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
+			if e.Text == "" {
+				continue
+			}
+			if err := closeTurn(e); err != nil {
+				return Resumed{}, err
+			}
+			r.addFromZest(e, tries, summaries)
 		case RecordToolRequested, RecordApprovalResolved, RecordToolStarted, RecordToolLaunched, RecordEditWriting,
 			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
 			if err := applyCall(open, e, actions); err != nil {

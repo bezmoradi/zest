@@ -1,0 +1,47 @@
+scenarios:
+  - id: isod-01-deny-before-isolation
+    name: under --isolate, a command matching permissions.deny is refused with source deny-rule before the isolated approver lets it run, while another command still runs in the container without a prompt
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch isod01-${run.id}-denied" } } }
+                  - { tool_use: { name: bash, input: { command: "touch isod01-${run.id}-free" } } }
+            - { anthropic: { text: "Isolated with a deny rule for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-isolate-deny, args: ["isod01-${run.id}-denied", "Run the isolated calls for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.allowed==false].source": deny-rule
+            "$.stdout_json.records[?@.allowed==false].detail": "[\"touch\", \"isod01-${run.id}-denied\"]"
+            "$.stdout_json.records[?@.allowed==true].source": isolated
+            "$.stdout_json.records[?@.status=='not_run'].not_run_reason": denied
+            "$.stdout_json.records[?@.status=='completed'].exit_code": 0
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+      - id: denied-not-run
+        do: files.read
+        with: { root: project, path: "isod01-${run.id}-denied" }
+        expect: { equal: { $.exists: false } }
+      - id: free-ran
+        do: files.read
+        with: { root: project, path: "isod01-${run.id}-free" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"isod01-${run.id}-denied\"] in permissions.deny refused this command, so it never ran."

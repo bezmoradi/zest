@@ -28,11 +28,20 @@ const (
 	RecordCompaction       RecordType = "compaction"
 	RecordPolicyChanged    RecordType = "policy_changed"
 	RecordModelChanged     RecordType = "model_changed"
+	RecordHookRun          RecordType = "hook_run"
+)
+
+const (
+	RecordOutputLimitContinue RecordType = "output_limit_continue"
+	RecordLimitSummary        RecordType = "limit_summary"
 )
 
 const (
 	ActionCommand = "command"
 	ActionEdit    = "edit"
+	ActionSkill   = "skill"
+	ActionMCP     = "mcp"
+	ActionRead    = "read"
 )
 
 type Entry struct {
@@ -44,6 +53,8 @@ type Entry struct {
 	Type     RecordType
 
 	Text      string
+	Typed     string
+	Images    []conversation.Image
 	Assistant Assistant
 	CallID    string
 	Tool      string
@@ -56,6 +67,7 @@ type Entry struct {
 	Recovery  Recovery
 	Config    []Setting
 	Policy    Policy
+	Hook      HookRecord
 
 	AcceptEdits bool
 	Model       string
@@ -89,6 +101,13 @@ type Action struct {
 	Create   bool
 	OldText  string
 	NewText  string
+	Skill    string
+	File     string
+	Server   string
+	Name     string
+	Args     string
+	Offset   int
+	Limit    int
 }
 
 type EditHashes struct {
@@ -127,6 +146,7 @@ type Result struct {
 	Truncated   bool
 	Content     string
 	IsError     bool
+	Images      []conversation.Image
 }
 
 type RunEnd struct {
@@ -167,16 +187,37 @@ const (
 )
 
 type Policy struct {
-	Trigger     string
-	Allowlist   []AllowEntry
-	Added       AllowEntry
-	AcceptEdits bool
-	Yes         bool
+	Trigger      string
+	Allowlist    []AllowEntry
+	Added        AllowEntry
+	MCPTools     []string
+	AddedMCPTool string
+	AcceptEdits  bool
+	Yes          bool
 }
 
 type AllowEntry struct {
 	Words  []string
 	Prefix bool
+}
+
+const (
+	HookStatusPassed     = "passed"
+	HookStatusFailed     = "failed"
+	HookStatusTimedOut   = "timed_out"
+	HookStatusNotStarted = "not_started"
+	HookStatusKilled     = "killed"
+	HookStatusCancelled  = "cancelled"
+)
+
+type HookRecord struct {
+	Event       string
+	Command     []string
+	Status      string
+	ExitCode    int
+	HasExitCode bool
+	Truncated   bool
+	Output      string
 }
 
 type Setting struct {
@@ -195,5 +236,12 @@ func (e Entry) ResultRecord() bool {
 }
 
 func (r Result) ToolResult(callID string) conversation.ToolResult {
-	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError}
+	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError, Images: r.Images}
+}
+
+func (e Entry) Prompt() string {
+	if e.Typed != "" {
+		return e.Typed
+	}
+	return e.Text
 }

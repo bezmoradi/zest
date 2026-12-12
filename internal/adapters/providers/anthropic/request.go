@@ -29,6 +29,10 @@ type apiTool struct {
 	InputSchema jsontext.Value `json:"input_schema"`
 }
 
+type toolChoice struct {
+	Type string `json:"type"`
+}
+
 type blockBinding struct {
 	PrefixMismatchBehavior string `json:"prefix_mismatch_behavior"`
 }
@@ -75,6 +79,7 @@ type apiRequest struct {
 	CacheControl      cacheControl       `json:"cache_control"`
 	System            []systemBlock      `json:"system,omitzero"`
 	Tools             []apiTool          `json:"tools,omitzero"`
+	ToolChoice        *toolChoice        `json:"tool_choice,omitzero"`
 	Thinking          thinkingConfig     `json:"thinking"`
 	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
 	ContextManagement *contextManagement `json:"context_management,omitzero"`
@@ -87,6 +92,7 @@ type bodyOptions struct {
 	compactAt int
 	autoEdit  bool
 	summarize bool
+	focus     string
 }
 
 type textBlock struct {
@@ -106,6 +112,24 @@ type toolResultBlock struct {
 	ToolUseID string `json:"tool_use_id"`
 	Content   string `json:"content"`
 	IsError   bool   `json:"is_error,omitzero"`
+}
+
+type toolResultParts struct {
+	Type      string `json:"type"`
+	ToolUseID string `json:"tool_use_id"`
+	Content   []any  `json:"content"`
+	IsError   bool   `json:"is_error,omitzero"`
+}
+
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      []byte `json:"data"`
+}
+
+type imageBlock struct {
+	Type   string      `json:"type"`
+	Source imageSource `json:"source"`
 }
 
 var wireOptions = json.JoinOptions(jsontext.PreserveRawStrings(true))
@@ -135,12 +159,12 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	}
 	switch {
 	case opts.summarize:
-		body.Compaction = &compactionParam{Type: "summarize", Instructions: compactInstructions}
+		body.Compaction = &compactionParam{Type: "summarize", Instructions: summaryInstructions(opts.focus)}
 	case opts.autoEdit:
 		body.ContextManagement = &contextManagement{Edits: []compactEdit{{
 			Type:         "compact_20260112",
 			Trigger:      compactTrigger{Type: "input_tokens", Value: opts.compactAt},
-			Instructions: compactInstructions,
+			Instructions: summaryInstructions(""),
 		}}}
 	}
 	for _, spec := range req.Tools {
@@ -149,6 +173,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
+	}
+	if req.NoToolUse && len(body.Tools) > 0 {
+		body.ToolChoice = &toolChoice{Type: "none"}
 	}
 	for i, m := range view(req.Messages) {
 		msg, err := wireMessage(m)
@@ -206,7 +233,22 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 		}
 		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: input}
 	case domain.BlockToolResult:
-		v = toolResultBlock{Type: "tool_result", ToolUseID: b.ToolResult.CallID, Content: b.ToolResult.Content, IsError: b.ToolResult.IsError}
+		r := b.ToolResult
+		if len(r.Images) == 0 {
+			v = toolResultBlock{Type: "tool_result", ToolUseID: r.CallID, Content: r.Content, IsError: r.IsError}
+			break
+		}
+		parts, err := resultParts(r)
+		if err != nil {
+			return nil, err
+		}
+		v = toolResultParts{Type: "tool_result", ToolUseID: r.CallID, Content: parts, IsError: r.IsError}
+	case domain.BlockImage:
+		img, err := wireImage(b.Image)
+		if err != nil {
+			return nil, err
+		}
+		v = img
 	case domain.BlockOpaque:
 		return nil, fmt.Errorf("an opaque block from provider %q can't be sent to %s", b.Provider.Provider, providerName)
 	default:
@@ -217,4 +259,24 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func wireImage(img domain.Image) (imageBlock, error) {
+	if !domain.KnownMediaType(img.MediaType) || len(img.Data) == 0 {
+		return imageBlock{}, fmt.Errorf("image %q: no data or an unknown media type %q", img.Name, img.MediaType)
+	}
+	return imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: img.MediaType, Data: img.Data}}, nil
+}
+
+func resultParts(r domain.ToolResult) ([]any, error) {
+	parts := make([]any, 0, len(r.Images)+1)
+	parts = append(parts, textBlock{Type: "text", Text: r.Content})
+	for _, image := range r.Images {
+		img, err := wireImage(image)
+		if err != nil {
+			return nil, fmt.Errorf("tool result %q: %w", r.CallID, err)
+		}
+		parts = append(parts, img)
+	}
+	return parts, nil
 }

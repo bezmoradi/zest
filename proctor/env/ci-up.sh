@@ -69,8 +69,11 @@ run="$root/run"
 mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
+cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 ln -sf /usr/local/bin/zest "$root/bin/zest"
 ln -sf /usr/local/bin/zest-jsonl-check "$root/bin/zest-jsonl-check"
+ln -sf /usr/local/bin/zest-mcp-fake "$root/bin/zest-mcp-fake"
+ln -sf /usr/local/bin/zest-acp-client "$root/bin/zest-acp-client"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	ZEST_DOCKER_GID=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
 	export ZEST_DOCKER_GID
@@ -84,7 +87,7 @@ GITHUB_SIM_PUBLISH=127.0.0.1::8443
 if [ "$root" != "$home" ]; then
 	mkdir -p "$root/sims" "$root/routes"
 	cp "$SIMS_DIR/proctor-sim" "$root/sims/proctor-sim"
-	cp "$suite/environments/sims/"*.yaml "$root/routes/"
+	cp -R "$suite/environments/sims/." "$root/routes/"
 	SIMS_DIR="$home/sims"
 	ZEST_SIM_ROUTES="$home/routes"
 	port=$((ZEST_VM_PORT_BASE + 2 * (index - 1)))
@@ -133,7 +136,7 @@ cid=$(compose ps -q zest)
 running=$(docker inspect --format '{{.Image}}' "$cid") || fail "can't read the image the zest container runs"
 [ "$running" = "$built" ] || fail "the zest container runs $running, not $built"
 version=$(docker exec "$cid" zest version) || fail "zest doesn't run in its container"
-docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check' >/dev/null || fail "the test image has no bash or no zest-jsonl-check"
+docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake && command -v zest-acp-client' >/dev/null || fail "the test image has no bash, zest-jsonl-check, zest-mcp-fake or zest-acp-client"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi

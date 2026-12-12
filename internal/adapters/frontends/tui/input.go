@@ -1,0 +1,299 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	chipLines     = 3
+	chipRunes     = 800
+	hintReturned  = "the run didn't finish, so the queued prompt is back in the input"
+	chipLabelHead = "[pasted text"
+)
+
+type queuedPrompt struct {
+	shown string
+	text  string
+	att   attached
+}
+
+type pastedText struct {
+	label  string
+	text   string
+	image  *conversation.Image
+	number int
+}
+
+type historyMsg struct {
+	prompts []string
+	err     error
+}
+
+func (m *model) menuItems() []slashCommand {
+	if m.approval != nil || m.quitting || m.opening != nil {
+		return nil
+	}
+	typed := m.input.Value()
+	if !strings.HasPrefix(typed, "/") || strings.ContainsAny(typed, " \t\n") || typed == m.menuClosed {
+		return nil
+	}
+	var items []slashCommand
+	for _, c := range m.slashItems() {
+		if c.matches(typed) {
+			items = append(items, c)
+		}
+	}
+	if typed != m.menuFor {
+		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
+	}
+	return items
+}
+
+func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
+	m.menuSel = min(m.menuSel, len(items)-1)
+	switch stroke {
+	case "up":
+		m.menuSel = max(m.menuSel-1, 0)
+	case "down":
+		m.menuSel = min(m.menuSel+1, len(items)-1)
+	case "tab":
+		m.setInput(items[m.menuSel].fill)
+	case "esc":
+		m.menuClosed = m.input.Value()
+	case "enter":
+		chosen := items[m.menuSel]
+		m.setInput(chosen.fill)
+		if chosen.needsArgument() {
+			return nil, true
+		}
+		return m.submit(), true
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func (m *model) menuLines(items []slashCommand, room int) []string {
+	if m.run != nil {
+		room--
+	}
+	rows := min(len(items), max(room, 1))
+	m.menuTop = min(m.menuTop, m.menuSel)
+	if m.menuSel >= m.menuTop+rows {
+		m.menuTop = m.menuSel - rows + 1
+	}
+	th := m.th
+	lines := make([]string, 0, rows+1)
+	if m.run != nil {
+		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when Claude finishes", th.muted}), m.width))
+	}
+	for i := m.menuTop; i < m.menuTop+rows; i++ {
+		c := items[i]
+		lead, keyStyle := span{"  ", th.plain}, th.muted
+		if i == m.menuSel {
+			lead, keyStyle = span{glyphSelected + " ", th.accent}, th.accent
+		}
+		key := fmt.Sprintf("%-*s ", helpKeyWidth-1, c.key)
+		about := fit(c.about, m.width-2-ansi.StringWidth(key))
+		lines = append(lines, fit(spans(lead, span{key, keyStyle}, span{about, th.muted}), m.width))
+	}
+	return lines
+}
+
+func (m *model) setInput(text string) {
+	m.input.SetValue(text)
+	m.input.MoveToEnd()
+}
+
+func (m *model) loadHistory() tea.Cmd {
+	sessions, root := m.sessions, m.cfg.Root
+	return func() tea.Msg {
+		prompts, err := sessions.Prompts(root)
+		return historyMsg{prompts: prompts, err: err}
+	}
+}
+
+func (m *model) onHistory(msg historyMsg) {
+	if msg.err != nil {
+		m.commitError("couldn't read the prompt history: " + m.sanitize(msg.err.Error()))
+		return
+	}
+	loaded := msg.prompts
+	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0] {
+		loaded = loaded[:n-1]
+	}
+	m.history = append(append([]string{}, loaded...), m.history...)
+}
+
+func (m *model) remember(text string) {
+	m.histPos = 0
+	m.draft = ""
+	if strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
+		return
+	}
+	m.history = append(m.history, text)
+}
+
+func (m *model) recall(older bool) bool {
+	pos := m.histPos - 1
+	if older {
+		pos = m.histPos + 1
+	}
+	if pos < 0 || pos > len(m.history) {
+		return false
+	}
+	if m.histPos == 0 {
+		m.draft = m.input.Value()
+	}
+	m.histPos = pos
+	if pos == 0 {
+		m.setInput(m.draft)
+		return true
+	}
+	m.input.SetValue(m.history[len(m.history)-pos])
+	m.menuClosed = m.input.Value()
+	if older {
+		m.input.MoveToBegin()
+	}
+	return true
+}
+
+func (m *model) onFirstRow() bool {
+	return m.input.Line() == 0 && m.input.LineInfo().RowOffset == 0
+}
+
+func (m *model) onLastRow() bool {
+	info := m.input.LineInfo()
+	return m.input.Line() == m.input.LineCount()-1 && info.RowOffset == info.Height-1
+}
+
+func (m *model) queuePrompt(shown, text string, att attached) {
+	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att})
+	m.input.Reset()
+	m.pastes = nil
+	m.clearHint()
+}
+
+func (m *model) takeBack() {
+	last := m.queued[len(m.queued)-1]
+	m.queued = m.queued[:len(m.queued)-1]
+	m.setInput(last.text)
+	m.pastes = append(m.pastes, last.att.chips...)
+}
+
+func (m *model) afterRun(finished bool) tea.Cmd {
+	if len(m.queued) == 0 || m.quitting {
+		return nil
+	}
+	if finished {
+		next := m.queued[0]
+		m.queued = m.queued[1:]
+		return m.startRun(next.shown, next.text, next.att)
+	}
+	texts := make([]string, 0, len(m.queued)+1)
+	for _, q := range m.queued {
+		texts = append(texts, q.text)
+		m.pastes = append(m.pastes, q.att.chips...)
+	}
+	if rest := m.input.Value(); rest != "" {
+		texts = append(texts, rest)
+	}
+	m.queued = nil
+	m.setInput(strings.Join(texts, "\n"))
+	return m.setHint(hintReturned, true)
+}
+
+func (m *model) queuedLines() []string {
+	lines := make([]string, 0, len(m.queued))
+	for _, q := range m.queued {
+		first, _, _ := strings.Cut(m.sanitize(q.shown), "\n")
+		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
+	}
+	return lines
+}
+
+func (m *model) paste(content string) bool {
+	text := strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
+	lines := strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
+	if lines <= chipLines && utf8.RuneCountInString(text) <= chipRunes {
+		return false
+	}
+	shown := m.input.Value() + "\n" + m.draft
+	kept := m.pastes[:0]
+	for _, p := range m.pastes {
+		if strings.Contains(shown, p.label) {
+			kept = append(kept, p)
+		}
+	}
+	m.pastes = kept
+	count := plural(lines, "line", "lines")
+	label := chipLabelHead + ", " + count + "]"
+	for n := 2; m.chipTaken(label); n++ {
+		label = fmt.Sprintf("%s %d, %s]", chipLabelHead, n, count)
+	}
+	m.pastes = append(m.pastes, pastedText{label: label, text: text})
+	m.input.InsertString(label)
+	return true
+}
+
+func (m *model) chipTaken(label string) bool {
+	if strings.Contains(m.input.Value(), label) {
+		return true
+	}
+	for _, p := range m.pastes {
+		if p.label == label {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) expandPastes(text string) string {
+	if len(m.pastes) == 0 {
+		return text
+	}
+	pairs := make([]string, 0, 2*len(m.pastes))
+	for _, p := range m.pastes {
+		pairs = append(pairs, p.label, p.text)
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
+}
+
+func (m *model) deleteChip(backward bool) bool {
+	lines := strings.Split(m.input.Value(), "\n")
+	row, col := m.input.Line(), m.input.Column()
+	if row >= len(lines) {
+		return false
+	}
+	line := []rune(lines[row])
+	col = min(col, len(line))
+	for i, p := range m.pastes {
+		label := []rune(p.label)
+		var at int
+		switch {
+		case backward && col >= len(label) && string(line[col-len(label):col]) == p.label:
+			at = col - len(label)
+		case !backward && col+len(label) <= len(line) && string(line[col:col+len(label)]) == p.label:
+			at = col
+		default:
+			continue
+		}
+		key := tea.KeyPressMsg{Code: tea.KeyBackspace}
+		if at == col {
+			key = tea.KeyPressMsg{Code: tea.KeyDelete}
+		}
+		for range label {
+			m.input, _ = m.input.Update(key)
+		}
+		m.pastes = append(m.pastes[:i], m.pastes[i+1:]...)
+		return true
+	}
+	return false
+}

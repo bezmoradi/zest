@@ -15,7 +15,7 @@ import (
 const (
 	repaintPause = 80 * time.Millisecond
 	glyphEdit    = "✎"
-	repeatNote   = "it repeats a command whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
+	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
 )
 
 type bodyLine struct {
@@ -33,7 +33,7 @@ func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && len(a.req.Shell.Words) > 0
+	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isMCP())
 }
 
 func (m *model) offersBatch() bool {
@@ -68,6 +68,10 @@ func (m *model) promptTitle() string {
 		return "Always allow this command?"
 	case a.isEdit():
 		return "Apply this edit?"
+	case a.isMCP():
+		return "Call this MCP tool?"
+	case a.isRead():
+		return "Read this file?"
 	}
 	return "Run this command?"
 }
@@ -94,6 +98,10 @@ func (m *model) approvalBody() []bodyLine {
 		add(span{"to    ", th.muted}, m.reveal(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)
+	case a.isMCP():
+		m.addMCPCall(add, a.req.Action.MCP)
+	case a.isRead():
+		m.addRead(add, a.req.Action.Read)
 	default:
 		m.addCommand(add, a.req.Action.Command)
 		if trap := a.req.Shell.PathTrap; trap != "" {
@@ -223,9 +231,9 @@ func (m *model) promptExtras(bar string, inner int) []string {
 		lines = append(lines, bar+fit(spans(span{"note: ", th.warning}, span{strings.Join(texts, separator), th.warning}), inner))
 	}
 	if a.req.OutcomeUnknownRepeat {
-		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+repeatNote, inner)))
+		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), inner)))
 	}
-	if !a.isEdit() {
+	if !a.isEdit() && !a.isMCP() && !a.isRead() {
 		root := m.reveal(a.req.SessionRoot)
 		lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
 	}
@@ -366,6 +374,8 @@ func (m *model) promptKeys() []span {
 			return join(key("↓", fmt.Sprintf("read all %d first", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 		case a.isEdit():
 			return join(withBatch(all, key("↓", what), key("n", "don't apply"), stop)...)
+		case a.isRead():
+			return join(key("↓", "see the whole request first"), key("n", "don't read"), stop)
 		case a.kind == promptDefaults:
 			return join(key("↓", "read them all first"), key("n", "don't"))
 		}
@@ -391,6 +401,15 @@ func (m *model) promptKeys() []span {
 			groups = append(groups, key("e", "accept edits in the project"))
 		}
 		return join(withBatch(all, append(groups, key("n", "don't apply"), stop)...)...)
+	case a.isRead():
+		return join(yes("read it"), key("n", "don't read"), stop)
+	}
+	if a.isMCP() {
+		groups := [][]span{yes("call it")}
+		if m.offersAlways() {
+			groups = append(groups, key("a", "always allow this tool"))
+		}
+		return join(append(groups, key("n", "don't call"), stop)...)
 	}
 	groups := [][]span{yes("run it")}
 	if m.offersAlways() {
@@ -405,4 +424,14 @@ func withBatch(all []span, groups ...[]span) [][]span {
 	}
 	last := len(groups) - 1
 	return append(append(groups[:last:last], all), groups[last])
+}
+
+func repeatedAction(kind permission.ActionKind) string {
+	switch kind {
+	case permission.ActionEdit:
+		return "an edit"
+	case permission.ActionMCP:
+		return "an MCP call"
+	}
+	return "a command"
 }

@@ -112,6 +112,8 @@ var reloadKeys = map[string]reloadKey{
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
+	"Notify":             {"ui.notify", afterRestart},
+	"MCPServers":         {"mcp.servers", afterRestart},
 }
 
 var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}
@@ -123,6 +125,8 @@ type reloader struct {
 	configFile string
 	flagModel  string
 	fileModel  string
+	flagEffort string
+	clean      bool
 }
 
 func (r *reloader) reload() (tui.Reloaded, error) {
@@ -133,16 +137,23 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		}
 		return tui.Reloaded{}, err
 	}
+	if r.clean {
+		fresh = withoutExtensions(fresh)
+	}
 	theme, err := r.themes.Load(fresh.Theme)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist())
+	listsChanged, err := r.reloadAllowlist(fresh.User.Allowlist(), fresh.User.AllowMCPTools)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
+	if r.flagEffort != "" {
+		fresh.Effort = r.flagEffort
+	}
 	s := r.sessions
 	s.mu.Lock()
+	extensions := extensionsChanged(s.cfg.User, fresh.User)
 	next, out := reloadedConfig(s.cfg, fresh)
 	if r.flagModel == "" && fresh.Model != r.fileModel {
 		next.Model = fresh.Model
@@ -152,12 +163,14 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	r.fileModel = fresh.Model
 	s.cfg = next
 	if len(out.NextSession) > 0 {
-		s.tools = map[string]rootTools{}
+		s.shells = map[string]shell{}
 	}
 	s.mu.Unlock()
-	if allowChanged {
-		out.NextRequest = append([]string{"permissions.allow"}, out.NextRequest...)
+	out.NextSession = append(out.NextSession, extensions...)
+	if r.allowlist.replaceDenylist(fresh.User.Denylist()) {
+		listsChanged = append(listsChanged, "permissions.deny")
 	}
+	out.NextRequest = append(listsChanged, out.NextRequest...)
 	out.Theme = theme
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
@@ -168,24 +181,40 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
-func (r *reloader) reloadAllowlist(list permission.Allowlist) (bool, error) {
-	old := r.allowlist.Current()
-	if reflect.DeepEqual(old, list) {
-		return false, nil
+func (r *reloader) saveModel(id string) (string, error) {
+	change, err := configs.SetValue(configSources(r.configFile), "model.id", id)
+	if err != nil {
+		return "", err
 	}
-	r.allowlist.replace(list)
+	r.fileModel = id
+	return change.Path, nil
+}
+
+func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {
+	old, oldTools := r.allowlist.Current(), r.allowlist.MCPTools()
+	var changed []string
+	if !reflect.DeepEqual(old, list) {
+		changed = append(changed, "permissions.allow")
+	}
+	if !slices.Equal(oldTools, tools) {
+		changed = append(changed, "permissions.allow_mcp_tools")
+	}
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	r.allowlist.replace(list, tools)
 	s := r.sessions
 	s.mu.Lock()
 	policy := s.policy
 	s.mu.Unlock()
 	if policy == nil {
-		return true, nil
+		return changed, nil
 	}
 	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
-		r.allowlist.replace(old)
-		return false, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
+		r.allowlist.replace(old, oldTools)
+		return nil, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
 	}
-	return true, nil
+	return changed, nil
 }
 
 func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
@@ -225,8 +254,20 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	return next, out
 }
 
-func (u *userConfig) replace(list permission.Allowlist) {
+func extensionsChanged(old, fresh configs.User) []string {
+	var changed []string
+	if !reflect.DeepEqual(old.Hooks, fresh.Hooks) {
+		changed = append(changed, "hooks")
+	}
+	if !reflect.DeepEqual(old.Tools, fresh.Tools) {
+		changed = append(changed, "tools")
+	}
+	return changed
+}
+
+func (u *userConfig) replace(list permission.Allowlist, tools []permission.MCPAllowEntry) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.list = list
+	u.mcpTools = slices.Clone(tools)
 }

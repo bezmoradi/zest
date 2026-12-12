@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
@@ -21,14 +22,19 @@ import (
 const (
 	journalSuffix   = ".jsonl"
 	lockSuffix      = ".lock"
+	outputSuffix    = ".output"
 	firstPromptRune = 80
 )
 
 type Store struct {
-	dir string
+	dir  string
+	real string
 }
 
-var _ ports.JournalStore = (*Store)(nil)
+var (
+	_ ports.JournalStore = (*Store)(nil)
+	_ ports.OutputStore  = (*Store)(nil)
+)
 
 func NewStore(dir string) (*Store, error) {
 	if !filepath.IsAbs(dir) {
@@ -49,7 +55,11 @@ func NewStore(dir string) (*Store, error) {
 			return nil, fmt.Errorf("make the sessions folder private: %w", err)
 		}
 	}
-	return &Store{dir: dir}, nil
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the sessions folder: %w", err)
+	}
+	return &Store{dir: dir, real: real}, nil
 }
 
 func (s *Store) Dir() string {
@@ -69,6 +79,21 @@ func (s *Store) paths(id string) (string, string, error) {
 		return "", "", fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
 	}
 	return filepath.Join(s.dir, id+journalSuffix), filepath.Join(s.dir, id+lockSuffix), nil
+}
+
+func (s *Store) Exists(id string) (bool, error) {
+	path, _, err := s.paths(id)
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("checking the journal of session %s: %w", id, err)
+	}
+	return info.Mode().IsRegular(), nil
 }
 
 func (s *Store) Create(h domain.Header) (ports.Journal, error) {
@@ -153,8 +178,8 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if loaded.Header.SessionID != id {
 		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
 	}
-	if v := loaded.Header.SchemaVersion; v != domain.SchemaVersion {
-		return fail(fmt.Errorf("session %s is in journal schema version %d, and this Zest adds records only in version %d, so it can't continue the session; the file is unchanged", id, v, domain.SchemaVersion))
+	if v := loaded.Header.SchemaVersion; v < domain.SchemaVersion {
+		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged", id, v, domain.SchemaVersion))
 	}
 	if loaded.DroppedBytes > 0 {
 		if err := f.Truncate(int64(valid)); err != nil {
@@ -257,7 +282,7 @@ func (s *Store) summarize(id string) domain.Summary {
 	sum := domain.Summary{ID: id}
 	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	defer func() { _ = f.Close() }()
@@ -266,15 +291,15 @@ func (s *Store) summarize(id string) domain.Summary {
 	var loaded domain.Loaded
 	headerLine, complete, err := readLine(r)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	if !complete {
-		sum.Damaged = incompleteHeader(headerLine).Error()
+		sum.Unreadable = incompleteHeader(headerLine).Error()
 		return sum
 	}
 	if err := parseLine(&loaded, 1, headerLine); err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	h := loaded.Header
@@ -283,23 +308,23 @@ func (s *Store) summarize(id string) domain.Summary {
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
 		line, complete, err := readLine(r)
 		if err != nil {
-			sum.Damaged = err.Error()
+			sum.Unreadable = err.Error()
 			return sum
 		}
 		if !complete {
 			break
 		}
 		if err := parseLine(&loaded, lineNo, line); err != nil {
-			sum.Damaged = err.Error()
+			sum.Unreadable = err.Error()
 			return sum
 		}
 		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
-			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlock(e.Text), firstPromptRune)
+			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
 		}
 	}
 	last, err := lastCompleteLine(f, info.Size(), headerEnd)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	if last == nil {
@@ -308,7 +333,7 @@ func (s *Store) summarize(id string) domain.Summary {
 	}
 	e, err := decodeEntry(last)
 	if err != nil {
-		sum.Damaged = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
+		sum.Unreadable = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
 		return sum
 	}
 	sum.LastActivity = e.Time
@@ -384,19 +409,19 @@ func inspect(path, id string) domain.Summary {
 	sum := domain.Summary{ID: id}
 	f, info, err := openForReading(path)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	defer func() { _ = f.Close() }()
 	sum.LastActivity = info.ModTime().UTC()
 	data, err := io.ReadAll(f)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	loaded, _, err := parse(data)
 	if err != nil {
-		sum.Damaged = err.Error()
+		sum.Unreadable = err.Error()
 		return sum
 	}
 	sum.Root, sum.Model, sum.Created = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created
@@ -404,7 +429,7 @@ func inspect(path, id string) domain.Summary {
 	for _, e := range loaded.Entries {
 		sum.LastActivity = e.Time
 		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
-			sum.FirstPrompt = domain.FirstLine(instructionsdomain.StripBlock(e.Text), firstPromptRune)
+			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
 		}
 	}
 	return sum
@@ -435,6 +460,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (bool, error) {
 	if due != nil && !due(inspect(path, id)) {
 		return false, nil
 	}
+	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
+		return false, fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
+	}
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
@@ -453,4 +481,81 @@ func syncDir(dir string) error {
 	syncErr := d.Sync()
 	closeErr := d.Close()
 	return errors.Join(syncErr, closeErr)
+}
+
+const maxPrompts = 1000
+
+func (s *Store) Transcript(id string) (domain.Loaded, error) {
+	if !domain.ValidSessionID(id) {
+		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
+	}
+	loaded, err := s.readStripped(filepath.Join(s.dir, id+journalSuffix))
+	if err != nil {
+		return domain.Loaded{}, fmt.Errorf("reading session %s: %w", id, err)
+	}
+	return loaded, nil
+}
+
+func (s *Store) Prompts(root string) ([]string, error) {
+	sums, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	type prompt struct {
+		at   time.Time
+		text string
+	}
+	var all []prompt
+	for _, sum := range sums {
+		if sum.Root != root || sum.Unreadable != "" {
+			continue
+		}
+		loaded, err := s.readStripped(filepath.Join(s.dir, sum.ID+journalSuffix))
+		if err != nil {
+			continue
+		}
+		for _, e := range loaded.Entries {
+			if e.Type == domain.RecordUserMessage && strings.TrimSpace(shownPrompt(e)) != "" {
+				all = append(all, prompt{at: e.Time, text: shownPrompt(e)})
+			}
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	var out []string
+	for _, p := range all {
+		if len(out) == 0 || out[len(out)-1] != p.text {
+			out = append(out, p.text)
+		}
+	}
+	if len(out) > maxPrompts {
+		out = out[len(out)-maxPrompts:]
+	}
+	return out, nil
+}
+
+func (s *Store) readStripped(path string) (domain.Loaded, error) {
+	f, _, err := openForReading(path)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	loaded, _, err := parse(data)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	for i, e := range loaded.Entries {
+		if e.Type == domain.RecordUserMessage {
+			loaded.Entries[i].Text = instructionsdomain.StripBlocks(e.Text)
+		}
+	}
+	return loaded, nil
+}
+
+func shownPrompt(e domain.Entry) string {
+	e.Text = instructionsdomain.StripBlocks(e.Text)
+	return e.Prompt()
 }

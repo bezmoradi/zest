@@ -3,6 +3,7 @@ package anthropic
 import (
 	"context"
 	"encoding/json/jsontext"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -15,7 +16,10 @@ const (
 	betaCompactAuto = "compact-2026-01-12"
 	betaCompactNow  = "compact-2026-09-04"
 
-	compactInstructions = "Summarize the transcript inside <summary></summary> tags. Include relevant information in the summary for continuing the task in the next context window. Do not call any tools while writing this summary; respond with text only."
+	summaryTask     = "Summarize the transcript inside <summary></summary> tags. Include relevant information in the summary for continuing the task in the next context window."
+	summaryKeeps    = "Summaries tend to lose the following, so keep each of them: the results of commands and tests, with their numbers and error messages; each cause found and each decision made, with its reason; the files created or changed; how the user asked for the work to be done; and the last question you asked the user that is still open, word for word."
+	summaryFocus    = "The user asked for this summary with the request below. Where it differs from the list above, follow the request.\n<focus>\n%s\n</focus>"
+	summaryTextOnly = "Do not call any tools while writing this summary; respond with text only."
 
 	rejectedDetail = "the API endpoint rejected compaction (" + betaCompactAuto + "), so Zest sends the conversation without it"
 )
@@ -107,8 +111,16 @@ func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
 	return false
 }
 
-func (a *Adapter) Compact(ctx context.Context, req domain.Request) (domain.Response, error) {
-	resp, err := a.send(ctx, req, bodyOptions{effort: a.effort, summarize: true}, betaHeader(betaCompactNow), nil)
+func summaryInstructions(focus string) string {
+	parts := []string{summaryTask + " " + summaryKeeps}
+	if focus != "" {
+		parts = append(parts, fmt.Sprintf(summaryFocus, focus))
+	}
+	return strings.Join(append(parts, summaryTextOnly), "\n\n")
+}
+
+func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
+	resp, err := a.send(ctx, req, bodyOptions{effort: a.Effort(), summarize: true, focus: focus}, betaHeader(betaCompactNow), nil)
 	if err != nil {
 		return domain.Response{}, err
 	}

@@ -14,7 +14,7 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const acceptEditsUsage = "apply edits inside the project without asking, except protected paths, for this invocation"
+const acceptEditsUsage = "apply edits without asking (protected paths still ask)"
 
 func newFileEditor() executionports.FileEditor {
 	return osroot.New()

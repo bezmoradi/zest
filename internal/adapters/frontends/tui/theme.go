@@ -13,6 +13,7 @@ const (
 	glyphResult    = "↳"
 	glyphError     = "✗"
 	glyphNotice    = "!"
+	glyphSelected  = "▸"
 	ruleChar       = "─"
 	approvalRule   = "┃"
 	separator      = " · "
@@ -68,6 +69,15 @@ type theme struct {
 	warning   lipgloss.Style
 	danger    lipgloss.Style
 	rule      lipgloss.Style
+	heading   lipgloss.Style
+	emphasis  lipgloss.Style
+	code      lipgloss.Style
+	noColor   bool
+	keyword   lipgloss.Style
+	name      lipgloss.Style
+	str       lipgloss.Style
+	number    lipgloss.Style
+	comment   lipgloss.Style
 }
 
 func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
@@ -98,5 +108,14 @@ func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
 		warning:   paint(p.warning),
 		danger:    paint(p.danger),
 		rule:      paint(p.rule),
+		heading:   paint(p.accent).Bold(true),
+		emphasis:  lipgloss.NewStyle().Italic(true),
+		code:      paint(p.command),
+		noColor:   convert(p.command) == nil,
+		keyword:   paint(p.accent),
+		name:      paint(p.user),
+		str:       paint(p.success),
+		number:    paint(p.warning),
+		comment:   paint(p.muted).Italic(true),
 	}
 }

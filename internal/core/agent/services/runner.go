@@ -24,6 +24,8 @@ type Deps struct {
 	Approver permissionports.Approver
 	Sink     ports.EventSink
 	Journal  sessionports.Journal
+	Hooks    ports.HookRunner
+	Outputs  sessionports.OutputStore
 }
 
 type Config struct {
@@ -31,15 +33,26 @@ type Config struct {
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
+	SessionID             string
 	SessionRoot           string
+	SavedOutput           string
+	ReadTool              bool
+	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
+	ContinueOutputLimit   bool
+	SummarizeAtLimit      bool
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
 	Instructions          string
+	Skills                string
+	ResendBlocks          bool
 	AcceptEdits           bool
 	AcceptEditsFlag       bool
 	LastEnd               string
+	StopRepeats           bool
+	ContextUsed           int64
+	ContextFrom           int
 }
 
 type Runner struct {
@@ -49,6 +62,7 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 	compactDue       bool
+	resendBlocks     bool
 
 	mu              sync.Mutex
 	acceptEdits     bool
@@ -58,12 +72,15 @@ type Runner struct {
 	maxOutputTokens int
 	limits          domain.Limits
 	recordedModel   string
+	contextUsed     int64
+	contextFrom     int
 }
 
 var (
 	_ ports.Runner         = (*Runner)(nil)
 	_ ports.EditModeSwitch = (*Runner)(nil)
 	_ ports.LimitsSwitch   = (*Runner)(nil)
+	_ ports.ContextView    = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -79,9 +96,12 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		acceptEdits:     cfg.AcceptEdits,
 		acceptFlag:      cfg.AcceptEditsFlag,
 		lastEnd:         cfg.LastEnd,
+		resendBlocks:    cfg.ResendBlocks,
 		maxOutputTokens: cfg.MaxOutputTokens,
 		limits:          cfg.Limits,
 		recordedModel:   cfg.Model,
+		contextUsed:     cfg.ContextUsed,
+		contextFrom:     cfg.ContextFrom,
 	}
 }
 
@@ -90,11 +110,15 @@ type run struct {
 	ctx             context.Context
 	id              string
 	budget          *domain.Budget
+	repeats         *domain.RepeatWatch
 	maxOutputTokens int
 	noChannel       int
+	unasked         []domain.Unasked
+	sentBack        int
+	continued       int
 }
 
-func (r *Runner) Run(ctx context.Context, prompt string) domain.RunEnd {
+func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
 	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
 }
 
@@ -111,13 +135,15 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 		return refusedEnd(err)
 	}
 	defer r.setActiveRun("")
-	end := body(rn)
+	end := rn.summarize(body(rn))
 	r.setLastEnd(end.Reason.String())
 	end.NoChannelDenials = rn.noChannel
+	end.Unasked = rn.unasked
 	end.ExitCode = domain.ExitCodeFor(end)
 	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
 		end = journalEnd(err)
 		end.NoChannelDenials = rn.noChannel
+		end.Unasked = rn.unasked
 		end.ExitCode = domain.ExitCodeFor(end)
 	}
 	if err := r.emit(domain.Event{Kind: domain.EventRunEnd, End: end}); err != nil && end.Reason != domain.EndCancelled {
@@ -125,27 +151,29 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 			Reason:           domain.EndError,
 			Message:          fmt.Sprintf("writing output: %v", err),
 			NoChannelDenials: rn.noChannel,
+			Unasked:          rn.unasked,
 		}
 		end.ExitCode = domain.ExitCodeFor(end)
 	}
 	return end
 }
 
-func (rn *run) loop(prompt string) domain.RunEnd {
-	sent := prompt
-	if len(rn.messages) == 0 {
-		sent = domain.FirstMessage(rn.cfg.Instructions, prompt)
-	}
+func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent}); err != nil {
+	sent := prompt.Text
+	if len(rn.messages) == 0 || rn.resendBlocks {
+		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt.Text)
+	}
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: prompt.Typed, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
-	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt}); err != nil {
+	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserText(sent))
+	rn.messages = append(rn.messages, conversation.UserMessage(sent, prompt.Images))
+	rn.resendBlocks = false
 	return rn.turns()
 }
 
@@ -154,7 +182,10 @@ func (rn *run) turns() domain.RunEnd {
 		if end, ok := rn.compactIfDue(); !ok {
 			return end
 		}
-		resp, end, ok := rn.request()
+		if err := rn.sendBlocksIfDue(); err != nil {
+			return journalEnd(err)
+		}
+		resp, end, ok := rn.request(turnRequest)
 		if !ok {
 			return end
 		}
@@ -163,7 +194,9 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
-			return domain.RunEnd{Reason: domain.EndFinished}
+			if end, again := rn.turnEnd(); !again {
+				return end
+			}
 		case conversation.StopToolUse:
 			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
 				return rn.discard(resp, session.DiscardRepeatedCallID, domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
@@ -178,7 +211,9 @@ func (rn *run) turns() domain.RunEnd {
 				return end
 			}
 		case conversation.StopOutputLimit:
-			return rn.discard(resp, session.DiscardOutputLimit, domain.RunEnd{Reason: domain.EndOutputLimit, Message: "output limit reached; no tool ran"})
+			if end, again := rn.outputLimit(resp); !again {
+				return end
+			}
 		case conversation.StopRefused:
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
@@ -195,26 +230,37 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 	if err := rn.record(assistantRecord(resp, "")); err != nil {
 		return journalEnd(err), false
 	}
+	rn.measure(resp.Usage, true)
 	rn.messages = append(rn.messages, resp.Message)
-	text := resp.Message.Text()
-	if text == "" {
-		return domain.RunEnd{}, true
-	}
-	err := rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
+	err := rn.emitKept(resp)
 	if err == nil {
 		return domain.RunEnd{}, true
 	}
 	if calls := resp.Message.ToolCalls(); len(calls) > 0 {
 		for _, c := range calls {
-			_ = rn.recordResult(c.ID, notRun(domain.NotRunInterrupted))
+			err = errors.Join(err, rn.recordResult(c.ID, notRun(domain.NotRunInterrupted)))
 		}
 		rn.messages = append(rn.messages, conversation.ToolResults(notRunResults(calls, domain.NotRunInterrupted)))
 	}
 	return outputError(err), false
 }
 
+func (rn *run) emitKept(resp conversation.Response) error {
+	if resp.Usage.Compactions > 0 {
+		rn.resendBlocks = true
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
+			return err
+		}
+	}
+	if text := resp.Message.Text(); text != "" {
+		return rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
+	}
+	return nil
+}
+
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
 	err := rn.record(assistantRecord(resp, reason))
+	rn.measure(resp.Usage, false)
 	rn.emitText(conversation.TextDelta{Discard: true})
 	if err != nil {
 		return journalEnd(err)
@@ -222,11 +268,20 @@ func (rn *run) discard(resp conversation.Response, reason session.DiscardReason,
 	return end
 }
 
-func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
+type requestKind int
+
+const (
+	turnRequest requestKind = iota
+	summaryRequest
+)
+
+func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, bool) {
 	resent := false
 	for {
-		if kind := rn.budget.BeforeRequest(); kind != domain.LimitNone {
-			return conversation.Response{}, rn.limitEnd(kind), false
+		if kind == turnRequest {
+			if limit := rn.budget.BeforeRequest(); limit != domain.LimitNone {
+				return conversation.Response{}, rn.limitEnd(limit), false
+			}
 		}
 		if rn.ctx.Err() != nil {
 			return conversation.Response{}, cancelledEnd(), false
@@ -237,6 +292,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			Tools:           rn.tools,
 			Messages:        append([]conversation.Message(nil), rn.messages...),
 			MaxOutputTokens: rn.maxOutputTokens,
+			NoToolUse:       kind == summaryRequest,
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {
@@ -244,11 +300,6 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
-			}
-			if resp.Usage.Compactions > 0 && resp.Stop.Kind != conversation.StopCompactionFailed {
-				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
-					return conversation.Response{}, outputError(err), false
-				}
 			}
 			return resp, domain.RunEnd{}, true
 		}
@@ -262,7 +313,7 @@ func (rn *run) request() (conversation.Response, domain.RunEnd, bool) {
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
 			return conversation.Response{}, cancelledEnd(), false
 		}
-		if isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
+		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
 				return conversation.Response{}, outputError(err), false

@@ -18,9 +18,16 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Where Zest keeps its files](reference/files.md): the config and state folders, their modes, what a session holds and how long it is kept.
 - [The API key](reference/keys.md): the key file and the variable, `key_source`, and `zest key`.
 - [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
+- [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.
+- [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
+- [The read tool](reference/read.md): how the model reads files and folders, the line and size limits, images, and which reads ask, which don't and which are refused.
+- [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
+- [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
+- [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.
+- [Editors over ACP](reference/acp.md): `zest acp`, the Agent Client Protocol agent an editor such as Zed runs: sign-in, sessions, prompts, approvals, options and what isn't supported.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
-- [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, and how to turn it off.
+- [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
 
 ## For contributors

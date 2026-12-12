@@ -21,6 +21,7 @@ type Request struct {
 	Tools           []ToolSpec
 	Messages        []Message
 	MaxOutputTokens int
+	NoToolUse       bool
 }
 
 type Response struct {

@@ -2,7 +2,7 @@ project: zest-docker
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.16"
+  proctor: "0.17"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -78,6 +78,22 @@ drivers:
           kind: act
           targets: [model]
           extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            JSONL_SCHEMA: "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"
+        jsonl-isolate-deny:
+          program: /bin/sh
+          args: [-c, 'set -eu; case $1 in "" | *[!A-Za-z0-9._-]*) echo "jsonl-isolate-deny: not a file name: $1" >&2; exit 64;; esac; f="$ISOLATE_CONFIG.deny"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[permissions]\ndeny = [[\"touch\", \"%s\"]]\n" "$1" >"$f.$$"; mv -f "$f.$$" "$f"; shift; exec "$ZEST_BIN-jsonl-check" --schema "$JSONL_SCHEMA" -- --config "$f" --print --isolate --output jsonl "$@"', jsonl-isolate-deny]
+          kind: act
+          targets: [model]
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 120s
           env: [ANTHROPIC_BASE_URL]

@@ -1,0 +1,141 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"sync"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+)
+
+const mcpOffNotice = "MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none."
+
+func mcpServer(s configs.MCPServer) mcp.Server {
+	return mcp.Server{
+		Name:         s.Name,
+		Command:      s.Command,
+		Args:         s.Args,
+		URL:          s.URL,
+		ClientID:     s.ClientID,
+		Tools:        s.Tools,
+		StartTimeout: s.StartTimeout,
+		CallTimeout:  s.CallTimeout,
+	}
+}
+
+func mcpServers(cfg configs.Config) []mcp.Server {
+	servers := make([]mcp.Server, 0, len(cfg.MCPServers))
+	for _, s := range cfg.MCPServers {
+		servers = append(servers, mcpServer(s))
+	}
+	return servers
+}
+
+func connectMCP(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer) *mcp.Client {
+	return connectServers(ctx, cfg, mcpServers(cfg), root, sanitizer)
+}
+
+func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, root string, sanitizer contracts.Sanitizer) *mcp.Client {
+	return mcp.Connect(ctx, mcp.Config{
+		Servers:        servers,
+		Root:           root,
+		Env:            commandEnv(cfg),
+		Tokens:         mcp.NewTokenFile(cfg.Paths.Config),
+		Sanitizer:      sanitizer,
+		MaxOutputBytes: cfg.MaxOutputBytes,
+		Version:        VERSION,
+	})
+}
+
+func mcpNotices(client *mcp.Client) []string {
+	var notices []string
+	for _, state := range client.States() {
+		name := state.Server.Name
+		for _, skipped := range state.Skipped {
+			notices = append(notices, fmt.Sprintf("MCP server %s: %s", name, skipped))
+		}
+		if state.Err != nil {
+			notices = append(notices, fmt.Sprintf("MCP server %s is off for this session: %v", name, state.Err))
+			continue
+		}
+		notices = append(notices, fmt.Sprintf("MCP server %s: connected, %s", name, plural(len(state.Tools), "tool", "tools")))
+	}
+	return notices
+}
+
+func registerMCP(client *mcp.Client, registry agentports.ToolRegistry) error {
+	for _, state := range client.States() {
+		for _, tool := range state.Tools {
+			if err := registry.Register(tool); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func emitNotices(sink agentports.EventSink, notices []string) error {
+	for _, notice := range notices {
+		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
+			return fmt.Errorf("writing output: %w", err)
+		}
+	}
+	return nil
+}
+
+func closeMCP(ctx context.Context, client *mcp.Client, logger contracts.Logger) {
+	if client == nil {
+		return
+	}
+	if err := client.Close(); err != nil {
+		logger.Error(ctx, "stopping the MCP servers failed", "error", err.Error())
+	}
+}
+
+type uiMCP struct {
+	cfg       configs.Config
+	sanitizer contracts.Sanitizer
+	off       bool
+	once      sync.Once
+	mu        sync.Mutex
+	client    *mcp.Client
+}
+
+func (u *uiMCP) register(ctx context.Context, root string, registry agentports.ToolRegistry, sink agentports.EventSink) error {
+	if u.off || len(u.cfg.MCPServers) == 0 {
+		return nil
+	}
+	var notices []string
+	u.once.Do(func() {
+		client := connectMCP(ctx, u.cfg, root, u.sanitizer)
+		u.mu.Lock()
+		u.client = client
+		u.mu.Unlock()
+		notices = mcpNotices(client)
+	})
+	if err := emitNotices(sink, notices); err != nil {
+		return err
+	}
+	u.mu.Lock()
+	client := u.client
+	u.mu.Unlock()
+	return registerMCP(client, registry)
+}
+
+func (u *uiMCP) close(ctx context.Context, logger contracts.Logger) {
+	u.mu.Lock()
+	client := u.client
+	u.mu.Unlock()
+	closeMCP(ctx, client, logger)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}

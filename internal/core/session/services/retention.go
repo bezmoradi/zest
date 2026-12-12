@@ -18,7 +18,7 @@ func Retain(store ports.JournalStore, retentionDays int, now time.Time, keep str
 		return nil, fmt.Errorf("listing sessions for retention: %w", err)
 	}
 	due := func(s domain.Summary) bool {
-		return s.ID != keep && s.Damaged == "" && domain.Expired(s.LastActivity, retentionDays, now)
+		return s.ID != keep && s.Unreadable == "" && domain.Expired(s.LastActivity, retentionDays, now)
 	}
 	var deleted []string
 	var firstErr error

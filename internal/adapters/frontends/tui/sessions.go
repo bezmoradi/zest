@@ -11,6 +11,7 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -93,7 +94,9 @@ func (m *model) resumeCommand(args []string) tea.Cmd {
 func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if msg.open != m.opening {
 		if msg.err == nil {
-			closeSession(msg.session)
+			if err := closeSession(msg.session); err != nil {
+				m.commitError("couldn't close the journal of a session opened after you moved on: " + m.sanitize(err.Error()))
+			}
 		}
 		return nil
 	}
@@ -109,9 +112,12 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.session = msg.session
 	m.usage = msg.session.Usage
 	m.edits = map[string]permission.EditChange{}
+	m.skillReads = map[string]permission.SkillRead{}
+	m.mcpCalls = nil
+	m.fileReads = map[string]permission.FileRead{}
 	m.editsOn = msg.session.EditMode != nil && msg.session.EditMode.AcceptingEdits()
 	if o.purpose != openFirst {
-		if err := closeSessionErr(old); err != nil {
+		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
 		}
 	}
@@ -128,7 +134,12 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.commitNotice(m.sanitize(n))
 	}
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
-		return m.startRun(m.cfg.Prompt)
+		att, ok := m.collect(m.cfg.Prompt)
+		if !ok {
+			m.setInput(m.cfg.Prompt)
+			return nil
+		}
+		return m.startRun(m.cfg.Prompt, m.cfg.Prompt, att)
 	}
 	return nil
 }
@@ -156,7 +167,7 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 	return nil
 }
 
-func closeSessionErr(s Session) error {
+func closeSession(s Session) error {
 	if s.Close == nil {
 		return nil
 	}
@@ -239,8 +250,8 @@ func (m *model) sessionsCommand(args []string) {
 			when = s.LastActivity.Local().Format("2006-01-02 15:04")
 		}
 		prompt := m.sanitize(s.FirstPrompt)
-		if s.Damaged != "" {
-			prompt = "(damaged: " + m.sanitize(s.Damaged) + ")"
+		if s.Unreadable != "" {
+			prompt = "(" + m.sanitize(s.Unreadable) + ")"
 		}
 		row := []span{
 			{"  " + m.reveal(s.ID), m.th.accent},
@@ -256,19 +267,46 @@ func (m *model) sessionsCommand(args []string) {
 	m.commitInfo(rows...)
 }
 
+type pastKind int
+
+const (
+	pastUser pastKind = iota
+	pastAssistant
+	pastNotice
+	pastHook
+)
+
 type pastText struct {
-	user bool
+	kind pastKind
 	text string
+	hook agentdomain.HookRun
 }
 
-func resumedTexts(history []conversation.Message) ([]pastText, int) {
+func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage) ([]pastText, int) {
 	var all []pastText
-	for _, msg := range history {
-		text := strings.TrimSpace(msg.Text())
+	for i, msg := range history {
+		if z, ok := fromZest[i]; ok {
+			if past, shown := zestText(z); shown {
+				all = append(all, past)
+			}
+			continue
+		}
+		user := msg.Role == conversation.RoleUser
+		text := msg.Text()
+		if line, ok := typed[i]; ok {
+			text = line
+		} else if user {
+			text = instructions.StripBlocks(text)
+		}
+		text = strings.TrimSpace(text)
 		if text == "" {
 			continue
 		}
-		all = append(all, pastText{user: msg.Role == conversation.RoleUser, text: text})
+		kind := pastAssistant
+		if user {
+			kind = pastUser
+		}
+		all = append(all, pastText{kind: kind, text: text})
 	}
 	if len(all) <= resumedMessages {
 		return all, 0
@@ -276,12 +314,26 @@ func resumedTexts(history []conversation.Message) ([]pastText, int) {
 	return all[len(all)-resumedMessages:], len(all) - resumedMessages
 }
 
+func zestText(z session.ZestMessage) (pastText, bool) {
+	switch {
+	case z.Type == session.RecordOutputLimitContinue:
+		return pastText{kind: pastNotice, text: agentdomain.OutputLimitContinue{Try: z.Try}.Notice()}, true
+	case z.Type == session.RecordLimitSummary && z.Limit != "":
+		return pastText{kind: pastNotice, text: agentdomain.LimitSummaryNotice(agentdomain.LimitKind(z.Limit))}, true
+	case z.Type == session.RecordHookRun && z.Hook.Status == session.HookStatusFailed:
+		hook := agentdomain.Hook{Event: agentdomain.HookEvent(z.Hook.Event), Command: z.Hook.Command}
+		return pastText{kind: pastHook, hook: agentdomain.HookRun{Hook: hook, Status: agentdomain.HookFailed, ExitCode: z.Hook.ExitCode, HasExitCode: z.Hook.HasExitCode}}, true
+	}
+	return pastText{}, false
+}
+
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.reveal(s.Info.Model)
-	texts, earlier := resumedTexts(s.History)
-	for i := range texts {
-		texts[i].text = m.sanitize(texts[i].text)
+	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest)
+	draws := make([]func() []string, 0, len(texts))
+	for _, t := range texts {
+		draws = append(draws, m.pastLines(t))
 	}
 	m.commit(func() string {
 		th := m.th
@@ -289,17 +341,31 @@ func (m *model) commitResumed(s Session) {
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + ellipsis + " ", th.muted}, span{plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}
-		for _, t := range texts {
-			lead := span{glyphAssistant + " ", th.assistant}
-			if t.user {
-				lead = span{glyphUser + " ", th.user}
-			}
-			lines := wrapLines(t.text, m.width-2)
-			if len(lines) > resumedLines {
-				lines = append(lines[:resumedLines], ellipsis)
-			}
-			out = append(out, gutter(lead, "  ", lines, th.muted)...)
+		for _, draw := range draws {
+			out = append(out, draw()...)
 		}
 		return strings.Join(out, "\n")
 	})
+}
+
+func (m *model) pastLines(t pastText) func() []string {
+	if t.kind == pastHook {
+		return m.hookLines(t.hook)
+	}
+	text := m.sanitize(t.text)
+	if t.kind == pastNotice {
+		return func() []string { return m.noticeLines(text) }
+	}
+	return func() []string {
+		th := m.th
+		lead := span{glyphAssistant + " ", th.assistant}
+		if t.kind == pastUser {
+			lead = span{glyphUser + " ", th.user}
+		}
+		lines := wrapLines(text, m.width-2)
+		if len(lines) > resumedLines {
+			lines = append(lines[:resumedLines], ellipsis)
+		}
+		return gutter(lead, "  ", lines, th.muted)
+	}
 }

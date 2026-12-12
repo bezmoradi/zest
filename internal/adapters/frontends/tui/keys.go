@@ -28,15 +28,51 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}
 	}
+	if items := m.menuItems(); len(items) > 0 {
+		if cmd, done := m.menuKey(stroke, items); done {
+			return cmd
+		}
+	}
 	switch stroke {
 	case "ctrl+c":
 		return m.interrupt()
+	case "esc":
+		if m.run != nil && !m.run.stopping {
+			m.clearHint()
+			m.stopRun()
+		}
+		return nil
 	case "ctrl+d":
 		if m.run == nil && m.opening == nil && m.input.Value() == "" {
 			return m.quit(agentdomain.ExitSuccess)
 		}
+		if m.deleteChip(false) {
+			return nil
+		}
 	case "enter":
 		return m.submit()
+	case "ctrl+v":
+		return m.readClipboard()
+	case "up":
+		if len(m.queued) > 0 && m.input.Value() == "" {
+			m.takeBack()
+			return nil
+		}
+		if m.onFirstRow() && m.recall(true) {
+			return nil
+		}
+	case "down":
+		if m.onLastRow() && m.recall(false) {
+			return nil
+		}
+	case "backspace", "shift+backspace", "ctrl+h":
+		if m.deleteChip(true) {
+			return nil
+		}
+	case "delete":
+		if m.deleteChip(false) {
+			return nil
+		}
 	}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -90,8 +126,15 @@ func (m *model) submit() tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
+	slash := strings.HasPrefix(trimmed, "/") && !m.skillCommand(trimmed)
 	if m.run != nil {
-		return m.setHint(hintRunActive, true)
+		if slash {
+			return m.setHint(hintRunActive, true)
+		}
+		if att, ok := m.collect(text); ok {
+			m.queuePrompt(text, m.expandPastes(text), att)
+		}
+		return nil
 	}
 	if m.opening != nil {
 		return m.setHint(hintStarting, true)
@@ -99,12 +142,23 @@ func (m *model) submit() tea.Cmd {
 	if !m.ready {
 		return nil
 	}
-	m.input.Reset()
-	m.clearHint()
-	if strings.HasPrefix(trimmed, "/") {
-		return m.slash(trimmed)
+	var att attached
+	if !slash {
+		var ok bool
+		if att, ok = m.collect(text); !ok {
+			return nil
+		}
 	}
-	return m.startRun(text)
+	full := m.expandPastes(text)
+	m.input.Reset()
+	m.pastes = nil
+	m.menuClosed = ""
+	m.clearHint()
+	if slash {
+		m.remember(trimmed)
+		return m.slash(trimmed, full)
+	}
+	return m.startRun(text, full, att)
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {
@@ -122,7 +176,7 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	m.markApprovalSeen()
 	m.input.Blur()
 	id := msg.id
-	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+	return tea.Batch(tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} }), m.notify(notifyApproval))
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
@@ -179,6 +233,10 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.answer(permission.ChoiceAllowOnce)
 		}
 	case "a", "shift+a":
+		if m.mayApprove() && m.offersAlways() && m.approval.isMCP() {
+			m.answer(permission.ChoiceAlwaysAllow)
+			return nil
+		}
 		if m.mayApprove() && m.offersAlways() {
 			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
 			return m.resetApprovalView()

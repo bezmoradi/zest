@@ -38,6 +38,17 @@ func summary(o agentdomain.Outcome, firstLine func(string) string) (string, stri
 	return fmt.Sprintf("unknown result %d", o.Status), "bad"
 }
 
+func succeeded(o agentdomain.Outcome) bool {
+	return o.Status == agentdomain.StatusCompleted && o.HasExitCode && o.ExitCode == 0
+}
+
+func lineCount(n int) string {
+	if n == 0 {
+		return "no output"
+	}
+	return plural(n, "line", "lines")
+}
+
 func commandOutput(o agentdomain.Outcome) []string {
 	switch o.Status {
 	case agentdomain.StatusCompleted, agentdomain.StatusTimedOut, agentdomain.StatusCancelled:

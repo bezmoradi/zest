@@ -1,6 +1,6 @@
 # The release check
 
-Zest tells you when a newer release exists (OBS-02). Apart from the model endpoint, it is Zest's only network request.
+Zest tells you when a newer release exists (OBS-02), and `zest update` installs it. Apart from the model endpoint, these are Zest's only network requests.
 
 ## What it does
 
@@ -11,13 +11,31 @@ Zest tells you when a newer release exists (OBS-02). Apart from the model endpoi
 - When the release is newer than the running Zest, the UI shows one notice line as soon as the answer arrives, below the session's startup notices or between the lines of a run that is under way:
 
   ```text
-  ! Zest v1.2.0 is available (you have v1.1.0): https://github.com/bezmoradi/zest/releases/tag/v1.2.0
+  ! Zest v1.2.0 is available (you have v1.1.0): type /update to install it, or run zest update. Release notes: https://github.com/bezmoradi/zest/releases/tag/v1.2.0
   ```
 
-  Nothing is printed when the session ends. It never downloads or installs anything.
+  Nothing is printed when the session ends. The check itself never downloads or installs anything; only [`zest update`](#zest-update), or `/update` in the session, does.
 - A failure (no network, an error status, a redirect, an answer that isn't a release, a slow answer) is silent: Zest writes one `release check failed` line to `logs/zest.log`, with the error and nothing from the answer. The next start asks again.
 
 GitHub learns your IP address, that you run Zest, and how often you start it.
+
+## `zest update`
+
+`zest update` (or `/update` in the session) asks the same release source, with the same rules, whether a newer release exists, and if one does, installs it over the `zest` that runs. It runs no script and starts no other program.
+
+- When the latest release isn't newer, it prints `Zest v1.1.0 is up to date (the latest release is v1.1.0).` and exits 0. A development build (`v0.0.0-dev`) updates to the latest release.
+- Otherwise it finds the `zest` that runs, following symbolic links to the file itself, and first checks that it can create a file in that file's folder. When it can't, it prints the [install command](../guides/install.md) instead and exits 1, without downloading anything:
+
+  ```text
+  zest: can't write in /usr/local/bin, so zest update can't replace /usr/local/bin/zest (permission denied). Install Zest v1.2.0 with the install command instead:
+    curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | sh
+  ```
+
+- It downloads two of the release's own assets from `https://github.com/bezmoradi/zest/releases/download/<tag>/`: `SHA256SUMS` (at most 64 KiB) and the archive for this machine, `zest-<version>-<os>-<arch>.tar.gz` (at most 128 MiB), with `Accept: application/octet-stream` and `User-Agent: zest`, through `HTTPS_PROXY` when it is set. Each download may follow one redirect, GitHub's, to `https://release-assets.githubusercontent.com` or `https://objects.githubusercontent.com`; any other redirect, and a second one, stops the update. Each download gives up after 5 minutes.
+- It checks the archive as [the install script](../../scripts/install.sh) does: the archive's SHA-256 must be the one the release's `SHA256SUMS` lists for it; only then is it unpacked, in memory, and it must hold exactly the folder `zest-<version>-<os>-<arch>/` with plain files in it, among them a `SHA256SUMS` that lists `zest`, every file it lists with a matching SHA-256, and `zest` marked executable. Unlike the install script, it doesn't run the new `zest` to check its version.
+- It writes the new `zest` to a temporary file in the same folder, gives it the mode of the file it replaces, and renames it over that file, so the old `zest` is replaced whole or not at all. Any failure leaves the old `zest` as it was, removes the temporary file, prints what went wrong and exits 1; Ctrl+C stops it the same way, with exit code 130.
+- On success it prints `Updated Zest from v1.1.0 to v1.2.0; the new version runs from the next start.` and exits 0. A session that is open goes on running the old version until it ends.
+- It refuses, with exit code 2 and before anything is sent, whenever `CI` or `GITHUB_ACTIONS` is set to a non-empty value. `updates.check = false` doesn't stop it: you asked for it.
 
 ## Turning it off
 
@@ -27,7 +45,7 @@ GitHub learns your IP address, that you run Zest, and how often you start it.
 
 ## `ZEST_RELEASES_URL`
 
-`ZEST_RELEASES_URL` replaces the release source's URL, so the Proctor specs can point the check at a simulator standing in for GitHub (`proctor/environments/sims/github.yaml`, specs `proctor/specs/release.yaml` and `proctor/specs/cli-hardening.yaml`). Leave it unset in normal use.
+`ZEST_RELEASES_URL` replaces the release source's URL, so the Proctor specs can point the check and `zest update` at a simulator standing in for GitHub (`proctor/environments/sims/github.yaml`, specs `proctor/specs/release.yaml`, `proctor/specs/update.yaml` and `proctor/specs/cli-hardening.yaml`). Leave it unset in normal use.
 
 - It must be an absolute `https` URL with no user name, password or fragment. `http` is accepted only for `127.0.0.1`, `::1` and `localhost`, the same rule as `ANTHROPIC_BASE_URL`.
 - When the check runs with it, the interactive session names it among its startup notices:
@@ -38,5 +56,6 @@ GitHub learns your IP address, that you run Zest, and how often you start it.
 
 - A URL that breaks these rules turns the check off for that session: nothing is sent, nothing is shown, and `logs/zest.log` gets one `release check failed` line with the reason.
 - The other rules still apply: the check runs only in an interactive session, and never when it's turned off.
+- `zest update` with it prints the same `using the release source` line on stderr before it sends anything, refuses a URL that breaks these rules, and downloads the assets from the same scheme, host and port, at `/bezmoradi/zest/releases/download/<tag>/<name>`; a redirect may lead only to that same scheme, host and port. Whoever serves that URL chooses the `zest` that gets installed, since `SHA256SUMS` comes from there too.
 
-A tool that sets variables for a project folder, such as direnv, can set it too, so if you see that notice and didn't set the variable, check what your shell exports.
+A tool that sets variables for a project folder, such as direnv, can set it too, so if you see that notice and didn't set the variable, check what your shell exports, and don't run `zest update` until you know where it comes from.

@@ -1,0 +1,374 @@
+package read
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	name          = "read"
+	maxInputBytes = 64 << 10
+	refusedPrefix = "read refused: "
+	failedPrefix  = "read failed: "
+	openFlags     = os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW
+	inputSchema   = `{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`
+	description   = "Reads one file or folder. `path` is relative to the session root, or absolute. " +
+		"Use it instead of cat, head, tail or sed -n to look at a file. " +
+		"A text file comes back as numbered lines, at most 2000 lines and 64 KiB per call, and a line longer than 2000 characters is cut; " +
+		"`offset` is the first line to show, counting from 1, and `limit` the number of lines. " +
+		"A footer gives the lines shown, the file's line count and the offset to read on from. " +
+		"A folder gives a sorted list of its names, folders ending in /. A PNG, JPEG, GIF or WebP image comes back as an image. " +
+		"Binary files, named pipes, sockets and devices are refused. " +
+		"Reading inside the project runs without asking, except names that look like secrets, such as .env or *.pem; " +
+		"a path outside the project asks first, and Zest's own config and state folders are refused, " +
+		"except the files where this session saved the full output of a cut tool result: those are read without asking."
+)
+
+type Config struct {
+	Sanitizer   contracts.Sanitizer
+	SessionRoot string
+	Guarded     []string
+	SavedOutput func() string
+	InsideOnly  bool
+	Images      conversation.ImageLimits
+}
+
+type Tool struct {
+	cfg Config
+}
+
+var _ ports.Tool = (*Tool)(nil)
+
+type input struct {
+	Path   *string `json:"path"`
+	Offset *int    `json:"offset"`
+	Limit  *int    `json:"limit"`
+}
+
+func New(cfg Config) (*Tool, error) {
+	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 {
+		return nil, errors.New("read tool: sanitizer, session root, saved output folder or image limits not configured")
+	}
+	return &Tool{cfg: cfg}, nil
+}
+
+func (t *Tool) Name() string {
+	return name
+}
+
+func (t *Tool) Spec() conversation.ToolSpec {
+	return conversation.ToolSpec{
+		Name:        name,
+		Description: description,
+		InputSchema: []byte(inputSchema),
+	}
+}
+
+func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
+	read, err := decode(raw)
+	if err != nil {
+		return domain.PreparedCall{}, err
+	}
+	if !filepath.IsAbs(read.Path) {
+		read.Path = filepath.Join(t.cfg.SessionRoot, read.Path)
+	}
+	read.Path = filepath.Clean(read.Path)
+	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
+	if err != nil {
+		return domain.PreparedCall{}, t.refused(fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err))
+	}
+	read.Shown = shownPath(t.cfg.SessionRoot, realRoot, read.Path)
+	real, exists, err := resolve(read.Path)
+	if err != nil {
+		return domain.PreparedCall{}, t.refused(fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
+	}
+	saved := t.savedOutput(real)
+	if !saved && t.guarded(read.Path, real) {
+		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
+	}
+	if !exists {
+		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist")
+	}
+	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
+	_, inside := within(realRoot, real)
+	if !inside && !saved && t.cfg.InsideOnly {
+		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and under --isolate the read tool reads only inside it")
+	}
+	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
+	if inside {
+		if problem := statInside(realRoot, real); problem != "" {
+			return domain.PreparedCall{}, t.refused(read.Shown + problem)
+		}
+	}
+	return domain.PreparedCall{
+		CallID: callID,
+		Tool:   name,
+		Action: permission.Action{Kind: permission.ActionRead, Tool: name, Read: read},
+	}, nil
+}
+
+func decode(raw []byte) (permission.FileRead, error) {
+	if len(raw) > maxInputBytes {
+		return permission.FileRead{}, fmt.Errorf("read input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+	}
+	var in input
+	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
+		return permission.FileRead{}, fmt.Errorf("read input is not valid: %w", err)
+	}
+	switch {
+	case in.Path == nil:
+		return permission.FileRead{}, errors.New(`read input is not valid: "path" is missing or null`)
+	case strings.TrimSpace(*in.Path) == "":
+		return permission.FileRead{}, errors.New(`read input is not valid: "path" is empty`)
+	case strings.ContainsRune(*in.Path, 0):
+		return permission.FileRead{}, errors.New(`read input is not valid: "path" contains a NUL character`)
+	case in.Offset != nil && *in.Offset < 1:
+		return permission.FileRead{}, errors.New(`read input is not valid: "offset" counts lines from 1`)
+	case in.Limit != nil && *in.Limit < 1:
+		return permission.FileRead{}, errors.New(`read input is not valid: "limit" must be at least 1`)
+	}
+	read := permission.FileRead{Path: *in.Path}
+	if in.Offset != nil {
+		read.Offset = *in.Offset
+	}
+	if in.Limit != nil {
+		read.Limit = *in.Limit
+	}
+	return read, nil
+}
+
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+	if call.Action.Kind != permission.ActionRead || call.Action.Tool != name {
+		return domain.Outcome{}, fmt.Errorf("read tool: call %s is not a read", call.CallID)
+	}
+	read := call.Action.Read
+	f, info, failure := t.open(read)
+	if failure != "" {
+		return t.failure(failure), nil
+	}
+	out := t.readOpen(ctx, f, info, read)
+	if err := f.Close(); err != nil && out.Status == domain.StatusCompleted {
+		return t.failure(fmt.Sprintf("%s couldn't be closed: %v", read.Shown, err)), nil
+	}
+	return out, nil
+}
+
+func (t *Tool) readOpen(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead) domain.Outcome {
+	if info.IsDir() {
+		return t.listing(ctx, f, read)
+	}
+	return t.file(ctx, f, info, read)
+}
+
+func (t *Tool) open(read permission.FileRead) (*os.File, fs.FileInfo, string) {
+	real := read.Real
+	now, err := filepath.EvalSymlinks(read.Path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil, read.Shown + " does not exist any more"
+	case err != nil:
+		return nil, nil, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err))
+	case now != real:
+		return nil, nil, read.Shown + " changed after it was checked: it now leads somewhere else"
+	}
+	if read.Location == permission.LocationOutside {
+		return openOutside(read.Shown, real)
+	}
+	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
+	if err != nil {
+		return nil, nil, fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err)
+	}
+	rel, inside := within(realRoot, real)
+	if !inside {
+		return nil, nil, read.Shown + " changed after it was checked: it is no longer inside the project"
+	}
+	root, err := os.OpenRoot(realRoot)
+	if err != nil {
+		return nil, nil, fmt.Sprintf("the project folder can't be opened: %v", err)
+	}
+	f, info, failure := openChecked(read.Shown, root.Lstat, func() (*os.File, error) { return root.OpenFile(rel, openFlags, 0) }, rel)
+	if err := root.Close(); err != nil && failure == "" {
+		return nil, nil, fmt.Sprintf("the project folder couldn't be closed: %v; %s", err, closeAfter(f))
+	}
+	return f, info, failure
+}
+
+func openOutside(shown, real string) (*os.File, fs.FileInfo, string) {
+	f, info, failure := openChecked(shown, os.Lstat, func() (*os.File, error) { return os.OpenFile(real, openFlags, 0) }, real)
+	if failure != "" {
+		return nil, nil, failure
+	}
+	now, err := filepath.EvalSymlinks(real)
+	if err != nil || now != real {
+		return nil, nil, shown + " changed while it was opened; " + closeAfter(f)
+	}
+	return f, info, ""
+}
+
+func openChecked(shown string, lstat func(string) (fs.FileInfo, error), open func() (*os.File, error), name string) (*os.File, fs.FileInfo, string) {
+	before, err := lstat(name)
+	if err != nil {
+		return nil, nil, fmt.Sprintf("%s can't be read: %v", shown, unwrapPath(err))
+	}
+	if problem := kindProblem(before.Mode()); problem != "" {
+		return nil, nil, shown + problem
+	}
+	f, err := open()
+	if err != nil {
+		return nil, nil, fmt.Sprintf("%s can't be opened: %v", shown, unwrapPath(err))
+	}
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+		return nil, nil, fmt.Sprintf("%s can't be read: %v; %s", shown, err, closeAfter(f))
+	case kindProblem(info.Mode()) != "":
+		return nil, nil, shown + kindProblem(info.Mode()) + "; " + closeAfter(f)
+	case !os.SameFile(before, info):
+		return nil, nil, shown + " changed while it was opened; " + closeAfter(f)
+	}
+	return f, info, ""
+}
+
+func closeAfter(f *os.File) string {
+	if err := f.Close(); err != nil {
+		return fmt.Sprintf("closing it failed too: %v", err)
+	}
+	return "nothing was read"
+}
+
+func statInside(realRoot, real string) string {
+	rel, _ := within(realRoot, real)
+	root, err := os.OpenRoot(realRoot)
+	if err != nil {
+		return fmt.Sprintf(" can't be checked: the project folder can't be opened: %v", err)
+	}
+	info, err := root.Lstat(rel)
+	if cerr := root.Close(); err == nil && cerr != nil {
+		return fmt.Sprintf(" can't be checked: the project folder couldn't be closed: %v", cerr)
+	}
+	if err != nil {
+		return fmt.Sprintf(" can't be checked: %v", unwrapPath(err))
+	}
+	return kindProblem(info.Mode())
+}
+
+func kindProblem(mode fs.FileMode) string {
+	kind := "a special file"
+	switch {
+	case mode.IsRegular(), mode.IsDir():
+		return ""
+	case mode&fs.ModeNamedPipe != 0:
+		kind = "a named pipe (FIFO)"
+	case mode&fs.ModeSocket != 0:
+		kind = "a socket"
+	case mode&fs.ModeDevice != 0:
+		kind = "a device"
+	case mode&fs.ModeSymlink != 0:
+		kind = "a symbolic link"
+	}
+	return " is " + kind + ", not a file or folder"
+}
+
+func (t *Tool) guarded(paths ...string) bool {
+	for _, dir := range t.cfg.Guarded {
+		for _, p := range paths {
+			if withinFold(dir, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (t *Tool) savedOutput(real string) bool {
+	folder := t.cfg.SavedOutput()
+	if folder == "" {
+		return false
+	}
+	rel, ok := within(folder, real)
+	return ok && rel != "."
+}
+
+func resolve(path string) (string, bool, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return real, true, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", false, err
+	}
+	rest := filepath.Base(path)
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		real, err := filepath.EvalSymlinks(dir)
+		switch {
+		case err == nil:
+			return filepath.Join(real, rest), false, nil
+		case !errors.Is(err, fs.ErrNotExist):
+			return "", false, err
+		case filepath.Dir(dir) == dir:
+			return path, false, nil
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
+}
+
+func within(dir, path string) (string, bool) {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel != "." && !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return rel, true
+}
+
+func withinFold(dir, path string) bool {
+	_, ok := within(strings.ToLower(filepath.Clean(dir)), strings.ToLower(path))
+	return ok
+}
+
+func linked(root, realRoot, path, real string) bool {
+	if rel, ok := within(root, path); ok {
+		return filepath.Join(realRoot, rel) != real
+	}
+	return path != real
+}
+
+func shownPath(root, realRoot, path string) string {
+	for _, base := range []string{root, realRoot} {
+		if rel, ok := within(base, path); ok {
+			return rel
+		}
+	}
+	return path
+}
+
+func unwrapPath(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err
+	}
+	return err
+}
+
+func (t *Tool) refused(text string) error {
+	return &domain.RejectedError{Text: t.cfg.Sanitizer.Sanitize(refusedPrefix + text)}
+}
+
+func (t *Tool) failure(text string) domain.Outcome {
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(failedPrefix + text), IsError: true}
+}
+
+func cancelled() domain.Outcome {
+	return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while the file was read", IsError: true}
+}

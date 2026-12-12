@@ -18,7 +18,7 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
   - id: smk-002-help-describes-zest
-    name: zest --help names both tools and every way a call can run without asking, lists the commands that exist and no undo, and sends nothing to the Anthropic API
+    name: zest --help opens with Zest's one-line summary, lists the commands that exist and no undo, and sends nothing to the Anthropic API
     steps:
       - id: mark
         do: anthropic.received
@@ -31,13 +31,12 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "through two tools: bash runs commands and edit changes files"
-              - "unless the allowlist, --accept-edits, --isolate or --yes lets it run without asking"
+              - "A small coding agent for the terminal\n\nUsage:\n  zest [flags] [prompt]\n"
               - "  config "
               - "  key "
               - "  sessions "
               - "  version "
-          excludes: { $.stdout_text: [undo, eval-off] }
+          excludes: { $.stdout_text: [undo, eval-off, through two tools] }
       - id: no-model-call
         do: anthropic.received
         with: { after: "${mark}" }

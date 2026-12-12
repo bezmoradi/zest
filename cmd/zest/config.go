@@ -1,6 +1,8 @@
 package main
 
 import (
+	"reflect"
+	"slices"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
@@ -11,15 +13,54 @@ import (
 const allowlistOfferNotice = "Zest can run ls, pwd and git status --porcelain without asking; git also runs programs the repository's .git/config names. /allowlist-defaults shows them and asks before adding them."
 
 type userConfig struct {
-	path string
-	mu   sync.Mutex
-	list permission.Allowlist
+	path     string
+	mu       sync.Mutex
+	list     permission.Allowlist
+	deny     permission.Denylist
+	mcpTools []permission.MCPAllowEntry
 }
 
-var _ permissionports.AllowlistStore = (*userConfig)(nil)
+var (
+	_ permissionports.AllowlistStore    = (*userConfig)(nil)
+	_ permissionports.MCPAllowlistStore = (*userConfig)(nil)
+	_ permissionports.DenylistStore     = (*userConfig)(nil)
+)
 
 func newUserConfig(cfg configs.Config) *userConfig {
-	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist()}
+	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), deny: cfg.User.Denylist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
+}
+
+func (u *userConfig) Denylist() permission.Denylist {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return permission.Denylist{Entries: slices.Clone(u.deny.Entries)}
+}
+
+func (u *userConfig) replaceDenylist(deny permission.Denylist) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if reflect.DeepEqual(u.deny, deny) {
+		return false
+	}
+	u.deny = deny
+	return true
+}
+
+func (u *userConfig) MCPTools() []permission.MCPAllowEntry {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.mcpTools)
+}
+
+func (u *userConfig) AllowMCPTool(entry permission.MCPAllowEntry) (permission.EffectKind, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	user, kind, err := configs.AddMCPTool(u.path, entry)
+	if err != nil {
+		return 0, err
+	}
+	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
+	return kind, nil
 }
 
 func (u *userConfig) Current() permission.Allowlist {
@@ -39,7 +80,7 @@ func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	u.list = user.Allowlist()
+	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
 	return added, nil
 }
 

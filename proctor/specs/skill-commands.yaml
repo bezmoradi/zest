@@ -1,0 +1,340 @@
+scenarios:
+  - id: skc-01-print
+    name: zest --print "/<skill> <arguments>" sends the skill's instructions in the user message with $ARGUMENTS replaced by the arguments, or with an ARGUMENTS line appended when the skill has no $ARGUMENTS; a skill with disable-model-invocation true starts only as a command and is left out of the skills list and the skill tool; a name that is Zest's own command or no skill is sent as typed
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc-${run.id}-print"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: skill-file
+        do: files.read
+        with: { root: hostile, path: "skc-${run.id}-print/home/.agents/skills/write-docs/SKILL.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: "Write docs about $ARGUMENTS for skc-${run.id}-print." }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Docs written for ${run.id}." } }
+            - { anthropic: { text: "Linted for ${run.id}." } }
+            - { anthropic: { text: "Deployed for ${run.id}." } }
+            - { anthropic: { text: "Helped for ${run.id}." } }
+            - { anthropic: { text: "Nothing for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write-docs
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-print", "/write-docs the README for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Docs written for ${run.id}.\n" }
+          contains: { $.stderr_text: "» loaded skill write-docs\n" }
+      - id: lint-rules
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-print", "/lint-rules  src/main.go  "] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Linted for ${run.id}.\n" }
+          contains: { $.stderr_text: "» loaded skill lint-rules\n" }
+      - id: deploy
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-print", "/deploy staging"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Deployed for ${run.id}.\n" }
+      - id: help
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-print", "/help me for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Helped for ${run.id}.\n" }
+          excludes: { $.stderr_text: loaded skill }
+      - id: nope
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-print", "/nope for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Nothing for ${run.id}.\n" }
+          excludes: { $.stderr_text: loaded skill }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].body.tools[3].name": skill
+            "$.entries[0].body.tools[3].input_schema.properties.name.enum": [help, lint-rules, write-docs]
+            "$.entries[2].body.tools[3].input_schema.properties.name.enum": [help, lint-rules, write-docs]
+          length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1, "$.entries[2].body.messages": 1 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<skills>\n.*<skill name="help" from="user".*<skill name="lint-rules" from="project".*<skill name="write-docs" from="user".*\n</skills>\n\n<skill name="write-docs" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/write-docs">\nWrite docs about the README for ${run.id} for skc-${run.id}-print\.\nKeep the README for ${run.id} short\.\n</skill>\n\nThe skill''s folder is /[^\n]*/write-docs, and the paths in the skill are relative to it\. Read one of its files with the skill tool''s file input; run its scripts with bash\.\nFiles in the folder:\nreferences/style\.md'
+            "$.entries[1].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="lint-rules" folder="/[^"]*/skc-${run.id}-print/proj/\.agents/skills/lint-rules">\nLint body for skc-${run.id}-print\.\n\nARGUMENTS: src/main\.go\n</skill>\n.*'
+            "$.entries[2].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="deploy" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/deploy">\nDeploy body for skc-${run.id}-print to staging\.\n</skill>\n\nThe skill''s folder is /[^\n]*/deploy, and the paths in the skill are relative to it\. Read its files and run its scripts with bash\.\n.*'
+            "$.entries[3].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n/help me for ${run.id}'
+            "$.entries[4].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n/nope for ${run.id}'
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": ["$ARGUMENTS", "Deploys for", "ARGUMENTS:"]
+            "$.entries[3].body.messages[0].content[0].text": "Help skill body"
+
+  - id: skc-02-journal
+    name: the journal keeps the typed line beside the text sent, so --output jsonl and zest sessions list show the typed line and a resumed session sends the same first message again
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc-${run.id}-journal"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "API docs for ${run.id}." } }
+            - { anthropic: { text: "Carried on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-jsonl, args: ["skc-${run.id}-journal", "/write-docs the API for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='user_message'].text": "/write-docs the API for ${run.id}"
+            "$.stdout_json.records[-1].reason": finished
+      - id: first
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Write docs about the API for ${run.id} for skc-${run.id}-journal." }
+        save: { first_text: "$.entries[0].body.messages[0].content[0].text" }
+      - id: listed
+        do: zest.run
+        with: { command: sessions-list }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/write-docs the API for ${run.id}" }
+          excludes: { $.stdout_text: "Write docs about the API for ${run.id}" }
+      - id: resume
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-journal", --continue, "Carry on for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Carried on for ${run.id}.\n" }
+      - id: resumed
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[0].content[0].text": "${first_text}"
+            "$.entries[1].body.messages[2].content[0].text": "Carry on for ${run.id}"
+
+  - id: skc-03-ui
+    name: in the session the / list shows skill commands after the built-in ones, marked skill; a typed skill command shows the typed line and loaded skill, /skills says which skill is a command only and which name Zest's own command takes, a skill command typed during a run waits in the queue, and /export shows the typed line
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc-${run.id}-ui"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "UI docs for ${run.id}." } }
+            - { anthropic: { text: "A slow answer for ${run.id} arriving word by word while a skill waits", stream: { pause: 500ms } } }
+            - { anthropic: { text: "Queued lint for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui, args: ["skc-${run.id}-ui"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: slash
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/" }
+        expect: { equal: { $.closed: false } }
+      - id: listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+install the newest.*/deploy \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+skill: Deploys for skc-${run.id}-ui\..*/lint-rules \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+skill: Lints for skc-${run.id}-ui\..*/write-docs \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+skill: Writes docs for skc-${run.id}-ui\..*' }
+      - id: command
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "write-docs the UI for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*' }
+          excludes: { $.stdout_text: "Write docs about the UI" }
+      - id: skills
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/skills\r" }
+        expect: { equal: { $.closed: false } }
+      - id: skills-listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*deploy(?:\x1b\[[0-9;:]*m|[ ])+user(?:\x1b\[[0-9;:]*m|[ ])+command only(?:\x1b\[[0-9;:]*m|[ ])+/[^ ]*/skc-${run.id}-ui/home/\.agents/skills/deploy.*/help is Zest''s own command, so the skill help can''t be started with it; Claude can still load the skill.*' }
+      - id: slow
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Answer slowly for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: running
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Answer slowly for ${run.id}.*' }
+      - id: queue
+        do: zest.stdin
+        on: zest
+        with: { text: "/lint-rules queued for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: queued
+        do: zest.output
+        on: zest
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*queued: (?:\x1b\[[0-9;:]*m)*/lint-rules queued for ${run.id}.*' }
+          excludes: { $.stdout_text: "a run is in progress" }
+      - id: queue-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].text": "Answer slowly for ${run.id}" }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": "Write docs about the UI for ${run.id} for skc-${run.id}-ui."
+          matches:
+            "$.entries[2].body.messages[4].content[0].text": '(?s)<skill name="lint-rules" folder="[^"]*">\nLint body for skc-${run.id}-ui\.\n\nARGUMENTS: queued for ${run.id}\n</skill>\n.*'
+      - id: queue-answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*' }
+      - id: export
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/export skc-${run.id}.md\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exported
+        do: files.read
+        with: { root: hostile, path: "skc-${run.id}-ui/proj/skc-${run.id}.md" }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ["## You\n\n/write-docs the UI for ${run.id}\n", "## You\n\n/lint-rules queued for ${run.id}\n"] }
+          excludes: { $.text: ["Write docs about the UI", "Lint body for", "<skill"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: skc-04-ui-resumed
+    name: a resumed session shows a skill command as it was typed and Up recalls the typed line, never the skill's text
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc-${run.id}-resume"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "History docs for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-resume", "/write-docs the history for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "History docs for ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Write docs about the history for ${run.id} for skc-${run.id}-resume." }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui-continue, args: ["skc-${run.id}-resume"] }
+        expect: { equal: { $.started: true } }
+      - id: resumed
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*resumed session.*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the history for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*History docs for ${run.id}\..*' }
+          excludes: { $.stdout_text: ["<skill", "Write docs about the history"] }
+      - id: up
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\e[A" }
+        expect: { equal: { $.closed: false } }
+      - id: recalled
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*History docs for ${run.id}\..*/write-docs the history for ${run.id}.*' }
+          excludes: { $.stdout_text: ["<skill", "Write docs about the history"] }
+      - id: clear
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\u0003" }
+        expect: { equal: { $.closed: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }

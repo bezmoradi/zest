@@ -30,6 +30,10 @@ func New(cfg Config) *Sink {
 
 func (s *Sink) Emit(ev domain.Event) error {
 	switch ev.Kind {
+	case domain.EventUserMessage:
+		if ev.Skill != "" {
+			s.progress("» loaded skill " + s.exact(ev.Skill))
+		}
 	case domain.EventAssistantText:
 		s.final = ev.Text
 	case domain.EventActionRequested:
@@ -40,8 +44,12 @@ func (s *Sink) Emit(ev domain.Event) error {
 		}
 	case domain.EventActionResult:
 		s.progress("  " + s.result(ev.Outcome))
+	case domain.EventHookRun:
+		s.progress("⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe()))
 	case domain.EventNotice:
 		s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
+	case domain.EventOutputLimitContinue:
+		s.progress("zest: " + ev.Continue.Notice())
 	case domain.EventRunEnd:
 		return s.end(ev.End)
 	}
@@ -49,8 +57,15 @@ func (s *Sink) Emit(ev domain.Event) error {
 }
 
 func (s *Sink) requested(a permission.Action) string {
-	if a.Kind == permission.ActionEdit {
+	switch a.Kind {
+	case permission.ActionEdit:
 		return "✎ " + s.exact(a.Edit.Path)
+	case permission.ActionSkill:
+		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
+	case permission.ActionMCP:
+		return "⚙ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
+	case permission.ActionRead:
+		return "» read " + s.exact(a.Read.Shown)
 	}
 	return "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 }
@@ -65,6 +80,9 @@ func (s *Sink) end(end domain.RunEnd) error {
 			line += ": " + s.cfg.Sanitizer.Sanitize(end.Message)
 		}
 		s.progress(line)
+	}
+	if line := domain.UnaskedLine(end.Unasked); line != "" {
+		s.progress("zest: " + line)
 	}
 	if s.final == "" {
 		return nil
@@ -93,9 +111,14 @@ func (s *Sink) result(o domain.Outcome) string {
 		line := "completed"
 		if o.HasExitCode {
 			line = fmt.Sprintf("exit code %d", o.ExitCode)
+		} else if o.IsError {
+			line = "the tool reported an error: " + s.firstLine(o.Content)
 		}
 		if o.Truncated {
 			line += ", output truncated"
+		}
+		if o.Summary != "" {
+			line += ": " + s.cfg.Sanitizer.Sanitize(o.Summary)
 		}
 		return line
 	case domain.StatusRejected:

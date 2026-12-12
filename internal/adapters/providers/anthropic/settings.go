@@ -62,7 +62,7 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 	if base != "" {
 		s.BaseURL, s.BaseURLFrom = base, fromFile
 	}
-	if s.Effort, err = setting(table, "effort", effortProblem); err != nil {
+	if s.Effort, err = setting(table, "effort", EffortProblem); err != nil {
 		return Settings{}, err
 	}
 	if base := getenv(BaseURLEnv); base != "" {
@@ -113,14 +113,15 @@ func baseURLProblem(base string) string {
 	return ""
 }
 
-func effortProblem(effort string) string {
-	if effort == "" || len(effort) > maxEffortBytes {
-		return fmt.Sprintf("must be an effort level of 1 to %d lowercase letters, such as low, medium or high", maxEffortBytes)
-	}
+func EffortProblem(effort string) string {
+	valid := effort != "" && len(effort) <= maxEffortBytes
 	for _, r := range effort {
 		if (r < 'a' || r > 'z') && r != '_' {
-			return "must be an effort level in lowercase letters, such as low, medium or high"
+			valid = false
 		}
 	}
-	return ""
+	if valid {
+		return ""
+	}
+	return fmt.Sprintf("must be an effort level of 1 to %d lowercase letters or underscores, such as low, medium or high", maxEffortBytes)
 }

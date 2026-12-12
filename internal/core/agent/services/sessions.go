@@ -23,6 +23,7 @@ type SessionDeps struct {
 	Instructions ports.ProjectInstructions
 	Provider     conversationports.Provider
 	Sink         ports.EventSink
+	Outputs      sessionports.OutputStore
 }
 
 type SessionConfig struct {
@@ -32,24 +33,30 @@ type SessionConfig struct {
 }
 
 type SessionSettings struct {
-	Model            string
-	Provider         string
-	MaxOutputTokens  int
-	Limits           domain.Limits
-	OutputCapBytes   int
-	Runner           string
-	EvalOff          []string
-	Snapshot         []session.Setting
-	ReadInstructions bool
+	Model               string
+	Provider            string
+	MaxOutputTokens     int
+	Limits              domain.Limits
+	OutputCapBytes      int
+	Runner              string
+	EvalOff             []string
+	Snapshot            []session.Setting
+	ReadInstructions    bool
+	StopRepeats         bool
+	ContinueOutputLimit bool
+	SummarizeAtLimit    bool
+	ReadTool            bool
 }
 
 type Session struct {
-	Header    session.Header
-	Info      domain.SessionInfo
-	Journal   sessionports.Journal
-	State     session.Resumed
-	Recovery  session.RecoveryReport
-	workspace ports.Workspace
+	Header        session.Header
+	Info          domain.SessionInfo
+	Skills        domain.Skills
+	SkillCommands ports.SkillCommands
+	Journal       sessionports.Journal
+	State         session.Resumed
+	Recovery      session.RecoveryReport
+	workspace     ports.Workspace
 }
 
 type Sessions struct {
@@ -115,10 +122,17 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	return resumed, nil
 }
 
-func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) *Runner {
+func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
 	instructions := ""
-	if len(sess.State.History) == 0 && settings.ReadInstructions {
-		instructions = s.deps.Instructions.Load(ctx, sess.Header.Root)
+	if settings.ReadInstructions {
+		var err error
+		if instructions, err = s.deps.Instructions.Load(ctx, sess.Header.Root); err != nil {
+			return nil, err
+		}
+	}
+	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
+	if err != nil {
+		return nil, err
 	}
 	return NewRunner(Deps{
 		Provider: s.deps.Provider,
@@ -126,21 +140,34 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Approver: approver,
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
+		Hooks:    sess.workspace.HookRunner,
+		Outputs:  s.deps.Outputs,
 	}, Config{
 		Model:                 sess.Info.Model,
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
+		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
+		SavedOutput:           outputFolder,
+		ReadTool:              settings.ReadTool,
+		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
+		ContinueOutputLimit:   settings.ContinueOutputLimit,
+		SummarizeAtLimit:      settings.SummarizeAtLimit,
 		Tools:                 sess.Header.Tools,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
+		Skills:                sess.Skills.List,
+		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
 		AcceptEdits:           sess.State.AcceptEdits,
 		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
 		LastEnd:               sess.State.LastEnd,
-	})
+		StopRepeats:           settings.StopRepeats,
+		ContextUsed:           sess.State.Context,
+		ContextFrom:           sess.State.ContextFrom,
+	}), nil
 }
 
 func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {
@@ -155,9 +182,11 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 			ShellPath:    ws.ShellPath,
 			ShellVersion: ws.ShellVersion,
 		},
-		Journal:   journal,
-		State:     state,
-		workspace: ws,
+		Skills:        ws.Skills,
+		SkillCommands: ws.SkillCommands,
+		Journal:       journal,
+		State:         state,
+		workspace:     ws,
 	}
 }
 

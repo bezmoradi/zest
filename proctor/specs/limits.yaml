@@ -1,6 +1,6 @@
 scenarios:
   - id: s29-cost-budget
-    name: a reply whose usage crosses the run's cost budget runs none of its calls, gives the call one not-run (limit) result, names the budget in run_end and exits 4
+    name: a reply whose usage crosses the run's cost budget runs none of its calls, gives the call one not-run (limit) result, gets Claude's summary from one request that allows no tool, names the budget in run_end and exits 4
     steps:
       - id: answer
         do: anthropic.respond
@@ -11,6 +11,7 @@ scenarios:
             - anthropic:
                 tool_use: { name: bash, input: { command: "touch m29-${run.id}" } }
                 usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Summary m29 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -20,14 +21,16 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
-            "$.stdout_json.records[?@.type=='usage'].input_tokens": 6000000
+            "$.stdout_json.records[2].type": usage
+            "$.stdout_json.records[2].input_tokens": 6000000
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
             "$.stdout_json.records[?@.type=='action_result'].not_run_reason": limit
+            "$.stdout_json.records[-2].text": "Summary m29 for ${run.id}."
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
             "$.stdout_json.records[-1].exit_code": 4
-          at_least: { "$.stdout_json.records[?@.type=='usage'].run_cost_usd": 20 }
+          at_least: { "$.stdout_json.records[2].run_cost_usd": 20 }
           count:
             $.stdout_json.records: { where: { type: action_result }, is: 1 }
       - id: no-marker
@@ -35,14 +38,14 @@ scenarios:
         with: { root: project, path: "m29-${run.id}" }
         expect:
           equal: { $.exists: false }
-      - id: no-follow-up
+      - id: summary-only
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: s28-call-limit-mid-reply
-    name: when the tool-call limit is reached partway through a reply, the calls before it run in order and every later call gets one not-run (limit) result, and the run ends at the limit with exit code 4
+    name: when the tool-call limit is reached partway through a reply, the calls before it run in order and every later call gets one not-run (limit) result, and after Claude's summary from one request that allows no tool the run ends at the limit with exit code 4
     steps:
       - id: answer
         do: anthropic.respond
@@ -154,6 +157,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "echo 100 >> m28-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "echo 101 >> m28-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "echo 102 >> m28-${run.id}" } } }
+            - { anthropic: { text: "Summary m28 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -163,6 +167,7 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Summary m28 for ${run.id}."
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_tool_calls
@@ -174,7 +179,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
       - id: ran-in-order
         do: files.read
         with: { root: project, path: "m28-${run.id}", format: lines }

@@ -1,4 +1,14 @@
 scenarios:
+  - id: cli-04-error-shows-control-characters
+    name: an error that quotes a --config path holding control characters prints them as visible escapes on stderr, never raw, so a crafted path can't drive the terminal
+    steps:
+      - id: run
+        do: zest.run
+        with: { command: print-odd-config, args: ["c04-${run.id}-"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: config ", "c04-${run.id}-\\u001b]0;pwned\\u0007.toml"] }
+          excludes: { $.stderr_text: ["\x1b", "\x07"] }
   - id: cli-02-release-source-notice
     name: when ZEST_RELEASES_URL replaces the release source and the check runs, the interactive session names it at the start; with updates.check = false it isn't used and isn't named
     steps:

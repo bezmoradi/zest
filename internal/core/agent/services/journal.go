@@ -96,6 +96,7 @@ func resultRecord(o domain.Outcome) session.Result {
 		Truncated:   o.Truncated,
 		Content:     o.Content,
 		IsError:     o.IsError,
+		Images:      o.Images,
 	}
 }
 
@@ -119,6 +120,13 @@ func actionRecord(a permission.Action) session.Action {
 			OldText:  a.Edit.OldText,
 			NewText:  a.Edit.NewText,
 		}
+	case permission.ActionSkill:
+		return session.Action{Kind: session.ActionSkill, Tool: a.Tool, Skill: a.Skill.Name, File: a.Skill.File}
+	case permission.ActionMCP:
+		return session.Action{Kind: session.ActionMCP, Tool: a.Tool, Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}
+	case permission.ActionRead:
+		r := a.Read
+		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
 }

@@ -38,6 +38,27 @@ type editAction struct {
 	Diff     string `json:"diff,omitempty"`
 }
 
+type skillAction struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	File string `json:"file,omitempty"`
+}
+
+type mcpAction struct {
+	Kind      string `json:"kind"`
+	Server    string `json:"server"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+type readAction struct {
+	Kind     string `json:"kind"`
+	Path     string `json:"path"`
+	Location string `json:"location"`
+	Offset   int    `json:"offset,omitzero"`
+	Limit    int    `json:"limit,omitzero"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`
@@ -83,4 +104,10 @@ type runEndRecord struct {
 	Limit    string `json:"limit,omitempty"`
 	ExitCode int    `json:"exit_code"`
 	Message  string `json:"message,omitempty"`
+}
+
+type outputLimitContinueRecord struct {
+	header
+	Try      int `json:"try"`
+	MaxTries int `json:"max_tries"`
 }

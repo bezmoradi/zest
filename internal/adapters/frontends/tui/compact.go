@@ -24,9 +24,10 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 	})
 }
 
-func (m *model) compactCommand(args []string) tea.Cmd {
-	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /compact, with no arguments", m.th.danger}})
+func (m *model) compactCommand(text string) tea.Cmd {
+	focus, err := agentdomain.CompactFocus(text)
+	if err != nil {
+		m.commitInfo([]span{{m.sanitize(err.Error()), m.th.danger}})
 		return nil
 	}
 	runner := m.session.Runner
@@ -35,7 +36,7 @@ func (m *model) compactCommand(args []string) tea.Cmd {
 		return nil
 	}
 	return m.startWork("compacting the conversation", func(ctx context.Context) tea.Msg {
-		return compactDoneMsg{end: runner.Compact(ctx)}
+		return compactDoneMsg{end: runner.Compact(ctx, focus)}
 	})
 }
 

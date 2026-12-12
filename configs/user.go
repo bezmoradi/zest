@@ -41,8 +41,10 @@ const (
 
 type User struct {
 	Allow              []permission.Entry
+	Deny               []permission.Entry
 	CompactAtTokens    int
 	Theme              string
+	Notify             string
 	Found              bool
 	Model              string
 	MaxOutputTokens    int
@@ -59,11 +61,19 @@ type User struct {
 	RetentionDays      int
 	IsolateImage       string
 	UpdatesCheck       *bool
+	Tools              []Tool
+	Hooks              []Hook
+	MCPServers         []MCPServer
+	AllowMCPTools      []permission.MCPAllowEntry
 	Ignored            []string
 }
 
 func (u User) Allowlist() permission.Allowlist {
 	return permission.Allowlist{Entries: append([]permission.Entry(nil), u.Allow...)}
+}
+
+func (u User) Denylist() permission.Denylist {
+	return permission.Denylist{Entries: append([]permission.Entry(nil), u.Deny...)}
 }
 
 func (p Paths) UserConfig() string {
@@ -164,7 +174,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		return User{}, nil
 	}
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -174,7 +184,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui} {
+	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -446,27 +456,38 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "allow")
+	t, err := d.table(doc, "permissions", "allow", "deny", "allow_mcp_tools")
 	if err != nil || t == nil {
 		return err
 	}
-	rawAllow, ok := t["allow"]
-	if !ok {
-		return nil
+	if d.user.AllowMCPTools, err = d.mcpTools(t); err != nil {
+		return err
 	}
-	list, ok := rawAllow.([]any)
-	if !ok {
-		return d.err("permissions.allow must be an array of entries")
+	if d.user.Allow, err = d.permissionEntries(t, "allow"); err != nil {
+		return err
 	}
-	d.user.Allow = make([]permission.Entry, 0, len(list))
+	d.user.Deny, err = d.permissionEntries(t, "deny")
+	return err
+}
+
+func (d *userDecoder) permissionEntries(t map[string]any, key string) ([]permission.Entry, error) {
+	raw, ok := t[key]
+	if !ok {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, d.err("permissions.%s must be an array of entries", key)
+	}
+	entries := make([]permission.Entry, 0, len(list))
 	for i, item := range list {
 		entry, err := decodeEntry(item)
 		if err != nil {
-			return d.err("permissions.allow entry %d: %v", i+1, err)
+			return nil, d.err("permissions.%s entry %d: %v", key, i+1, err)
 		}
-		d.user.Allow = append(d.user.Allow, entry)
+		entries = append(entries, entry)
 	}
-	return nil
+	return entries, nil
 }
 
 func (d *userDecoder) updates(doc map[string]any) error {
@@ -487,9 +508,12 @@ func (d *userDecoder) updates(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme")
+	t, err := d.table(doc, "ui", "theme", "notify")
 	if err != nil || t == nil {
 		return err
+	}
+	if d.user.Notify, err = d.choice(t, "notify", NotifyAuto, NotifyBell, NotifyOff); err != nil {
+		return prefixed(err, "ui.")
 	}
 	value, ok := t["theme"]
 	if !ok {

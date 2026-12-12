@@ -1,5 +1,7 @@
 package domain
 
+import conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+
 type OutcomeStatus int
 
 const (
@@ -29,4 +31,15 @@ type Outcome struct {
 	Truncated   bool
 	Content     string
 	IsError     bool
+	Images      []conversation.Image
+	Summary     string
+	SavedNote   string
+}
+
+func (o Outcome) WithSavedNote() Outcome {
+	if o.SavedNote != "" {
+		o.Content += "\n" + o.SavedNote
+		o.SavedNote = ""
+	}
+	return o
 }

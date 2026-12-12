@@ -276,7 +276,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          excludes: { $.stdout_text: [from the next request, takes effect with /new, 'slow answer arriving word by word for ${run.id}'] }
+          excludes: { $.stdout_text: [m from the next request, takes effect with /new, 'slow answer arriving word by word for ${run.id}'] }
       - id: answered
         do: zest.output
         on: zest
@@ -579,3 +579,188 @@ scenarios:
             "$.entries[2].body.messages[0].content[0].text": "Newer prompt ${run.id}"
             "$.entries[2].body.messages[2].content[0].text": "Go on with fable ${run.id}"
           length: { "$.entries[2].body.messages": 3 }
+
+  - id: ms-06-model-save
+    name: /model save writes the session's current model as model.id in the config file in use, keeping every other byte, says it is now the default for new sessions, /help lists it, and a later run starts with it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/ms06-${run.id}/config.toml", "# picked by hand for ms06-${run.id}\nschema_version = 1\n\n[model]\nid = \"claude-opus-5-5\" # the default\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/ms06-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "ms06-${run.id}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Saved model answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/cfg/ms06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: switch
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/model claude-haiku-5-5\r" }
+        expect: { equal: { $.closed: false } }
+      - id: switched
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-haiku-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+      - id: save
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/model save\r" }
+        expect: { equal: { $.closed: false } }
+      - id: saved
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-haiku-5-5(?:\x1b\[[0-9;:]*m|[ ])+is now the default for new sessions, and this session already uses it.*saved as model\.id in(?:\x1b\[[0-9;:]*m|[ ])+${state}/cfg/ms06-${run.id}/config\.toml(?:\x1b\[[0-9;:]*m)*\r?\n.*' }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/ms06-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# picked by hand for ms06-${run.id}\nschema_version = 1\n\n[model]\nid = \"claude-haiku-5-5\" # the default\n" }
+      - id: help
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/help\r" }
+        expect: { equal: { $.closed: false } }
+      - id: help-lists-save
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/model save(?:\x1b\[[0-9;:]*m|[ ])+make this session.s model the default for new sessions.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: later
+        do: zest.run
+        with: { command: print-home, args: ["Start with the saved model for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/ms06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Saved model answered for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-haiku-5-5 }
+
+  - id: ms-07-model-save-refused
+    name: /model save that can't write the config file shows a one-line error, leaves the file as it was, and the session goes on
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/ms07-${run.id}/config.toml", "schema_version = 1\nmodel.max_output_tokens = 2000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/ms07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_output_tokens = 2000" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Still going for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/cfg/ms07-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: save
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/model save\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*couldn.t save the model as the default: .*' }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/ms07-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\nmodel.max_output_tokens = 2000\n" }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Carry on after the refusal ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still going for ${run.id}\..*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-opus-5-5 }

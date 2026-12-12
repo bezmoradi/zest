@@ -73,6 +73,10 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.write(s.usage(ev))
 	case domain.EventRunEnd:
 		return s.runEnd(ev.End)
+	case domain.EventHookRun:
+		return s.hookRun(ev)
+	case domain.EventOutputLimitContinue:
+		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventNotice:
 		_, _ = io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n")
 	}
@@ -126,6 +130,18 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			NewText:  s.exact(e.NewText),
 			Diff:     s.exact(e.Diff),
 		}
+	case permission.ActionSkill:
+		rec.Action = skillAction{Kind: "skill", Name: s.exact(ev.Action.Skill.Name), File: s.exact(ev.Action.Skill.File)}
+	case permission.ActionMCP:
+		m := ev.Action.MCP
+		rec.Action = mcpAction{Kind: "mcp", Server: s.exact(m.Server), Name: s.exact(m.Tool), Arguments: s.exact(m.Arguments)}
+	case permission.ActionRead:
+		r := ev.Action.Read
+		location, ok := locations[r.Location]
+		if !ok {
+			return fmt.Errorf("jsonl: read %s has unknown location %d", ev.CallID, r.Location)
+		}
+		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
 	default:
 		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
 	}

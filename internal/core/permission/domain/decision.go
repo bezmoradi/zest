@@ -17,18 +17,25 @@ const (
 	SourceNoChannel   Source = "no-approval-channel"
 	SourceCancelled   Source = "cancelled"
 	SourceIsolated    Source = "isolated"
+	SourceReadOnly    Source = "read-only"
+	SourceHook        Source = "hook"
+	SourceInsideRead  Source = "inside-project"
+	SourceDenyRule    Source = "deny-rule"
+	SourceSavedOutput Source = "saved-output"
 )
 
 type Decision struct {
-	Allowed bool
-	Source  Source
-	Detail  string
+	Allowed   bool
+	Source    Source
+	Detail    string
+	HardenGit bool
 }
 
 type ApprovalRequest struct {
 	CallID               string
 	Action               Action
 	SessionRoot          string
+	SavedOutput          string
 	OutcomeUnknownRepeat bool
 	EditMode             EditMode
 	Shell                Classification

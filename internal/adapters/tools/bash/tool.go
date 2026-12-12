@@ -23,6 +23,7 @@ const (
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
+	readAdvice            = " To look at a file, use the read tool instead of cat, head, tail or sed -n."
 )
 
 type Config struct {
@@ -33,6 +34,7 @@ type Config struct {
 	Timeout        time.Duration
 	MaxOutputBytes int
 	ShellVersion   string
+	ReadTool       bool
 }
 
 type Tool struct {
@@ -73,20 +75,17 @@ func (t *Tool) description() string {
 	if t.cfg.ShellVersion != "" {
 		shell = "bash " + t.cfg.ShellVersion
 	}
-	return fmt.Sprintf("Runs a command with %s as `bash -c <command>`. "+
+	text := fmt.Sprintf("Runs a command with %s as `bash -c <command>`. "+
 		"Each call starts a new shell in the session root, so a `cd` or a variable set in one call doesn't carry over to the next. "+
 		"Stdin is empty, so commands can't be interactive. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		shell, byteSize(t.cfg.MaxOutputBytes/2), duration(t.cfg.Timeout))
-}
-
-func duration(d time.Duration) string {
-	if d%time.Second == 0 {
-		return fmt.Sprintf("%d s", d/time.Second)
+		shell, byteSize(t.cfg.MaxOutputBytes/2), domain.FormatDuration(t.cfg.Timeout))
+	if t.cfg.ReadTool {
+		text += readAdvice
 	}
-	return d.String()
+	return text
 }
 
 func byteSize(n int) string {
@@ -122,11 +121,27 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
-	if t.cfg.Runner == nil || t.cfg.Sanitizer == nil {
-		return domain.Outcome{}, errors.New("bash tool: runner or sanitizer not configured")
-	}
 	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != name {
 		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
+	}
+	return t.cfg.execute(ctx, "bash tool", execution.RunOptions{CallID: call.CallID, Command: call.Action.Command}, call.HardenGit, hooks)
+}
+
+func (c Config) execute(ctx context.Context, what string, opts execution.RunOptions, hardenGit bool, hooks domain.ExecHooks) (domain.Outcome, error) {
+	if c.Runner == nil || c.Sanitizer == nil {
+		return domain.Outcome{}, fmt.Errorf("%s: runner or sanitizer not configured", what)
+	}
+	env := c.Env
+	if hardenGit {
+		hardened, err := execution.HardenGit(env)
+		if err != nil {
+			return domain.Outcome{
+				Status:  domain.StatusFailed,
+				Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+				IsError: true,
+			}, nil
+		}
+		env = hardened
 	}
 	var hookErr error
 	started := false
@@ -137,25 +152,19 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		started = hookErr == nil
 		return hookErr
 	}
-	res, err := t.cfg.Runner.Run(ctx, execution.RunOptions{
-		CallID:         call.CallID,
-		Command:        call.Action.Command,
-		Dir:            t.cfg.SessionRoot,
-		Env:            t.cfg.Env,
-		Timeout:        t.cfg.Timeout,
-		MaxOutputBytes: t.cfg.MaxOutputBytes,
-	}, launched)
+	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.SaveOutput
+	res, err := c.Runner.Run(ctx, opts, launched)
 	if hookErr != nil {
-		return domain.Outcome{}, fmt.Errorf("bash tool: launch hook: %w", hookErr)
+		return domain.Outcome{}, fmt.Errorf("%s: launch hook: %w", what, hookErr)
 	}
 	if errors.Is(err, execution.ErrIsolationBroken) {
 		if !started {
-			return domain.Outcome{}, fmt.Errorf("bash tool: %w", err)
+			return domain.Outcome{}, fmt.Errorf("%s: %w", what, err)
 		}
-		out := t.outcome(res)
+		out := c.outcome(res, c.Timeout)
 		out.IsError = true
-		out.Content += "\n" + t.cfg.Sanitizer.Sanitize(err.Error())
-		return out, fmt.Errorf("bash tool: %w", err)
+		out.Content += "\n" + c.Sanitizer.Sanitize(err.Error())
+		return out, fmt.Errorf("%s: %w", what, err)
 	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{
@@ -167,14 +176,14 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if err != nil {
 		return domain.Outcome{
 			Status:  domain.StatusFailed,
-			Content: t.cfg.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+			Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
 			IsError: true,
 		}, nil
 	}
-	return t.outcome(res), nil
+	return c.outcome(res, c.Timeout), nil
 }
 
-func (t *Tool) outcome(res execution.RunResult) domain.Outcome {
+func (c Config) outcome(res execution.RunResult, timeout time.Duration) domain.Outcome {
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
@@ -195,32 +204,32 @@ func (t *Tool) outcome(res execution.RunResult) domain.Outcome {
 	case res.TimedOut:
 		out.Status = domain.StatusTimedOut
 		out.IsError = true
-		fmt.Fprintf(&b, "timed out: the command was stopped after %s\n", duration(t.cfg.Timeout))
+		fmt.Fprintf(&b, "timed out: the command was stopped after %s\n", domain.FormatDuration(timeout))
 	}
-	t.writeStream(&b, "stdout", res.Stdout)
-	t.writeStream(&b, "stderr", res.Stderr)
+	c.writeStream(&b, "stdout", res.Stdout)
+	c.writeStream(&b, "stderr", res.Stderr)
 	out.Content = strings.TrimSuffix(b.String(), "\n")
 	return out
 }
 
-func (t *Tool) writeStream(b *strings.Builder, label string, c execution.Captured) {
-	if c.Total == 0 {
+func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) {
+	if captured.Total == 0 {
 		fmt.Fprintf(b, "%s: empty\n", label)
 		return
 	}
-	if !c.Truncated() {
+	if !captured.Truncated() {
 		fmt.Fprintf(b, "%s:\n", label)
-		writeLine(b, t.sanitize(append(append([]byte{}, c.Head...), c.Tail...)))
+		writeLine(b, c.sanitize(append(append([]byte{}, captured.Head...), captured.Tail...)))
 		return
 	}
-	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(c.Head), len(c.Tail), c.Total)
-	writeLine(b, t.sanitize(c.Head))
-	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", c.Total-int64(len(c.Head)+len(c.Tail)))
-	writeLine(b, t.sanitize(c.Tail))
+	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(captured.Head), len(captured.Tail), captured.Total)
+	writeLine(b, c.sanitize(captured.Head))
+	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", captured.Total-int64(len(captured.Head)+len(captured.Tail)))
+	writeLine(b, c.sanitize(captured.Tail))
 }
 
-func (t *Tool) sanitize(segment []byte) string {
-	stream := t.cfg.Sanitizer.NewStream()
+func (c Config) sanitize(segment []byte) string {
+	stream := c.Sanitizer.NewStream()
 	return stream.Write(segment) + stream.Flush()
 }
 

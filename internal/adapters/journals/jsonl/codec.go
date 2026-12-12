@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -47,10 +48,12 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolRejected: true, domain.RecordApprovalResolved: true, domain.RecordToolStarted: true,
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
-	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true,
+	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
 	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
+	domain.RecordHookRun:       true,
+	domain.RecordLimitSummary:  true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -230,7 +233,12 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text = &text
+		w.Text, w.Typed = &text, e.Typed
+		images, err := encodeImages(e.Images, "the user message")
+		if err != nil {
+			return nil, err
+		}
+		w.Images = images
 	case domain.RecordAssistantMessage, domain.RecordCompaction:
 		if err := encodeAssistant(&w, e.Assistant); err != nil {
 			return nil, err
@@ -254,26 +262,68 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordModelChanged:
 		w.Model = e.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
-		w.CallID, w.Result = e.CallID, encodeResult(e.Result)
+		result, err := encodeResult(e.Result)
+		if err != nil {
+			return nil, err
+		}
+		w.CallID, w.Result = e.CallID, result
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
 		code := e.End.ExitCode
 		w.Reason, w.Limit, w.ExitCode, w.Message = e.End.Reason, e.End.Limit, &code, e.End.Message
 	case domain.RecordRecovery:
-		encodeRecovery(&w, e)
+		if err := encodeRecovery(&w, e); err != nil {
+			return nil, err
+		}
 	case domain.RecordConfigSnapshot:
 		for _, s := range e.Config {
 			w.Config = append(w.Config, wireSetting{Name: s.Name, Value: s.Value})
 		}
 	case domain.RecordPolicyChanged:
 		encodePolicy(&w, e.Policy)
+	case domain.RecordHookRun:
+		encodeHook(&w, e)
+	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
+		text := e.Text
+		w.Text = &text
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
 	return encodeLine(w)
 }
 
+func encodeImages(images []conversation.Image, owner string) ([]wireImage, error) {
+	var out []wireImage
+	for i, img := range images {
+		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) {
+			return nil, fmt.Errorf("image %d of %s has no data, an unknown media type %q or a name that isn't UTF-8", i+1, owner, img.MediaType)
+		}
+		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Data: img.Data})
+	}
+	return out, nil
+}
+
+func decodeImages(images []wireImage, owner string) ([]conversation.Image, error) {
+	var out []conversation.Image
+	for i, w := range images {
+		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 {
+			return nil, fmt.Errorf("image %d of %s has no data or an unknown media_type %q", i+1, owner, w.MediaType)
+		}
+		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data})
+	}
+	return out, nil
+}
+
 func encodeAction(a domain.Action) *wireAction {
 	w := &wireAction{Kind: a.Kind, Command: a.Command}
+	if a.Kind == domain.ActionSkill {
+		w.Skill, w.File = a.Skill, a.File
+	}
+	if a.Kind == domain.ActionMCP {
+		w.Server, w.Name, w.Args = a.Server, a.Name, a.Args
+	}
+	if a.Kind == domain.ActionRead {
+		w.Path, w.Location, w.Offset, w.Limit = a.Path, a.Location, a.Offset, a.Limit
+	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
 		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
@@ -283,6 +333,27 @@ func encodeAction(a domain.Action) *wireAction {
 
 func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Path: w.Path, Location: w.Location, Create: w.Create}
+	if w.Kind == domain.ActionSkill {
+		if w.Skill == "" {
+			return domain.Action{}, errors.New("a skill action without its skill")
+		}
+		a.Skill, a.File = w.Skill, w.File
+		return a, nil
+	}
+	if w.Kind == domain.ActionMCP {
+		if w.Server == "" || w.Name == "" || w.Args == "" {
+			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
+		}
+		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
+		return a, nil
+	}
+	if w.Kind == domain.ActionRead {
+		if w.Path == "" || w.Location == "" || w.Offset < 0 || w.Limit < 0 {
+			return domain.Action{}, errors.New("a read action without its path or location, or with a negative offset or limit")
+		}
+		a.Offset, a.Limit = w.Offset, w.Limit
+		return a, nil
+	}
 	if w.Kind != domain.ActionEdit {
 		return a, nil
 	}
@@ -337,16 +408,20 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	return nil
 }
 
-func encodeResult(r domain.Result) *wireResult {
-	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError}
+func encodeResult(r domain.Result) (*wireResult, error) {
+	images, err := encodeImages(r.Images, "the tool result")
+	if err != nil {
+		return nil, err
+	}
+	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError, Images: images}
 	if r.HasExitCode {
 		code := r.ExitCode
 		w.ExitCode = &code
 	}
-	return w
+	return w, nil
 }
 
-func encodeRecovery(w *wireEntry, e domain.Entry) {
+func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	r := e.Recovery
 	pending := r.Pending
 	w.CallID, w.State, w.Pending = e.CallID, string(r.State), &pending
@@ -354,9 +429,15 @@ func encodeRecovery(w *wireEntry, e domain.Entry) {
 		w.PGID, w.StartTime = r.Launch.PGID, formatTime(r.Launch.StartTime)
 	}
 	w.Identity, w.DecidedBy, w.Choice = r.Identity, r.DecidedBy, string(r.Choice)
-	if !r.Pending {
-		w.Result = encodeResult(r.Result)
+	if r.Pending {
+		return nil
 	}
+	result, err := encodeResult(r.Result)
+	if err != nil {
+		return err
+	}
+	w.Result = result
+	return nil
 }
 
 func decodeEntry(line []byte) (domain.Entry, error) {
@@ -384,7 +465,12 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
-		e.Text = *w.Text
+		e.Text, e.Typed = *w.Text, w.Typed
+		images, err := decodeImages(w.Images, "a user_message record")
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.Images = images
 	case domain.RecordAssistantMessage, domain.RecordCompaction:
 		a, err := decodeAssistant(w)
 		if err != nil {
@@ -454,6 +540,15 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Policy = p
+	case domain.RecordHookRun:
+		if err := decodeHook(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
+	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
+		if w.Text == nil || *w.Text == "" || w.CallID != "" {
+			return domain.Entry{}, fmt.Errorf("a %s record whose text is missing or empty, or that names a tool call", e.Type)
+		}
+		e.Text = *w.Text
 	}
 	return e, nil
 }
@@ -468,6 +563,7 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 	if len(p.Added.Words) > 0 {
 		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
 	}
+	w.MCPTools, w.AddedMCP = p.MCPTools, p.AddedMCPTool
 }
 
 func decodePolicy(w wireEntry) (domain.Policy, error) {
@@ -477,10 +573,13 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.Allow == nil || w.AcceptEdits == nil || w.Yes == nil {
 		return domain.Policy{}, errors.New("a policy_changed record without allow, accept_edits or yes")
 	}
-	if (w.Added != nil) != (w.Trigger == "always_allow") {
-		return domain.Policy{}, errors.New("a policy_changed record has added only when its trigger is always_allow, and always then")
+	if (w.Added != nil || w.AddedMCP != "") != (w.Trigger == "always_allow") || (w.Added != nil && w.AddedMCP != "") {
+		return domain.Policy{}, errors.New("a policy_changed record has one of added and added_mcp_tool only when its trigger is always_allow, and always then")
 	}
-	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}}
+	if w.AddedMCP != "" && !slices.Contains(w.MCPTools, w.AddedMCP) {
+		return domain.Policy{}, errors.New("a policy_changed record whose added_mcp_tool isn't in its allow_mcp_tools")
+	}
+	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")
@@ -579,7 +678,11 @@ func decodeResult(w *wireResult) (domain.Result, error) {
 	if !resultStatuses[status] {
 		return domain.Result{}, fmt.Errorf("unknown result status %q", w.Status)
 	}
-	r := domain.Result{Status: status, NotRun: w.NotRunReason, Truncated: w.Truncated, Content: w.Content, IsError: w.IsError}
+	images, err := decodeImages(w.Images, "a tool result")
+	if err != nil {
+		return domain.Result{}, err
+	}
+	r := domain.Result{Status: status, NotRun: w.NotRunReason, Truncated: w.Truncated, Content: w.Content, IsError: w.IsError, Images: images}
 	if w.ExitCode != nil {
 		r.ExitCode, r.HasExitCode = *w.ExitCode, true
 	}

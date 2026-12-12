@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 const maxSessionIDLength = 128
 
@@ -50,7 +50,7 @@ type Summary struct {
 	Created      time.Time
 	LastActivity time.Time
 	FirstPrompt  string
-	Damaged      string
+	Unreadable   string
 }
 
 func ValidSessionID(id string) bool {

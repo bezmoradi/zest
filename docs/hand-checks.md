@@ -241,6 +241,7 @@ On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends,
 
 - Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
 - Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key: ...`. All three exit 0. Note how many pages the list took.
+
 ## Session runner checks
 
 These need Docker, so they sit outside `proctor/specs/session-service.yaml`, which runs on every platform.
@@ -276,6 +277,247 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 
 - Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-fable-5-2`, then ask a follow-up about the same files. Then `/model claude-opus-5-5` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
 - Expected: no request fails. The session file holds `thinking` blocks in the first `assistant_message` and a `model_changed` record for each switch; the follow-ups answer on topic; `/status` and the status line name the model each request used; `--continue` shows the model last chosen and its request names it, and `--continue --model` says it switched and its request names the new model; the cost of each reply matches the price of the model that wrote it. If a request is rejected, note the status, `error_code` and message, and whether it was the thinking blocks or the compaction block that the API refused.
+
+## Update checks
+
+`proctor/specs/update.yaml` runs `zest update` against the GitHub simulator over http, which serves stand-in archives and answers each asset download with a redirect to its own host. GitHub's real asset host, its TLS and a real Zest binary are covered only here.
+
+### HC-41: `zest update` against GitHub
+
+- Steps (after a release newer than the build is published): on macOS and Linux, install an older release with its `install.sh` into `~/.local/bin`, then run `~/.local/bin/zest update` as an ordinary user, with no `ZEST_RELEASES_URL` and with `HTTPS_PROXY` unset, then again through a proxy. Run it once more. Then install the older release with `ZEST_INSTALL_DIR=$HOME/zest-ro`, make that folder read-only (`chmod 0555`), run `$HOME/zest-ro/zest update`, and remove the folder.
+- Expected: the first run prints `Updated Zest from <old> to <new>; the new version runs from the next start.`, `zest version` then prints the new version, the file keeps its mode, and `~/.local/bin` holds no `.zest-update-*` file; the second says Zest is up to date. If GitHub's asset download redirects to a host other than `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, the update stops naming the host: add it to the adapter's list only after checking it is GitHub's. Through the read-only folder it prints the install command and changes nothing.
+
+## Terminal UI checks
+
+`proctor/specs/screen.yaml` checks the cursor and resizing in tmux. Other terminals rewrap text differently when the window narrows, so each needs a look by hand.
+
+### HC-42: Resizing the window in other terminals
+
+- Steps: in iTerm2, Terminal.app and one Linux terminal (GNOME Terminal or Kitty), start `zest` against the simulator, run `/help`, type a few characters, then drag the window narrower and wider several times. Repeat in xterm, which cuts lines instead of rewrapping them.
+- Expected: one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. In xterm, note whether each narrowing erases a line of `/help` above the box: Zest assumes the terminal rewraps, as tmux and most current terminals do.
+
+## Command tool and hook checks
+
+The main Proctor suite has no Docker, so how command tools and hooks run under `--isolate` is checked by hand.
+
+### HC-60: Command tools and hooks under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "uname -s; id -u", "show"]` without inputs, a `turn_end` hook `["sh", "-c", "cat > turn-end.json; exit 1"]` and a `before_tool` hook `["sh", "-c", "cat > before-tool.json"]`, then run `zest --isolate --print "call the show tool, then stop"`. Then replace both hooks with `["/nope"]` and run it again.
+- Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends Claude back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending Claude back.
+
+## Image checks
+
+`proctor/specs/images.yaml` checks `--image`, written paths, scaling, the journal, a path pasted in tmux and Ctrl+V with stand-in clipboard tools. A real clipboard and a real drag and drop need a person.
+
+### HC-61: Ctrl+V with a real clipboard
+
+- Steps: against the simulator, on macOS take a screenshot to the clipboard (Ctrl+Shift+Cmd+4), start `zest` and press Ctrl+V; then copy text only and press Ctrl+V again. Repeat on Linux under Wayland with `wl-paste` installed, under X11 with `xclip`, with neither tool on `PATH`, and in WSL 2 after copying an image in Windows.
+- Expected: the image shows as `[image 1: clipboard, <size>]`, and the request holds it as a PNG image block before the text; with text only, `the clipboard holds no image`; without the tool, a warning naming `wl-paste` or `xclip` and its package; the input is unchanged after each warning.
+
+### HC-62: Dragging an image file into the terminal
+
+- Steps: start `zest` in iTerm2, Terminal.app, GNOME Terminal and Kitty, and drag in an image file whose name has a space, then two image files at once, then a text file.
+- Expected: each image becomes one chip with its name and size, whichever way the terminal quotes or escapes the path; the text file's path is pasted as text.
+
+### HC-63: A large phone photo
+
+- Steps: attach a JPEG photo from a phone, taken upright (EXIF orientation 6, about 4000x3000), with `@path` and with `--image`; then a 10 MB PNG screenshot; then a WebP larger than 2000 pixels a side. Run against the real API (owner only).
+- Expected: the photo is sent upright at 2000 pixels on its long side, the PNG at or under 2000 pixels and 3.75 MiB, and the API accepts both and describes them; the WebP is refused before anything is sent, saying to convert it.
+
+## Desktop notification checks
+
+`proctor/specs/notify.yaml` checks the escape code Zest writes for each terminal, the bell, focus reports and `ui.notify`. Whether the terminal shows a notification is up to the terminal and the operating system, so it needs a look by hand. Start `zest` against the simulator with a route that asks for one command, then switch to another window before the approval prompt appears, and again before the run ends.
+
+### HC-66: Desktop notifications on macOS
+
+- Steps: run the check in iTerm2, Ghostty, kitty and Terminal.app, each allowed to show notifications in System Settings. Repeat in iTerm2 with the window in front.
+- Expected: iTerm2, Ghostty and kitty each show `Zest needs your approval`, then `Zest finished`, with nothing else in the text; Terminal.app rings the bell or bounces its dock icon instead. With the window in front, no notification appears.
+
+### HC-67: Desktop notifications on Linux
+
+- Steps: run the check in kitty, foot and GNOME Terminal, and in kitty inside tmux.
+- Expected: kitty and foot each show `Zest needs your approval`, then `Zest finished`; GNOME Terminal and tmux ring the bell, which the terminal shows its own way, such as a marked tab or an urgent window. No escape code is printed as text.
+
+### HC-68: Notifications in Windows Terminal
+
+- Steps: run the check in Zest inside WSL 2, in Windows Terminal.
+- Expected: Windows Terminal isn't recognized, so Zest rings the bell: the taskbar button flashes or the bell sounds, as Windows Terminal's bell setting says. No escape code is printed as text.
+
+## Markdown in answers
+
+`proctor/specs/markdown.yaml` checks the layout in tmux and the escape codes Zest writes. How a real terminal shows italics, bold and the code colors needs a look by hand.
+
+### HC-64: Markdown and code colors in real terminals
+
+- Steps: in iTerm2, Terminal.app and one Linux terminal, each with a light and a dark background, start `zest` against the simulator and have it answer with a heading, **bold**, *italic*, inline code, a nested list, a block quote, a link, a horizontal rule and fenced code blocks in Go, Python and shell. Repeat once with `NO_COLOR=1` and once with a theme file.
+- Expected: the markup characters are gone, italics show as italics (or, where a terminal has no italics, as plain text that still reads), the code colors are readable on both backgrounds and change with the theme, and with `NO_COLOR=1` nothing is colored while inline code keeps its backticks.
+
+## Git safety checks
+
+`proctor/specs/git-safety.yaml` checks the hardened settings, the repository config check and the git editors through `--print`, with and without a terminal. The interactive UI shows the same notice through the code every other approval notice uses, and a real partial clone's lazy fetch needs a remote, so both are checked by hand.
+
+### HC-65: An allowlisted git command held back in the UI, and lazy fetch in a partial clone
+
+- Steps: in a scratch repository, run `git config core.pager cat`, add `["git", "status", "--porcelain"]` to the allowlist, start `zest` against the simulator and have the model call `git status --porcelain`; then answer `y`. Next, `git clone --filter=blob:none` any repository you can reach, allowlist `["git", "show", "HEAD~5:README.md"]` (any file in an older commit) and have the model call it.
+- Expected: before the prompt, a warning says the repository's git config sets `core.pager` and that the allowlisted git command asks first; the prompt offers yes and no but not always allow, and `y` runs the command. In the partial clone the command runs without asking and fails, since git may not fetch the missing blob, where the same command approved by hand fetches it and prints the file.
+
+## MCP checks
+
+`proctor/specs/mcp.yaml` drives Zest against `proctor/tools/mcpfake`, a fake MCP server whose stdio and HTTP sides and OAuth flow are written for the specs. Real servers, a real browser, real OAuth providers and a working container are covered only here.
+
+### HC-69: A real stdio MCP server
+
+- Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask Claude to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
+- Expected: `zest mcp list` shows `files: connected` and its tools as `files__<tool>` (a first `npx` download may need `start_timeout_seconds` raised); each call shows `Call this MCP tool?` with the server, the tool and the arguments; `a` adds `{ tool = "files__<tool>", fingerprint = "<64 hex digits>" }` to `permissions.allow_mcp_tools`; after quitting, `ps` shows no `server-filesystem` process left.
+
+### HC-70: A real remote server with sign-in
+
+- Steps: add a remote server that supports dynamic client registration (`url` only) and one that doesn't, such as GitHub's MCP server with `client_id` of an OAuth app you registered; run `zest mcp login <server>` for each, sign in in the browser, run `zest mcp list`, then use one tool from a session. A day later, after the access token expires, use it again. Then `zest mcp logout <server>`.
+- Expected: the browser opens the provider's sign-in page; the terminal says `signed in to <server>`; `mcp-tokens.json` in the config folder has mode 0600 and the client secret is in it, never in `config.toml`; the later use renews the token without asking and the file holds the new one; after logout the server is off with `run zest mcp login <server>`.
+
+### HC-71: MCP under `--isolate`
+
+- Steps: with Docker running and an MCP server in the config file, run `zest --isolate` and `zest --print --isolate "say hi"` in a project.
+- Expected: both say once, at the start, `MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none.`; no server process starts (`ps`); the request's tools are `bash`, `edit` and `read` only.
+
+## Compaction context checks
+
+The specs answer with hand-written event streams, so only the real API shows that it accepts what Zest sends after a compaction and that the summaries follow the instructions. Proctor also can't type or paste a control character into the session.
+
+### HC-73: `AGENTS.md`, the skills list and the summary instructions after a compaction against the real API
+
+- Steps: with a real key, in a scratch git project with an `AGENTS.md` that says "end every answer with the word PINEAPPLE" and a skill in `~/.agents/skills`, start `zest`, ask for two commands that run tests or list files and print a number, then run `/compact keep the exact numbers you saw`. Ask a question and check the answer. Then set `context.compact_at_tokens = 50000` and keep a session going with tool calls (let the model read several large files) until Zest compacts it automatically in the middle of a run. Last, paste a focus that holds an escape sequence, such as the output of `printf 'keep \033[31mthis\n'`, after `/compact` and a space.
+- Expected: every request is accepted, including the one after an automatic compaction whose tool results are followed by a user message of its own with the `AGENTS.md` and skills blocks (the API joins the two user messages into one turn). Answers after each compaction still end with PINEAPPLE. The summary keeps the numbers the commands printed and mentions the focus. In the last step the compaction request's instructions hold `keep [31mthis` with the escape character removed, as a logging proxy set as `ANTHROPIC_BASE_URL` shows.
+
+## Command environment checks
+
+The main Proctor suite has no Docker, so the variables Zest adds to an isolated command's environment are checked by hand. The Docker suite's `ae-iso-01-bash-call` covers a `bash` call when it runs.
+
+### HC-72: `AGENT` and `ZEST` under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > tool-env.txt", "show"]` without inputs and a `turn_end` hook `["sh", "-c", "printf 'AGENT=[%s] ZEST=[%s]' \"$AGENT\" \"$ZEST\" > hook-env.txt"]`, then run `AGENT=other ZEST=other zest --isolate --print "with bash, write the values of AGENT and ZEST to bash-env.txt, then call the show tool, then stop"`.
+- Expected: `bash-env.txt` shows `zest` and `1`, and `tool-env.txt` and `hook-env.txt` each hold `AGENT=[zest] ZEST=[1]`.
+
+## Context checks
+
+`proctor/specs/context.yaml` checks `/context`'s arithmetic against the simulator's usage. How close its estimates come to what the API counts, and how it behaves around a compaction, needs the real API.
+
+### HC-74: `/context` against the real API
+
+- Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes Claude load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
+- Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `AGENTS.md`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `AGENTS.md` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `AGENTS.md` and skills list estimates are unchanged.
+
+## Read tool checks
+
+`proctor/specs/read.yaml` checks the read tool through `--print`, JSON Lines and the UI under `script`. A file too big to make in a spec run, a real terminal and `--isolate`, which needs Docker, are checked by hand.
+
+### HC-80: Reading a very large file, and the read line in real terminals
+
+- Steps: make a 2 GB text file inside a scratch project (`yes 'a line of text' | head -c 2000000000 > big.log`) and one 3 GB file with no line breaks (`head -c 3000000000 /dev/zero | tr '\0' x > one.log`). Start `zest` against the simulator in iTerm2, Terminal.app and one Linux terminal, and have the model call `read` on `big.log`, then on `big.log` with `offset` 100000000, then on `one.log`; watch Zest's memory in Activity Monitor or `top`. Then have it read a file outside the project and answer `n`, and a `.env` file inside it and answer `y`.
+- Expected: each read answers within a few seconds without Zest's memory growing past a few tens of megabytes. The first gives lines 1-2000 with `of at least` in its footer, since Zest stops counting after 256 MiB; the second gives the lines from 100000000 on; the third shows line 1 cut at 2000 characters. Each read shows one line such as `read big.log, lines 1-2000 of at least …`, never the content. Both prompts are titled **Read this file?** and show the path, where it is and the lines asked for; `n` gives *denied (user)*.
+
+### HC-81: The read tool under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print` against the simulator and have the model call `read` on a file inside the project, then on `/etc/hostname`, then on a link inside the project that leads to a file outside it.
+- Expected: the file inside is read without asking; the other two are refused with `read refused: … is outside the project, and under --isolate the read tool reads only inside it`, without a prompt, also under `--yes`.
+
+## Output limit checks
+
+`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and Claude is asked to continue at most twice per run. The simulator doesn't check the order of messages, and after a cut-off reply Zest's message follows the user message that reply answered, so whether the real API accepts two user messages in a row, and what the model does with the message, are checked by hand.
+
+### HC-100: Continuing after the output limit against the real API
+
+- Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --yes "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
+- Expected: stderr shows `reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
+
+### HC-110: Fingerprints of a real server's tools
+
+`proctor/specs/mcp-fingerprint.yaml` covers fingerprints against the fake server, whose tool list a file sets. A real server builds its list itself, so only a real one shows whether its fingerprints hold still from one start to the next.
+
+- Steps: with the `files` server of HC-69, run `zest mcp list` three times, then in a session answer `a` at a `files` tool's prompt, quit, start a new session and ask for the same tool again. Then pin an older release of the server in `args` (`@modelcontextprotocol/server-filesystem@<version>`), run `zest mcp list`, and if the saved tool's fingerprint differs there, ask for that tool once more (otherwise try another release).
+- Expected: the three lists show the same fingerprint for each tool, equal to the one `a` saved in `permissions.allow_mcp_tools`; the new session calls the tool without asking; with the older release, the call asks with `files__<tool> changed since you allowed it`, and `a` there replaces the saved fingerprint, leaving one item for the tool.
+
+## Deny list checks
+
+`proctor/specs/denylist.yaml` checks `permissions.deny` through `--print`, `--output jsonl`, the UI's prompts and `/reload`, and `proctor-docker/specs/isolation-deny.yaml` checks it under `--isolate` with `--print`. The UI under `--isolate` and a denied call that a crash left with outcome unknown are checked by hand.
+
+### HC-120: The deny list in the session under `--isolate`, and on resume after a crash
+
+- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --yes --resume <id> "go on"`.
+- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --yes` exits 3 as `no-approval-channel`.
+
+## Limit summary checks
+
+`proctor/specs/limit-summary.yaml` checks against the simulator that a run stopped at its turn, tool-call or cost limit sends one more request with `tool_choice` `none` and shows the reply as the final answer. The simulator answers whatever it is given, so whether the real API accepts that request after a user message of tool results, and what the model writes, are checked by hand, and so is Ctrl+C in `--print` while the summary streams, since the main suite has no way to send Zest an interrupt signal.
+
+### HC-130: The summary at a limit against the real API
+
+- Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --yes "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --yes "List the files here, then count them"`, and set `agent.max_turns` back.
+- Expected: each run shows `zest: the run reached its max_tool_calls limit; asking Claude for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`.
+
+### HC-131: Ctrl+C in `--print` while the summary streams
+
+- Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --yes "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking Claude for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
+- Expected: Zest exits with code 130 and `run ended: cancelled`, prints no summary on stdout, and runs no tool after the notice.
+
+## Clean start checks
+
+`proctor/specs/clean-start.yaml` checks `--clean` with `--print`, `--continue` and the UI under `script`. The main suite has no Docker, so `--clean` with `--isolate` is checked by hand.
+
+### HC-150: `--clean` under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator, and start `zest --isolate --clean`.
+- Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers and command tools are off for this run` and not `MCP is off under --isolate`; the request offers only `bash`, `edit` and `read`, with no skills block; `hook-ran` isn't created.
+
+## Saved full output checks
+
+`proctor/specs/full-output.yaml` checks through `--print` and JSON Lines that a cut `bash` or MCP result is saved whole, that the read tool reads the current session's saved file without asking and refuses another session's, and that deleting a session deletes its saved outputs. `--isolate` needs Docker, and switching sessions inside the session UI needs a person at the terminal, so both are checked by hand.
+
+### HC-140: Reading a saved full output under `--isolate`
+
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print --yes` against the simulator and have the model call `bash` with `seq 1 100000`, then `read` on the path the result names, then `read` on another session's saved file (make one first with a run without `--isolate`).
+- Expected: the `bash` result ends with `The full output is saved in <path>; read it with the read tool.`, and the file under the state folder's `sessions/<id>.output/` holds all 100,000 lines. The first read is allowed with source `saved-output` and gives lines 1-2000; the second is refused with `read refused: … Zest's own config and state folders …`.
+
+### HC-141: Switching sessions in the session UI
+
+- Steps: start `zest` against the simulator in a real terminal, have the model run a command whose output is cut, and note the path the result names. Run `/new`, then have the model `read` that path. Then `/resume` the first session and have the model read it again.
+- Expected: in the new session the read is refused as one of Zest's own folders, without a prompt; after `/resume` it is read without asking, and the session shows one `read` line.
+
+## ACP checks
+
+`proctor/specs/acp.yaml` drives `zest acp` with `proctor/tools/acpclient`, a scripted client that only frames JSON-RPC and answers permission requests. Real editors, the official conformance kit, the terminal sign-in, `--isolate` with a container, and a real remote MCP server an editor names are covered only here.
+
+### HC-90: Zed runs Zest over ACP version 2
+
+- Steps: with a Zed build that speaks ACP version 2, add Zest under `agent_servers` as in [Editors over ACP](reference/acp.md#zed), point `ANTHROPIC_BASE_URL` at Proctor's Anthropic simulator with a dummy key in Zed's environment for the agent, open a scratch project, start a Zest thread and send a prompt that makes the simulator answer with a `bash` call, then an `edit`. Allow the command once, choose *Always allow* on the edit, then switch the model and the effort in the thread's settings, send `/compact`, close the thread and reopen it from the history.
+- Expected: Zed shows the answer streaming, the command with its output, the edit as a diff before it is approved, the model, effort and *Edits* selectors with Zest's values, `compact` and `retry` in the command list, and the reopened thread with its history; `zest sessions list` in the project lists the thread's session; Zed's ACP log shows no error from Zest and nothing that isn't JSON on Zest's stdout.
+
+### HC-91: The ACP conformance kit, version 2
+
+- Steps: start Proctor's Anthropic simulator, then run the official kit against the built binary with a dummy key: `uvx --from git+https://github.com/agentclientprotocol/acp-tck@<pinned tag> acp-tck --protocol-version 2 --agent-cwd <scratch project> --agent-env ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret --agent-env ANTHROPIC_BASE_URL=<simulator> --agent-env ZEST_HOME=<scratch folder> --auth-method zest-key --report-json <out.json> -- zest acp`.
+- Expected: no FAIL for a requirement Zest says it supports in [Editors over ACP](reference/acp.md); every FAIL or SKIP is either listed under *Not supported* there or reported as a bug with the kit's requirement ID.
+
+### HC-92: Terminal sign-in from an editor
+
+- Steps: with no key file and no `ANTHROPIC_API_KEY`, start a thread in an editor that offers terminal sign-in (it advertises `auth.terminal`), choose *Set up Zest in a terminal*, answer `zest acp setup`'s questions with a dummy key, then retry the thread.
+- Expected: the editor runs `zest acp setup` in a terminal, the key file is written with mode 0600, and after the editor reconnects the thread starts; before that, the editor shows the sign-in error that names `zest setup`.
+
+### HC-93: `zest acp --isolate` with a container
+
+- Steps: with Docker running, start `zest acp --isolate` from an editor (or the Proctor client), create a session in a scratch project with an MCP server in the editor's list, and have the model run `curl -sS https://example.com` and `touch made-here`.
+- Expected: the session starts with a notice that MCP is off under `--isolate` and no MCP server process starts; the commands run without a permission request, `curl` fails for lack of network, `made-here` appears in the project, and `zest sessions list` shows the session; resuming it without `--isolate` fails and says to start Zest with `--isolate`.
+
+### HC-94: A remote MCP server an editor names, with a header
+
+- Steps: run an MCP server over streamable HTTP on `https://` (or `http://127.0.0.1`) that requires a bearer token, and list it in the editor's `mcpServers` for a session with `headers: [{"name": "Authorization", "value": "Bearer <token>"}]`; have the model call one of its tools.
+- Expected: the call asks first and succeeds, the server's log shows the header on its requests and no request to another origin carries it, and neither Zest's log, its stderr nor any ACP message holds the token.
+
+### HC-151: The `--isolate` notice in an editor session
+
+`acp-30-start-notices` checks the first-run and endpoint notices; the `--isolate` one needs a container runtime, and the Docker suite doesn't drive `zest acp`.
+
+- Steps: with Docker running, start `zest acp --isolate` from the Proctor client (or an editor) with a fresh `ZEST_HOME`, then `session/new` in a scratch project, a second `session/new`, and after a prompt, a new connection that resumes the first session. Repeat with `shell.runner = "container"` in the config and no flag.
+- Expected: after each `session/new` and the `session/resume`, a `notice` update says `--isolate is on: each command runs without asking, in a new Docker or Podman container from <image> …`, as the terminal UI shows it; only the first session also gets the first-run safety notice, before it.
 
 ## Results
 

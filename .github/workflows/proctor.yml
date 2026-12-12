@@ -20,7 +20,7 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.16"
+  PROCTOR_SERIES: "0.17"
   OWNER: bezmoradi
   TEST_IMAGE: zest-proctor:tested
 
@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@3abe94248f240b0d442f2b4f3876fe50d0f425e5
+        uses: bezmoradi/proctor/actions/setup-proctor@7d9885b322733b9cec4e877e9f713c6ba5350142
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@3abe94248f240b0d442f2b4f3876fe50d0f425e5
+        uses: bezmoradi/proctor/actions/setup-proctor@7d9885b322733b9cec4e877e9f713c6ba5350142
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -215,7 +215,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@3abe94248f240b0d442f2b4f3876fe50d0f425e5
+        uses: bezmoradi/proctor/actions/setup-proctor@7d9885b322733b9cec4e877e9f713c6ba5350142
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Open /dev/kvm to the runner user and install QEMU
@@ -436,7 +436,7 @@ jobs:
           path: ${{ runner.temp }}/report
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@3abe94248f240b0d442f2b4f3876fe50d0f425e5
+        uses: bezmoradi/proctor/actions/setup-proctor@7d9885b322733b9cec4e877e9f713c6ba5350142
         with:
           version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
       - name: Every job succeeded and the report is a passing authoritative run of this commit
@@ -468,10 +468,10 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Set up Proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@3abe94248f240b0d442f2b4f3876fe50d0f425e5
+        uses: bezmoradi/proctor/actions/setup-proctor@7d9885b322733b9cec4e877e9f713c6ba5350142
         with:
           version: ${{ env.PROCTOR_SERIES }}
+      - name: Install tmux for the screen specs
+        run: command -v tmux || brew install tmux
       - name: Build Zest and run the main suite on loopback
-        run: |
-          make build
-          proctor run --config proctor/proctor.yaml
+        run: make proctor

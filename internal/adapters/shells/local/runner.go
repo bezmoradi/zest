@@ -21,7 +21,8 @@ import (
 )
 
 const (
-	gateScript     = `IFS= read -r g <&3; exec 3<&-; [ "$g" = go ] || exit 125; exec "$0" -c -- "$1"`
+	gateScript     = `IFS= read -r g <&3; exec 3<&-; [ "$g" = go ] || exit 125; exec "$@"`
+	gateName       = "zest"
 	versionScript  = `printf %s "$BASH_VERSION"`
 	versionTimeout = 10 * time.Second
 	defaultGrace   = 2 * time.Second
@@ -205,6 +206,10 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err := checkDir(opts.Dir); err != nil {
 		return domain.RunResult{}, err
 	}
+	program, marker, err := programArgs(info.Path, opts)
+	if err != nil {
+		return domain.RunResult{}, err
+	}
 
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -220,13 +225,20 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	}
 	defer func() { _ = gateWrite.Close() }()
 
-	stdout := newCapture(opts.MaxOutputBytes)
-	stderr := newCapture(opts.MaxOutputBytes)
+	var copies *fullCopy
+	if opts.SaveOutput != nil {
+		copies = &fullCopy{save: opts.SaveOutput}
+	}
+	stdout := newCapture(opts.MaxOutputBytes, copies)
+	stderr := newCapture(opts.MaxOutputBytes, copies)
 	var termAt atomic.Int64
 	var cancelled atomic.Bool
-	cmd := exec.CommandContext(runCtx, info.Path, "-c", gateScript, info.Path, opts.Command)
+	cmd := exec.CommandContext(runCtx, info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
+	if opts.Stdin != nil {
+		cmd.Stdin = bytes.NewReader(opts.Stdin)
+	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.ExtraFiles = []*os.File{gateRead}
@@ -276,6 +288,11 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 			result.TimedOut = true
 		}
 	}
+	if marker != "" {
+		if err := domain.StartFailure(result, marker); err != nil {
+			return domain.RunResult{}, err
+		}
+	}
 	return result, nil
 }
 
@@ -293,6 +310,22 @@ func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser) 
 	_, _ = io.WriteString(gate, line)
 	_ = gate.Close()
 	return err
+}
+
+func programArgs(shell string, opts domain.RunOptions) ([]string, string, error) {
+	switch {
+	case opts.Command != "" && len(opts.Args) > 0:
+		return nil, "", errors.New("run command: both a command line and an argument list are set")
+	case len(opts.Args) > 0:
+		marker, err := domain.StartMarker()
+		if err != nil {
+			return nil, "", err
+		}
+		return append([]string{shell, "-c", domain.ArgsScript, gateName, marker}, opts.Args...), marker, nil
+	case opts.Command != "":
+		return []string{shell, "-c", "--", opts.Command}, "", nil
+	}
+	return nil, "", errors.New("run command: no command line or argument list is set")
 }
 
 func checkDir(dir string) error {

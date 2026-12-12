@@ -1,0 +1,230 @@
+package mcp
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	maxInputBytes       = 1 << 20
+	maxDescriptionBytes = 8 << 10
+	maxSchemaBytes      = 64 << 10
+)
+
+type Tool struct {
+	name        string
+	server      Server
+	remote      string
+	spec        conversation.ToolSpec
+	session     *sdk.ClientSession
+	cfg         Config
+	describe    string
+	fingerprint string
+}
+
+type toolIdentity struct {
+	Name         string               `json:"name"`
+	Title        string               `json:"title"`
+	Description  string               `json:"description"`
+	InputSchema  any                  `json:"inputSchema"`
+	OutputSchema any                  `json:"outputSchema"`
+	Annotations  *sdk.ToolAnnotations `json:"annotations"`
+}
+
+var _ ports.Tool = (*Tool)(nil)
+
+func (c *Client) newTool(server Server, session *sdk.ClientSession, t *sdk.Tool) (*Tool, string) {
+	name, problem := ToolName(server.Name, t.Name)
+	if problem != "" {
+		return nil, problem
+	}
+	schema, err := json.Marshal(t.InputSchema, json.Deterministic(true))
+	if err != nil {
+		return nil, "its input schema can't be encoded: " + err.Error()
+	}
+	var top struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(schema, &top); err != nil || top.Type != "object" {
+		return nil, `its input schema isn't an object schema ("type": "object")`
+	}
+	if len(schema) > maxSchemaBytes {
+		return nil, fmt.Sprintf("its input schema is larger than %d KiB", maxSchemaBytes>>10)
+	}
+	description := strings.TrimSpace(t.Description)
+	if len(description) > maxDescriptionBytes {
+		description = strings.ToValidUTF8(description[:maxDescriptionBytes], "") + " [cut]"
+	}
+	if description == "" {
+		description = "(no description)"
+	}
+	fingerprint, err := identify(t)
+	if err != nil {
+		return nil, "its fingerprint can't be computed: " + err.Error()
+	}
+	return &Tool{
+		name:    name,
+		server:  server,
+		remote:  t.Name,
+		session: session,
+		cfg:     c.cfg,
+		spec: conversation.ToolSpec{
+			Name:        name,
+			Description: fmt.Sprintf("Tool %s of the MCP server %s, which the user set up. %s", t.Name, server.Name, description),
+			InputSchema: schema,
+		},
+		describe:    description,
+		fingerprint: fingerprint,
+	}, ""
+}
+
+func identify(t *sdk.Tool) (string, error) {
+	data, err := json.Marshal(toolIdentity{
+		Name:         t.Name,
+		Title:        t.Title,
+		Description:  t.Description,
+		InputSchema:  t.InputSchema,
+		OutputSchema: t.OutputSchema,
+		Annotations:  t.Annotations,
+	})
+	if err != nil {
+		return "", err
+	}
+	canonical := jsontext.Value(data)
+	if err := canonical.Canonicalize(); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func (t *Tool) Name() string {
+	return t.name
+}
+
+func (t *Tool) Spec() conversation.ToolSpec {
+	return t.spec
+}
+
+func (t *Tool) Description() string {
+	return t.describe
+}
+
+func (t *Tool) Fingerprint() string {
+	return t.fingerprint
+}
+
+func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
+	if len(raw) > maxInputBytes {
+		return domain.PreparedCall{}, fmt.Errorf("%s input is %d bytes, over the %d-byte limit", t.name, len(raw), maxInputBytes)
+	}
+	var members map[string]jsontext.Value
+	if err := json.Unmarshal(raw, &members); err != nil {
+		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %w", t.name, err)
+	}
+	if members == nil {
+		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: it must be a JSON object", t.name)
+	}
+	return domain.PreparedCall{
+		CallID: callID,
+		Tool:   t.name,
+		Action: permission.Action{
+			Kind: permission.ActionMCP,
+			Tool: t.name,
+			MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint},
+		},
+	}, nil
+}
+
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
+	a := call.Action
+	if a.Kind != permission.ActionMCP || a.Tool != t.name || a.MCP.Server != t.server.Name || a.MCP.Tool != t.remote {
+		return domain.Outcome{}, fmt.Errorf("mcp tool %s: call %s is not a call of this tool", t.name, call.CallID)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, t.server.CallTimeout)
+	defer cancel()
+	res, err := t.session.CallTool(callCtx, &sdk.CallToolParams{Name: t.remote, Arguments: jsontext.Value(a.MCP.Arguments)})
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
+	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, seconds(t.server.CallTimeout)), IsError: true}, nil
+	case err != nil:
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the MCP server %s failed the call to %s: %v", t.server.Name, t.remote, err)), IsError: true}, nil
+	}
+	full := render(res)
+	text, truncated := t.capped(full)
+	if truncated && hooks.SaveOutput != nil {
+		hooks.SaveOutput([]byte(full))
+	}
+	return domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}, nil
+}
+
+func render(res *sdk.CallToolResult) string {
+	var parts []string
+	for _, c := range res.Content {
+		switch v := c.(type) {
+		case *sdk.TextContent:
+			parts = append(parts, v.Text)
+		case *sdk.ImageContent:
+			parts = append(parts, fmt.Sprintf("[an image, %s, %d bytes, not shown]", v.MIMEType, len(v.Data)))
+		case *sdk.AudioContent:
+			parts = append(parts, fmt.Sprintf("[audio, %s, %d bytes, not played]", v.MIMEType, len(v.Data)))
+		case *sdk.ResourceLink:
+			parts = append(parts, fmt.Sprintf("[a link to the resource %s: %s]", v.Name, v.URI))
+		case *sdk.EmbeddedResource:
+			parts = append(parts, resource(v.Resource))
+		default:
+			parts = append(parts, fmt.Sprintf("[content of a kind Zest doesn't show: %T]", c))
+		}
+	}
+	if len(parts) == 0 && res.StructuredContent != nil {
+		if data, err := json.Marshal(res.StructuredContent, json.Deterministic(true)); err == nil {
+			parts = append(parts, string(data))
+		} else {
+			parts = append(parts, "[structured content Zest couldn't encode: "+err.Error()+"]")
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func resource(r *sdk.ResourceContents) string {
+	switch {
+	case r == nil:
+		return "[an empty resource]"
+	case r.Text != "":
+		return fmt.Sprintf("[the resource %s]\n%s", r.URI, r.Text)
+	case utf8.Valid(r.Blob) && len(r.Blob) > 0:
+		return fmt.Sprintf("[the resource %s]\n%s", r.URI, r.Blob)
+	}
+	return fmt.Sprintf("[the resource %s, %s, %d bytes of binary data, not shown]", r.URI, r.MIMEType, len(r.Blob))
+}
+
+func (t *Tool) capped(text string) (string, bool) {
+	limit := t.cfg.MaxOutputBytes
+	if len(text) <= limit {
+		return t.cfg.Sanitizer.Sanitize(text), false
+	}
+	half := limit / 2
+	head := strings.ToValidUTF8(text[:half], "")
+	rest := text[len(text)-half:]
+	for len(rest) > 0 && !utf8.RuneStart(rest[0]) {
+		rest = rest[1:]
+	}
+	omitted := len(text) - len(head) - len(rest)
+	return t.cfg.Sanitizer.Sanitize(head) + fmt.Sprintf("\n[... %d bytes omitted ...]\n", omitted) + t.cfg.Sanitizer.Sanitize(rest), true
+}

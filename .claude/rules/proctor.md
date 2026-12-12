@@ -13,10 +13,11 @@ Proctor is Zest's only automated test. Specs are an agreement: when one fails, f
 - Zest runs as a `cli` driver with a `container` binding in CI and on loopback locally. On loopback on macOS the simulator speaks http; in containers it speaks https with its own test CA, which Zest trusts through `SSL_CERT_FILE`.
 - Every run uses a dummy key with key source `env`, `ANTHROPIC_BASE_URL` pointing at the simulator, and a fresh `ZEST_HOME`. Never a real key.
 - Environment scripts find the repository through `$PROCTOR_CHECKOUT`, not their own path.
-- Proctor has no PTY: interactive specs drive Zest through `script(1)`, which the test image provides.
+- Interactive specs drive Zest through `script(1)`, which the test image provides. A spec that checks the screen itself, such as the cursor's position, the `/` list or a resize, runs Zest inside tmux through `env/zest-tmux.sh` (the `tmux-server`, `tmux` and `tmux-screen` commands), which prints the cursor, its row and the screen as tmux shows them. The tmux session is named after `${run.id}`, so every read is this run's.
 - A `respond` step or a route file can break a stream (`stream: {pause, stop_after, error | drop}`) and send tool input as text. Thinking and compaction blocks need hand-written SSE bodies, which skip the simulator's validator: review them carefully.
 - JSONL output is checked line by line by `proctor/tools/jsonlcheck` against `proctor/schemas/jsonl-v1.strict.schema.json`; keep that schema generated together with `docs/reference/jsonl.schema.json`.
-- Proctor starts every command in a session of its own, without a controlling terminal, also when `proctor run` starts from one; a no-`--yes` spec relies on that, since it expects no approval channel. That needs Proctor 0.15.1 or later; `requires.proctor` is `0.16`.
+- Proctor starts every command in a session of its own, without a controlling terminal, also when `proctor run` starts from one; a no-`--yes` spec relies on that, since it expects no approval channel. That needs Proctor 0.15.1 or later; `requires.proctor` is `0.17`. Proctor 0.17's terminal mode (`terminal: true` commands with `cli.screen`) could replace `script(1)` and tmux; the specs don't use it yet.
+- The GitHub simulator serves a stand-in release v999.0.0 for `zest update` from `proctor/environments/sims/github/v999.0.0/`, made by `proctor/env/release-archives.sh`: its `zest` is a script that prints `zest v999.0.0`. To change those files, run the script on that folder again and commit what it writes, never edit them by hand.
 - Request bodies are kept only up to 64 KiB, so keep spec conversations short and assert with `match.anthropic` or `body_paths`.
 
 ```text

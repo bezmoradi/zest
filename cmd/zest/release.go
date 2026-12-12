@@ -21,7 +21,7 @@ const (
 	releasesPageURL = "https://github.com/bezmoradi/zest/releases/tag/"
 )
 
-var releaseCheckOffEnv = []string{"CI", "GITHUB_ACTIONS"}
+var ciEnv = []string{"CI", "GITHUB_ACTIONS"}
 
 type releaseCheck struct {
 	cancel context.CancelFunc
@@ -37,16 +37,28 @@ type releaseNotices struct {
 
 func releaseNotice(outcome releasedomain.Outcome) string {
 	latest := outcome.Latest.String()
-	return fmt.Sprintf("Zest %s is available (you have %s): %s%s", latest, outcome.Current.String(), releasesPageURL, latest)
+	return fmt.Sprintf("Zest %s is available (you have %s): type /update to install it, or run zest update. Release notes: %s%s", latest, outcome.Current.String(), releasesPageURL, latest)
 }
 
-func releaseCheckEnabled(getenv func(string) string) bool {
-	for _, name := range releaseCheckOffEnv {
+func inCI(getenv func(string) string) bool {
+	for _, name := range ciEnv {
 		if getenv(name) != "" {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
+}
+
+func releaseSourceURL(getenv func(string) string) (rawURL, override string) {
+	override = getenv(releasesURLEnv)
+	if override != "" {
+		return override, override
+	}
+	return github.LatestURL, ""
+}
+
+func releaseSourceNotice(override string) string {
+	return fmt.Sprintf("using the release source %s (from %s)", newSanitizer().Reveal(override), releasesURLEnv)
 }
 
 func noReleaseCheck() *releaseCheck {
@@ -59,14 +71,10 @@ func noReleaseCheck() *releaseCheck {
 func startReleaseCheck(ctx context.Context, getenv func(string) string, configFile string) *releaseCheck {
 	current, ok := releasedomain.ParseVersion(VERSION)
 	cfg, err := loadConfig(configFile)
-	if !ok || err != nil || !cfg.UpdatesCheck || !releaseCheckEnabled(getenv) {
+	if !ok || err != nil || !cfg.UpdatesCheck || inCI(getenv) {
 		return noReleaseCheck()
 	}
-	rawURL := github.LatestURL
-	override := getenv(releasesURLEnv)
-	if override != "" {
-		rawURL = override
-	}
+	rawURL, override := releaseSourceURL(getenv)
 	logger, closeLog := newLogger(cfg.Paths, io.Discard)
 	source, err := github.New(rawURL)
 	if err != nil {
@@ -76,7 +84,7 @@ func startReleaseCheck(ctx context.Context, getenv func(string) string, configFi
 	}
 	check := &releaseCheck{done: make(chan struct{}), newer: make(chan string, 1)}
 	if override != "" {
-		check.source = fmt.Sprintf("using the release source %s (from %s)", newSanitizer().Reveal(override), releasesURLEnv)
+		check.source = releaseSourceNotice(override)
 	}
 	ctx, check.cancel = context.WithTimeout(ctx, github.Timeout)
 	go func() {
@@ -111,7 +119,7 @@ func (c *releaseCheck) notices() releaseNotices {
 	return n
 }
 
-func (c *releaseCheck) finish(io.Writer, *int) {
+func (c *releaseCheck) finish() {
 	c.cancel()
 	<-c.done
 }

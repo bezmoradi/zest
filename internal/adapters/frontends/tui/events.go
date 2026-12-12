@@ -21,18 +21,29 @@ func (m *model) reveal(text string) string {
 
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	switch ev.Kind {
+	case agentdomain.EventUserMessage:
+		if ev.Skill != "" {
+			m.commitSkillStarted(ev.Skill)
+		}
 	case agentdomain.EventTextDelta:
 		m.onDelta(ev)
 	case agentdomain.EventAssistantText:
 		m.dropLive()
 		m.commitAssistant(m.sanitize(ev.Text), false)
 	case agentdomain.EventActionRequested:
-		if ev.Action.Kind == permission.ActionEdit {
+		switch ev.Action.Kind {
+		case permission.ActionEdit:
 			m.edits[ev.CallID] = ev.Action.Edit
 			m.commitEdit(ev.Action.Edit)
-			return nil
+		case permission.ActionSkill:
+			m.skillReads[ev.CallID] = ev.Action.Skill
+		case permission.ActionMCP:
+			m.commitMCPCall(ev.CallID, ev.Action.MCP)
+		case permission.ActionRead:
+			m.fileReads[ev.CallID] = ev.Action.Read
+		default:
+			m.commitCommand(ev.Action.Command)
 		}
-		m.commitCommand(ev.Action.Command)
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed {
 			m.commitDenied(ev.Decision)
@@ -43,11 +54,28 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitEditResult(ev.Outcome, change)
 			return nil
 		}
+		if read, ok := m.skillReads[ev.CallID]; ok {
+			delete(m.skillReads, ev.CallID)
+			m.commitSkillRead(ev.Outcome, read)
+			return nil
+		}
+		if read, ok := m.fileReads[ev.CallID]; ok {
+			delete(m.fileReads, ev.CallID)
+			m.commitFileRead(ev.Outcome, read)
+			return nil
+		}
+		if m.takeMCPResult(ev.CallID, ev.Outcome) {
+			return nil
+		}
 		m.commitResult(ev.Outcome)
 	case agentdomain.EventUsage:
 		m.usage = m.usage.Add(ev.Usage)
+	case agentdomain.EventHookRun:
+		m.commitHook(ev.Hook)
 	case agentdomain.EventNotice:
 		m.commitNotice(m.sanitize(ev.Text))
+	case agentdomain.EventOutputLimitContinue:
+		m.commitNotice(ev.Continue.Notice())
 	case agentdomain.EventRunEnd:
 		m.commitInterrupted()
 		m.commitEnd(ev.End)
@@ -93,21 +121,10 @@ func (m *model) commitInterrupted() {
 }
 
 func (m *model) commitHeader() {
-	info := m.session.Info
-	version := m.reveal(info.ZestVersion)
-	model := m.reveal(info.Model)
-	root := shortPath(m.reveal(info.Root), m.home)
+	version := m.reveal(m.session.Info.ZestVersion)
 	notices := append([]string(nil), m.cfg.Notices...)
 	m.commit(func() string {
-		th := m.th
-		lines := []string{spans(span{"zest", th.accent}, span{" " + version, th.muted})}
-		if ansi.StringWidth("model "+model+separator+"root "+root) <= m.width {
-			lines = append(lines, spans(span{"model ", th.muted}, span{model, th.plain}, span{separator, th.rule}, span{"root ", th.muted}, span{root, th.plain}))
-		} else {
-			lines = append(lines, gutter(span{"model ", th.muted}, "      ", wrapLines(model, m.width-6), th.plain)...)
-			lines = append(lines, gutter(span{"root  ", th.muted}, "      ", wrapLines(root, m.width-6), th.plain)...)
-		}
-		return strings.Join(lines, "\n")
+		return spans(span{"zest", m.th.accent}, span{" " + version, m.th.muted})
 	})
 	for _, notice := range notices {
 		m.commitNotice(notice)
@@ -128,7 +145,7 @@ func (m *model) commitAssistant(text string, interrupted bool) {
 		return
 	}
 	m.commit(func() string {
-		lines := gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", wrapLines(text, m.width-2), m.th.plain)
+		lines := gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", renderMarkdown(text, m.th, m.width-2), m.th.plain)
 		if interrupted {
 			lines = append(lines, spans(span{"  ", m.th.plain}, span{"(interrupted)", m.th.warning}))
 		}
@@ -172,6 +189,14 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 	for i, line := range output {
 		output[i] = expandTabs(m.sanitize(line))
 	}
+	shown, earlier := output, 0
+	if succeeded(o) {
+		text += separator + lineCount(len(output))
+		shown = nil
+	} else if len(shown) > shownOutputLines {
+		earlier = len(shown) - shownOutputLines
+		shown = shown[earlier:]
+	}
 	m.commit(func() string {
 		th := m.th
 		style := th.success
@@ -182,28 +207,32 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 			style = th.warning
 		}
 		lines := []string{spans(span{"  " + glyphResult + " ", th.muted}, span{fit(text, m.width-4), style})}
-		shown := output
-		if len(shown) > shownOutputLines {
-			shown = shown[:shownOutputLines]
+		if earlier > 0 {
+			lines = append(lines, spans(span{"    ", th.plain}, span{ellipsis + " " + plural(earlier, "earlier line", "earlier lines"), th.muted}))
 		}
 		for _, line := range shown {
 			lines = append(lines, spans(span{"    ", th.plain}, span{fit(line, m.width-4), th.faint}))
-		}
-		if rest := len(output) - len(shown); rest > 0 {
-			lines = append(lines, spans(span{"    ", th.plain}, span{ellipsis + " " + plural(rest, "more line", "more lines"), th.muted}))
 		}
 		return strings.Join(lines, "\n")
 	})
 }
 
 func (m *model) commitNotice(text string) {
-	m.commit(func() string {
-		lines := wrapLines(text, m.width-2)
-		return strings.Join(gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", lines, m.th.plain), "\n")
-	})
+	m.commit(func() string { return strings.Join(m.noticeLines(text), "\n") })
+}
+
+func (m *model) noticeLines(text string) []string {
+	return gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", wrapLines(text, m.width-2), m.th.plain)
 }
 
 func (m *model) commitEnd(end agentdomain.RunEnd) {
+	m.commitEndReason(end)
+	if line := agentdomain.UnaskedLine(end.Unasked); line != "" {
+		m.commitInfo([]span{{line, m.th.muted}})
+	}
+}
+
+func (m *model) commitEndReason(end agentdomain.RunEnd) {
 	message := m.sanitize(end.Message)
 	switch end.Reason {
 	case agentdomain.EndFinished:

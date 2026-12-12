@@ -1,0 +1,517 @@
+scenarios:
+  - id: img-001-print-image-flag
+    name: zest --print --image sends each image as a base64 image block before the prompt's text, in the order given, says on stderr what it attached, and writes no image bytes to the log
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Two images seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: img-print, args: [--image, "img-${run.id}/dot.png", --image, "img-${run.id}/dot.jpg", "Describe these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Two images seen for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: attached image dot.png (image/png, 84 B)\n", "zest: attached image dot.jpg (image/jpeg, 600 B)\n"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].role": user
+            "$.entries[0].body.messages[0].content[0].type": image
+            "$.entries[0].body.messages[0].content[0].source.type": base64
+            "$.entries[0].body.messages[0].content[0].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[1].type": image
+            "$.entries[0].body.messages[0].content[1].source.type": base64
+            "$.entries[0].body.messages[0].content[1].source.media_type": image/jpeg
+            "$.entries[0].body.messages[0].content[1].source.data": "/9j/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRQBAwQEBQQFCQUFCRQNCw0UFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFP/AABEIAAIAAgMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APFKKKK/Nz+1T//Z"
+            "$.entries[0].body.messages[0].content[2].type": text
+            "$.entries[0].body.messages[0].content[2].text": "Describe these for ${run.id}"
+          length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 3 }
+      - id: log
+        do: files.read
+        with: { root: state, path: logs/zest.log }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: ["iVBORw0KGgoAAAANSUhEUgAAAAIAAAAC", "/9j/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoH"] }
+
+  - id: img-002-print-paths-in-prompt
+    name: an @path mention or a path written in a --print prompt given as an argument attaches the file when its content is an image, whatever its extension, in the order written and with the text sent unchanged; a file that is missing or only named like an image is left as text
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Paths read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: img-print, args: ["Compare @img-${run.id}/dot.gif with img-${run.id}/sub/photo.txt, skip img-${run.id}/notes.txt, img-${run.id}/fake.png and img-${run.id}/missing.png, then look at ./img-${run.id}/dot.webp."] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Paths read for ${run.id}.\n" }
+          contains: { $.stderr_text: ["attached image dot.gif (image/gif, 35 B)", "attached image photo.txt (image/png, 84 B)", "attached image dot.webp (image/webp, 30 B)"] }
+          excludes: { $.stderr_text: [notes.txt, fake.png, missing.png] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].source.media_type": image/gif
+            "$.entries[0].body.messages[0].content[0].source.data": "R0lGODlhAgACAIAAAMgoKAAAACwAAAAAAgACAAACAoRRADs="
+            "$.entries[0].body.messages[0].content[1].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[2].source.media_type": image/webp
+            "$.entries[0].body.messages[0].content[2].source.data": "UklGRhYAAABXRUJQVlA4TAkAAAAvAUAAAFpFU1QA"
+            "$.entries[0].body.messages[0].content[3].type": text
+            "$.entries[0].body.messages[0].content[3].text": "Compare @img-${run.id}/dot.gif with img-${run.id}/sub/photo.txt, skip img-${run.id}/notes.txt, img-${run.id}/fake.png and img-${run.id}/missing.png, then look at ./img-${run.id}/dot.webp."
+          length: { "$.entries[0].body.messages[0].content": 4 }
+
+  - id: img-003-print-stdin-not-scanned
+    name: a --print prompt read from stdin, which may be another command's output, is never searched for image paths, while --image still attaches its file
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Piped prompt for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: img-stdin, args: ["Output that names img-${run.id}/dot.png and @img-${run.id}/dot.jpg", --image, "img-${run.id}/dot.gif"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Piped prompt for ${run.id}.\n" }
+          contains: { $.stderr_text: "attached image dot.gif (image/gif, 35 B)" }
+          excludes: { $.stderr_text: [dot.png, dot.jpg] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].source.media_type": image/gif
+            "$.entries[0].body.messages[0].content[1].text": "Output that names img-${run.id}/dot.png and @img-${run.id}/dot.jpg"
+          length: { "$.entries[0].body.messages[0].content": 2 }
+
+  - id: img-004-print-scales-down
+    name: a PNG, JPEG or GIF image wider than the 2000 pixels a side Zest sends is scaled down to fit, keeping its shape; a GIF is sent as a PNG, a JPEG's EXIF orientation is applied first, and stderr says what was scaled
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Scaled images seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: img-print, args: [--image, "img-${run.id}/wide.png", --image, "img-${run.id}/wide.jpg", --image, "img-${run.id}/wide.gif", --image, "img-${run.id}/rotated.jpg", "Scaled for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Scaled images seen for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "attached image wide.png (image/png, "
+              - "attached image wide.jpg (image/jpeg, "
+              - "attached image wide.gif (image/png, "
+              - "attached image rotated.jpg (image/jpeg, "
+              - "scaled down from 2400x6 to 2000x5 pixels to fit the API's limits"
+              - "scaled down from 2400x8 to 2000x7 pixels to fit the API's limits"
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[1].source.media_type": image/jpeg
+            "$.entries[0].body.messages[0].content[2].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[3].source.media_type": image/jpeg
+            "$.entries[0].body.messages[0].content[4].text": "Scaled for ${run.id}"
+          matches:
+            "$.entries[0].body.messages[0].content[0].source.data": 'iVBORw0KGgoAAAANSUhEUgAAB9AAAAAF[A-Za-z0-9+/=]+'
+            "$.entries[0].body.messages[0].content[1].source.data": '/9j/2wCEAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx4BBQUFBwYHDggIDh4UERQeHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHv/AABEIAAcH0AMB[A-Za-z0-9+/=]+'
+            "$.entries[0].body.messages[0].content[2].source.data": 'iVBORw0KGgoAAAANSUhEUgAAB9AAAAAF[A-Za-z0-9+/=]+'
+            "$.entries[0].body.messages[0].content[3].source.data": '/9j/2wCEAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx4BBQUFBwYHDggIDh4UERQeHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHv/AABEIAAcH0AMB[A-Za-z0-9+/=]+'
+          length: { "$.entries[0].body.messages[0].content": 5 }
+
+  - id: img-005-refusals
+    name: --image without --print, an --image file that is missing or isn't a PNG, JPEG, GIF or WebP image, a WebP image too big to send, written in the prompt or given with --image, and more than 20 images in one prompt are refused with exit code 2 before anything is sent
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many
+        do: zest.run
+        with: { command: img-fixture, args: [many, "project/img-${run.id}/many"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: many-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/many/p21.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Nothing should reach this for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: not-print
+        do: zest.run
+        with: { command: interactive, args: [--image, "img-${run.id}/dot.png", "Interactive ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "--image works only with --print" }
+      - id: not-image
+        do: zest.run
+        with: { command: img-print, args: [--image, "img-${run.id}/notes.txt", "Notes ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "img-${run.id}/notes.txt isn't a PNG, JPEG, GIF or WebP image" }
+      - id: missing
+        do: zest.run
+        with: { command: img-print, args: [--image, "img-${run.id}/missing.png", "Missing ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "img-${run.id}/missing.png: no such file" }
+      - id: webp-flag
+        do: zest.run
+        with: { command: img-print, args: [--image, "img-${run.id}/wide.webp", "Wide WebP ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["img-${run.id}/wide.webp is a WebP image of 2400x6 pixels", "can't scale a WebP image down", "convert it to PNG or JPEG"] }
+      - id: webp-written
+        do: zest.run
+        with: { command: img-print, args: ["Look at @img-${run.id}/wide.webp for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "img-${run.id}/wide.webp is a WebP image of 2400x6 pixels" }
+      - id: too-many
+        do: zest.run
+        with: { command: img-print, args: ["@img-${run.id}/many/p1.png @img-${run.id}/many/p2.png @img-${run.id}/many/p3.png @img-${run.id}/many/p4.png @img-${run.id}/many/p5.png @img-${run.id}/many/p6.png @img-${run.id}/many/p7.png @img-${run.id}/many/p8.png @img-${run.id}/many/p9.png @img-${run.id}/many/p10.png @img-${run.id}/many/p11.png @img-${run.id}/many/p12.png @img-${run.id}/many/p13.png @img-${run.id}/many/p14.png @img-${run.id}/many/p15.png @img-${run.id}/many/p16.png @img-${run.id}/many/p17.png @img-${run.id}/many/p18.png @img-${run.id}/many/p19.png @img-${run.id}/many/p20.png @img-${run.id}/many/p21.png"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "a prompt can attach at most 20 images; this one has 21" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: img-006-continue-resends-image
+    name: an attached image is kept in the session journal, so a continued session sends the first prompt's image again, byte for byte
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer for ${run.id}." } }
+            - { anthropic: { text: "Second answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: img-print, args: [--image, "img-${run.id}/dot.png", "First prompt ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First answer for ${run.id}.\n" }
+      - id: second
+        do: zest.run
+        with: { command: img-continue, args: ["Second prompt ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second answer for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[0].content[0].type": image
+            "$.entries[1].body.messages[0].content[0].source.media_type": image/png
+            "$.entries[1].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[1].body.messages[0].content[1].text": "First prompt ${run.id}"
+            "$.entries[1].body.messages[2].content[0].text": "Second prompt ${run.id}"
+          length: { "$.entries[1].body.messages": 3, "$.entries[1].body.messages[0].content": 2, "$.entries[1].body.messages[2].content": 1 }
+
+  - id: img-007-ui-drop-and-mention
+    name: in the session, a pasted or dropped image path, quoted or not, becomes a chip with the image's name and size, an @path written in the prompt attaches its image and is listed under the prompt, all of them go to Claude before the text, and /export names each image without its bytes
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { dir: $.stdout_text }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img-${run.id}/my shot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Three images seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "i-${run.id}", "120", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["i-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: drop
+        do: zest.run
+        with: { command: tmux, args: [paste, "i-${run.id}", "${dir}/dot.png"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["i-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [image 1: dot.png, 84 B]\n" }
+      - id: and
+        do: zest.run
+        with: { command: tmux, args: [type, "i-${run.id}", " and "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: drop-quoted
+        do: zest.run
+        with: { command: tmux, args: [paste, "i-${run.id}", "'${dir}/my shot.png' "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["i-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [image 1: dot.png, 84 B] and [image 2: my shot.png, 84 B]\n" }
+      - id: mention
+        do: zest.run
+        with: { command: tmux, args: [type, "i-${run.id}", " and @img-${run.id}/dot.gif, what are they?"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "i-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["i-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Three images seen for ${run.id}.", "  [image 3: dot.gif, 35 B]\n"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[1].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[2].source.media_type": image/gif
+            "$.entries[0].body.messages[0].content[2].source.data": "R0lGODlhAgACAIAAAMgoKAAAACwAAAAAAgACAAACAoRRADs="
+            "$.entries[0].body.messages[0].content[3].text": "[image 1: dot.png, 84 B] and [image 2: my shot.png, 84 B] and @img-${run.id}/dot.gif, what are they?"
+          length: { "$.entries[0].body.messages[0].content": 4 }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "i-${run.id}", "/export img-${run.id}/chat.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "i-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["i-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exported the conversation to img-${run.id}/chat.md" }
+      - id: export-file
+        do: files.read
+        with: { root: project, path: "img-${run.id}/chat.md" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["*Attached image dot.png (image/png, 84 B).*", "*Attached image my shot.png (image/png, 84 B).*", "*Attached image dot.gif (image/gif, 35 B).*"] }
+          excludes: { $.text: ["iVBORw0KGgo", "R0lGODlh"] }
+
+  - id: img-008-ui-clipboard
+    name: Ctrl+V in the session reads an image from the system clipboard through the system's own tool and shows it as a chip that goes to Claude before the text, and says so when the clipboard holds no image
+    steps:
+      - id: fakes
+        do: zest.run
+        with: { command: img-fixture, args: [clip-bin, project/clip-bin, "${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fakes-check
+        do: files.read
+        with: { root: project, path: clip-bin/run }
+        expect: { equal: { $.exists: true, $.text: "fakes for ${run.id}" } }
+      - id: fake-mode
+        do: files.read
+        with: { root: project, path: clip-bin/wl-paste }
+        expect: { equal: { $.exists: true, $.type: file, $.mode: "0755" } }
+      - id: no-clipboard-check
+        do: files.read
+        with: { root: project, path: clip-bin/clipboard.png }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Clipboard image seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: img-tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: img-tmux, args: [start, "c-${run.id}", "120", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+      - id: empty-paste
+        do: zest.run
+        with: { command: tmux, args: [keys, "c-${run.id}", C-v] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-image
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "the clipboard holds no image" }
+      - id: copy
+        do: zest.run
+        with: { command: img-fixture, args: [clipboard, project/clip-bin, "${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: copy-check
+        do: files.read
+        with: { root: project, path: clip-bin/run }
+        expect: { equal: { $.exists: true, $.text: "copied for ${run.id}" } }
+      - id: copied
+        do: files.read
+        with: { root: project, path: clip-bin/clipboard.png }
+        expect: { equal: { $.exists: true, $.type: file, $.size: 84 } }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [keys, "c-${run.id}", C-v] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [image 1: clipboard, 84 B]\n" }
+      - id: text
+        do: zest.run
+        with: { command: tmux, args: [type, "c-${run.id}", " what is this for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "c-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Clipboard image seen for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].type": image
+            "$.entries[0].body.messages[0].content[0].source.media_type": image/png
+            "$.entries[0].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"
+            "$.entries[0].body.messages[0].content[1].text": "[image 1: clipboard, 84 B] what is this for ${run.id}"
+          length: { "$.entries[0].body.messages[0].content": 2 }

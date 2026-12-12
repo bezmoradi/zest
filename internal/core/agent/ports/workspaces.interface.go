@@ -1,12 +1,20 @@
 package ports
 
-import "context"
+import (
+	"context"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+)
 
 type Workspace struct {
-	Tools        ToolRegistry
-	OS           string
-	ShellPath    string
-	ShellVersion string
+	Tools         ToolRegistry
+	OS            string
+	ShellPath     string
+	ShellVersion  string
+	Skills        domain.Skills
+	SkillCommands SkillCommands
+	Hooks         []domain.Hook
+	HookRunner    HookRunner
 }
 
 type Workspaces interface {

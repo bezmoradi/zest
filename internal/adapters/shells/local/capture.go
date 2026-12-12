@@ -1,6 +1,10 @@
 package local
 
-import "github.com/bezmoradi/zest/internal/core/execution/domain"
+import (
+	"sync"
+
+	"github.com/bezmoradi/zest/internal/core/execution/domain"
+)
 
 type capture struct {
 	head    []byte
@@ -10,20 +14,47 @@ type capture struct {
 	next    int
 	full    bool
 	total   int64
+	copies  *fullCopy
 }
 
-func newCapture(limit int) *capture {
+type fullCopy struct {
+	mu      sync.Mutex
+	save    func([]byte)
+	pending []byte
+	saving  bool
+}
+
+func newCapture(limit int, copies *fullCopy) *capture {
 	quarter := limit / 4
 	return &capture{
 		head:    make([]byte, 0, quarter),
 		headCap: quarter,
 		ring:    make([]byte, quarter),
 		ringCap: quarter,
+		copies:  copies,
+	}
+}
+
+func (f *fullCopy) add(p []byte, cut bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case f.saving:
+		f.save(p)
+	case cut:
+		f.saving = true
+		f.save(append(f.pending, p...))
+		f.pending = nil
+	default:
+		f.pending = append(f.pending, p...)
 	}
 }
 
 func (c *capture) Write(p []byte) (int, error) {
 	c.total += int64(len(p))
+	if c.copies != nil {
+		c.copies.add(p, c.total > int64(c.headCap+c.ringCap))
+	}
 	rest := p
 	if room := c.headCap - len(c.head); room > 0 {
 		n := min(room, len(rest))

@@ -89,11 +89,15 @@ func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalO
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		OutputCapBytes:   cfg.MaxOutputBytes,
-		Runner:           runnerOf(iso),
-		EvalOff:          off.names,
-		Snapshot:         snapshotSettings(cfg, yes),
-		ReadInstructions: off.keeps(switchAgentsMD),
+		OutputCapBytes:      cfg.MaxOutputBytes,
+		Runner:              runnerOf(iso),
+		EvalOff:             off.names,
+		Snapshot:            snapshotSettings(cfg, yes),
+		ReadInstructions:    off.keeps(switchAgentsMD),
+		StopRepeats:         off.keeps(switchRepeatStop),
+		ContinueOutputLimit: off.keeps(switchOutputLimitContinue),
+		SummarizeAtLimit:    off.keeps(switchLimitSummary),
+		ReadTool:            off.keeps(switchRead),
 	}
 }
 
@@ -115,8 +119,8 @@ type instructionsFor struct {
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
-func (i instructionsFor) Load(ctx context.Context, root string) string {
-	return projectInstructions(ctx, root, true, i.sink)
+func (i instructionsFor) Load(ctx context.Context, root string) (string, error) {
+	return projectInstructions(ctx, root, i.sink)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {

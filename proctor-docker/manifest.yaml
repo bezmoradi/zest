@@ -3,3 +3,7 @@ specifications:
     path: specs/isolation.yaml
   - id: isolation-hardening
     path: specs/isolation-hardening.yaml
+  - id: agent-env
+    path: specs/agent-env.yaml
+  - id: isolation-deny
+    path: specs/isolation-deny.yaml

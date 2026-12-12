@@ -1,0 +1,641 @@
+scenarios:
+  - id: su-01-setup-needs-a-terminal
+    name: zest setup without a terminal, or with an argument, exits 2 saying why, and writes nothing
+    steps:
+      - id: no-terminal
+        do: zest.run
+        with: { command: setup-cmd, args: ["su01-${run.id}"], stdin: "proctor-stdin-key-not-a-secret\n" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest setup asks its questions on a terminal, and there is none here; run it in a terminal" }
+          excludes: { $.stderr_text: proctor-stdin-key-not-a-secret }
+      - id: argument
+        do: zest.run
+        with: { command: setup-cmd, args: ["su01-${run.id}", "su01-arg-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest setup takes no arguments" }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/su01-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "keys/su01-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: su-02-setup-from-scratch
+    name: zest setup on a fresh config folder reads the key hidden, offers Opus, Sonnet and Haiku 5.5 with their prices, the spending limit and the effort level, writes each answer, sums up, and a later run uses them
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered after setup for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: setup
+        with: { command: setup-tty, args: ["su02-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: key-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["No API key is set up yet.", "API key (input is hidden): "] }
+      - id: type-key
+        do: zest.stdin
+        on: setup
+        wait: 500ms
+        with: { text: "proctor-setup-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains:
+            $.stdout_text:
+              - "Stored the API key in "
+              - "su02-${run.id}/api-key"
+              - "1. Claude Opus 5.5 (claude-opus-5-5): the most capable; $4 per million input tokens, $20 per million output tokens"
+              - "2. Claude Sonnet 5.5 (claude-sonnet-5-5): balanced; $2 per million input tokens, $10 per million output tokens"
+              - "3. Claude Haiku 5.5 (claude-haiku-5-5): the fastest and cheapest; $0.10 per million input tokens, $0.50 per million output tokens ($0.50 and $2.50 for prompts over 100,000 tokens)"
+              - "Default model: 1, 2 or 3; Enter keeps claude-opus-5-5: "
+          excludes: { $.stdout_text: proctor-setup-key-not-a-secret }
+      - id: choose-haiku
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "3\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Spending limit per run, in US dollars; 0 means no limit. Enter keeps 20: " }
+      - id: limit
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "5\r" }
+        expect: { equal: { $.closed: false } }
+      - id: effort-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Effort level: low, medium, high, or default for the model's own default. Enter keeps the model's default: " }
+      - id: effort
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "low\r" }
+        expect: { equal: { $.closed: false } }
+      - id: done
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "Setup is done."
+              - "API key: stored in the key file "
+              - "model.id = \"claude-haiku-5-5\""
+              - "agent.max_run_cost_usd = 5"
+              - "provider.anthropic.effort = \"low\""
+              - "su02-${run.id}/config.toml"
+              - "zest config set <key> <value>"
+              - "/model save"
+              - "zest setup"
+          excludes: { $.stdout_text: proctor-setup-key-not-a-secret }
+      - id: config
+        do: files.read
+        with: { root: state, path: "keys/su02-${run.id}/config.toml" }
+        expect:
+          equal:
+            $.mode: "0600"
+            $.text: "schema_version = 1\n\n[model]\nid = \"claude-haiku-5-5\"\n\n[agent]\nmax_run_cost_usd = 5\n\n[provider.anthropic]\neffort = \"low\"\n"
+      - id: key
+        do: files.read
+        with: { root: state, path: "keys/su02-${run.id}/api-key" }
+        expect:
+          equal: { $.type: file, $.mode: "0600", $.text: "proctor-setup-key-not-a-secret\n" }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["su02-${run.id}", "Use the setup for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after setup for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-haiku-5-5
+            "$.entries[0].body.output_config.effort": low
+
+  - id: su-03-setup-keeps-and-unsets
+    name: zest setup with a key says where it comes from and keeps it on Enter, Enter keeps the model and the limit, and default removes the effort line while every other byte of the file stays
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: old-key
+        do: zest.run
+        with: { command: key-file, args: ["su03-${run.id}", "0600", proctor-old-key-not-a-secret] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/su03-${run.id}/config.toml", "# setup keeps this note for su03-${run.id}\nschema_version = 1\n\n[provider.anthropic]\n# effort chosen by hand\neffort = \"high\" # for now\nkey_source = \"file\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/su03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "su03-${run.id}" } }
+      - id: start
+        do: zest.start
+        as: setup
+        with: { command: setup-tty, args: ["su03-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: replace-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["The API key comes from the key file ", "su03-${run.id}/api-key", "Replace it? [y/N] "] }
+      - id: keep-key
+        do: zest.stdin
+        on: setup
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps claude-opus-5-5: " }
+      - id: keep-model
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps 20: " }
+      - id: keep-limit
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: effort-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps high: " }
+      - id: default-effort
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "default\r" }
+        expect: { equal: { $.closed: false } }
+      - id: done
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "API key: kept, from the key file "
+              - "model.id = \"claude-opus-5-5\" (kept)"
+              - "agent.max_run_cost_usd = 20 (kept)"
+              - "provider.anthropic.effort unset: the model's own default"
+          excludes: { $.stdout_text: proctor-old-key-not-a-secret }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/su03-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# setup keeps this note for su03-${run.id}\nschema_version = 1\n\n[provider.anthropic]\n# effort chosen by hand\nkey_source = \"file\"\n" }
+      - id: key-kept
+        do: files.read
+        with: { root: state, path: "keys/su03-${run.id}/api-key" }
+        expect: { equal: { $.text: "proctor-old-key-not-a-secret\n" } }
+
+  - id: su-04-setup-ctrl-c
+    name: Ctrl+C during zest setup stops it with exit 130, keeps what it already wrote, and writes nothing more
+    steps:
+      - id: start
+        do: zest.start
+        as: setup
+        with: { command: setup-tty, args: ["su04-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: key-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type-key
+        do: zest.stdin
+        on: setup
+        wait: 500ms
+        with: { text: "proctor-su04-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps claude-opus-5-5: " }
+      - id: interrupt
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "2\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stdout_text: "setup stopped: what it already wrote stays, and nothing more was written" }
+      - id: key-kept
+        do: files.read
+        with: { root: state, path: "keys/su04-${run.id}/api-key" }
+        expect: { equal: { $.text: "proctor-su04-key-not-a-secret\n" } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "keys/su04-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: su-05-setup-asks-again
+    name: zest setup asks again after an answer it can't use, shows the loader's message for a limit out of range, and writes only the answers it accepted
+    steps:
+      - id: old-key
+        do: zest.run
+        with: { command: key-file, args: ["su05-${run.id}", "0600", proctor-su05-key-not-a-secret] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.start
+        as: setup
+        with: { command: setup-tty, args: ["su05-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: replace-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Replace it? [y/N] " }
+      - id: keep-key
+        do: zest.stdin
+        on: setup
+        wait: 500ms
+        with: { text: "n\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps claude-opus-5-5: " }
+      - id: bad-model
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "7\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-again
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Answer 1, 2 or 3, or press Enter to keep claude-opus-5-5." }
+      - id: sonnet
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "2\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps 20: " }
+      - id: huge-limit
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "20000\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-refused
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000, got 20000" }
+      - id: word-limit
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "lots\r" }
+        expect: { equal: { $.closed: false } }
+      - id: word-refused
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "agent.max_run_cost_usd takes a number of dollars, got \"lots\"" }
+      - id: no-limit
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "0\r" }
+        expect: { equal: { $.closed: false } }
+      - id: effort-prompt
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps the model's default: " }
+      - id: bad-effort
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "extreme\r" }
+        expect: { equal: { $.closed: false } }
+      - id: effort-again
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Answer low, medium, high or default, or press Enter to keep the model's default." }
+      - id: medium
+        do: zest.stdin
+        on: setup
+        wait: 300ms
+        with: { text: "medium\r" }
+        expect: { equal: { $.closed: false } }
+      - id: done
+        do: zest.output
+        on: setup
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["model.id = \"claude-sonnet-5-5\"", "agent.max_run_cost_usd = 0 (no limit)", "provider.anthropic.effort = \"medium\"", "su05-${run.id}/config.toml"] }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/su05-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[agent]\nmax_run_cost_usd = 0\n\n[provider.anthropic]\neffort = \"medium\"\n" }
+
+  - id: of-01-offer-setup-without-a-key
+    name: plain zest on a terminal with no API key offers to run setup, Enter runs it, the session then opens with the stored key, and once a key exists zest never asks again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Session after the offer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-nokey, args: ["of01-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: offer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "No API key is set up yet. Run setup now? [Y/n] " }
+      - id: yes
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: key-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type-key
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "proctor-offer-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: model-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps claude-opus-5-5: " }
+      - id: keep-model
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps 20: " }
+      - id: keep-limit
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: effort-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Enter keeps the model's default: " }
+      - id: keep-effort
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Setup is done\..*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          excludes: { $.stdout_text: proctor-offer-key-not-a-secret }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Hello after the offer ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session after the offer for ${run.id}\..*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: key
+        do: files.read
+        with: { root: state, path: "keys/of01-${run.id}/api-key" }
+        expect:
+          equal: { $.mode: "0600", $.text: "proctor-offer-key-not-a-secret\n" }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "keys/of01-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: again
+        do: zest.start
+        as: again
+        with: { command: ui-nokey, args: ["of01-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: no-offer
+        do: zest.output
+        on: again
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          excludes: { $.stdout_text: ["Run setup now?", "API key (input is hidden)"] }
+      - id: again-exit
+        do: zest.stdin
+        on: again
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: again-exited
+        do: zest.output
+        on: again
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: of-02-offer-declined-and-never-with-print
+    name: answering n to the setup offer prints the no-key error and exits 2 as before, writing nothing, and zest --print on a terminal with no key never asks
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-nokey, args: ["of02-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: offer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "No API key is set up yet. Run setup now? [Y/n] " }
+      - id: no
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n\r" }
+        expect: { equal: { $.closed: false } }
+      - id: declined
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["no API key found", "zest key set"] }
+          excludes: { $.stdout_text: "API key (input is hidden)" }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/of02-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: print
+        do: zest.start
+        as: print
+        with: { command: ui-nokey, args: ["of02p-${run.id}", --print, "Never sent for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: print-refused
+        do: zest.output
+        on: print
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: "no API key found" }
+          excludes: { $.stdout_text: ["Run setup now?", "API key (input is hidden)"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

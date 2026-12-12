@@ -1,0 +1,584 @@
+tables:
+  - id: ntf-t01-terminals
+    name: with ui.notify unset, Zest notifies at an approval prompt and when the run ends with the escape code of the terminal it recognizes, OSC 99 for kitty, OSC 777 for Ghostty and foot, OSC 9 for WezTerm and iTerm2, and the bell for any other terminal and inside tmux or screen
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/notify/${row.tag}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home-made
+        do: files.read
+        with: { root: state, path: "notify/${row.tag}-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo never-${row.tag}-${run.id}" } } } }
+            - { anthropic: { text: "Done-${row.tag}-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${home}", TERM: "${row.term}", TERM_PROGRAM: "${row.program}", KITTY_WINDOW_ID: "${row.kitty}", GHOSTTY_RESOURCES_DIR: "${row.ghostty}", TMUX: "${row.tmux}" }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Ask-${row.tag}-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-notified
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Run this command?" }
+          matches: { $.stdout_text: '(?s).*Ask-${row.tag}-${run.id}.*${row.approval}.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: finished-notified
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Done-${row.tag}-${run.id}" }
+          matches: { $.stdout_text: '(?s).*Ask-${row.tag}-${run.id}.*${row.finished}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: "${row.others}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": denied }
+    columns: [case, tag, term, program, kitty, ghostty, tmux, approval, finished, others]
+    rows:
+      - [ntf_kitty_term, kt, xterm-kitty, "", "", "", "", '\x1b\]99;;Zest needs your approval\x07', '\x1b\]99;;Zest finished\x07', ["\e]9;", "\e]777;"]]
+      - [ntf_kitty_window, kw, xterm-256color, "", "1", "", "", '\x1b\]99;;Zest needs your approval\x07', '\x1b\]99;;Zest finished\x07', ["\e]9;", "\e]777;"]]
+      - [ntf_ghostty_program, gp, xterm-256color, ghostty, "", "", "", '\x1b\]777;notify;Zest;Zest needs your approval\x07', '\x1b\]777;notify;Zest;Zest finished\x07', ["\e]9;", "\e]99;"]]
+      - [ntf_ghostty_term, gt, xterm-ghostty, "", "", "", "", '\x1b\]777;notify;Zest;Zest needs your approval\x07', '\x1b\]777;notify;Zest;Zest finished\x07', ["\e]9;", "\e]99;"]]
+      - [ntf_ghostty_resources, gr, xterm-256color, "", "", /Applications/Ghostty.app/Contents/Resources/ghostty, "", '\x1b\]777;notify;Zest;Zest needs your approval\x07', '\x1b\]777;notify;Zest;Zest finished\x07', ["\e]9;", "\e]99;"]]
+      - [ntf_foot, ft, foot, "", "", "", "", '\x1b\]777;notify;Zest;Zest needs your approval\x07', '\x1b\]777;notify;Zest;Zest finished\x07', ["\e]9;", "\e]99;"]]
+      - [ntf_wezterm, wz, xterm-256color, WezTerm, "", "", "", '\x1b\]9;Zest needs your approval\x07', '\x1b\]9;Zest finished\x07', ["\e]99;", "\e]777;"]]
+      - [ntf_iterm, it, xterm-256color, iTerm.app, "", "", "", '\x1b\]9;Zest needs your approval\x07', '\x1b\]9;Zest finished\x07', ["\e]99;", "\e]777;"]]
+      - [ntf_apple_terminal, at, xterm-256color, Apple_Terminal, "", "", "", '\x07', '\x07[^\x07]*\x07', ["\e]9;", "\e]99;", "\e]777;"]]
+      - [ntf_unknown, un, xterm-256color, "", "", "", "", '\x07', '\x07[^\x07]*\x07', ["\e]9;", "\e]99;", "\e]777;"]]
+      - [ntf_tmux_in_kitty, tk, tmux-256color, tmux, "1", "", "/tmp/tmux-1000/default,4242,0", '\x07', '\x07[^\x07]*\x07', ["\e]9;", "\e]99;", "\e]777;"]]
+      - [ntf_screen_in_ghostty, sg, screen-256color, ghostty, "", /Applications/Ghostty.app/Contents/Resources/ghostty, "", '\x07', '\x07[^\x07]*\x07', ["\e]9;", "\e]99;", "\e]777;"]]
+
+scenarios:
+  - id: ntf-02-bell-setting
+    name: ui.notify = "bell" rings the bell at an approval prompt and when the run ends, even in a terminal that takes OSC 99, and sends no notification escape code
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/notify/n02-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nnotify = \"bell\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "notify/n02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "notify = \"bell\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo never-n02-${run.id}" } } } }
+            - { anthropic: { text: "Done-n02-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/notify/n02-${run.id}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Ask-n02-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-bell
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Run this command?" }
+          matches: { $.stdout_text: '(?s).*Ask-n02-${run.id}.*\x07.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: finished-bell
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Done-n02-${run.id}" }
+          matches: { $.stdout_text: '(?s).*Ask-n02-${run.id}.*\x07[^\x07]*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["\e]9;", "\e]99;", "\e]777;", "Zest needs your approval", "Zest finished"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ntf-03-off-setting
+    name: ui.notify = "off" sends no notification and no bell at an approval prompt or when the run ends, and doesn't turn on focus reporting
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/notify/n03-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nnotify = \"off\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "notify/n03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "notify = \"off\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo never-n03-${run.id}" } } } }
+            - { anthropic: { text: "Done-n03-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/notify/n03-${run.id}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Ask-n03-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Run this command?" }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: finished
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Done-n03-${run.id}" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 2s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Ask-n03-${run.id}[^\x07]*' }
+          excludes: { $.stdout_text: ["\e]9;", "\e]99;", "\e]777;", "\e[?1004h"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ntf-04-focus
+    name: Zest turns on focus reporting, notifies nothing when a run ends while the terminal says the window has focus, notifies again once the terminal says it lost focus, and turns focus reporting off when it exits
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/notify/n04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home-made
+        do: files.read
+        with: { root: state, path: "notify/n04-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Focused answer for ${run.id}" } }
+            - { anthropic: { text: "Blurred answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${home}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "\e[?1004h" }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: focus-in
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\e[I" }
+        expect: { equal: { $.closed: false } }
+      - id: focused-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Focused question for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: focused-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Focused answer for ${run.id}" }
+      - id: focused-quiet
+        do: zest.output
+        on: zest
+        consistently: { for: 2s, every: 250ms }
+        expect:
+          contains: { $.stdout_text: "Focused answer for ${run.id}" }
+          excludes: { $.stdout_text: ["\e]99;", "Zest finished"] }
+      - id: focus-out
+        do: zest.stdin
+        on: zest
+        with: { text: "\e[O" }
+        expect: { equal: { $.closed: false } }
+      - id: blurred-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Blurred question for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: blurred-notified
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Blurred answer for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*Blurred question for ${run.id}.*\x1b\]99;;Zest finished\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[\?1004h.*Blurred answer for ${run.id}.*\x1b\[\?1004l.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ntf-05-print-and-jsonl
+    name: --print and --output jsonl send no notification and no bell, in a terminal that takes OSC 99 and with ui.notify = "bell"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/notify/n05-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nnotify = \"bell\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "notify/n05-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "notify = \"bell\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Printed answer for ${run.id}" } }
+            - { anthropic: { text: "JSON Lines answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.start
+        as: print
+        with:
+          command: ui-notify
+          args: [--print, "Print question for ${run.id}"]
+          env: { ZEST_HOME: "${state}/notify/n05-${run.id}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: printed
+        do: zest.output
+        on: print
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Printed answer for ${run.id}" }
+          excludes: { $.stdout_text: ["\a", "\e]9;", "\e]99;", "\e]777;", "\e[?1004h"] }
+      - id: jsonl
+        do: zest.start
+        as: jsonl
+        with:
+          command: ui-notify
+          args: [--print, --output, jsonl, "JSON Lines question for ${run.id}"]
+          env: { ZEST_HOME: "${state}/notify/n05-${run.id}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: jsonl-printed
+        do: zest.output
+        on: jsonl
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "JSON Lines answer for ${run.id}" }
+          excludes: { $.stdout_text: ["\a", "\e]9;", "\e]99;", "\e]777;", "\e[?1004h", "Zest finished"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ntf-06-config
+    name: ui.notify defaults to "auto" in zest config show, zest config set writes "bell", and a value other than the text "auto", "bell" or "off" is refused with exit 2
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/notify/n06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home-made
+        do: files.read
+        with: { root: state, path: "notify/n06-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: show-default
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "ui.notify = \"auto\"\n" }
+      - id: set-bell
+        do: zest.run
+        with: { command: config-set, args: [ui.notify, bell], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set ui.notify = \"bell\" in ${home}/config.toml.\n" }
+      - id: bell-written
+        do: files.read
+        with: { root: state, path: "notify/n06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"bell\"\n" } }
+      - id: show-bell
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "ui.notify = \"bell\"\n" }
+      - id: set-loud
+        do: zest.run
+        with: { command: config-set, args: [ui.notify, loud-n06], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "ui.notify must be \"auto\", \"bell\" or \"off\", got \"loud-n06\"" }
+      - id: loud-not-written
+        do: files.read
+        with: { root: state, path: "notify/n06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"bell\"\n" } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/notify/n06-${run.id}/other.toml", "schema_version = 1\n\n[ui]\nnotify = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: state, path: "notify/n06-${run.id}/other.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "notify = 1" } }
+      - id: file-check
+        do: zest.run
+        with: { command: config-home, args: [check, --config, "${home}/other.toml"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "ui.notify must be a string, got 1" }
+
+  - id: ntf-07-stop-and-force-quit
+    name: a run the user stops with Ctrl+C sends no notification, and a second SIGTERM that forces Zest to quit while a command still runs turns focus reporting off before Zest exits
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/notify/n07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home-made
+        do: files.read
+        with: { root: state, path: "notify/n07-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "An answer that Ctrl+C stops before it ends for ${run.id} with many more words still to come", stream: { pause: 3s } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM; touch n07-started-${run.id}; sleep 30" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          args: [--yes, "Slow-n07-${run.id}"]
+          env: { ZEST_HOME: "${home}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: streaming
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["\e[?1004h", "working"] }
+      - id: stop
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: stopped }
+      - id: stopped-quiet
+        do: zest.output
+        on: zest
+        consistently: { for: 2s, every: 250ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: stopped }
+          excludes: { $.stdout_text: ["\e]99;", "Zest finished"] }
+      - id: hold-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Hold-n07-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "n07-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: first-term
+        do: zest.run
+        with: { command: notify-term, args: ["Slow-n07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-running
+        do: zest.output
+        on: zest
+        wait: 500ms
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Hold-n07-${run.id}" }
+      - id: second-term
+        do: zest.run
+        with: { command: notify-term, args: ["Slow-n07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          matches: { $.stdout_text: '(?s).*\x1b\[\?1004h.*Hold-n07-${run.id}.*\x1b\[\?1004l.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

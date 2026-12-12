@@ -9,6 +9,8 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch m08u-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08u-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08u-${run.id}" } }, stop_reason: max_tokens } }
             - { anthropic: { text: "Retried answer r08 for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -58,11 +60,15 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 2
+            $.count: 4
             $.unmatched: 0
             "$.entries[0].body.messages": [{ role: user, content: [{ type: text, text: "Cut off r08 for ${run.id}" }] }]
-            "$.entries[1].body.messages": [{ role: user, content: [{ type: text, text: "Cut off r08 for ${run.id}" }] }]
-          excludes: { "$.entries[1].body.messages": [tool_use, "m08u-${run.id}"] }
+            "$.entries[3].body.messages[0]": { role: user, content: [{ type: text, text: "Cut off r08 for ${run.id}" }] }
+            "$.entries[3].body.messages[1].role": user
+            "$.entries[3].body.messages[2].role": user
+          length: { "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 3 }
+          contains: { "$.entries[3].body.messages[1].content[0].text": "smaller steps", "$.entries[3].body.messages[2].content[0].text": "smaller steps" }
+          excludes: { "$.entries[3].body.messages": [tool_use, "m08u-${run.id}"] }
       - id: exit
         do: zest.stdin
         on: zest
@@ -261,6 +267,8 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch m08v-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08v-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08v-${run.id}" } }, stop_reason: max_tokens } }
             - { anthropic: { text: "Retried after resume for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -303,10 +311,14 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 2
+            $.count: 4
             $.unmatched: 0
-            "$.entries[1].body.messages": [{ role: user, content: [{ type: text, text: "Cut off before resume for ${run.id}" }] }]
-          excludes: { "$.entries[1].body.messages": [tool_use, "m08v-${run.id}"] }
+            "$.entries[3].body.messages[0]": { role: user, content: [{ type: text, text: "Cut off before resume for ${run.id}" }] }
+            "$.entries[3].body.messages[1].role": user
+            "$.entries[3].body.messages[2].role": user
+          length: { "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 3 }
+          contains: { "$.entries[3].body.messages[1].content[0].text": "smaller steps", "$.entries[3].body.messages[2].content[0].text": "smaller steps" }
+          excludes: { "$.entries[3].body.messages": [tool_use, "m08v-${run.id}"] }
       - id: exit
         do: zest.stdin
         on: zest

@@ -15,13 +15,14 @@
 
 # Zest
 
-Zest is a small, open-source coding agent for the terminal, written in Go. You type a request in your project folder, and Claude works on it through two tools: `bash`, which runs one shell command, and `edit`, which replaces exact text in a file or creates one. Zest shows each command and edit and asks before it runs, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
+Zest is a small, open-source coding agent for the terminal, written in Go. You type a request in your project folder, and Claude works on it through three tools: `bash`, which runs one shell command, `edit`, which replaces exact text in a file or creates one, and `read`, which reads a file or folder. Zest shows each command and edit and asks before it runs, reads files inside the project without asking, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
 
 It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it runs only inside WSL 2, with the Linux build; there is no native Windows build.
 
-- **You approve every action.** Each command and edit is shown exactly as it will run and waits for your answer, unless you put it on the allowlist or turn on accepted edits ([Getting started](docs/guides/getting-started.md)).
+- **You approve every action.** Each command and edit is shown exactly as it will run and waits for your answer, unless you put it on the allowlist or turn on accepted edits; only reading a file inside the project doesn't ask ([Getting started](docs/guides/getting-started.md)).
 - **Sessions survive a crash.** A journal records every action, so `zest --continue` or `zest --resume <id>` picks a session up without running anything twice ([Getting started](docs/guides/getting-started.md#sessions-and-resuming)).
 - **Scriptable.** `zest --print` runs once without the full-screen UI, and `--output jsonl` prints a stable, versioned event stream ([JSONL output](docs/reference/jsonl.md)).
+- **In your editor.** `zest acp` is an Agent Client Protocol (version 2) agent, so an editor that speaks ACP, such as Zed, can run Zest and ask you to approve its actions there ([Editors over ACP](docs/reference/acp.md)).
 - **Optional container isolation.** `zest --isolate` runs each `bash` command in a new Docker or Podman container that sees only the project folder and has no network ([Container isolation](docs/reference/isolation.md)).
 - **Themes.** Theme files set the UI's colors, and the UI reads the same without color ([Themes](docs/reference/themes.md)).
 
@@ -39,10 +40,10 @@ The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`
 
 ## Quick start
 
-Store your Anthropic API key once; `zest key set` reads it from the terminal without echo. Instead, you can set `ANTHROPIC_API_KEY`.
+Set Zest up once: `zest setup` asks for your Anthropic API key, reading it without echo, then the default model, the spending limit per run and the effort level. Enter keeps the default. Plain `zest` offers to run it when no key is set up yet. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`.
 
 ```sh
-zest key set
+zest setup
 ```
 
 Zest has no undo, so commit or stash your work first. Then start Zest in your project folder:

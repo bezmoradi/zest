@@ -1,0 +1,214 @@
+package services
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+
+	"github.com/bezmoradi/zest/internal/core/instructions/domain"
+	"github.com/bezmoradi/zest/internal/core/instructions/ports"
+)
+
+type Skills struct {
+	List          []domain.Skill
+	Notices       []string
+	UserFolder    string
+	ProjectFolder string
+}
+
+func (s Skills) Block() string {
+	return domain.SkillsBlock(s.ForModel())
+}
+
+func (s Skills) ForModel() []domain.Skill {
+	return slices.DeleteFunc(slices.Clone(s.List), func(skill domain.Skill) bool { return skill.CommandOnly })
+}
+
+func (s Skills) Names() []string {
+	listed := s.ForModel()
+	names := make([]string, 0, len(listed))
+	for _, skill := range listed {
+		names = append(names, skill.Name)
+	}
+	return names
+}
+
+func FindSkills(ctx context.Context, src ports.SkillSource, home, project string) Skills {
+	var out Skills
+	var user, proj []domain.Skill
+	if home != "" {
+		out.UserFolder = domain.SkillsFolder(home)
+		user = out.scan(ctx, src, domain.ScopeUser, out.UserFolder, "")
+	}
+	out.ProjectFolder = domain.SkillsFolder(project)
+	if out.ProjectFolder != out.UserFolder {
+		proj = out.scan(ctx, src, domain.ScopeProject, out.ProjectFolder, project)
+	}
+	byName := make(map[string]domain.Skill, len(user)+len(proj))
+	for _, s := range user {
+		byName[s.Name] = s
+	}
+	for _, s := range proj {
+		if mine, ok := byName[s.Name]; ok {
+			out.Notices = append(out.Notices, fmt.Sprintf("two skills are named %s: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
+			continue
+		}
+		byName[s.Name] = s
+	}
+	all := slices.SortedFunc(func(yield func(domain.Skill) bool) {
+		for _, s := range byName {
+			if !yield(s) {
+				return
+			}
+		}
+	}, func(a, b domain.Skill) int {
+		return cmp.Or(cmp.Compare(a.Scope, b.Scope), cmp.Compare(a.Name, b.Name))
+	})
+	if len(all) > domain.MaxSkills {
+		out.Notices = append(out.Notices, fmt.Sprintf("found %d skills, more than the %d Zest lists, so it lists your own first and leaves the rest out", len(all), domain.MaxSkills))
+		all = all[:domain.MaxSkills]
+	}
+	slices.SortFunc(all, func(a, b domain.Skill) int { return cmp.Compare(a.Name, b.Name) })
+	out.List = all
+	return out
+}
+
+func (s *Skills) scan(ctx context.Context, src ports.SkillSource, scope domain.SkillScope, dir, confineTo string) []domain.Skill {
+	found, err := src.Scan(ctx, dir, confineTo)
+	if err != nil {
+		s.note("couldn't look for skills in %s: %v", dir, err)
+		return nil
+	}
+	for _, skipped := range found.Skipped {
+		s.note("skipped %s: %v", skipped.Path, skipped.Err)
+	}
+	if found.Stopped {
+		s.note("stopped looking for skills in %s after %d folders or %d skills; any further skills there weren't found", dir, domain.MaxScanFolders, domain.MaxSkills)
+	}
+	seen := map[string]domain.Skill{}
+	var skills []domain.Skill
+	for _, f := range found.Folders {
+		skill, ok := s.read(ctx, src, scope, f)
+		if !ok {
+			continue
+		}
+		if first, dup := seen[skill.Name]; dup {
+			s.note("two skills in %s are named %s: Zest uses the one in %s and ignores the one in %s", dir, skill.Name, first.Found, skill.Found)
+			continue
+		}
+		seen[skill.Name] = skill
+		skills = append(skills, skill)
+	}
+	return skills
+}
+
+func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.SkillScope, f domain.SkillFolder) (domain.Skill, bool) {
+	c, err := src.Read(ctx, f.Real, domain.SkillFileName, domain.MaxSkillBytes)
+	if err == nil {
+		c, err = domain.TextContent(c)
+	}
+	if err != nil {
+		s.note("skipped the skill in %s: its %s: %v", f.Found, domain.SkillFileName, err)
+		return domain.Skill{}, false
+	}
+	fm, _, err := domain.ParseSkill(string(c.Data))
+	switch {
+	case err != nil:
+		s.note("skipped the skill in %s: %v", f.Found, err)
+		return domain.Skill{}, false
+	case fm.Name == "":
+		s.note("skipped the skill in %s: its %s has no name", f.Found, domain.SkillFileName)
+		return domain.Skill{}, false
+	}
+	description, cut := domain.ListedDescription(fm.Description)
+	if description == "" {
+		s.note("skipped the skill in %s: its %s has no description", f.Found, domain.SkillFileName)
+		return domain.Skill{}, false
+	}
+	if problem := domain.NameProblem(fm.Name); problem != "" {
+		s.note("the skill in %s: %s; loaded anyway", f.Found, problem)
+	}
+	if folder := filepath.Base(f.Found); fm.Name != folder {
+		s.note("the skill in %s is named %s, not %s like its folder; loaded anyway", f.Found, fm.Name, folder)
+	}
+	if cut {
+		s.note("the skill in %s has a description longer than %d characters, so the list gives only the first %d", f.Found, domain.MaxDescription, domain.MaxDescription)
+	}
+	commandOnly, err := domain.CommandOnly(fm.DisableModelInvocation)
+	if err != nil {
+		s.note("the skill in %s: %v", f.Found, err)
+	}
+	return domain.Skill{Name: fm.Name, Description: description, Scope: scope, Folder: f.Real, Found: f.Found, CommandOnly: commandOnly}, true
+}
+
+func (s *Skills) note(format string, args ...any) {
+	s.Notices = append(s.Notices, fmt.Sprintf(format, args...))
+}
+
+func (s Skills) find(name string) (domain.Skill, error) {
+	i := slices.IndexFunc(s.List, func(skill domain.Skill) bool { return skill.Name == name })
+	if i < 0 {
+		return domain.Skill{}, fmt.Errorf("no skill named %q is installed", name)
+	}
+	return s.List[i], nil
+}
+
+func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file string) (string, error) {
+	skill, err := s.find(name)
+	if err != nil {
+		return "", err
+	}
+	if skill.CommandOnly {
+		return "", fmt.Errorf("only the user can start the skill %s, as /%s", name, name)
+	}
+	if file == "" {
+		return instructionsText(ctx, src, skill, func(body string) string { return body })
+	}
+	rel, err := domain.SkillFile(file)
+	if err != nil {
+		return "", fmt.Errorf("refused %s: %w", file, err)
+	}
+	c, err := readText(ctx, src, skill, rel)
+	switch {
+	case errors.Is(err, domain.ErrOutsideSkill):
+		return "", fmt.Errorf("refused %s: %w", rel, err)
+	case err != nil:
+		return "", fmt.Errorf("couldn't read %s: %w", rel, err)
+	}
+	return domain.SkillFileText(skill, rel, c), nil
+}
+
+func readText(ctx context.Context, src ports.SkillSource, skill domain.Skill, file string) (domain.Content, error) {
+	c, err := src.Read(ctx, skill.Folder, file, domain.MaxSkillBytes)
+	if err != nil {
+		return domain.Content{}, err
+	}
+	return domain.TextContent(c)
+}
+
+func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, arguments string) (string, error) {
+	skill, err := s.find(name)
+	if err != nil {
+		return "", err
+	}
+	return instructionsText(ctx, src, skill, func(body string) string { return domain.CommandBody(body, arguments) })
+}
+
+func instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
+	c, err := readText(ctx, src, skill, domain.SkillFileName)
+	if err != nil {
+		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
+	}
+	_, body, err := domain.ParseSkill(string(c.Data))
+	if err != nil {
+		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
+	}
+	files, err := src.Files(ctx, skill.Folder)
+	if err != nil {
+		return "", fmt.Errorf("couldn't list the skill's files: %w", err)
+	}
+	return domain.SkillText(skill, edit(body), c.Truncated, files), nil
+}

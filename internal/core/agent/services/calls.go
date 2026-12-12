@@ -27,6 +27,16 @@ func notRun(reason domain.NotRunReason) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusNotRun, NotRun: reason, Content: notRunText[reason], IsError: true}
 }
 
+func refusedByRule(detail string) domain.Outcome {
+	out := notRun(domain.NotRunDenied)
+	if detail == permission.DenyNestingDetail {
+		out.Content = fmt.Sprintf("Not run (denied): the command nests more than %d shell strings (bash -c, sh -c, eval), deeper than permissions.deny checks, so it never ran.", permission.MaxShellDepth)
+		return out
+	}
+	out.Content = "Not run (denied): the user's rule " + detail + " in permissions.deny refused this command, so it never ran."
+	return out
+}
+
 func cancelledCall() (domain.Outcome, *halt) {
 	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 }
@@ -54,11 +64,13 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			out = notRun(h.rest)
 		} else {
 			out, h = rn.call(resp, call, calls[i+1:])
+			rn.noteRepeat(call, out)
+			out = out.WithSavedNote()
 		}
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
-		results = append(results, conversation.ToolResult{CallID: call.ID, Content: out.Content, IsError: out.IsError})
+		results = append(results, conversation.ToolResult{CallID: call.ID, Content: out.Content, IsError: out.IsError, Images: out.Images})
 		err := rn.emit(domain.Event{Kind: domain.EventActionResult, CallID: call.ID, Outcome: out})
 		if err != nil && h == nil {
 			h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}
@@ -77,6 +89,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	}
 	if kind := rn.budget.BeforeToolCall(); kind != domain.LimitNone {
 		return notRun(domain.NotRunLimit), &halt{end: rn.limitEnd(kind), rest: domain.NotRunLimit}
+	}
+	if h := rn.repeatStop(call); h != nil {
+		return notRun(domain.NotRunLimit), h
 	}
 	rn.budget.CountToolCall()
 
@@ -100,6 +115,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
 	mode := rn.editMode()
+	if out, h, blocked := rn.beforeTool(call, prepared, mode); blocked {
+		return out, h
+	}
 	decision, err := rn.decide(call.ID, prepared, mode, later)
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
@@ -123,6 +141,8 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 			return notRun(domain.NotRunNoChannel), nil
 		case permission.SourceCancelled:
 			return cancelledCall()
+		case permission.SourceDenyRule:
+			return refusedByRule(decision.Detail), nil
 		default:
 			return notRun(domain.NotRunDenied), nil
 		}
@@ -139,8 +159,13 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
-	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID)}
+	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: call.ID}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID), SaveOutput: saved.save}
+	prepared.HardenGit = decision.HardenGit
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
+	if h := rn.noteSaved(call.ID, saved, &out); h != nil {
+		return out, h
+	}
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}
 		if out.Status != 0 {
@@ -148,10 +173,25 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
+	rn.unasked = domain.AddUnasked(rn.unasked, prepared.Action.Kind, decision)
 	if rn.ctx.Err() != nil {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	return out, nil
+}
+
+func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome) *halt {
+	path, cut, err := saved.finish()
+	if err != nil {
+		if emitErr := rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.SavedOutputWarning(callID, err)}); emitErr != nil {
+			return &halt{end: outputError(emitErr), rest: domain.NotRunInterrupted}
+		}
+		return nil
+	}
+	if path != "" && out.Truncated {
+		out.SavedNote = domain.SavedOutputNote(path, cut, rn.cfg.ReadTool)
+	}
+	return nil
 }
 
 func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode, later []conversation.ToolCall) (permission.Decision, error) {
@@ -159,6 +199,7 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permissi
 		CallID:               callID,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
+		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
 		EditMode:             mode,
 		Batch:                rn.lookahead(later, mode),

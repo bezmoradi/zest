@@ -39,7 +39,11 @@ type wireEntry struct {
 	Trigger     string        `json:"trigger,omitzero"`
 	Allow       *[]wireAllow  `json:"allow,omitzero"`
 	Added       *wireAllow    `json:"added,omitzero"`
+	MCPTools    []string      `json:"allow_mcp_tools,omitzero"`
+	AddedMCP    string        `json:"added_mcp_tool,omitzero"`
 	Text        *string       `json:"text,omitzero"`
+	Typed       string        `json:"typed,omitzero"`
+	Images      []wireImage   `json:"images,omitzero"`
 	Blocks      []wireBlock   `json:"blocks,omitzero"`
 	Stop        *wireStop     `json:"stop,omitzero"`
 	Usage       *wireUsage    `json:"usage,omitzero"`
@@ -68,6 +72,7 @@ type wireEntry struct {
 	Config      []wireSetting `json:"config,omitzero"`
 	Yes         *bool         `json:"yes,omitzero"`
 	Model       string        `json:"model,omitzero"`
+	Hook        *wireHook     `json:"hook,omitzero"`
 }
 
 type wireAllow struct {
@@ -87,6 +92,12 @@ type wireBlock struct {
 	Provider    string `json:"provider,omitzero"`
 	Raw         string `json:"raw,omitzero"`
 	RawBase64   []byte `json:"raw_base64,omitzero"`
+}
+
+type wireImage struct {
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Data      []byte `json:"data"`
 }
 
 type wireStop struct {
@@ -115,18 +126,35 @@ type wireAction struct {
 	Create   bool    `json:"create,omitzero"`
 	OldText  *string `json:"old_text,omitzero"`
 	NewText  *string `json:"new_text,omitzero"`
+	Skill    string  `json:"skill,omitzero"`
+	File     string  `json:"file,omitzero"`
+	Server   string  `json:"server,omitzero"`
+	Name     string  `json:"name,omitzero"`
+	Args     string  `json:"arguments,omitzero"`
+	Offset   int     `json:"offset,omitzero"`
+	Limit    int     `json:"limit,omitzero"`
 }
 
 type wireResult struct {
-	Status       string `json:"status"`
-	NotRunReason string `json:"not_run_reason,omitzero"`
-	ExitCode     *int   `json:"exit_code,omitzero"`
-	Truncated    bool   `json:"truncated"`
-	Content      string `json:"content"`
-	IsError      bool   `json:"is_error"`
+	Status       string      `json:"status"`
+	NotRunReason string      `json:"not_run_reason,omitzero"`
+	ExitCode     *int        `json:"exit_code,omitzero"`
+	Truncated    bool        `json:"truncated"`
+	Content      string      `json:"content"`
+	IsError      bool        `json:"is_error"`
+	Images       []wireImage `json:"images,omitzero"`
 }
 
 type wireSetting struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+type wireHook struct {
+	Event     string   `json:"event"`
+	Command   []string `json:"command"`
+	Status    string   `json:"status"`
+	ExitCode  *int     `json:"exit_code,omitzero"`
+	Truncated bool     `json:"truncated"`
+	Output    string   `json:"output"`
 }

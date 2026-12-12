@@ -1,0 +1,475 @@
+scenarios:
+  - id: fout-01-bash-saved
+    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result Claude gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --yes and no terminal
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "fout-${run.id}-b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo small fout-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"fout line \" i }'" } } }
+            - { anthropic: { text: "Outputs saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-b", --yes, "Make long outputs for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed, truncated: true }, is: 1 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\nsmall fout-${run.id}\nstderr: empty"
+          contains:
+            "$.entries[1].body.messages[2].content[1].content": ["stdout (truncated: kept the first", "bytes omitted ...]", "fout line 20000\n", "The full output is saved in /", "; read it with the read tool."]
+          matches:
+            "$.entries[1].body.messages[2].content[1].content": '(?s).*\nThe full output is saved in /[^\n;]*/sessions/${sid}\.output/[A-Za-z0-9_-]+\.txt; read it with the read tool\.$'
+        save:
+          full: { from: "$.entries[1].body.messages[2].content[1].content", capture: 'The full output is saved in (/[^\n;]+); read it' }
+          rel: { from: "$.entries[1].body.messages[2].content[1].content", capture: 'saved in /[^\n;]*/(sessions/[^\n;/]+\.output/[^\n;/]+\.txt); read it' }
+      - id: folder
+        do: files.tree
+        with: { root: state, path: "sessions/${sid}.output", depth: 1 }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700", $.count: 1 }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "${rel}" }
+        expect:
+          equal:
+            $.exists: true
+            $.type: file
+            $.mode: "0600"
+            $.size: 308894
+            $.sha256: 4000bac7ec2ef58dcab9d1fae5a4e1b2336ad33f01cb86c0ae74f79e0b2bc30f
+      - id: answer-read
+        do: anthropic.respond
+        as: read_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "${full}", offset: 19999 } } } }
+            - { anthropic: { text: "Read the saved output for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_read: $.last_seq }
+      - id: read
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-b", --continue, "Read the saved output for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[0].session_id": "${sid}"
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": read
+            "$.stdout_json.records[?@.type=='action_requested'].action.path": "${full}"
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": saved-output
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].output": " 19999\tfout line 19999\n 20000\tfout line 20000\n\n[lines 19999-20000 of 20000: the end of the file]"
+            "$.stdout_json.records[-1].reason": finished
+          excludes: { $.stderr_text: [approval, "no terminal"] }
+      - id: read-requests
+        do: anthropic.received
+        with: { after: "${mark_read}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+          contains:
+            "$.entries[1].body.messages[-1].content[0].content": " 20000\tfout line 20000\n"
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*"type":"approval_resolved"[^\n]*"allowed":true,"source":"saved-output".*'
+
+  - id: fout-02-own-session-only
+    name: another session's saved output, another session's output folder and journal stay refused, even with --yes, and are never shown for approval
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "fout-${run.id}-o"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "fout-${run.id}-o/proj/src/main.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"fout other \" i }'" } } } }
+            - { anthropic: { text: "First session done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-o", --yes, "Make a long output for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+        save:
+          full: { from: "$.entries[1].body.messages[2].content[0].content", capture: 'The full output is saved in (/[^\n;]+); read it' }
+          dir: { from: "$.entries[1].body.messages[2].content[0].content", capture: 'saved in (/[^\n;]+)/[^\n;/]+\.txt; read it' }
+          sessions: { from: "$.entries[1].body.messages[2].content[0].content", capture: 'saved in (/[^\n;]+)/[^\n;/]+\.output/[^\n;/]+\.txt; read it' }
+      - id: answer-other
+        do: anthropic.respond
+        as: other_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "${full}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "${dir}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "${sessions}/${sid}.jsonl" } } } }
+            - { anthropic: { text: "Other session refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_other: $.last_seq }
+      - id: second
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-o", --yes, "Read the other session's files for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: rejected }, is: 3 }
+          none:
+            $.stdout_json.records: { type: action_requested }
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output": { each: ["read refused:", "Zest's own"] }
+      - id: other-requests
+        do: anthropic.received
+        with: { after: "${mark_other}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[3].body.messages[6].content[0].is_error": true
+
+  - id: fout-03-deleted-with-session
+    name: zest sessions rm deletes the session's output folder with its journal, and retention deletes an expired session's output folder too
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "fout-${run.id}-d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"fout gone \" i }'" } } } }
+            - { anthropic: { text: "Output made for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-d", --yes, "Make a long output to delete for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["The full output is saved in /", "/sessions/${sid}.output/"]
+      - id: folder-before
+        do: files.tree
+        with: { root: state, path: "sessions/${sid}.output", depth: 1 }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.count: 1 }
+      - id: rm
+        do: zest.run
+        with: { command: sessions-rm, args: ["${sid}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "${sid}" }
+      - id: folder-gone
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.output" }
+        expect:
+          equal: { $.exists: false }
+      - id: journal-gone
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fout03-${run.id}/config.toml", "schema_version = 1\n\n[sessions]\nretention_days = 30\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/fout03-${run.id}/sessions/fout03-old.jsonl"
+            - |
+              {"schema_version":1,"type":"header","session_id":"fout03-old","created":"2020-01-01T00:00:00Z","root":"/nonexistent/fout03","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for fout03-old.","tools":[]}
+              {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for fout03-old."}
+              {"seq":2,"id":"e2","parent_id":"e1","time":"2020-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-output
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fout03-${run.id}/sessions/fout03-old.output/toolu_fout03.txt", "old saved output\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer-retention
+        do: anthropic.respond
+        as: retention_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Retention ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_retention: $.last_seq }
+      - id: retention
+        do: zest.run
+        with: { command: print-own-home, args: [home, "fout03-${run.id}", "Start a session with retention ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Retention ran for ${run.id}.\n" }
+      - id: old-journal-gone
+        do: files.read
+        with: { root: project, path: "fout03-${run.id}/sessions/fout03-old.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: old-output-gone
+        do: files.read
+        with: { root: project, path: "fout03-${run.id}/sessions/fout03-old.output" }
+        expect:
+          equal: { $.exists: false }
+      - id: retention-requests
+        do: anthropic.received
+        with: { after: "${mark_retention}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Start a session with retention ${run.id}" }
+
+  - id: fout-04-mcp
+    name: an MCP result cut to shell.max_output_bytes is saved whole too, and the result Claude gets names the file
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fout04-${run.id}/config.toml", 'schema_version = 1\n\n[shell]\nmax_output_bytes = 4096\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fout04-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: fake__echo, input: { text: "short fout04-${run.id}" } } }
+                  - { tool_use: { name: fake__huge, input: { bytes: 300000 } } }
+            - { anthropic: { text: "MCP output saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--yes, "Call the huge tool for ${run.id}"], env: { ZEST_HOME: "${state}/fout04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "echo: short fout04-${run.id}"
+          contains:
+            "$.entries[1].body.messages[2].content[1].content": ["HUGE-START", "bytes omitted ...]", "HUGE-END", "The full output is saved in /", "/sessions/${sid}.output/", "; read it with the read tool."]
+        save:
+          rel: { from: "$.entries[1].body.messages[2].content[1].content", capture: 'saved in /[^\n;]*/(fout04-[^\n;/]+/sessions/[^\n;/]+\.output/[^\n;/]+\.txt); read it' }
+      - id: folder
+        do: files.tree
+        with: { root: state, path: "fout04-${run.id}/sessions/${sid}.output", depth: 1 }
+        expect:
+          equal: { $.exists: true, $.mode: "0700", $.count: 1 }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "${rel}" }
+        expect:
+          equal:
+            $.exists: true
+            $.mode: "0600"
+            $.size: 300000
+            $.sha256: 1342b239f1a5c0f3d23fdcb1c2ba49a8146aeaaeca038c4164ab7a2715794210
+
+  - id: fout-05-eval-off-read
+    name: with --eval-off read the cut result still names the saved file, without telling Claude to use a read tool it doesn't have
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "fout-${run.id}-e"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "fout-${run.id}-e/proj/src/main.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"fout off \" i }'" } } } }
+            - { anthropic: { text: "Saved without read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-e", --yes, --eval-off, read, "Make a long output for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*bytes omitted.*\nThe full output is saved in /[^\n;]*/sessions/${sid}\.output/[A-Za-z0-9_-]+\.txt\.$'
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": [read tool]
+
+  - id: fout-06-save-fails
+    name: when the full output can't be saved, the cut result still reaches Claude as before, without a path, and Zest shows one warning
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "fout-${run.id}-f"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Session started for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"fout fail \" i }'" } } } }
+            - { anthropic: { text: "Not saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-f", --yes, "Start a session for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: block
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sessions/${sid}.output", "a file where the output folder would go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-f", --yes, --continue, "Make a long output for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].truncated": true
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            $.stderr_text: ["zest: warning: couldn't save the full output of call", "Claude got only the cut output"]
+          excludes:
+            "$.stdout_json.records[?@.type=='action_result'].output": ["saved in"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": ["bytes omitted ...]", "fout fail 20000\n"]
+          excludes:
+            "$.entries[2].body.messages[4].content[0].content": ["saved in"]
+      - id: still-a-file
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.output" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "a file where the output folder would go\n" }
+
+  - id: fout-07-capped
+    name: a saved copy stops at 32 MiB and ends with one line saying so, and the result says only the first 32 MiB is saved
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "fout-${run.id}-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "fout-${run.id}-c/proj/src/main.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "yes aaaaaaaaa | head -c 34000000" } } } }
+            - { anthropic: { text: "Capped output saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["fout-${run.id}-c", --yes, "Make a very long output for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["bytes omitted ...]", "The first 32 MiB of the output is saved in /", "; read it with the read tool."]
+        save:
+          capped: { from: "$.entries[1].body.messages[2].content[0].content", capture: 'saved in /[^\n;]*/(sessions/[^\n;/]+\.output/[^\n;/]+\.txt); read it' }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "${capped}" }
+        expect:
+          equal:
+            $.exists: true
+            $.mode: "0600"
+            $.size: 33554505
+            $.sha256: d980d8555b496b39c50e90587d41a1bb34e1f8f23d218d2b431da49de2078ae6

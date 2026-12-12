@@ -10,13 +10,12 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
-	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
 const (
-	isolateFlagUsage    = "run each bash command without asking, in a new Docker or Podman container that sees only this folder and has no network"
+	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
 	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and those changes can't be undone, so commit or stash first."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
@@ -33,10 +32,6 @@ func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
 	}
 	iso.image = cfg.IsolateImage
 	return iso
-}
-
-func commandEnv(cfg configs.Config) []string {
-	return execution.ChildEnv(os.Environ(), keyVariables(cfg)...)
 }
 
 func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, notice io.Writer) (shell, error) {
@@ -70,7 +65,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	if notice != nil {
 		_, _ = fmt.Fprintf(notice, "zest: %s\n", isolateNotice(runner.Runtime().Flavor.String(), runner.Image()))
 	}
-	return shell{runner: runner, info: info}, nil
+	return shell{runner: runner, info: info, isolated: true}, nil
 }
 
 func isolateGuarded(paths configs.Paths) ([]string, error) {

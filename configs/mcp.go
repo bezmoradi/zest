@@ -1,0 +1,283 @@
+package configs
+
+import (
+	"fmt"
+	"net"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	DefaultMCPStartTimeout = 30 * time.Second
+	DefaultMCPCallTimeout  = 120 * time.Second
+	MCPToolNameMaxBytes    = 64
+	MCPToolSeparator       = "__"
+	maxMCPServerNameBytes  = 32
+	maxMCPArgs             = 256
+	maxMCPArgBytes         = 4096
+	maxMCPURLBytes         = 2048
+	maxMCPClientIDBytes    = 512
+	maxMCPStartSeconds     = 600
+	maxMCPToolNameBytes    = 128
+	maxMCPTools            = 500
+)
+
+var (
+	mcpServerName  = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
+	mcpToolName    = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}__[A-Za-z0-9_-]+$`)
+	mcpFingerprint = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+const mcpAllowShape = `{ tool = "<server>__<tool>", fingerprint = "<64 hex digits>" }`
+
+type MCPServer struct {
+	Name         string
+	Command      string
+	Args         []string
+	URL          string
+	ClientID     string
+	Tools        []string
+	StartTimeout time.Duration
+	CallTimeout  time.Duration
+}
+
+func (s MCPServer) Remote() bool {
+	return s.URL != ""
+}
+
+func ValidMCPServerName(name string) bool {
+	return len(name) <= maxMCPServerNameBytes && mcpServerName.MatchString(name)
+}
+
+func ValidMCPToolName(name string) bool {
+	return len(name) <= MCPToolNameMaxBytes && mcpToolName.MatchString(name)
+}
+
+func ValidMCPFingerprint(fingerprint string) bool {
+	return mcpFingerprint.MatchString(fingerprint)
+}
+
+func (d *userDecoder) mcp(doc map[string]any) error {
+	t, err := d.table(doc, "mcp", "servers")
+	if err != nil || t == nil {
+		return err
+	}
+	raw, ok := t["servers"]
+	if !ok {
+		return nil
+	}
+	servers, ok := raw.(map[string]any)
+	if !ok {
+		return d.err("mcp.servers must be a table of servers, such as [mcp.servers.github]")
+	}
+	for _, name := range sortedKeys(servers) {
+		if !ValidMCPServerName(name) {
+			return d.err("mcp.servers.%s: a server's name must be 1 to %d letters, digits and -, since it starts the names of its tools", Quote(name), maxMCPServerNameBytes)
+		}
+		table, ok := servers[name].(map[string]any)
+		if !ok {
+			return d.err("mcp.servers.%s must be a table, such as [mcp.servers.%s]", name, name)
+		}
+		server, err := d.mcpServer("mcp.servers."+name, name, table)
+		if err != nil {
+			return err
+		}
+		d.user.MCPServers = append(d.user.MCPServers, server)
+	}
+	return nil
+}
+
+func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServer, error) {
+	if err := d.keys(prefix, t, "command", "args", "url", "client_id", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
+		return MCPServer{}, err
+	}
+	s := MCPServer{Name: name, StartTimeout: DefaultMCPStartTimeout, CallTimeout: DefaultMCPCallTimeout}
+	command, hasCommand, err := d.text(t, "command")
+	if err != nil {
+		return MCPServer{}, prefixed(err, prefix+".")
+	}
+	address, hasURL, err := d.text(t, "url")
+	if err != nil {
+		return MCPServer{}, prefixed(err, prefix+".")
+	}
+	switch {
+	case hasCommand && hasURL:
+		return MCPServer{}, d.err("%s takes command, a program Zest starts, or url, a remote server, not both", prefix)
+	case !hasCommand && !hasURL:
+		return MCPServer{}, d.err("%s needs command, a program Zest starts, or url, a remote server", prefix)
+	case hasCommand:
+		if command == "" || len(command) > maxExecutableBytes || strings.ContainsFunc(command, unicode.IsControl) {
+			return MCPServer{}, d.err("%s.command must be a program name or path of 1 to %d bytes with no control characters, got %s", prefix, maxExecutableBytes, Quote(command))
+		}
+		s.Command = command
+		if s.Args, err = d.mcpArgs(prefix, t); err != nil {
+			return MCPServer{}, err
+		}
+		if _, ok := t["client_id"]; ok {
+			return MCPServer{}, d.err("%s.client_id is for a remote server, one with url", prefix)
+		}
+	default:
+		if _, ok := t["args"]; ok {
+			return MCPServer{}, d.err("%s.args is for a program Zest starts, one with command", prefix)
+		}
+		if problem := MCPURLProblem(address); problem != "" {
+			return MCPServer{}, d.err("%s.url %s, got %s", prefix, problem, Quote(address))
+		}
+		s.URL = address
+		id, ok, err := d.text(t, "client_id")
+		if err != nil {
+			return MCPServer{}, prefixed(err, prefix+".")
+		}
+		if ok && (id == "" || len(id) > maxMCPClientIDBytes || !PrintableASCII(id)) {
+			return MCPServer{}, d.err("%s.client_id must be 1 to %d printable ASCII characters, got %s", prefix, maxMCPClientIDBytes, Quote(id))
+		}
+		s.ClientID = id
+	}
+	if s.Tools, err = d.mcpServerTools(prefix, t); err != nil {
+		return MCPServer{}, err
+	}
+	start, err := d.whole(t, "start_timeout_seconds", 1, maxMCPStartSeconds, "seconds")
+	if err != nil {
+		return MCPServer{}, prefixed(err, prefix+".")
+	}
+	if start > 0 {
+		s.StartTimeout = time.Duration(start) * time.Second
+	}
+	call, err := d.whole(t, "call_timeout_seconds", 1, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return MCPServer{}, prefixed(err, prefix+".")
+	}
+	if call > 0 {
+		s.CallTimeout = time.Duration(call) * time.Second
+	}
+	return s, nil
+}
+
+func (d *userDecoder) mcpArgs(prefix string, t map[string]any) ([]string, error) {
+	raw, ok := t["args"]
+	if !ok {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok || len(list) > maxMCPArgs {
+		return nil, d.err("%s.args must be an array of at most %d strings", prefix, maxMCPArgs)
+	}
+	args := make([]string, 0, len(list))
+	for i, item := range list {
+		arg, ok := item.(string)
+		if !ok || len(arg) > maxMCPArgBytes || strings.ContainsRune(arg, 0) {
+			return nil, d.err("%s.args item %d must be a string of at most %d bytes with no NUL character", prefix, i+1, maxMCPArgBytes)
+		}
+		args = append(args, arg)
+	}
+	return args, nil
+}
+
+func (d *userDecoder) mcpServerTools(prefix string, t map[string]any) ([]string, error) {
+	raw, ok := t["tools"]
+	if !ok {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok || len(list) > maxMCPTools {
+		return nil, d.err("%s.tools must be an array of at most %d tool names", prefix, maxMCPTools)
+	}
+	if len(list) == 0 {
+		return nil, d.err("%s.tools is empty, which would offer none of the server's tools; leave tools out to offer them all", prefix)
+	}
+	tools := make([]string, 0, len(list))
+	for i, item := range list {
+		name, ok := item.(string)
+		if !ok || name == "" || len(name) > maxMCPToolNameBytes || !PrintableASCII(name) {
+			return nil, d.err("%s.tools item %d must be a tool name as the server gives it, 1 to %d printable ASCII characters with no spaces, got %s", prefix, i+1, maxMCPToolNameBytes, show(item))
+		}
+		if slices.Contains(tools, name) {
+			return nil, d.err("%s.tools names %s twice", prefix, Quote(name))
+		}
+		tools = append(tools, name)
+	}
+	return tools, nil
+}
+
+func MCPURLProblem(address string) string {
+	u, err := url.Parse(address)
+	switch {
+	case address == "" || len(address) > maxMCPURLBytes || !PrintableASCII(address):
+		return fmt.Sprintf("must be a web address of 1 to %d printable ASCII characters", maxMCPURLBytes)
+	case err != nil || u.Host == "" || u.Opaque != "":
+		return "must be a whole web address, such as https://example.com/mcp"
+	case u.User != nil:
+		return "must not hold a user name or password"
+	case u.Fragment != "" || strings.Contains(address, "#"):
+		return "must not hold a fragment (#...)"
+	case u.Scheme == "https":
+		return ""
+	case u.Scheme == "http" && LoopbackHost(u.Hostname()):
+		return ""
+	}
+	return "must be an https address, or http only on this machine (127.0.0.1, [::1] or localhost)"
+}
+
+func LoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func PrintableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *userDecoder) mcpTools(t map[string]any) ([]permission.MCPAllowEntry, error) {
+	raw, ok := t["allow_mcp_tools"]
+	if !ok {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, d.err("permissions.allow_mcp_tools must be an array of tables %s; zest mcp list shows each tool's fingerprint", mcpAllowShape)
+	}
+	entries := make([]permission.MCPAllowEntry, 0, len(list))
+	for i, item := range list {
+		where := fmt.Sprintf("permissions.allow_mcp_tools item %d", i+1)
+		table, ok := item.(map[string]any)
+		if !ok {
+			return nil, d.err("%s must be a table %s, got %s; zest mcp list shows each tool's fingerprint", where, mcpAllowShape, show(item))
+		}
+		if err := d.entryKeys(where, table, "tool", "fingerprint"); err != nil {
+			return nil, err
+		}
+		tool, err := d.requiredText(where, table, "tool")
+		if err != nil {
+			return nil, err
+		}
+		if !ValidMCPToolName(tool) {
+			return nil, d.err("%s: tool must be a tool name <server>%s<tool> of at most %d letters, digits, _ and -, got %s", where, MCPToolSeparator, MCPToolNameMaxBytes, Quote(tool))
+		}
+		fingerprint, err := d.requiredText(where, table, "fingerprint")
+		if err != nil {
+			return nil, err
+		}
+		if !ValidMCPFingerprint(fingerprint) {
+			return nil, d.err("%s: fingerprint must be the 64 lowercase hex digits zest mcp list shows for %s, got %s", where, tool, Quote(fingerprint))
+		}
+		if _, twice := permission.FindMCPAllow(entries, tool); twice {
+			return nil, d.err("permissions.allow_mcp_tools names %s twice", Quote(tool))
+		}
+		entries = append(entries, permission.MCPAllowEntry{Tool: tool, Fingerprint: fingerprint})
+	}
+	return entries, nil
+}

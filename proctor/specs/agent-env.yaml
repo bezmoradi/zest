@@ -1,0 +1,128 @@
+scenarios:
+  - id: ae-01-bash-call
+    name: a bash call Zest runs for Claude gets AGENT=zest and ZEST=1 in its environment, overriding the values the user's own environment had for them, while ZEST_ variables stay out
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'AGENT=[%s] ZEST=[%s] ZEST_HOME=[%s]\\n' \"$AGENT\" \"$ZEST\" \"$ZEST_HOME\" > bash-env.txt" } } } }
+            - { anthropic: { text: "Printed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print-other-agent, args: ["ae01-${run.id}", --yes, "Print the environment for ${run.id}"], env: { ZEST_HOME: "${state}/ae01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: env
+        do: files.read
+        with: { root: hostile, path: "ae01-${run.id}/bash-env.txt" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1] ZEST_HOME=[]\n" }
+
+  - id: ae-02-command-tool
+    name: a command tool call gets AGENT=zest and ZEST=1 in its environment, overriding the user's own values
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ae02-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[tools]]
+              name = "show_env"
+              description = "Shows the agent variables."
+              command = ["/bin/sh", "-c", 'printf "AGENT=[%s] ZEST=[%s]\n" "$AGENT" "$ZEST" > tool-env.txt']
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: show_env, input: {} } } }
+            - { anthropic: { text: "Shown for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print-other-agent, args: ["ae02-${run.id}", --yes, "Show the environment for ${run.id}"], env: { ZEST_HOME: "${state}/ae02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Shown for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: env
+        do: files.read
+        with: { root: hostile, path: "ae02-${run.id}/tool-env.txt" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1]\n" }
+
+  - id: ae-03-turn-end-hook
+    name: a turn_end hook gets AGENT=zest and ZEST=1 in its environment, overriding the user's own values
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ae03-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", 'printf "AGENT=[%s] ZEST=[%s]\n" "$AGENT" "$ZEST" > hook-env.txt']
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print-other-agent, args: ["ae03-${run.id}", "Finish for ${run.id}"], env: { ZEST_HOME: "${state}/ae03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
+          contains: { $.stderr_text: "  passed\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: env
+        do: files.read
+        with: { root: hostile, path: "ae03-${run.id}/hook-env.txt" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1]\n" }

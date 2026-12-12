@@ -124,6 +124,26 @@
             },
             "diff": {
               "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "server": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "string"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           "required": [
@@ -274,6 +294,74 @@
           "const": 1
         },
         "type": {
+          "const": "hook_run"
+        },
+        "event": {
+          "type": "string"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "status": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "output": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "event",
+        "command",
+        "status",
+        "truncated",
+        "output"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "output_limit_continue"
+        },
+        "try": {
+          "type": "integer"
+        },
+        "max_tries": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "try",
+        "max_tries"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
@@ -313,6 +401,8 @@
               "decision",
               "action_result",
               "usage",
+              "hook_run",
+              "output_limit_continue",
               "run_end"
             ]
           }

@@ -1,6 +1,6 @@
 # Container isolation (`--isolate`)
 
-With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06). Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`.
+With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06), unless it matches [the deny list](config.md#the-deny-list), which refuses it first. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
 
 **A command can still change or delete any file in the project, and Zest has no undo** (D-47). Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
 
@@ -42,9 +42,11 @@ Each `bash` call runs `docker run --rm` (or `podman run --rm`) with:
 | Init process | `--init`, so signals reach the command and its children are reaped |
 | `/tmp` | a 512 MB tmpfs |
 | User | your user and group ID on rootful Docker and Podman (`--user`), `--userns=keep-id` on rootless Podman, and the container's root user on rootless Docker, which maps to you |
-| Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container |
+| Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=false`, `GIT_SEQUENCE_EDITOR=false`, `AGENT=zest`, `ZEST=1`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container |
 | Logs | `--log-driver none`, so the runtime keeps no copy of the output |
 | Image | `--pull=never` after the probe, so no call pulls |
+
+A [command tool](command-tools.md) call and a [hook](hooks.md) run the same way, each in a new container: the container's `bash` starts the program with `exec` and its argument list as separate arguments, never as a shell line, and a hook gets its JSON input on stdin through `docker run --interactive`. A hook's container is named `zest-hook-<event>-...`, or `zest-<call ID>-hook-...` for a `before_tool` hook, and the `.git` checks below run after it too. Command tool calls run without asking, like `bash` calls.
 
 The working folder is the project folder. The runtime's own client (`docker`, `podman`) runs on your machine with your environment minus the API key, as a command without `--isolate` would.
 

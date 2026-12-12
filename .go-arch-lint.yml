@@ -1,6 +1,9 @@
 version: 3
 workdir: .
 
+exclude:
+  - .claude/worktrees
+
 allow:
   depOnAnyVendor: false
   deepScan: false
@@ -13,6 +16,8 @@ vendors:
   mvdan-sh:   { in: [mvdan.cc/sh/v3/syntax] }
   go-toml:    { in: [github.com/pelletier/go-toml/v2, github.com/pelletier/go-toml/v2/**] }
   udiff:      { in: github.com/aymanbagabas/go-udiff }
+  chroma:     { in: [github.com/alecthomas/chroma/v3, github.com/alecthomas/chroma/v3/**] }
+  mcp-sdk:    { in: [github.com/modelcontextprotocol/go-sdk/**, golang.org/x/oauth2, golang.org/x/oauth2/**] }
   charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
 
 components:
@@ -52,7 +57,9 @@ components:
   classifiers:           { in: internal/adapters/classifiers/** }
   frontends:             { in: [internal/adapters/frontends/print/**, internal/adapters/frontends/jsonl/**] }
   tui:                   { in: internal/adapters/frontends/tui/** }
+  acp:                   { in: internal/adapters/frontends/acp/** }
   instructions:          { in: internal/adapters/instructions/** }
+  attachments:           { in: internal/adapters/attachments/** }
   configs:               { in: configs/** }
   cmd:                   { in: cmd/zest }
   proctor-tools:         { in: proctor/tools/** }
@@ -101,7 +108,7 @@ deps:
     canUse: [x-sys]
   tools-adapters:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
-    canUse: [udiff]
+    canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [execution-domain, execution-ports]
   sanitizers:
@@ -126,13 +133,17 @@ deps:
   frontends:
     mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
   tui:
-    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, contracts]
-    canUse: [charm-ui, ansi]
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, instructions-domain, contracts]
+    canUse: [charm-ui, ansi, chroma]
+  acp:
+    mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, instructions-domain, contracts]
   instructions:
     mayDependOn: [instructions-domain, instructions-ports]
+  attachments:
+    mayDependOn: [agent-ports, conversation-domain]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

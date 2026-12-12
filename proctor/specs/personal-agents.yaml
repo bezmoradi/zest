@@ -1,0 +1,131 @@
+scenarios:
+  - id: pa-01-personal-and-project
+    name: a personal ~/.agents/AGENTS.md goes into the first message before the project's AGENTS.md, in the same block, named as the user's own file for every project
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [personal-project, "pa-${run.id}-both"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: personal-file
+        do: files.read
+        with: { root: hostile, path: "pa-${run.id}-both/home/.agents/AGENTS.md" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Personal rule for pa-${run.id}-both." } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Both read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["pa-${run.id}-both", "Read both for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Both read for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n<file path="/[^"]*/pa-${run.id}-both/home/\.agents/AGENTS\.md">\nPersonal rule for pa-${run.id}-both\.\n</file>\n\n<file path="/[^"]*/pa-${run.id}-both/proj/AGENTS\.md">\nProject rule for pa-${run.id}-both\.\n</file>\n</project-instructions>\n\n.*Read both for ${run.id}'
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["the user's own", every project, "can't change what Zest allows"]
+          excludes:
+            "$.entries[0].body.system": "Personal rule"
+
+  - id: pa-02-personal-only
+    name: a personal ~/.agents/AGENTS.md is sent on its own when the project has no AGENTS.md, without calling it the repository's
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [personal, "pa-${run.id}-own"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Own read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["pa-${run.id}-own", "Read mine for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Own read for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n<file path="/[^"]*/pa-${run.id}-own/home/\.agents/AGENTS\.md">\nPersonal rule for pa-${run.id}-own\.\n</file>\n</project-instructions>\n\n.*'
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["the user's own", "can't change what Zest allows"]
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": ["from this repository", "written by the repository's authors"]
+
+  - id: pa-03-shared-cap
+    name: the personal file counts toward the same 32 KiB cap, read first, so a 40 KB personal file is cut at the cap and the project's AGENTS.md is skipped, each with a notice
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [personal-big, "pa-${run.id}-big"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Capped for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["pa-${run.id}-big", "Read big for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Capped for ${run.id}.\n" }
+          contains: { $.stderr_text: ["home/.agents/AGENTS.md was cut at the cap", "proj/AGENTS.md: AGENTS.md files are capped at 32 KiB in total, and the cap was already reached"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["home/.agents/AGENTS.md", "[Zest stopped reading here"]
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": "Project rule for pa-${run.id}-big"
+
+  - id: pa-04-eval-off
+    name: --eval-off agents-md leaves out the personal file as well as the project's
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [personal-project, "pa-${run.id}-off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "None read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["pa-${run.id}-off", --eval-off, agents-md, "Read none for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "None read for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Personal rule", "Project rule"]

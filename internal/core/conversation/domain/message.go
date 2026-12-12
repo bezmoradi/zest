@@ -16,6 +16,7 @@ const (
 	BlockToolCall
 	BlockToolResult
 	BlockOpaque
+	BlockImage
 )
 
 type ProviderData struct {
@@ -33,6 +34,7 @@ type ToolResult struct {
 	CallID  string
 	Content string
 	IsError bool
+	Images  []Image
 }
 
 type Block struct {
@@ -40,16 +42,13 @@ type Block struct {
 	Text       string
 	ToolCall   ToolCall
 	ToolResult ToolResult
+	Image      Image
 	Provider   ProviderData
 }
 
 type Message struct {
 	Role   Role
 	Blocks []Block
-}
-
-func UserText(text string) Message {
-	return Message{Role: RoleUser, Blocks: []Block{{Kind: BlockText, Text: text}}}
 }
 
 func ToolResults(results []ToolResult) Message {

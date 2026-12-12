@@ -1,5 +1,7 @@
 package domain
 
+import "strconv"
+
 type Usage struct {
 	InputTokens        int64
 	OutputTokens       int64
@@ -24,4 +26,30 @@ func (u Usage) Add(o Usage) Usage {
 		Estimated:          u.Estimated || o.Estimated,
 		Compactions:        u.Compactions + o.Compactions,
 	}
+}
+
+func (u Usage) Tokens() int64 {
+	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens
+}
+
+func (u Usage) ContextAfter(kept bool) (int64, bool) {
+	if u.Compactions > 0 {
+		return 0, false
+	}
+	if kept {
+		return u.Tokens(), true
+	}
+	return u.Tokens() - u.OutputTokens, true
+}
+
+func GroupDigits(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	sign := ""
+	if n < 0 {
+		sign, s = "-", s[1:]
+	}
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return sign + s
 }

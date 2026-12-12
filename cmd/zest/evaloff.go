@@ -13,21 +13,29 @@ import (
 )
 
 const (
-	switchAgentsMD = "agents-md"
-	switchEdit     = "edit"
+	switchAgentsMD            = "agents-md"
+	switchEdit                = "edit"
+	switchLimitSummary        = "limit-summary"
+	switchOutputLimitContinue = "output-limit-continue"
+	switchRead                = "read"
+	switchRepeatStop          = "repeat-stop"
+	switchSkills              = "skills"
 )
 
 func modelMechanisms() []string {
-	return []string{switchAgentsMD, switchEdit}
+	return []string{switchAgentsMD, switchEdit, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSkills}
 }
 
 type evalOff struct {
 	names []string
 }
 
-func addEvalOffFlag(flags *pflag.FlagSet, off *evalOff) {
+func addEvalOffFlag(flags *pflag.FlagSet, off *evalOff) error {
 	flags.Var(off, "eval-off", "")
-	_ = flags.MarkHidden("eval-off")
+	if err := flags.MarkHidden("eval-off"); err != nil {
+		return fmt.Errorf("hiding --eval-off: %w", err)
+	}
+	return nil
 }
 
 func (e *evalOff) String() string { return strings.Join(e.names, ",") }

@@ -156,6 +156,81 @@
                 "new_text"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "skill"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "mcp"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "server",
+                "name",
+                "arguments"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "read"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "location": {
+                  "enum": [
+                    "inside",
+                    "outside",
+                    "protected"
+                  ]
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "location"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -192,7 +267,12 @@
             "yes-flag",
             "no-approval-channel",
             "cancelled",
-            "isolated"
+            "isolated",
+            "read-only",
+            "hook",
+            "inside-project",
+            "deny-rule",
+            "saved-output"
           ]
         },
         "detail": {
@@ -328,6 +408,88 @@
           "const": 1
         },
         "type": {
+          "const": "hook_run"
+        },
+        "event": {
+          "enum": [
+            "turn_end",
+            "before_tool"
+          ]
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "timed_out",
+            "not_started",
+            "killed",
+            "cancelled"
+          ]
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "output": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "event",
+        "command",
+        "status",
+        "truncated",
+        "output"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "output_limit_continue"
+        },
+        "try": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tries": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "try",
+        "max_tries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
@@ -347,7 +509,8 @@
           "enum": [
             "max_turns",
             "max_tool_calls",
-            "max_run_cost_usd"
+            "max_run_cost_usd",
+            "repeated_tool_call"
           ]
         },
         "exit_code": {

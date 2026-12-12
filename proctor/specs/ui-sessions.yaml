@@ -57,7 +57,7 @@ scenarios:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           length: { $.lines: 5 }
           matches:
-            "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"model":"claude-opus-5-5",.*'
+            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*"model":"claude-opus-5-5",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Journal the UI ${run.id}".*'
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message",.*Journaled answer for ${run.id}\..*'
@@ -137,7 +137,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-fable-5-2.*resumed session.*Start in print ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*resumed session.*model(?:\x1b\[[0-9;:]*m|[ ])+claude-fable-5-2.*Start in print ${run.id}.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -917,7 +917,7 @@ scenarios:
           equal: { $.exists: true, $.mode: "0600" }
           length: { $.lines: 5 }
           matches:
-            "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${second}",.*'
+            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${second}",.*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Second session prompt ${run.id}".*'
       - id: continue
         do: zest.run
@@ -934,3 +934,254 @@ scenarios:
             "$.entries[2].body.messages[0].content[0].text": "Second session prompt ${run.id}"
             "$.entries[2].body.messages[2].content[0].text": "Continue the newer session ${run.id}"
           length: { "$.entries[2].body.messages": 3 }
+
+  - id: uis-13-exit-continue-line
+    name: quitting with /exit after a prompt prints a last line that says how to continue the session
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer before quitting ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Quit after this ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answer before quitting ${run.id}\..*' }
+      - id: status
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/status\r" }
+        expect: { equal: { $.closed: false } }
+      - id: session-id
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+        save:
+          sid: { from: $.stdout_text, capture: 'session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: continue-line
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*[\r\n](?:\x1b\[[0-9;:<>?=$]*[A-Za-z])*Continue: zest --resume ${sid}\r?\n' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Quit after this ${run.id}"
+
+  - id: uis-14-exit-continue-resumed
+    name: quitting a resumed session with Ctrl+D prints the line to continue it, even with no new prompt
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Saved in print for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print, args: ["Save a session ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Saved in print for ${run.id}.\n" }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-continue }
+        expect: { equal: { $.started: true } }
+      - id: resumed
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*Saved in print for ${run.id}\..*' }
+        save:
+          sid: { from: $.stdout_text, capture: 'resumed session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: continue-line
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*[\r\n](?:\x1b\[[0-9;:<>?=$]*[A-Za-z])*Continue: zest --resume ${sid}\r?\n' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Save a session ${run.id}"
+
+  - id: uis-15-exit-no-prompt-no-line
+    name: quitting before any prompt saves no session, so no line to continue it is printed
+    steps:
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: no-line
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: ["Continue:", "--resume"] }
+
+  - id: uis-16-resumed-zest-messages
+    name: a resumed session shows the messages Zest itself sent Claude (an output-limit continue, a turn_end hook's send-back and a limit summary request) the way the live session showed them, as notices and the hook's run, never as lines the user typed
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/uis16-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              max_turns = 3
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "echo uis16 checks failed | tr a-z A-Z; exit 1"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "Cut-off words uis16 ${run.id}." }
+                stop_reason: max_tokens
+            - { anthropic: { text: "First pass uis16 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo uis16-${run.id}" } } } }
+            - { anthropic: { text: "Summary uis16 for ${run.id}: one pass done, the checks still fail." } }
+            - { anthropic: { text: "Never asked for uis16 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--yes, "Fix things uis16 for ${run.id}"], env: { ZEST_HOME: "${state}/uis16-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_turns
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "uis16-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"output_limit_continue".*"type":"hook_run","run_id":"[0-9a-f]+","text":"The turn_end hook .*"type":"limit_summary".*"type":"run_completed",[^\n]*"reason":"limit","limit":"max_turns".*' }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: [--resume, "${sid}"], env: { ZEST_HOME: "${state}/uis16-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: resumed
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${sid}.*›(?:\x1b\[[0-9;:]*m|[ ])*Fix things uis16 for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Summary uis16 for ${run.id}: one pass done.*' }
+      - id: not-typed
+        do: zest.output
+        on: zest
+        expect:
+          excludes: { $.stdout_text: ["This run has reached a limit", "Your last reply hit the output token limit", "sent you back to work", "UIS16 CHECKS FAILED"] }
+      - id: shown-as-live
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Fix things uis16 for ${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(1 of 2\).*◆(?:\x1b\[[0-9;:]*m|[ ])*First pass uis16 for ${run.id}\..*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*!(?:\x1b\[[0-9;:]*m|[ ])*the run reached its max_turns limit; asking Claude for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Summary uis16 for ${run.id}: one pass done.*' }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[2].body.messages[3].role": user
+            "$.entries[3].body.tool_choice": { type: none }

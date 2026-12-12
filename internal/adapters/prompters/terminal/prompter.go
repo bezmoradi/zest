@@ -57,6 +57,8 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.
 	}
 	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
 	switch {
+	case req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP:
+		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o: ", "Please answer y, a or n.\n"
 	case req.Offer.AlwaysAllow:
 		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
 	case req.Offer.AcceptEdits:
@@ -76,6 +78,9 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (domain.
 		case "", "n", "no":
 			return domain.Answer{Choice: domain.ChoiceDeny}, nil
 		case "a", "always":
+			if req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP {
+				return domain.Answer{Choice: domain.ChoiceAlwaysAllow}, nil
+			}
 			if req.Offer.AlwaysAllow {
 				entry, ok, err := p.chooseEntry(l, req)
 				if err != nil {
@@ -286,15 +291,25 @@ func (p *Prompter) others(req domain.ApprovalRequest) string {
 }
 
 func (p *Prompter) describe(req domain.ApprovalRequest) string {
-	if req.Action.Kind == domain.ActionEdit {
+	switch req.Action.Kind {
+	case domain.ActionEdit:
 		return "\nZest needs your approval to apply an edit.\n" + p.body(req)
+	case domain.ActionMCP:
+		return "\nZest needs your approval to call an MCP tool.\n" + p.body(req)
+	case domain.ActionRead:
+		return "\nZest needs your approval to read a file.\n" + p.body(req)
 	}
 	return "\nZest needs your approval to run a command.\n" + p.body(req)
 }
 
 func (p *Prompter) body(req domain.ApprovalRequest) string {
-	if req.Action.Kind == domain.ActionEdit {
+	switch req.Action.Kind {
+	case domain.ActionEdit:
 		return p.describeEdit(req)
+	case domain.ActionMCP:
+		return p.describeMCP(req)
+	case domain.ActionRead:
+		return p.describeRead(req.Action.Read)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
@@ -333,6 +348,27 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 	}
 	b.WriteString("  diff:\n")
 	p.indent(&b, strings.TrimSuffix(change.Diff, "\n"))
+	return b.String()
+}
+
+func (p *Prompter) describeMCP(req domain.ApprovalRequest) string {
+	call := req.Action.MCP
+	var b strings.Builder
+	fmt.Fprintf(&b, "  server:  %s\n", p.exact(call.Server))
+	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(call.Tool))
+	b.WriteString("  arguments:\n")
+	p.indent(&b, call.Arguments)
+	return b.String()
+}
+
+func (p *Prompter) describeRead(read domain.FileRead) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "  file:    %s\n", p.exact(read.Path))
+	if read.Linked {
+		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(read.Real))
+	}
+	fmt.Fprintf(&b, "  where:   %s\n", read.Where())
+	fmt.Fprintf(&b, "  lines:   %s\n", read.Range())
 	return b.String()
 }
 

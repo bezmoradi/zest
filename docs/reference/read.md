@@ -1,0 +1,68 @@
+# The read tool
+
+`read` gives Claude one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files.
+
+## Input
+
+| Field | Type | Meaning |
+|---|---|---|
+| `path` | string, required | the file or folder, relative to the session root or absolute |
+| `offset` | integer, optional | the first line to show, counting from 1 |
+| `limit` | integer, optional | how many lines to show |
+
+Input is decoded strictly, like the other tools': an unknown field, a duplicate key, `offset` or `limit` below 1, or an empty `path` is refused before anything is read.
+
+## What comes back
+
+- **A text file:** numbered lines, at most 2,000 lines and 64 KiB per call, whichever comes first. A line longer than 2,000 characters is cut with `… [line cut at 2000 characters]`. A footer gives the lines shown and the file's line count, and when lines are left, the `offset` to read on from: `[lines 1-2000 of 3000, the most one call shows; to read on, call read with offset 2001]`. An offset past the end gives a note, not an error. Zest reads the file as a stream and never holds more than one call's lines; past the lines it shows, it only counts line breaks, up to 256 MiB, and says `of at least N` beyond that.
+- **A folder:** its names sorted, folders ending in `/`, at most 500, with a note of how many more there are.
+- **An image** (PNG, JPEG, GIF or WebP, told apart by its content, not its name): the image itself, inside the tool result, with a line naming it. It goes through the same size checks and scaling as [an image you attach](images.md), and the session journal keeps it, so a resumed session sends it again.
+- **Refused, with a one-line reason the model sees:** a binary file (a NUL byte in its first 8 KiB), a named pipe, a socket, a device or any other special file, and a path that doesn't exist. Zest checks what a path is before it opens it and opens it without blocking, so a named pipe never hangs a run.
+
+What the model gets goes through the same sanitizing as command output, and like every file it is untrusted: it can't change what Zest asks you.
+
+## When it asks
+
+The real path, after following every link, decides where a file is: a link inside the project that leads outside counts as outside.
+
+| What | Asks? |
+|---|---|
+| a file or folder inside the project | no; recorded with the approval source `inside-project` |
+| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `.netrc`, `.npmrc`, `.pypirc` | yes |
+| anything, when the session root is your home folder or holds it, since then the project would hold `~/.ssh`, `~/.aws` and every other private file | yes |
+| outside the project | yes, showing the path, where a link leads, and the lines asked for; there is no *always allow* |
+| a file where this session saved the [full output of a cut result](#saved-full-output) | no, also when the session root holds your home folder and under `--isolate`; recorded with the approval source `saved-output` |
+| Zest's own config and state folders, which hold the key file, the config and the sessions ([Where Zest keeps its files](files.md)), other sessions' saved outputs included | refused, even with `--yes` |
+
+`--yes` approves the reads that ask, as it does every other call. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
+
+## Saved full output
+
+When a `bash` call, a [command tool](command-tools.md) or an [MCP tool](mcp.md) gives more output than `shell.max_output_bytes`, Claude gets only its head and tail, with `[... N bytes omitted ...]` between them. Zest also saves the whole output to a file and ends the result with one more line that gives the file's absolute path:
+
+```text
+The full output is saved in /home/you/.local/state/zest/sessions/20261211-101500-1a2b3c4d.output/toolu_01AbC.txt; read it with the read tool.
+```
+
+So Claude can read the part it missed, with `offset` and `limit`, instead of running the command again.
+
+- **Where:** one folder per session, `sessions/<session-id>.output/` in Zest's state folder ([Where Zest keeps its files](files.md)), holding one file per cut result, named after the tool call's ID with `.txt` added. Zest creates the folder (mode 0700) and the file (mode 0600) only when a result is cut, so a session whose results all fit has no folder.
+- **What:** the output as the tool gave it, before sanitizing. For a command it holds stdout and stderr together, in the order they came, as a terminal would show them. Zest writes it while the command runs and never holds it all in memory.
+- **How much:** at most 32 MiB per file. Past that, Zest stops saving and ends the file with the line `[the saved copy was cut at 32 MiB; the rest of the output wasn't saved]`, and the result says `The first 32 MiB of the output is saved in …`.
+- **Who can read it:** the read tool reads this session's saved files without asking. Other sessions' saved files, and everything else in Zest's folders, stay refused. A [hook](hooks.md)'s output is never saved.
+- **When it goes:** `zest sessions rm <id>` and [retention](journal.md#retention) delete the folder with the session.
+- **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so Claude got only the cut output: <reason>`. The call itself isn't affected.
+
+With `--eval-off read`, the last line gives the path only: `The full output is saved in <path>.`
+
+Between the check and the read, Zest makes sure the file is still the one it checked: it reads a file inside the project through a handle that can't leave the project folder, and refuses a path that leads somewhere else by the time it is opened.
+
+## Where it shows
+
+- **The session** shows one line per read, such as `read src/main.go, lines 1-200 of 640`, never the content. A read that asks is titled **Read this file?**: `y` or Enter reads it, `n` or Esc doesn't, and the model is told it was denied.
+- **`--print`** shows `» read <path>` on stderr, then the result, such as `completed: lines 1-200 of 640`.
+- **JSON Lines** gives an `action_requested` record with an action of kind `read` ([JSONL output](jsonl.md)).
+- **The journal** records a `read` action with its path, location, offset and limit ([The session journal](journal.md)).
+- **A `before_tool` hook** gets the same action on stdin ([Hooks](hooks.md)).
+
+`--eval-off read`, a hidden flag for evals, leaves the tool out and drops the advice from the `bash` tool's description ([Evals](../evals.md)).

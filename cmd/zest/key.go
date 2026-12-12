@@ -28,7 +28,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's config folder, if that file exists, else from $ANTHROPIC_API_KEY; key_source in the config file makes it use only the source it names.\nAny program running as you can read the key file, including a command you approve or one that --yes lets through.",
+		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's\nconfig folder, if that file exists, else from $ANTHROPIC_API_KEY; key_source in\nthe config file makes it use only the source it names.\nAny program running as you can read the key file, including a command you\napprove or one that --yes lets through.",
 		Args:  noKeyArgs("zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -36,7 +36,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set",
-		Short: "Store the API key in Zest's key file, reading it from the terminal without echo",
+		Short: "Store the API key in Zest's key file, read without echo",
 		Args:  noKeyArgs("zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return setKey(cmd.Context(), stdout, exitCode, load)
@@ -85,7 +85,7 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
 	}
 	defer func() { _ = tty.Close() }()
-	value, err := readHidden(ctx, tty)
+	value, err := readHidden(ctx, tty, keyPrompt)
 	if errors.Is(err, errKeyInterrupted) {
 		*exitCode = agentdomain.ExitInterrupted
 		return err
@@ -114,7 +114,7 @@ type keyLine struct {
 	err  error
 }
 
-func readHidden(ctx context.Context, tty *os.File) (string, error) {
+func readHidden(ctx context.Context, tty *os.File, prompt string) (string, error) {
 	fd := int(tty.Fd())
 	saved, err := unix.IoctlGetTermios(fd, getTermios)
 	if err != nil {
@@ -127,7 +127,7 @@ func readHidden(ctx context.Context, tty *os.File) (string, error) {
 		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
 	}
 	defer func() { _ = unix.IoctlSetTermios(fd, setTermios, saved) }()
-	if _, err := io.WriteString(tty, keyPrompt); err != nil {
+	if _, err := io.WriteString(tty, prompt); err != nil {
 		return "", err
 	}
 	lines := make(chan keyLine, 1)
@@ -148,7 +148,7 @@ func readHidden(ctx context.Context, tty *os.File) (string, error) {
 			return "", line.err
 		}
 		if len(line.text) > maxKeyLength {
-			return "", fmt.Errorf("the key is longer than %d bytes", maxKeyLength)
+			return "", fmt.Errorf("the answer is longer than %d bytes", maxKeyLength)
 		}
 		return strings.TrimSpace(line.text), nil
 	}

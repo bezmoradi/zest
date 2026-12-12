@@ -25,16 +25,21 @@ const shutdownGrace = 5 * time.Second
 var errClosed = errors.New("the terminal UI has closed")
 
 type Session struct {
-	Info     agentdomain.SessionInfo
-	Runner   agentports.Runner
-	EditMode agentports.EditModeSwitch
-	Resumed  bool
-	History  []conversation.Message
-	Usage    conversation.Usage
-	Notices  []string
-	Close    func() error
-	Limits   agentports.LimitsSwitch
-	Model    agentports.ModelSwitch
+	Info          agentdomain.SessionInfo
+	Skills        agentdomain.Skills
+	SkillCommands agentports.SkillCommands
+	Runner        agentports.Runner
+	EditMode      agentports.EditModeSwitch
+	Resumed       bool
+	History       []conversation.Message
+	Typed         map[int]string
+	FromZest      map[int]session.ZestMessage
+	Usage         conversation.Usage
+	Notices       []string
+	Close         func() error
+	Limits        agentports.LimitsSwitch
+	Model         agentports.ModelSwitch
+	Context       agentports.ContextView
 }
 
 type Sessions interface {
@@ -42,6 +47,13 @@ type Sessions interface {
 	New(ctx context.Context, model string) (Session, error)
 	Resume(ctx context.Context, id string) (Session, error)
 	List() ([]session.Summary, error)
+	Prompts(root string) ([]string, error)
+	Transcript(id string) (session.Loaded, error)
+}
+
+type EffortSwitch interface {
+	Effort() string
+	SetEffort(level string) error
 }
 
 type Config struct {
@@ -52,6 +64,7 @@ type Config struct {
 	Model     string
 	Root      string
 	Yes       bool
+	Clean     bool
 	Notices   []string
 	Prompt    string
 	Kill      func()
@@ -59,6 +72,11 @@ type Config struct {
 	Theme     Theme
 	Themes    Themes
 	Reload    func() (Reloaded, error)
+	SaveModel func(id string) (string, error)
+	Effort    EffortSwitch
+	Update    func(notify func(string) error) (string, error)
+	Attach    Attacher
+	Notify    Notifier
 }
 
 type UI struct {
@@ -68,6 +86,7 @@ type UI struct {
 	done      chan struct{}
 	approvals atomic.Uint64
 	forced    atomic.Bool
+	last      string
 }
 
 func New(cfg Config) *UI {
@@ -95,6 +114,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	}
 	if u.cfg.Sanitizer == nil {
 		return agentdomain.ExitError, errors.New("tui: no sanitizer")
+	}
+	if u.cfg.Attach == nil {
+		return agentdomain.ExitError, errors.New("tui: no image attacher")
 	}
 	m := newModel(ctx, u.cfg, sessions)
 	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}
@@ -133,23 +155,35 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 			waitFor(m.run.done, shutdownGrace)
 		}
 	}
+	var closeErr error
 	if o := m.opening; o != nil {
 		o.cancel()
 		if waitFor(o.done, shutdownGrace) && o.result != nil {
-			closeSession(*o.result)
+			closeErr = closeSession(*o.result)
 		}
 	}
-	closeSession(m.session)
+	closeErr = errors.Join(closeErr, closeSession(m.session))
+	if closeErr != nil {
+		closeErr = fmt.Errorf("close the session journal: %w", closeErr)
+	}
+	u.last = m.session.Info.ID
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
-		return agentdomain.ExitInterrupted, nil
+		return agentdomain.ExitInterrupted, closeErr
 	}
 	if runErr != nil {
+		runErr = fmt.Errorf("terminal UI: %w", runErr)
+	}
+	if err := errors.Join(runErr, closeErr); err != nil {
 		if code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}
-		return code, fmt.Errorf("terminal UI: %w", runErr)
+		return code, err
 	}
 	return code, nil
+}
+
+func (u *UI) LastSession() string {
+	return u.last
 }
 
 func (u *UI) ForceQuit() {
@@ -186,11 +220,5 @@ func waitFor(done <-chan struct{}, d time.Duration) bool {
 		return true
 	case <-t.C:
 		return false
-	}
-}
-
-func closeSession(s Session) {
-	if s.Close != nil {
-		_ = s.Close()
 	}
 }

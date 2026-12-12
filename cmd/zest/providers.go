@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
@@ -25,10 +27,28 @@ type providerWiring struct {
 	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error)
 	keyEnv  string
 	baseURL string
+	models  func() []modelChoice
+	effort  func(level string) string
+	images  func() conversation.ImageLimits
+}
+
+type modelChoice struct {
+	id       string
+	name     string
+	strength string
+	price    string
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL},
+	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+}
+
+func anthropicModels() []modelChoice {
+	var choices []modelChoice
+	for _, c := range anthropic.ModelChoices() {
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price})
+	}
+	return choices
 }
 
 type modelLister interface {
@@ -56,6 +76,26 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 		return nil, err
 	}
 	return adapter, nil
+}
+
+func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
+	if level == "" {
+		return cfg, nil
+	}
+	if wiring, ok := providerWirings[cfg.Provider]; ok {
+		if problem := wiring.effort(level); problem != "" {
+			return cfg, usageError{"--effort " + problem}
+		}
+	}
+	cfg.Effort = level
+	return cfg, nil
+}
+
+func effortSwitch(provider conversationports.Provider) tui.EffortSwitch {
+	if s, ok := provider.(tui.EffortSwitch); ok {
+		return s
+	}
+	return nil
 }
 
 func providerDecoders() map[string]configs.ProviderDecoder {

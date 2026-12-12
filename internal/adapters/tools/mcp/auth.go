@@ -1,0 +1,162 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"golang.org/x/oauth2"
+)
+
+const maxResponseBytes = 16 << 20
+
+var ErrSignInNeeded = errors.New("it needs you to sign in")
+
+type SignInError struct {
+	Server string
+	Err    error
+}
+
+func (e *SignInError) Error() string {
+	return fmt.Sprintf("%v: run zest mcp login %s", e.Err, e.Server)
+}
+
+func (e *SignInError) Unwrap() error {
+	return e.Err
+}
+
+type storedSignIn struct {
+	server string
+	source oauth2.TokenSource
+}
+
+var _ auth.OAuthHandler = (*storedSignIn)(nil)
+
+func (s *storedSignIn) TokenSource(context.Context) (oauth2.TokenSource, error) {
+	return s.source, nil
+}
+
+func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.Response) error {
+	_, copyErr := io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
+	closeErr := resp.Body.Close()
+	if err := errors.Join(copyErr, closeErr); err != nil {
+		return fmt.Errorf("reading the refusal of server %s: %w", s.server, err)
+	}
+	return &SignInError{Server: s.server, Err: ErrSignInNeeded}
+}
+
+type savedSource struct {
+	mu     sync.Mutex
+	server string
+	base   oauth2.TokenSource
+	last   string
+	save   func(*oauth2.Token) error
+}
+
+func (s *savedSource) Token() (*oauth2.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tok, err := s.base.Token()
+	if err != nil {
+		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", err)}
+	}
+	if tok.AccessToken != s.last {
+		if err := s.save(tok); err != nil {
+			return nil, fmt.Errorf("saving the renewed sign-in of server %s: %w", s.server, err)
+		}
+		s.last = tok.AccessToken
+	}
+	return tok, nil
+}
+
+func (c *Client) signIn(server Server) (auth.OAuthHandler, error) {
+	creds, ok, err := c.cfg.Tokens.Load(server.Name, server.URL)
+	if err != nil {
+		return nil, err
+	}
+	handler := &storedSignIn{server: server.Name}
+	if !ok {
+		return handler, nil
+	}
+	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, c.http)
+	handler.source = &savedSource{
+		server: server.Name,
+		base:   creds.config().TokenSource(ctx, creds.Token),
+		last:   creds.Token.AccessToken,
+		save: func(tok *oauth2.Token) error {
+			creds.Token = tok
+			return c.cfg.Tokens.Save(server.Name, creds)
+		},
+	}
+	return handler, nil
+}
+
+type limitedTransport struct {
+	base http.RoundTripper
+}
+
+func (t limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = &limitedBody{ReadCloser: resp.Body, left: maxResponseBytes}
+	return resp, nil
+}
+
+type limitedBody struct {
+	io.ReadCloser
+	left int64
+}
+
+func (b *limitedBody) Read(p []byte) (int, error) {
+	if b.left <= 0 {
+		return 0, fmt.Errorf("the server sent more than %d MiB in one reply", maxResponseBytes>>20)
+	}
+	if int64(len(p)) > b.left {
+		p = p[:b.left]
+	}
+	n, err := b.ReadCloser.Read(p)
+	b.left -= int64(n)
+	return n, err
+}
+
+func newHTTPClient() *http.Client {
+	return &http.Client{Transport: limitedTransport{base: http.DefaultTransport}}
+}
+
+func (c *Client) clientFor(server Server) (*http.Client, error) {
+	if len(server.Headers) == 0 {
+		return c.http, nil
+	}
+	origin, err := url.Parse(server.URL)
+	if err != nil {
+		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
+	}
+	return &http.Client{Transport: headerTransport{base: c.http.Transport, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}}, nil
+}
+
+type headerTransport struct {
+	base    http.RoundTripper
+	scheme  string
+	host    string
+	headers []Header
+}
+
+func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != t.scheme || req.URL.Host != t.host {
+		return t.base.RoundTrip(req)
+	}
+	req = req.Clone(req.Context())
+	for _, h := range t.headers {
+		if req.Header.Get(h.Name) == "" {
+			req.Header.Set(h.Name, h.Value)
+		}
+	}
+	return t.base.RoundTrip(req)
+}

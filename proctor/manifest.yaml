@@ -25,6 +25,8 @@ specifications:
     path: specs/hostile.yaml
   - id: ui
     path: specs/ui.yaml
+  - id: ui-output
+    path: specs/ui-output.yaml
   - id: sessions
     path: specs/sessions.yaml
   - id: recovery
@@ -39,6 +41,8 @@ specifications:
     path: specs/keys.yaml
   - id: release
     path: specs/release.yaml
+  - id: update
+    path: specs/update.yaml
   - id: agentsmd
     path: specs/agentsmd.yaml
   - id: m3-resume
@@ -81,3 +85,63 @@ specifications:
     path: specs/batch-approval.yaml
   - id: model-switch
     path: specs/model-switch.yaml
+  - id: config-set
+    path: specs/config-set.yaml
+  - id: setup
+    path: specs/setup.yaml
+  - id: pricing
+    path: specs/pricing.yaml
+  - id: screen
+    path: specs/screen.yaml
+  - id: export
+    path: specs/export.yaml
+  - id: effort
+    path: specs/effort.yaml
+  - id: help
+    path: specs/help.yaml
+  - id: skills
+    path: specs/skills.yaml
+  - id: command-tools
+    path: specs/command-tools.yaml
+  - id: hooks
+    path: specs/hooks.yaml
+  - id: images
+    path: specs/images.yaml
+  - id: markdown
+    path: specs/markdown.yaml
+  - id: git-safety
+    path: specs/git-safety.yaml
+  - id: notify
+    path: specs/notify.yaml
+  - id: mcp
+    path: specs/mcp.yaml
+  - id: agent-env
+    path: specs/agent-env.yaml
+  - id: unasked
+    path: specs/unasked.yaml
+  - id: loop-stop
+    path: specs/loop-stop.yaml
+  - id: compaction-context
+    path: specs/compaction-context.yaml
+  - id: personal-agents
+    path: specs/personal-agents.yaml
+  - id: context
+    path: specs/context.yaml
+  - id: skill-commands
+    path: specs/skill-commands.yaml
+  - id: read
+    path: specs/read.yaml
+  - id: output-limit
+    path: specs/output-limit.yaml
+  - id: mcp-fingerprint
+    path: specs/mcp-fingerprint.yaml
+  - id: denylist
+    path: specs/denylist.yaml
+  - id: limit-summary
+    path: specs/limit-summary.yaml
+  - id: clean-start
+    path: specs/clean-start.yaml
+  - id: full-output
+    path: specs/full-output.yaml
+  - id: acp
+    path: specs/acp.yaml

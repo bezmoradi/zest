@@ -1,0 +1,146 @@
+package bash
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+type Hooks struct {
+	cfg Config
+}
+
+var _ ports.HookRunner = (*Hooks)(nil)
+
+type hookInput struct {
+	Event     string         `json:"hook_event_name"`
+	SessionID string         `json:"session_id"`
+	Cwd       string         `json:"cwd"`
+	Tool      string         `json:"tool_name,omitzero"`
+	CallID    string         `json:"tool_use_id,omitzero"`
+	ToolInput jsontext.Value `json:"tool_input,omitzero"`
+	Action    *hookAction    `json:"action,omitzero"`
+}
+
+type hookAction struct {
+	Kind     string  `json:"kind"`
+	Command  string  `json:"command,omitzero"`
+	Path     string  `json:"path,omitzero"`
+	Location string  `json:"location,omitzero"`
+	Create   bool    `json:"create,omitzero"`
+	OldText  *string `json:"old_text,omitzero"`
+	NewText  *string `json:"new_text,omitzero"`
+	Skill    string  `json:"skill,omitzero"`
+	File     string  `json:"file,omitzero"`
+	Offset   int     `json:"offset,omitzero"`
+	Limit    int     `json:"limit,omitzero"`
+	Server   string  `json:"server,omitzero"`
+	Name     string  `json:"name,omitzero"`
+	Args     string  `json:"arguments,omitzero"`
+}
+
+var locationNames = map[permission.Location]string{
+	permission.LocationInside:    "inside",
+	permission.LocationOutside:   "outside",
+	permission.LocationProtected: "protected",
+}
+
+func NewHooks(cfg Config) *Hooks {
+	if cfg.MaxOutputBytes <= 0 {
+		cfg.MaxOutputBytes = defaultMaxOutputBytes
+	}
+	return &Hooks{cfg: cfg}
+}
+
+func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) (domain.HookRun, error) {
+	if h.cfg.Runner == nil || h.cfg.Sanitizer == nil {
+		return domain.HookRun{}, errors.New("hook runner: runner or sanitizer not configured")
+	}
+	stdin, err := encodeHookInput(in)
+	if err != nil {
+		return domain.HookRun{}, err
+	}
+	callID := "hook-" + string(hook.Event)
+	if in.CallID != "" {
+		callID = in.CallID + "-hook"
+	}
+	res, err := h.cfg.Runner.Run(ctx, execution.RunOptions{
+		CallID:         callID,
+		Args:           hook.Command,
+		Stdin:          stdin,
+		Dir:            h.cfg.SessionRoot,
+		Env:            h.cfg.Env,
+		Timeout:        hook.Timeout,
+		MaxOutputBytes: h.cfg.MaxOutputBytes,
+	}, nil)
+	switch {
+	case errors.Is(err, execution.ErrIsolationBroken):
+		return domain.HookRun{}, err
+	case err != nil && ctx.Err() != nil:
+		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
+	case err != nil:
+		return domain.HookRun{Status: domain.HookNotStarted, Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
+	}
+	out := h.cfg.outcome(res, hook.Timeout)
+	run := domain.HookRun{
+		Status:      domain.HookFailed,
+		ExitCode:    out.ExitCode,
+		HasExitCode: out.HasExitCode,
+		Signal:      res.Signal,
+		Truncated:   out.Truncated,
+		Output:      out.Content,
+	}
+	switch {
+	case res.Cancelled:
+		run.Status = domain.HookCancelled
+	case res.TimedOut:
+		run.Status = domain.HookTimedOut
+	case !out.HasExitCode:
+		run.Status = domain.HookKilled
+	case out.ExitCode == 0:
+		run.Status = domain.HookPassed
+	}
+	return run, nil
+}
+
+func encodeHookInput(in domain.HookInput) ([]byte, error) {
+	w := hookInput{Event: string(in.Event), SessionID: in.SessionID, Cwd: in.SessionRoot, CallID: in.CallID, Tool: in.Tool}
+	if in.Event == domain.HookBeforeTool {
+		w.ToolInput = jsontext.Value(in.ToolInput)
+		action, err := encodeHookAction(in.Action)
+		if err != nil {
+			return nil, err
+		}
+		w.Action = action
+	}
+	data, err := json.Marshal(w)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
+	}
+	return append(data, '\n'), nil
+}
+
+func encodeHookAction(a permission.Action) (*hookAction, error) {
+	switch a.Kind {
+	case permission.ActionCommand:
+		return &hookAction{Kind: "command", Command: a.Command}, nil
+	case permission.ActionEdit:
+		oldText, newText := a.Edit.OldText, a.Edit.NewText
+		return &hookAction{Kind: "edit", Path: a.Edit.Path, Location: locationNames[a.Edit.Location], Create: a.Edit.Create, OldText: &oldText, NewText: &newText}, nil
+	case permission.ActionSkill:
+		return &hookAction{Kind: "skill", Skill: a.Skill.Name, File: a.Skill.File}, nil
+	case permission.ActionRead:
+		r := a.Read
+		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
+	case permission.ActionMCP:
+		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
+	}
+	return nil, fmt.Errorf("encoding the before_tool hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
+}

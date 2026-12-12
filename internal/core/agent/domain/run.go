@@ -28,6 +28,7 @@ const (
 	LimitTurns     LimitKind = "max_turns"
 	LimitToolCalls LimitKind = "max_tool_calls"
 	LimitCost      LimitKind = "max_run_cost_usd"
+	LimitRepeats   LimitKind = "repeated_tool_call"
 )
 
 const (
@@ -45,6 +46,7 @@ type RunEnd struct {
 	Limit            LimitKind
 	Message          string
 	NoChannelDenials int
+	Unasked          []Unasked
 	ExitCode         int
 }
 

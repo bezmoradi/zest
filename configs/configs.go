@@ -24,6 +24,9 @@ const (
 	DefaultCompactAtTokens = 150_000
 	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
 	DefaultTheme           = "default"
+	NotifyAuto             = "auto"
+	NotifyBell             = "bell"
+	NotifyOff              = "off"
 	MinCompactAtTokens     = 50_000
 	RunnerLocal            = "local"
 	RunnerContainer        = "container"
@@ -54,6 +57,8 @@ type Config struct {
 	IsolateImage       string
 	UpdatesCheck       bool
 	Theme              string
+	Notify             string
+	MCPServers         []MCPServer
 	Paths              Paths
 	User               User
 }
@@ -116,11 +121,15 @@ func Load(src Sources) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	cfg := Defaults(paths)
 	user, err := loadUserFile(paths.UserConfig(), src.File != "")
 	if err != nil {
 		return Config{}, err
 	}
+	return settle(src, paths, user)
+}
+
+func settle(src Sources, paths Paths, user User) (Config, error) {
+	cfg := Defaults(paths)
 	cfg.User = user
 	cfg.apply(user)
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
@@ -146,6 +155,7 @@ func Defaults(paths Paths) Config {
 		IsolateImage:       DefaultIsolateImage,
 		UpdatesCheck:       true,
 		Theme:              DefaultTheme,
+		Notify:             NotifyAuto,
 		Paths:              paths,
 	}
 }
@@ -173,6 +183,8 @@ func (c *Config) apply(u User) {
 		c.UpdatesCheck = *u.UpdatesCheck
 	}
 	setString(&c.Theme, u.Theme)
+	setString(&c.Notify, u.Notify)
+	c.MCPServers = u.MCPServers
 }
 
 func (c *Config) applyProvider(path string, u User, src Sources) error {

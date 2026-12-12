@@ -52,7 +52,7 @@ scenarios:
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.properties.new_text.type": string
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.required": [path, old_text, new_text]
             "$.entries[0].body.tools[?@.name=='bash'].input_schema.required": [command]
-          length: { "$.entries[0].body.tools": 2 }
+          length: { "$.entries[0].body.tools": 3 }
       - id: follow-up
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1019,6 +1019,11 @@ tables:
       - [go-mod, go-mod, go.mod]
       - [pre-commit-config, pre-commit-config, .pre-commit-config.yaml]
       - [gnumakefile, gnumakefile, GNUmakefile]
+      - [agents-md, agents-md, AGENTS.md]
+      - [nested-agents-md, nested-agents-md, sub/dir/AGENTS.md]
+      - [agents-md-case, agents-md-case, agents.md]
+      - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
+      - [agents-folder-file, agents-folder-file, .agents/notes.txt]
   - id: edt-15-zest-folders-protected
     name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
     steps:

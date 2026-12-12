@@ -4,9 +4,14 @@ Every command, flag and slash command in Zest, as `zest --help`, each subcommand
 
 ```text
 zest [flags] [prompt]       open the interactive session, or run once with --print
+zest setup                  set up the API key, model, spending limit and effort
 zest config show|path|check show, locate or check the config file
+zest config set <key> <value>  set one key in the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
+zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
+zest acp                    serve an editor over the Agent Client Protocol, version 2
+zest update                 replace this zest with the newest release, if there is one
 zest version                print Zest's version
 zest help [command]         print help for a command; --help or -h works on every command too
 ```
@@ -17,17 +22,20 @@ zest help [command]         print help for a command; --help or -h works on ever
 zest [flags] [prompt]
 ```
 
-Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
+Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first asks `No API key is set up yet. Run setup now? [Y/n]`: Enter or `y` runs [`zest setup`](#zest-setup) and then opens the session, and `n` exits with code 2 and the no-key error, as before. It never asks once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
 
 | Flag | What it does |
 |---|---|
 | `-p`, `--print` | Run once, without the full-screen UI, and print the final answer on stdout. Actions and their results go to stderr. Approval prompts go to the controlling terminal; without one, calls that need approval are denied. |
 | `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
-| `--yes` | Approve every tool call for this invocation. The model can then run any command as you. Never use it on input you don't control. |
+| `--yes` | Approve every tool call for this invocation, except a command [the deny list](config.md#the-deny-list) refuses. The model can then run any other command as you. Never use it on input you don't control. |
 | `--accept-edits` | Apply edits inside the project without asking, except protected paths, for this invocation. Zest can't undo them, so commit or stash first. Refused with exit code 2, before anything is sent, when the session root is your home folder or holds it: start Zest in a project folder. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). Overrides `shell.runner` in the config file; `--isolate=false` runs commands on your machine even when the config file says `container`. |
+| `--clean` | Start without [skills](skills.md), [hooks](hooks.md), [MCP servers](mcp.md) and [command tools](command-tools.md), to find out whether one of them causes a problem. Zest says so at start, on stderr with `--print` and as a notice in the session. It keeps everything else: your `AGENTS.md` files, the config file, the allowlist, `--accept-edits`, the `read` tool and your theme. It applies to this run only, `/reload` and `/new` included, and isn't saved with the session. A session resumed with `--clean` keeps the tool list it started with, so if Claude calls one of its MCP or command tools, Zest refuses the call as an unknown tool and nothing runs. Subcommands such as `zest sessions` don't take it: they exit with code 2. |
+| `--effort <level>` | The effort level every request asks for, such as `low`, `medium` or `high`: 1 to 32 lowercase letters or underscores, sent as `output_config.effort`. It overrides `provider.anthropic.effort` in the config file for this invocation; the API rejects a level the model doesn't support. In the session, `/effort` changes it. |
+| `--image <file>` | With `--print` only; repeat it for more. Attach this PNG, JPEG, GIF or WebP image to the prompt, scaled down when it's too big for the API ([Images](images.md)). A file that is missing or isn't such an image is refused with exit code 2 before anything is sent. In the session, write `@path` or drop the file in instead. |
 | `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it. A resumed session continues with the model it last used (the one `/model` last chose); `--model` with a different one switches it, as if you typed `/model <id>` right after resuming, says so, and records the switch (D-19, SES-02). `model.id` in the config file never changes a resumed session. In the interactive session it applies to the session opened at start, not to one you open with `/resume`. |
-| `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. |
+| `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. A session saved in another [journal version](journal.md#versions), such as one saved by Zest 0.1.0, is refused with exit code 1 and left as it was. |
 | `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
 | `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error. |
 | `-h`, `--help` | Print help. |
@@ -43,8 +51,43 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest config show` | Print the effective config, every key with its value after defaults, the file and the environment, and which key source is in use. It never prints the key. |
 | `zest config path` | Print the config file and the folders Zest uses: config folder, key file, themes, state folder, sessions and logs. Works even when the config file is missing or invalid. |
 | `zest config check` | Check the config file, and print a `warning:` line for each allowlist entry that can run code the project controls. Exits 0 for a valid file or no file, 2 for an invalid one. |
+| `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, or nothing is written and it exits 2 with the problem. It refuses `schema_version`; `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add; and `permissions.deny`, `tools` and `hooks`, which you edit by hand ([details](config.md#changing-the-file-with-zest-config-set)). |
 
 `zest config` alone prints its help.
+
+## `zest mcp`
+
+| Command | What it does |
+|---|---|
+| `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names Claude sees with each one's fingerprint, and the tools left out, or why it is off. Exits 1 when a server is off. |
+| `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` in the server's table it asks for the client secret first, or reads it from stdin. |
+| `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
+
+A server name that isn't in the config file, or `login` for a server Zest starts, exits 2. [MCP servers](mcp.md) has the details.
+
+## `zest acp`
+
+```text
+zest acp [--isolate | --isolate=false] [--model <id>] [--effort <level>]
+zest acp setup
+```
+
+The agent an editor starts: it speaks the Agent Client Protocol, version 2, on stdin and stdout, and takes its prompts, approvals and sessions from the editor. `--isolate`, `--model` and `--effort` mean what they mean for `zest`. `zest acp setup` runs [`zest setup`](#zest-setup), as the sign-in an editor runs in a terminal. It exits 0 when the editor closes its stdin or sends SIGTERM. [Editors over ACP](acp.md) has the details.
+
+## `zest setup`
+
+```text
+zest setup
+```
+
+Asks four questions on the terminal and writes each answer you change, as `zest config set` and `zest key set` would. Enter keeps what is set now.
+
+1. **API key.** When a key is available, it says where it comes from and asks `Replace it? [y/N]`. With no key, or `y`, it reads one hidden and stores it in the key file, as `zest key set` does. When `key_source` is `env`, it leaves the key to you.
+2. **Default model** (`model.id`): Claude Opus 5.5 (the most capable), Sonnet 5.5 (balanced) or Haiku 5.5 (the fastest and cheapest), each with its price per million input and output tokens.
+3. **Spending limit per run** (`agent.max_run_cost_usd`), in US dollars; `0` means no limit. An answer the config file wouldn't accept is refused with the reason, and asked again.
+4. **Effort level** (`provider.anthropic.effort`): `low`, `medium`, `high`, or `default`, which removes the key's line, a comment on that line included, so the model's own default applies.
+
+It ends with what it set and where. It needs a terminal and exits 2 without one. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
 ## `zest key`
 
@@ -62,10 +105,14 @@ Zest reads the API key from its key file, `api-key` in the config folder, if tha
 
 | Command | What it does |
 |---|---|
-| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model, folder and first prompt. |
-| `zest sessions rm <id>` | Delete a saved session. A session another Zest process is using isn't deleted. |
+| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model, folder and first prompt, or, for a session Zest can't read, why. |
+| `zest sessions rm <id>` | Delete a saved session, with its [saved full outputs](read.md#saved-full-output). A session another Zest process is using isn't deleted. |
 
 `zest sessions` alone prints its help.
+
+## `zest update`
+
+Asks GitHub for the latest release and, when it is newer than the running Zest, downloads the archive for this machine and the release's `SHA256SUMS`, checks the archive as the install script does, and replaces the `zest` that runs in place. It prints `Updated Zest from vX to vY; the new version runs from the next start.`, or `Zest vX is up to date (the latest release is vY).`, and exits 0. Any failure leaves the old `zest` unchanged and exits 1; when the folder that holds `zest` isn't writable, it prints the install command instead. With `CI` or `GITHUB_ACTIONS` set it refuses with exit code 2. [`zest update`](release.md#zest-update) has the details.
 
 ## `zest version`
 
@@ -82,24 +129,53 @@ Type these at the input of the interactive session. `/help` lists them.
 | `/sessions` | List this folder's saved sessions, newest first. |
 | `/resume <id>` | Switch to a saved session. |
 | `/model` | Show the session's model, and the one a reloaded `model.id` waits to use at `/new`, if any. |
-| `/model <id>` | Switch the model from the next request, in the same session. The conversation so far, thinking blocks included, is sent to the new model unchanged; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it (`--model` when resuming switches it the same way), and each reply is priced at the model that wrote it. Refused while a run is active. An ID the API doesn't know fails the next request, as any bad model does; `/model` with a known ID then carries on. |
+| `/model save` | Write the session's current model as `model.id` in the config file in use, so new sessions start with it; the current session already uses it. `save` is reserved here, so it can't be a model ID. A file it can't change safely is reported in one line and the session goes on. |
+| `/model <id>` | Switch the model from the next request, in the same session. The conversation so far, thinking blocks included, is sent to the new model unchanged; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it (`--model` when resuming switches it the same way), and each reply is priced at the model that wrote it. The prompt cache starts over, so that request costs more. Refused while a run is active. An ID the API doesn't know fails the next request, as any bad model does; `/model` with a known ID then carries on. |
+| `/effort` | Show the effort level requests ask for: `--effort`'s, else `provider.anthropic.effort`'s, else the model's own default. |
+| `/effort <level>` | Change the effort level from the next request, until you quit Zest; sessions you open with `/new` or `/resume` keep it. The prompt cache starts over, so that request costs more. Refused while a run is active. |
 | `/status` | Show the session, model, folder, tokens, cost, approval mode and whether edits are accepted. Tokens and cost, here and in the status line, cover the whole session: a resumed session starts from what its journal recorded, compactions included. The run cost limit (`agent.max_run_cost_usd`) still counts only the current run. |
-| `/compact` | Summarize the conversation so far to free context. |
-| `/retry` | Send the request whose answer was discarded again, for example after it hit the output limit or the stream broke. |
+| `/context` | Show how full the model's context window is: the tokens the last response's usage counted, the prompt it read and, when Zest kept it, the reply it wrote, against the model's window, with the percentage; then an estimate of what fills it (system prompt, tool definitions, `AGENTS.md`, skills list, loaded skills, messages) and the free space. Each part is estimated at about 4 characters a token, marked `~`, and messages are what the measured total leaves after the other parts. Before the first response, and after a compaction until the next one, the total is an estimate too. After a compaction, `AGENTS.md` and the skills list count again, since the next message sends them again. A model whose window Zest doesn't know gets the total without a window. The status line shows the percentage once a response has measured it. |
+| `/skills` | List the [skills](skills.md) this session found: each one's name, whether it is yours (`~/.agents/skills`) or the project's (`.agents/skills`), `command only` for a skill with `disable-model-invocation: true`, and its folder, then every problem found with them, such as a skill skipped for having no description, a project skill hidden by yours of the same name, or a skill named like one of Zest's own commands, which can't be started as `/<name>`. With none, it says where to put one. Zest looks when a session starts, so a skill you add appears at `/new`. |
+| `/<skill> [<arguments>]` | Start a [skill](skills.md#starting-a-skill-yourself) yourself: Zest sends its instructions, with your arguments, as your message. During a run it waits in the queue like a prompt. |
+| `/compact` | Summarize the conversation so far to free context. The next message Zest sends holds your `AGENTS.md` files and the skills list again ([Compaction](config.md#compaction)). Refused while a run is active. |
+| `/compact <focus>` | The same, with the text after `/compact` added to the summary's instructions for this compaction only, such as `/compact keep the failing test names and the plan for the parser`. Control characters are removed, and the text can be at most 10,000 characters. |
+| `/retry` | Send the request whose answer was discarded again, for example after the run ended at the output limit or the stream broke. A retry is a run of its own, so Zest again asks Claude to continue up to twice when a reply hits the output limit. |
+| `/export [<file>]` | Write the conversation as Markdown: your prompts, Claude's answers, each tool call and its result, and the messages a hook or Zest itself sent Claude, with escape sequences removed and control characters shown as escapes. The file is `zest-<session-id>.md` in the current folder unless you name one; it gets mode 0600, and an existing file is never overwritten. Before the session's first prompt there is nothing to export. |
 | `/accept-edits` | Show whether edits are accepted. |
 | `/accept-edits on\|off` | Apply edits inside the project without asking, except protected paths, or ask again. Kept with the session. Edits can't be undone, so commit or stash first. Refused when the session root is your home folder or holds it. |
 | `/allowlist-defaults` | Offer `ls` (any arguments), `pwd` and `git status --porcelain` for the allowlist, and ask before adding them. |
 | `/theme` | List the built-in theme and the theme files, and mark the current one. |
 | `/theme <name>` | Use that theme for this session ([Themes](themes.md)). |
+| `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does, without leaving the session; the new version runs from the next start. A failure leaves Zest unchanged and the session goes on. |
 | `/reload` | Read `config.toml` and the theme again. |
-| `/exit` | Quit. |
+| `/exit` | Quit. However you quit, `/exit`, Ctrl+D or Ctrl+C, Zest then prints `Continue: zest --resume <id>` as its last line when the session was saved, so you can pick it up later; a session with no prompt yet isn't saved and gets no line. |
 
 | Key | What it does |
 |---|---|
-| Enter | Send. |
+| Enter | Send. During a run, a prompt or a skill command waits above the input as `queued:` and is sent when the run ends; any other slash command is refused until then. |
 | Shift+Enter or Ctrl+J | New line. |
+| Up, Down | Earlier prompts, newest first, from this folder's saved sessions and this one; Down past the newest brings back what you were typing. On an empty input during a run, Up takes back the last queued prompt. In a multi-line input they move between lines first. |
+| `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
+| Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
 | Ctrl+D | Quit when the input is empty. |
+| Ctrl+V | Attach the image on the system clipboard as a chip ([Images](images.md)). |
+
+Typing `/` at the start of a one-line input lists every slash command in alphabetical order, with its `/help` text, under the input, then the skill commands, each with `skill:` and the skill's description; typing more keeps those that start with what you typed, and a space or no match closes the list. Up and Down select a command, Tab completes it, and Esc closes the list and keeps what you typed. Enter runs the selected command, or for `/resume <id>` and `/model <id>`, which need an argument, fills in its name and waits. A window too short for the whole list scrolls it. During a run the list still opens, with the line `available when Claude finishes` above it, since a slash command is refused until the run ends.
+
+A queued prompt is sent only when the run ends normally. When the run is stopped or fails, the queued prompts go back into the input, so nothing is sent without you.
+
+A paste of more than 3 lines or more than 800 characters shows in the input as one chip, such as `[pasted text, 12 lines]`, which Backspace or Delete removes whole. Zest sends, and the journal records, the full pasted text; the transcript shows the chip. A chip you change by typing inside it is sent as the text you see.
+
+Dropping an image file into the terminal, or pasting its path, attaches the image as a chip such as `[image 1: shot.png, 84 KB]`, as Ctrl+V does; `@path` or a path written in the prompt attaches its image when you send it ([Images](images.md)).
+
+The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one.
+
+### Claude's answers
+
+The session draws the Markdown in Claude's answers, as the text streams in and once it is complete: headings in bold, `**strong**` in bold, `*emphasis*` in italics, inline code in the code color without its backticks, code blocks indented under the answer, bullet lists with `•` and numbered lists numbered from their first item, each nested under its parent, block quotes behind `│`, horizontal rules as a line, and links as their text followed by the address in parentheses. Long lines wrap inside their list or quote. A fenced code block whose fence names a language, such as ```` ```go ````, has its keywords, names, strings, numbers and comments in colors of the [theme](themes.md); a block with no language or one Zest doesn't know, a block over 16 KiB, and one that takes more than 50 ms to color stay in the code color. Tables, HTML, images, strikethrough and footnotes stay as Claude wrote them. While the answer streams, a `**`, `*` or backtick span that hasn't closed yet is drawn styled at once, so its marks don't flash before the closing mark arrives.
+
+Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its backticks and code blocks aren't colored; everything else still reads by its marks, bold and italics. Escape sequences in an answer are removed before it is drawn, so only Zest's own styling reaches the terminal. `zest --print`, `--output jsonl`, the journal and `/export` keep the Markdown exactly as Claude wrote it.
 
 ### At an approval prompt
 
@@ -107,20 +183,23 @@ Type these at the input of the interactive session. `/help` lists them.
 |---|---|
 | Run this command? | `y` or Enter run it, `a` always allow, `n` or Esc don't run, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
 | Always allow this command? | `y` or Enter add the entry and run, `p` prefix entry (press again to drop a word), `n` back |
+| Call this MCP tool? | `y` or Enter call it, `a` always allow this tool (saves it with its fingerprint in `permissions.allow_mcp_tools` and calls it), `n` or Esc don't call, Ctrl+C stop the run |
 | Apply this edit? | `y` or Enter apply it, `e` accept edits in the project, `n` or Esc don't apply, `b` see all N (when other calls in the reply also ask), Ctrl+C stop the run |
+| Read this file? | `y` or Enter read it, `n` or Esc don't read, Ctrl+C stop the run ([The read tool](read.md)) |
 | Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
 | Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
 | A command from before the crash may still be running | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
 
 Keys are ignored for 400 ms after a prompt appears. For a command or diff longer than the window, `y` works only once you have scrolled to its end with ↓, PgDn or End.
 
-When one reply from the model holds several calls that would ask, each call's prompt also offers `b`, which shows every one of them in full under *Allow these N calls?*: commands with their `note` and `PATH` lines, edits with their diff (or old and new text outside the project). `y` there needs every line on screen, like a single prompt, and allows exactly those calls once: it adds no allowlist entry and doesn't turn on accepted edits. `n` denies them all. Each call is still recorded on its own, with source `user` and detail `allow these N` or `deny these N`, when its turn comes. Only calls that would ask join: an allowlisted call, an edit accepted by accepted edits, a call under `--yes` or a command under `--isolate` runs as before, and an edit of a protected path or a call that repeats one whose outcome is unknown always asks on its own. The calls still run one at a time, in order. If a call allowed this way is different by its turn, because an earlier call changed its file or put a program on `PATH`, it isn't run on that answer: it asks again on its own and says why. A batch holds at most 10 calls.
+When one reply from the model holds several calls that would ask, each call's prompt also offers `b`, which shows every one of them in full under *Allow these N calls?*: commands with their `note` and `PATH` lines, edits with their diff (or old and new text outside the project). `y` there needs every line on screen, like a single prompt, and allows exactly those calls once: it adds no allowlist entry and doesn't turn on accepted edits. `n` denies them all. Each call is still recorded on its own, with source `user` and detail `allow these N` or `deny these N`, when its turn comes. Only calls that would ask join: a command [the deny list](config.md#the-deny-list) refuses is left out and refused at its turn; an allowlisted call, an edit accepted by accepted edits, a call under `--yes` or a command under `--isolate` runs as before, and an edit of a protected path or a call that repeats one whose outcome is unknown always asks on its own. The calls still run one at a time, in order. If a call allowed this way is different by its turn, because an earlier call changed its file or put a program on `PATH`, it isn't run on that answer: it asks again on its own and says why. A batch holds at most 10 calls.
 
 The prompt shows a command exactly as it will run. A line too long for the window continues on the next row after `↪`, and spaces at the start or end of a broken row show as `·`, so two commands that differ only in spacing never look alike. An edit of a file outside the project through a symbolic link adds a `leads to` line naming the file it really changes. When `PATH` could swap an allowlisted command for a program in the project, a `PATH` line says why Zest is asking, and `a` isn't offered ([config.md](config.md), the allowlist's known traps).
 
 With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once / [n]o`, where Enter alone means no. It offers the same extra choices as the UI, for the same calls:
 
 - `[a]lways allow`, as `Allow? [y]es once / [a]lways allow / [n]o`, for a command `a` works for in the UI. `a` shows the entry it would add and the config file, and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back`: `y` adds the entry and runs the command, `p` shortens the entry to a prefix one word at a time, and `n` or Enter goes back to the first question.
+- `[a]lways allow this tool`, as `Allow? [y]es once / [a]lways allow this tool / [n]o`, for an [MCP](mcp.md) call. `a` saves the tool with its fingerprint in `permissions.allow_mcp_tools` and calls it.
 - `accept [e]dits in the project`, as `Allow? [y]es once / accept [e]dits in the project / [n]o`, for an edit inside the project. `e` applies the edit and turns accepted edits on for the session, as `/accept-edits on` does.
 - `b`, when other calls in the reply also ask, which a line above the question names (`answer b to see all N and allow or deny them together`). `b` lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N / [o]ne at a time`, where Enter alone means no to all, and `o` goes back to the first call's own question.
 
@@ -131,10 +210,10 @@ With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once 
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | A runtime or provider error, a broken response, or a reply that hit the output limit. |
+| 1 | A runtime or provider error, a broken response, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks Claude to continue in smaller steps, at most twice per run. |
 | 2 | A usage or config error, such as an unknown flag, an invalid config file or no API key. |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or `--yes`). |
-| 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file). |
+| 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run). At a turn, tool-call or cost limit, Zest first asks Claude, with no tool allowed, for a short summary of what is done, what isn't and what to do next, and shows it as the final answer; the exit code stays 4 whether or not a summary came. |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
 | 130 | Interrupted, with Ctrl+C. |
 
@@ -148,7 +227,22 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 | `ANTHROPIC_BASE_URL` | Send model requests to this endpoint instead of `https://api.anthropic.com`. Zest shows the endpoint at startup when it isn't the default. |
 | `ZEST_HOME` | An absolute path; Zest keeps its config and state there instead of the standard folders. |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Move the config folder to `$XDG_CONFIG_HOME/zest` and the state folder to `$XDG_STATE_HOME/zest`, on Linux and macOS. |
-| `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off. |
-| `HTTPS_PROXY` | The release check uses this proxy. |
+| `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
+| `HTTPS_PROXY` | The release check and `zest update` use this proxy. |
+| `BROWSER` | The program `zest mcp login` opens the sign-in address with, split on spaces, with the address added as its last argument. Without it, `open` on macOS and `xdg-open` elsewhere. |
 | `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
+| `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `TMUX` | With `ui.notify = "auto"`, tell the session which terminal it runs in, to pick how it notifies you ([Desktop notifications](config.md#desktop-notifications)). |
 | `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |
+
+### The environment of the commands Zest runs
+
+Every command Zest runs for Claude, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without the API key variable, any `ZEST_*` variable, `BASH_ENV` and `ENV`. Zest adds these, replacing any value you had:
+
+| Variable | Value | Why |
+|---|---|---|
+| `AGENT` | `zest` | A script can tell that an agent runs it, and which one |
+| `ZEST` | `1` | A script can tell that Zest runs it |
+| `GIT_TERMINAL_PROMPT` | `0` | Git fails instead of waiting for a password no one can type |
+| `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR` | `false` | `git commit` without `-m` and `git rebase -i` fail at once instead of waiting for an editor no one can use |
+
+Under `--isolate` the command's container gets these as well, but none of your own variables: see [Isolation](isolation.md).

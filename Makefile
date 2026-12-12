@@ -9,10 +9,10 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 MARKDOWNLINT_IMAGE := docker.io/davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
 TYPOS_VERSION := 1.53.0
 INSTRUCTIONS_MAX_BYTES := 3700
-GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck
+GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags pins changelog instructions fix fix-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags pins changelog instructions fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -52,17 +52,24 @@ fix:
 fix-check:
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go fix -diff ./...) || { echo "fix-check: go fix would change $$m; run make fix"; exit 1; }; done
 
+tidy-check:
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go mod tidy -diff) || { echo "tidy-check: go.mod or go.sum in $$m isn't tidy; run go mod tidy there"; exit 1; }; done
+
 vuln:
 	@go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	@cd tools/repocheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	@cd proctor/tools/jsonlcheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	@cd proctor/tools/mcpfake && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	@cd proctor/tools/acpclient && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 check:
-	@unformatted="$$(gofmt -l . tools)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
+	@unformatted="$$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 gofmt -l)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
 	@go vet ./...
 	@go vet -C tools/repocheck ./...
 	@go vet -C proctor/tools/jsonlcheck ./...
-	@$(MAKE) --no-print-directory lint arch-check pins fix-check changelog instructions
+	@go vet -C proctor/tools/mcpfake ./...
+	@go vet -C proctor/tools/acpclient ./...
+	@$(MAKE) --no-print-directory lint arch-check pins fix-check tidy-check changelog instructions
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \
@@ -94,12 +101,16 @@ links:
 	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/input:ro" -w /input $(LYCHEE_IMAGE) --offline --include-fragments --no-progress
 
 secrets:
-	@docker run --rm --network none -v "$(CURDIR):/repo:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --no-banner --no-color .
+	@common=$$(cd "$$(git rev-parse --git-common-dir)" && pwd -P) && \
+	docker run --rm --network none -v "$(CURDIR):/repo:ro" -v "$$common:$$common:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --verbose --no-banner --no-color .
+	@tree=$$(mktemp -d) && trap 'rm -rf "$$tree"' EXIT && \
+	git ls-files -co --exclude-standard -z | xargs -0 sh -c 'for f; do [ -e "$$f" ] && printf "%s\0" "$$f"; done; true' sh | tar --null -T - -cf - | tar -xf - -C "$$tree" && \
+	docker run --rm --network none -v "$(CURDIR)/.gitleaks.toml:/gitleaks.toml:ro" -v "$$tree:/tree:ro" $(GITLEAKS_IMAGE) dir --config /gitleaks.toml --redact --verbose --no-banner --no-color /tree
 
 audit: files workflows shell markdown spelling links secrets
 
 proctor: build
-	@proctor run --config proctor/proctor.yaml
+	@proctor run --config proctor/proctor.yaml --instances 4
 
 proctor-docker:
 	@proctor run --config proctor-docker/proctor.yaml

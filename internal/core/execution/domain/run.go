@@ -10,10 +10,13 @@ var ErrIsolationBroken = errors.New("isolation stopped")
 type RunOptions struct {
 	CallID         string
 	Command        string
+	Args           []string
+	Stdin          []byte
 	Dir            string
 	Env            []string
 	Timeout        time.Duration
 	MaxOutputBytes int
+	SaveOutput     func([]byte)
 }
 
 type Launch struct {

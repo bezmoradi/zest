@@ -116,10 +116,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}()
 
 	exitCode := agentdomain.ExitSuccess
-	root := newRootCommand(stdin, stdout, stderr, &exitCode, kills)
+	root, err := newRootCommand(stdin, stdout, stderr, &exitCode, kills)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "zest: %v\n", err)
+		return agentdomain.ExitError
+	}
 	root.SetArgs(args)
 	if err := root.ExecuteContext(ctx); err != nil {
-		_, _ = fmt.Fprintf(stderr, "zest: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "zest: %s\n", newSanitizer().Reveal(err.Error()))
 		if exitCode != agentdomain.ExitSuccess {
 			return exitCode
 		}

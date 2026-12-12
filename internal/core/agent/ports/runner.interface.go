@@ -7,9 +7,9 @@ import (
 )
 
 type Runner interface {
-	Run(ctx context.Context, prompt string) domain.RunEnd
+	Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd
 	Retry(ctx context.Context) domain.RunEnd
-	Compact(ctx context.Context) domain.RunEnd
+	Compact(ctx context.Context, focus string) domain.RunEnd
 	CanRetry() error
 	CanCompact() error
 }

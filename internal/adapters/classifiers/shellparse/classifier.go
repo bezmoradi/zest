@@ -27,7 +27,7 @@ func (Classifier) Classify(command, sessionRoot string) domain.Classification {
 	if err != nil {
 		return domain.Classification{}
 	}
-	c := domain.Classification{Hints: hints(file, sessionRoot)}
+	c := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
 	if words, ok := simpleWords(command, file); ok {
 		c.Simple = true
 		c.Words = words
@@ -62,6 +62,17 @@ func simpleWords(command string, file *syntax.File) ([]string, bool) {
 		words = append(words, text)
 	}
 	return words, true
+}
+
+func calls(file *syntax.File) [][]string {
+	var out [][]string
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if call, ok := node.(*syntax.CallExpr); ok && len(call.Args) > 0 {
+			out = append(out, wordTexts(call.Args))
+		}
+		return true
+	})
+	return out
 }
 
 func plainLiteral(w *syntax.Word) (string, bool) {
@@ -126,7 +137,7 @@ func wordText(w *syntax.Word) (string, bool) {
 	for _, part := range w.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			b.WriteString(p.Value)
+			b.WriteString(unescape(p.Value, false))
 		case *syntax.SglQuoted:
 			b.WriteString(p.Value)
 		case *syntax.DblQuoted:
@@ -135,13 +146,33 @@ func wordText(w *syntax.Word) (string, bool) {
 				if !ok {
 					return "", false
 				}
-				b.WriteString(lit.Value)
+				b.WriteString(unescape(lit.Value, true))
 			}
 		default:
 			return "", false
 		}
 	}
 	return b.String(), true
+}
+
+const escapableInDoubleQuotes = "$`\"\\\n"
+
+func unescape(text string, quoted bool) string {
+	if !strings.Contains(text, `\`) {
+		return text
+	}
+	var b strings.Builder
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) && (!quoted || strings.IndexByte(escapableInDoubleQuotes, text[i+1]) >= 0) {
+			i++
+			if text[i] != '\n' {
+				b.WriteByte(text[i])
+			}
+			continue
+		}
+		b.WriteByte(text[i])
+	}
+	return b.String()
 }
 
 var (

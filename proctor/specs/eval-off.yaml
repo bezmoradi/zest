@@ -56,14 +56,14 @@ scenarios:
         with: { root: state, path: "sessions/${plain_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${plain_sid}",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${plain_sid}",.*' }
           excludes: { "$.lines[0]": eval_off }
       - id: edit-header
         do: files.read
         with: { root: state, path: "sessions/${edit_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${edit_sid}",.*"eval_off":\["edit"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${edit_sid}",.*"eval_off":\["edit"\].*\}' }
       - id: ui-resume-start
         do: zest.start
         as: ui
@@ -117,11 +117,11 @@ scenarios:
             "$.entries[4].body.tools[0].name": bash
             "$.entries[4].body.messages[6].content[0].text": "Same switches again for ${run.id}"
           length:
-            "$.entries[0].body.tools": 2
-            "$.entries[1].body.tools": 1
-            "$.entries[2].body.tools": 1
-            "$.entries[3].body.tools": 1
-            "$.entries[4].body.tools": 1
+            "$.entries[0].body.tools": 3
+            "$.entries[1].body.tools": 2
+            "$.entries[2].body.tools": 2
+            "$.entries[3].body.tools": 2
+            "$.entries[4].body.tools": 2
           contains:
             "$.entries[2].body.messages[2].content[0].content": unknown tool "edit"
           excludes:
@@ -129,7 +129,7 @@ scenarios:
             "$.entries[3].body.tools": '"edit"'
 
   - id: mec02-agents-md-off
-    name: --eval-off agents-md sends the prompt alone in the first message although AGENTS.md exists, without reading or reporting the file; both switches together give a bash-only request without the block, and the header lists the switches once each, sorted
+    name: --eval-off agents-md sends the prompt alone in the first message although AGENTS.md exists, without reading or reporting the file; both switches together give a request with bash and read but no edit tool and no block, and the header lists the switches once each, sorted
     steps:
       - id: on-git
         do: zest.run
@@ -207,9 +207,9 @@ scenarios:
             "$.entries[2].body.tools[0].name": bash
           length:
             "$.entries[1].body.messages[0].content": 1
-            "$.entries[1].body.tools": 2
+            "$.entries[1].body.tools": 3
             "$.entries[2].body.messages[0].content": 1
-            "$.entries[2].body.tools": 1
+            "$.entries[2].body.tools": 2
           contains:
             "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Guidance for eo-${run.id}.", "Follow the guidance for ${run.id}"]
           excludes:
@@ -220,13 +220,13 @@ scenarios:
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${off_sid}",.*"eval_off":\["agents-md"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${off_sid}",.*"eval_off":\["agents-md"\].*\}' }
       - id: both-header
         do: files.read
         with: { root: state, path: "sessions/${both_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${both_sid}",.*"eval_off":\["agents-md","edit"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${both_sid}",.*"eval_off":\["agents-md","edit"\].*\}' }
 
   - id: mec02-refused-and-hidden
     name: an unknown name, a world mechanism, an empty name and --eval-off without --print are usage errors (exit 2) that send no request, and --help doesn't mention the flag

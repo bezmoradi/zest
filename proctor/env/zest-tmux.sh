@@ -1,0 +1,97 @@
+#!/bin/sh
+set -eu
+fail() {
+	echo "zest-tmux: $*" >&2
+	exit 2
+}
+command -v tmux >/dev/null 2>&1 || fail "tmux isn't on PATH; the screen specs run Zest inside tmux (macOS: brew install tmux)"
+id=${ZEST_TMUX_ID:?ZEST_TMUX_ID is not set}
+name="zest-$(printf '%s' "$id" | cksum | cut -d ' ' -f 1)"
+t() {
+	tmux -L "$name" "$@"
+}
+number() {
+	case $1 in
+	'' | *[!0-9]*) fail "$2 must be a whole number, not '$1'" ;;
+	esac
+}
+size() {
+	[ $# -eq 2 ] || fail "a size is COLUMNS ROWS"
+	number "$1" columns
+	number "$2" rows
+}
+session() {
+	case $1 in
+	'' | *[!A-Za-z0-9_-]*) fail "a session name is letters, digits, - and _, not '$1'" ;;
+	esac
+	pane=$1
+}
+op=${1:-}
+[ $# -gt 0 ] && shift
+if [ "$op" != server ]; then
+	[ $# -ge 1 ] || fail "usage: $op SESSION ..."
+	session "$1"
+	shift
+fi
+case $op in
+server)
+	[ $# -eq 0 ] || fail "usage: server"
+	t kill-server >/dev/null 2>&1 || true
+	exec tmux -L "$name" -f /dev/null -D
+	;;
+start)
+	[ $# -ge 2 ] || fail "usage: start SESSION COLUMNS ROWS [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	shift 2
+	tries=0
+	until t list-sessions >/dev/null 2>&1; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 100 ] || fail "the tmux server $name didn't answer within 10 s; start it with the server step first"
+		sleep 0.1
+	done
+	if t has-session -t "=$pane" 2>/dev/null; then
+		t kill-session -t "=$pane"
+	fi
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- zest "$@"
+	;;
+type)
+	[ $# -eq 1 ] || fail "usage: type SESSION TEXT"
+	t send-keys -t "$pane" -l -- "$1"
+	;;
+keys)
+	[ $# -ge 1 ] || fail "usage: keys SESSION KEY..."
+	t send-keys -t "$pane" -- "$@"
+	;;
+repeat)
+	[ $# -eq 2 ] || fail "usage: repeat SESSION COUNT KEY"
+	number "$1" count
+	t send-keys -t "$pane" -N "$1" -- "$2"
+	;;
+paste)
+	[ $# -eq 1 ] || fail "usage: paste SESSION TEXT"
+	t set-buffer -b zest-paste -- "$1"
+	t paste-buffer -p -d -b zest-paste -t "$pane"
+	;;
+resize)
+	size "$@"
+	t resize-window -t "$pane" -x "$1" -y "$2"
+	;;
+screen)
+	[ $# -eq 0 ] || fail "usage: screen SESSION"
+	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status}')
+	IFS=, read -r x y dead status <<STATE
+$state
+STATE
+	printf 'cursor=%s,%s\n' "$x" "$y"
+	printf 'cursor-row=%s\n' "$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | expand)"
+	printf 'exited=%s\n' "$dead"
+	printf 'exit-code=%s\n' "$status"
+	printf 'screen:\n'
+	t capture-pane -p -t "$pane" | expand
+	;;
+*)
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
+	;;
+esac

@@ -1,0 +1,198 @@
+package acp
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"slices"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	configModel  = "model"
+	configEffort = "effort"
+	configMode   = "mode"
+	effortNone   = "default"
+	modeAsk      = "ask"
+	modeAccept   = "accept_edits"
+)
+
+func effortValue(choice string) string {
+	if choice == effortNone {
+		return ""
+	}
+	return choice
+}
+
+func (s *sess) configOptions() []configOption {
+	s.mu.Lock()
+	model, effort := s.model, s.effort
+	if s.setModel != "" {
+		model = s.setModel
+	}
+	if s.setEffort != "" {
+		effort = effortValue(s.setEffort)
+	}
+	s.mu.Unlock()
+	mode := modeAsk
+	if s.host.EditMode.AcceptingEdits() {
+		mode = modeAccept
+	}
+	return []configOption{s.modelOption(model), s.effortOption(effort), modeOption(mode)}
+}
+
+func (s *sess) modelOption(current string) configOption {
+	reveal := s.a.cfg.Sanitizer.Reveal
+	o := configOption{ConfigID: configModel, Name: "Model", Category: "model", Type: "select", CurrentValue: reveal(current), Description: "The model the next request goes to."}
+	known := false
+	for _, m := range s.a.cfg.Models {
+		o.Options = append(o.Options, configChoice{Value: m.ID, Name: m.Name, Description: m.Description})
+		known = known || m.ID == current
+	}
+	if !known {
+		o.Options = append(o.Options, configChoice{Value: reveal(current), Name: reveal(current), Description: "The model this session uses, which isn't in Zest's model list."})
+	}
+	return o
+}
+
+func (s *sess) effortChoices(current string) []string {
+	var out []string
+	if current == "" {
+		out = append(out, effortNone)
+	}
+	out = append(out, s.a.cfg.EffortLevels...)
+	if current != "" && !slices.Contains(out, current) {
+		out = append(out, current)
+	}
+	return out
+}
+
+func (s *sess) effortOption(current string) configOption {
+	value := current
+	if value == "" {
+		value = effortNone
+	}
+	o := configOption{ConfigID: configEffort, Name: "Effort", Category: "thought_level", Type: "select", CurrentValue: s.a.cfg.Sanitizer.Reveal(value), Description: "The effort level every request asks for; the API rejects a level the model doesn't support."}
+	for _, c := range s.effortChoices(current) {
+		choice := configChoice{Value: s.a.cfg.Sanitizer.Reveal(c), Name: s.a.cfg.Sanitizer.Reveal(c)}
+		if c == effortNone {
+			choice.Name, choice.Description = "Model default", "The model's own default effort."
+		}
+		o.Options = append(o.Options, choice)
+	}
+	return o
+}
+
+func modeOption(current string) configOption {
+	return configOption{
+		ConfigID:     configMode,
+		Name:         "Edits",
+		Category:     "mode",
+		Type:         "select",
+		CurrentValue: current,
+		Description:  "Whether edits inside the project ask first.",
+		Options: []configChoice{
+			{Value: modeAsk, Name: "Ask", Description: "Every edit asks for permission."},
+			{Value: modeAccept, Name: "Accept edits", Description: "Edits inside the project apply without asking, except protected paths; they can't be undone, so commit or stash first."},
+		},
+	}
+}
+
+func (a *Agent) setConfigOption(ctx context.Context, params jsontext.Value) (any, error) {
+	var p setConfigParams
+	if err := json.Unmarshal(params, &p); err != nil || p.SessionID == nil || p.ConfigID == nil || p.Type == nil || p.Value == nil {
+		return nil, invalidParams("Invalid params: session/set_config_option needs sessionId, configId, type and value")
+	}
+	s := a.active(*p.SessionID)
+	if s == nil {
+		return nil, sessionNotFound(*p.SessionID)
+	}
+	if *p.Type != "id" {
+		return nil, invalidParams("Invalid params: %q takes a value of type id, not %s", *p.ConfigID, *p.Type)
+	}
+	var value string
+	if err := json.Unmarshal(p.Value, &value); err != nil {
+		return nil, invalidParams("Invalid params: the value of %q must be a string", *p.ConfigID)
+	}
+	if err := s.setConfig(ctx, *p.ConfigID, value); err != nil {
+		return nil, err
+	}
+	options := s.configOptions()
+	s.send(configUpdate{SessionUpdate: "config_option_update", ConfigOptions: options})
+	return configResult{ConfigOptions: options}, nil
+}
+
+func (s *sess) setConfig(ctx context.Context, id, value string) error {
+	current := s.configOptions()
+	idx := slices.IndexFunc(current, func(o configOption) bool { return o.ConfigID == id })
+	if idx < 0 {
+		return invalidParams("Invalid params: there is no config option %q; the options are model, effort and mode", id)
+	}
+	if !slices.ContainsFunc(current[idx].Options, func(c configChoice) bool { return c.Value == value }) {
+		return invalidParams("Invalid params: %q isn't one of the values of %q", value, id)
+	}
+	switch id {
+	case configModel:
+		return s.switchModel(ctx, value)
+	case configEffort:
+		return s.switchEffort(value)
+	}
+	err := s.host.EditMode.SetEditMode(ctx, value == modeAccept)
+	switch {
+	case errors.Is(err, permission.ErrAcceptEditsAtHome):
+		return invalidParams("Invalid params: %s", err.Error())
+	case err != nil:
+		return newError(codeInternal, "Internal error: changing the edit mode: %s", err.Error())
+	}
+	return nil
+}
+
+func (s *sess) switchModel(ctx context.Context, model string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current != nil {
+		s.setModel = model
+		return nil
+	}
+	s.setModel = ""
+	if err := s.applyModel(ctx, model); err != nil {
+		return newError(codeInternal, "Internal error: switching the model: %s", err.Error())
+	}
+	return nil
+}
+
+func (s *sess) switchEffort(choice string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current != nil {
+		s.setEffort = choice
+		return nil
+	}
+	s.setEffort = ""
+	if err := s.applyEffort(choice); err != nil {
+		return newError(codeInternal, "Internal error: changing the effort: %s", err.Error())
+	}
+	return nil
+}
+
+func (s *sess) applyEffort(choice string) error {
+	level := effortValue(choice)
+	if level == "" {
+		return nil
+	}
+	if err := s.host.Effort.SetEffort(level); err != nil {
+		return err
+	}
+	s.effort = level
+	return nil
+}
+
+func (s *sess) applyModel(ctx context.Context, model string) error {
+	if err := s.host.Model.SetModel(ctx, model); err != nil {
+		return err
+	}
+	s.model = model
+	return nil
+}
