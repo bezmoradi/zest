@@ -162,7 +162,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	}
 	r.fileModel = fresh.Model
 	s.cfg = next
-	if len(out.NextSession) > 0 {
+	if slices.ContainsFunc(out.NextSession, func(key string) bool { return strings.HasPrefix(key, "shell.") }) {
 		s.shells = map[string]shell{}
 	}
 	s.mu.Unlock()
