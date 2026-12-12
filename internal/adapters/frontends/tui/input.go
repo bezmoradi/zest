@@ -68,11 +68,7 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 	case "esc":
 		m.menuClosed = m.input.Value()
 	case "enter":
-		chosen := items[m.menuSel]
-		m.setInput(chosen.fill)
-		if chosen.needsArgument() {
-			return nil, true
-		}
+		m.setInput(items[m.menuSel].fill)
 		return m.submit(), true
 	default:
 		return nil, false

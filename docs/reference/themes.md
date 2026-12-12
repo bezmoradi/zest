@@ -9,13 +9,21 @@ A theme sets the colors of Zest's terminal UI (CFG-06). It changes colors only: 
 theme = "default"
 ```
 
-`ui.theme` in `config.toml` names the theme Zest uses when the UI opens. `default` is the built-in theme; any other name is a file in Zest's config folder:
+`ui.theme` in `config.toml` names the theme Zest uses when the UI opens. Three themes are built in, each with a dark and a light variant that Zest picks from the terminal's background:
+
+| Theme | Colors |
+|---|---|
+| `default` | Zest's own colors. |
+| `calm` | Softer, less saturated colors, each at least 4.5:1 against a black, white or near-black or near-white background (WCAG AA for text). |
+| `high-contrast` | Brighter colors on a dark background and darker ones on a light background, each text color at least 7:1 (WCAG AAA) and the rules at least 3:1 against the same backgrounds. |
+
+Any other name is a file in Zest's config folder:
 
 ```text
 <config folder>/themes/<name>.json
 ```
 
-The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` or `~/.config/zest` on Linux and `~/Library/Application Support/zest` on macOS. `/theme` prints the exact folder.
+The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` or `~/.config/zest` on Linux and `~/Library/Application Support/zest` on macOS. The `/theme` picker names the exact folder. A theme file named like a built-in theme, such as `calm.json`, is never read.
 
 Zest never reads a theme from the project: a `themes/` or `.zest/themes/` folder in the project is ignored.
 
@@ -30,12 +38,12 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 ## In a session
 
 ```text
-/theme           list the built-in theme and each theme file, with its appearance or its problem, and mark the current one
-/theme <name>    use that theme for this session, at once
+/theme           pick a theme from the built-in one and each theme file, with its appearance or its problem
+/theme <name>    switch to that theme at once
 /reload          read config.toml and the theme it names again
 ```
 
-`/theme <name>` doesn't change `config.toml`; set `ui.theme` there to keep the theme. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already in the terminal's scrollback keep the colors they were drawn with.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does. `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already in the terminal's scrollback keep the colors they were drawn with.
 
 ## The format
 

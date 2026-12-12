@@ -726,13 +726,22 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "Fable answer for ${run.id}" } }
+            - { anthropic: { text: "Sonnet answer for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/ui008-${run.id}.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui }
+        with: { command: ui-home, args: [--config, "${state}/cfg/ui008-${run.id}.toml"], env: { ZEST_HOME: "${state}" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: zest.output
@@ -802,7 +811,7 @@ scenarios:
       - id: model
         do: zest.stdin
         on: zest
-        with: { text: "/model claude-fable-5-2\r" }
+        with: { text: "/model claude-sonnet-5-5\r" }
         expect: { equal: { $.closed: false } }
       - id: model-shown
         do: zest.output
@@ -835,7 +844,7 @@ scenarios:
           equal:
             $.count: 1
             $.unmatched: 0
-            "$.entries[0].body.model": claude-fable-5-2
+            "$.entries[0].body.model": claude-sonnet-5-5
             "$.entries[0].body.messages[0].content[0].text": "Which model now for ${run.id}"
           length: { "$.entries[0].body.messages": 1 }
       - id: answer-shown
@@ -843,7 +852,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Fable answer for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Sonnet answer for ${run.id}.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -861,6 +870,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "cfg/ui008-${run.id}.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n" }
 
   - id: ui-009-prompt-argument
     name: zest "prompt" opens the UI and sends the prompt without typing, showing it as a user line

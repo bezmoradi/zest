@@ -603,10 +603,10 @@ scenarios:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
-      - id: mode-query
+      - id: mode-off-first
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits\r" }
+        with: { text: "/accept-edits off\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-off-shown
         do: zest.output

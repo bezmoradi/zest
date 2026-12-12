@@ -72,7 +72,7 @@ type Config struct {
 	Theme        Theme
 	Themes       Themes
 	Reload       func() (Reloaded, error)
-	SaveModel    func(id string) (string, error)
+	SaveModel    func(id string) error
 	Models       []ModelChoice
 	Settings     Settings
 	EffortLevels []string

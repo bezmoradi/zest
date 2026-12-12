@@ -54,7 +54,7 @@ type WelcomeConfig struct {
 	Key       WelcomeKey
 	Models    []ModelChoice
 	Model     string
-	SaveModel func(id string) (string, error)
+	SaveModel func(id string) error
 	Defaults  string
 	Closing   string
 }
@@ -295,7 +295,7 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 			w.modelLine = w.reveal(picked.Name) + " (kept)"
 			return w.finish()
 		}
-		if _, err := w.cfg.SaveModel(picked.ID); err != nil {
+		if err := w.cfg.SaveModel(picked.ID); err != nil {
 			w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
 			return nil
 		}

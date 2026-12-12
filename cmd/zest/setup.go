@@ -88,9 +88,9 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 		Key:       welcomeKey(ctx, cfg),
 		Models:    uiModels(cfg),
 		Model:     cfg.Model,
-		SaveModel: func(id string) (string, error) {
-			change, err := configs.SetValue(src, modelKey, id)
-			return change.Path, err
+		SaveModel: func(id string) error {
+			_, err := configs.SetValue(src, modelKey, id)
+			return err
 		},
 		Defaults: welcomeDefaults(cfg),
 		Closing:  closing,

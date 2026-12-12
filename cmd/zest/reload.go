@@ -32,8 +32,8 @@ func (t themeFiles) Folder() string {
 }
 
 func (t themeFiles) Load(name string) (tui.Theme, error) {
-	if name == configs.DefaultTheme {
-		return tui.DefaultTheme(), nil
+	if t, ok := tui.BuiltInTheme(name); ok {
+		return t, nil
 	}
 	if !configs.ValidThemeName(name) {
 		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit", name)
@@ -42,7 +42,10 @@ func (t themeFiles) Load(name string) (tui.Theme, error) {
 }
 
 func (t themeFiles) List() ([]tui.ThemeInfo, error) {
-	list := []tui.ThemeInfo{{Name: configs.DefaultTheme, BuiltIn: true}}
+	var list []tui.ThemeInfo
+	for _, name := range tui.BuiltInThemeNames() {
+		list = append(list, tui.ThemeInfo{Name: name, BuiltIn: true})
+	}
 	entries, err := os.ReadDir(t.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return list, nil
@@ -52,7 +55,7 @@ func (t themeFiles) List() ([]tui.ThemeInfo, error) {
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), tui.ThemeFileSuffix)
-		if !ok || name == configs.DefaultTheme || !configs.ValidThemeName(name) {
+		if _, builtIn := tui.BuiltInTheme(name); !ok || builtIn || !configs.ValidThemeName(name) {
 			continue
 		}
 		if len(list) > maxListedTheme {
@@ -158,7 +161,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.flagModel == "" && fresh.Model != r.fileModel {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
-		out.NextSession = append([]string{"model.id"}, out.NextSession...)
+		out.NextSession = append([]string{modelKey}, out.NextSession...)
 	}
 	r.fileModel = fresh.Model
 	s.cfg = next
@@ -181,13 +184,12 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
-func (r *reloader) saveModel(id string) (string, error) {
-	change, err := configs.SetValue(configSources(r.configFile), "model.id", id)
-	if err != nil {
-		return "", err
+func (r *reloader) saveModel(id string) error {
+	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
+		return err
 	}
 	r.fileModel = id
-	return change.Path, nil
+	return nil
 }
 
 func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {

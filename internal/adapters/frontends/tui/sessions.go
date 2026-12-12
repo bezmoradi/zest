@@ -76,8 +76,12 @@ func (m *model) newSession() tea.Cmd {
 }
 
 func (m *model) resumeCommand(args []string) tea.Cmd {
-	if len(args) != 1 {
-		m.commitInfo([]span{{"usage: /resume <id>, with one session ID; /sessions lists them", m.th.danger}})
+	switch {
+	case len(args) == 0:
+		m.openPicker(settingSession)
+		return nil
+	case len(args) > 1:
+		m.commitInfo([]span{{"usage: /resume [<id>], with at most one session ID; /sessions lists them", m.th.danger}})
 		return nil
 	}
 	id := args[0]
@@ -254,38 +258,24 @@ func (m *model) sessionsCommand(args []string) {
 		m.commitInfo([]span{{"usage: /sessions, with no arguments", m.th.danger}})
 		return
 	}
-	all, err := m.sessions.List()
+	mine, err := m.folderSessions()
 	if err != nil {
 		m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
 		return
 	}
-	root := m.session.Info.Root
-	var mine []session.Summary
-	for _, s := range all {
-		if s.Root == root {
-			mine = append(mine, s)
-		}
-	}
-	shown := shortPath(m.reveal(root), m.home)
+	shown := shortPath(m.reveal(m.session.Info.Root), m.home)
 	if len(mine) == 0 {
 		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 		return
 	}
 	rows := [][]span{{{"sessions in ", m.th.muted}, {shown, m.th.plain}, {separator + "newest first" + separator + "/resume <id> opens one", m.th.muted}}}
 	for _, s := range mine {
-		when := "-"
-		if !s.LastActivity.IsZero() {
-			when = s.LastActivity.Local().Format("2006-01-02 15:04")
-		}
-		prompt := m.sanitize(s.FirstPrompt)
-		if s.Unreadable != "" {
-			prompt = "(" + m.sanitize(s.Unreadable) + ")"
-		}
+		cols := m.sessionCols(s)
 		row := []span{
-			{"  " + m.reveal(s.ID), m.th.accent},
-			{"  " + when, m.th.muted},
-			{"  " + m.reveal(s.Model), m.th.muted},
-			{"  " + prompt, m.th.plain},
+			{"  " + cols[0], m.th.accent},
+			{"  " + cols[1], m.th.muted},
+			{"  " + cols[2], m.th.muted},
+			{"  " + cols[3], m.th.plain},
 		}
 		if s.ID == m.session.Info.ID {
 			row = append(row, span{"  (this session)", m.th.warning})
@@ -293,6 +283,40 @@ func (m *model) sessionsCommand(args []string) {
 		rows = append(rows, row)
 	}
 	m.commitInfo(rows...)
+}
+
+func (m *model) folderSessions() ([]session.Summary, error) {
+	all, err := m.sessions.List()
+	if err != nil {
+		return nil, err
+	}
+	var mine []session.Summary
+	for _, s := range all {
+		if s.Root == m.session.Info.Root {
+			mine = append(mine, s)
+		}
+	}
+	return mine, nil
+}
+
+func (m *model) sessionCols(s session.Summary) []string {
+	when := "-"
+	if !s.LastActivity.IsZero() {
+		when = s.LastActivity.Local().Format("2006-01-02 15:04")
+	}
+	prompt := m.sanitize(s.FirstPrompt)
+	if s.Unreadable != "" {
+		prompt = "(" + m.sanitize(s.Unreadable) + ")"
+	}
+	return []string{m.reveal(s.ID), when, m.reveal(s.Model), prompt}
+}
+
+func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
+	choices := make([]settingChoice, 0, len(mine))
+	for _, s := range mine {
+		choices = append(choices, settingChoice{value: s.ID, cols: m.sessionCols(s)})
+	}
+	return choices
 }
 
 type pastKind int
