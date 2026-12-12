@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Under `--isolate`, each command's container can start at most 1024 processes and threads at once (`--pids-limit 1024`), so a fork bomb stops there. When the runtime drops that limit, as a rootless runtime on cgroup v1 does, Zest refuses to start isolated and says so. CPU and memory stay unlimited.
 - **Breaking:** `zest setup` is gone. The first `zest` with no API key opens a welcome screen instead: the key you paste shows only as `********` and its number of characters, and you pick the default model from a list with its prices; then the session opens. `zest acp setup` opens the same screen for an editor's sign-in. The spending limit and effort are no longer asked; change them with `/settings`, or `zest config set`.
 - Every hint that names the Enter key says Return/Enter, the name on Mac keyboards and the name on others, such as `y or Return/Enter run it` and `Shift+Return/Enter or Ctrl+J` in `/help`.
 - `/settings` in the session opens a panel of the model, effort, spending limit per run, theme and accept edits. Choosing a value applies it to the session and saves it in the config file, except accept edits, which is for this session only.

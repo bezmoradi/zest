@@ -164,6 +164,35 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["routes=0 v6=0\n", "net=closed-${run.id}"] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "net=open-${run.id}" }
 
+  - id: iso-27-process-limit
+    name: under --isolate a command's container has a process limit of 1024, the pids.max of its cgroup
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo pids-max=$(cat /sys/fs/cgroup/pids.max) run=${run.id}" } } } }
+            - { anthropic: { text: "Read the process limit for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Read the process limit for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read the process limit for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": "stdout:\npids-max=1024 run=${run.id}\n" }
+
   - id: iso-05-git-read-only
     name: under --isolate a nested repository's .git folder and a worktree's .git file found at startup are read-only, so a command can't plant a hook or repoint the worktree
     steps:
@@ -361,7 +390,7 @@ scenarios:
 
 tables:
   - id: iso-26-no-runtime
-    name: under --isolate without a working Docker or Podman, zest refuses to start isolated, says why, sends nothing and runs nothing on the host
+    name: under --isolate without a working Docker or Podman, or with one that drops the process limit, zest refuses to start isolated, says why, sends nothing and runs nothing on the host
     steps:
       - id: before
         do: anthropic.received
@@ -384,3 +413,4 @@ tables:
       - [iso-26-neither-on-path, none, "neither docker nor podman is on PATH"]
       - [iso-26-runtime-broken, broken, "Cannot connect to the Docker daemon"]
       - [iso-26-probe-fails, silent, "the probe container"]
+      - [iso-26-limit-dropped, unlimited, "dropped the process limit of 1024 (the container's pids.max is \"max\")"]

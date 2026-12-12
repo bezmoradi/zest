@@ -19,7 +19,7 @@ If any check below fails, Zest refuses to start and says why. It never falls bac
 2. It finds the runtime and asks it for its version (`docker info`, `podman info`), and whether it is rootless.
 3. It lists every `.git` folder and `.git` file beneath the project, nested repositories and worktrees included, and the folder each `.git` file points to when that folder is inside the project. It refuses to start when a `.git` is a symbolic link, when it can't list a folder that you own or could write into, since a `.git` could hide there, or when it can't read a `.git` file or a repository's settings, since those name more folders to protect. It then reads each repository's settings, and those of the repository the project folder sits in, as [Git folders and settings](#git-folders-and-settings) describes.
 4. On Linux it lists the filesystems mounted beneath the project.
-5. It runs one probe container with exactly the settings every command gets. The probe pulls the image if it is missing (this is the runtime's network request, not Zest's), writes a file into the project, and reports its `bash` path and version. Zest then checks on your machine that the file belongs to you, and deletes it. On Linux the probe also checks that no filesystem mounted beneath the project shows inside the container.
+5. It runs one probe container with exactly the settings every command gets. The probe pulls the image if it is missing (this is the runtime's network request, not Zest's), writes a file into the project, and reports its `bash` path and version and its process limit (`pids.max` in its cgroup). Zest then checks on your machine that the file belongs to you, and deletes it. It refuses to start when the limit isn't 1024, which means the runtime dropped `--pids-limit`, as a rootless runtime on cgroup v1 does. On Linux the probe also checks that no filesystem mounted beneath the project shows inside the container.
 
    Docker Desktop on macOS can keep a stale view of a folder that was deleted and created again at the same path, such as a repository cloned again into the same folder; mounting it then fails with "bind source path does not exist", and in tests that stayed so for more than 90 seconds. When the probe fails that way, Zest runs one short container that mounts the nearest parent folder read-only (going further up only while that folder is stale too), with no network, and only changes into the project folder, which refreshes Docker's view; then it runs the probe once more.
 6. Zest prints one line saying what isolation does and doesn't contain, and that the changes commands make can't be undone, so commit or stash first.
@@ -40,6 +40,7 @@ Each `bash` call runs `docker run --rm` (or `podman run --rm`) with:
 | Network | `--network none` (only the loopback interface) |
 | Privileges | `--cap-drop ALL`, `--security-opt no-new-privileges` |
 | Init process | `--init`, so signals reach the command and its children are reaped |
+| Processes | `--pids-limit 1024`: at most 1024 processes and threads at once, so a fork bomb stops there. It is the default in current Podman's `containers.conf`, so Zest never raises Podman's own limit; Docker has none by default |
 | `/tmp` | a 512 MB tmpfs |
 | User | your user and group ID on rootful Docker and Podman (`--user`), `--userns=keep-id` on rootless Podman, and the container's root user on rootless Docker, which maps to you |
 | Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=false`, `GIT_SEQUENCE_EDITOR=false`, `AGENT=zest`, `ZEST=1`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container |
@@ -121,7 +122,7 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 - **macOS.** Docker Desktop and Podman run containers in a Linux virtual machine; the project folder is shared into it through the runtime's file sharing. The Linux check for filesystems mounted beneath the project doesn't apply there: anything below the project folder on macOS, a mounted volume included, is visible inside the container.
 - **Network.** There is none. The runtime itself may pull the image at startup.
 - **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules; protected paths such as `.git/` always ask (D-42).
-- **Resources.** Zest sets no CPU, memory or process limit; a command can use as much as the runtime allows.
+- **Resources.** Zest sets no CPU or memory limit; a command can use as much of them as the runtime allows. Only the number of processes is limited, to 1024.
 
 ## Recovery after a crash
 

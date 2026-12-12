@@ -87,7 +87,7 @@ These cover what `proctor-docker/specs/isolation.yaml` can't: it runs on one mac
 
 ### HC-14: Start time per call (ISO-07)
 
-- Steps: on Docker on Linux, on rootless Podman on Linux, and on Docker Desktop on macOS, run ten times `time docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --init --log-driver none --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777 --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=$PWD,bind-recursive=disabled" --workdir "$PWD" --entrypoint bash debian:bookworm-slim -c true` (Podman: `podman`, `--userns=keep-id` instead of `--user`, `bind-nonrecursive` instead of `bind-recursive=disabled`).
+- Steps: on Docker on Linux, on rootless Podman on Linux, and on Docker Desktop on macOS, run ten times `time docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --init --pids-limit 1024 --log-driver none --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777 --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=$PWD,bind-recursive=disabled" --workdir "$PWD" --entrypoint bash debian:bookworm-slim -c true` (Podman: `podman`, `--userns=keep-id` instead of `--user`, `bind-nonrecursive` instead of `bind-recursive=disabled`).
 - Expected: record the mean, the runtime version and the platform in the table in [isolation.md](reference/isolation.md#start-time-per-call).
 
 ### HC-15: Podman, rootless and rootful (ISO-01, ISO-02)
@@ -95,7 +95,7 @@ These cover what `proctor-docker/specs/isolation.yaml` can't: it runs on one mac
 Podman isn't installed where the specs run, so its paths were built from its documentation only.
 
 - Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor-docker/specs/isolation.yaml` by hand (`zest --print --isolate` with `[isolate] image = "debian:bookworm-slim"` in the config file); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
-- Expected: the startup line names Podman; files the command creates belong to you; `.git` folders found at startup are read-only; no network; no API key in `env`; Ctrl+C leaves no container (`podman ps -a --filter label=zest.call`).
+- Expected: the startup line names Podman; files the command creates belong to you; `.git` folders found at startup are read-only; no network; no API key in `env`; a command's `cat /sys/fs/cgroup/pids.max` prints `1024`; Ctrl+C leaves no container (`podman ps -a --filter label=zest.call`). On a cgroup v1 host (`stat -fc %T /sys/fs/cgroup` doesn't print `cgroup2fs`), rootless Podman drops the limit, so Zest refuses to start with "dropped the process limit of 1024" and starts no command container. Record `podman info --format '{{.Host.CgroupsVersion}}'` and the `pids_limit` in `podman info`'s or `containers.conf`'s defaults with the result.
 
 ### HC-16: A filesystem mounted beneath the project, on Linux (ISO-02)
 

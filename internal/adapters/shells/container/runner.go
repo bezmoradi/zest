@@ -31,7 +31,9 @@ const (
 	refreshPoint = "/zest-refresh"
 	killDelay    = 500 * time.Millisecond
 	maxNameID    = 64
-	probeScript  = `set -e; : > "$1"; shift; command -v bash; printf '%s\n' "$BASH_VERSION"; r=$(stat -c %d .); for m do d=$(stat -c %d "$m" 2>/dev/null) || d=unknown; [ "$d" = "$r" ] || printf 'visible %s\n' "$m"; done`
+	pidsLimit    = 1024
+	pidsPrefix   = "pids.max "
+	probeScript  = `set -e; : > "$1"; shift; command -v bash; printf '%s\n' "$BASH_VERSION"; p=$(cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max 2>/dev/null) || p=; printf 'pids.max %s\n' "$p"; r=$(stat -c %d .); for m do d=$(stat -c %d "$m" 2>/dev/null) || d=unknown; [ "$d" = "$r" ] || printf 'visible %s\n' "$m"; done`
 )
 
 type Config struct {
@@ -355,7 +357,10 @@ func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellI
 	if len(lines) < 2 || !filepath.IsAbs(lines[0]) || strings.TrimSpace(lines[1]) == "" {
 		return domain.ShellInfo{}, fmt.Errorf("the probe container from %s didn't report a bash path and version (got %q), so the image needs bash", r.cfg.Image, clean(out))
 	}
-	for _, line := range lines[2:] {
+	if err := r.checkPidsLimit(lines[2:]); err != nil {
+		return domain.ShellInfo{}, err
+	}
+	for _, line := range lines[3:] {
 		if mount, ok := strings.CutPrefix(line, "visible "); ok {
 			return domain.ShellInfo{}, fmt.Errorf("%s can't leave out the filesystem mounted at %s beneath the project, so a command could reach it", r.rt, clean(mount))
 		}
@@ -368,6 +373,22 @@ func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellI
 		return domain.ShellInfo{}, fmt.Errorf("the probe container from %s reported an unusable bash path %q", r.cfg.Image, path)
 	}
 	return domain.ShellInfo{Path: path, Version: version}, nil
+}
+
+func (r *Runner) checkPidsLimit(rest []string) error {
+	if len(rest) == 0 {
+		return fmt.Errorf("the probe container from %s didn't report its process limit", r.cfg.Image)
+	}
+	value, ok := strings.CutPrefix(rest[0], pidsPrefix)
+	switch {
+	case !ok:
+		return fmt.Errorf("the probe container from %s didn't report its process limit (got %q)", r.cfg.Image, clean(rest[0]))
+	case value == "":
+		return fmt.Errorf("%s shows the container no pids.max, so Zest can't see that the process limit of %d holds, as on a runtime without the pids controller; a command could start processes without bound", r.rt, pidsLimit)
+	case value != strconv.Itoa(pidsLimit):
+		return fmt.Errorf("%s dropped the process limit of %d (the container's pids.max is %q), as a rootless runtime on cgroup v1 does, so a command could start processes without bound", r.rt, pidsLimit, clean(value))
+	}
+	return nil
 }
 
 func checkOwner(file string) error {
@@ -392,6 +413,7 @@ func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
 		"--init",
+		"--pids-limit", strconv.Itoa(pidsLimit),
 		"--log-driver", "none",
 		"--tmpfs", tmpfsOptions,
 		"--env", "HOME=/tmp",
