@@ -89,7 +89,7 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 			continue
 		}
 		kind := commentKind(path)
-		if kind == kindNone {
+		if kind == kindNoComments {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, path))
@@ -99,12 +99,22 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 			}
 			return nil, err
 		}
-		checked++
-		if kind == kindGo {
+		switch kind {
+		case kindUnknown:
+			problems = append(problems, fmt.Sprintf("%s: the comment check doesn't know this file type; list it in commentKind in tools/repocheck/main.go, as a format to check or one that can't carry comments", path))
+			continue
+		case kindGo:
 			problems = append(problems, goComments(path, data)...)
-		} else {
-			problems = append(problems, hashComments(path, data, kind == kindQuoted)...)
+		case kindPython:
+			problems = append(problems, lineComments(path, data, true, pythonColumn)...)
+		case kindMarkdown:
+			problems = append(problems, lineComments(path, data, false, markdownColumn)...)
+		case kindQuoted:
+			problems = append(problems, lineComments(path, data, true, quotedHashColumn)...)
+		case kindHash:
+			problems = append(problems, lineComments(path, data, true, hashColumn)...)
 		}
+		checked++
 	}
 	if err := lines.Err(); err != nil {
 		return nil, err
@@ -119,23 +129,35 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 type kind int
 
 const (
-	kindNone kind = iota
+	kindUnknown kind = iota
+	kindNoComments
 	kindGo
 	kindHash
 	kindQuoted
+	kindPython
+	kindMarkdown
 )
 
 func commentKind(path string) kind {
 	base := filepath.Base(path)
+	ext := filepath.Ext(base)
 	switch {
-	case strings.HasSuffix(base, ".go"):
+	case ext == ".go":
 		return kindGo
-	case base == "Makefile", base == ".gitignore", base == ".dockerignore", strings.HasPrefix(base, "Dockerfile"), strings.HasSuffix(base, ".sh"):
-		return kindHash
-	case strings.HasSuffix(base, ".yml"), strings.HasSuffix(base, ".yaml"), strings.HasSuffix(base, ".toml"):
+	case ext == ".py":
+		return kindPython
+	case ext == ".md":
+		return kindMarkdown
+	case ext == ".yml", ext == ".yaml", ext == ".toml", ext == ".awk":
 		return kindQuoted
+	case base == "Makefile", base == ".gitignore", base == ".dockerignore", strings.HasPrefix(base, "Dockerfile"), ext == ".sh",
+		base == "CODEOWNERS", base == ".gitattributes", base == ".gitmodules", base == ".lfsconfig",
+		strings.HasPrefix(base, "requirements") && ext == ".txt":
+		return kindHash
+	case ext == ".json", ext == ".mod", ext == ".sum", ext == ".gz", base == "LICENSE", base == "SHA256SUMS":
+		return kindNoComments
 	}
-	return kindNone
+	return kindUnknown
 }
 
 func goComments(path string, data []byte) []string {
@@ -158,20 +180,41 @@ func goComments(path string, data []byte) []string {
 	return problems
 }
 
-func hashComments(path string, data []byte, quoted bool) []string {
+func lineComments(path string, data []byte, shebang bool, column func(string) int) []string {
 	var problems []string
 	for i, line := range strings.Split(string(data), "\n") {
-		if i == 0 && strings.HasPrefix(line, "#!") {
+		if shebang && i == 0 && strings.HasPrefix(line, "#!") {
 			continue
 		}
-		if col := hashColumn(line, quoted); col >= 0 {
+		if col := column(line); col >= 0 {
 			problems = append(problems, fmt.Sprintf("%s:%d:%d: comment", path, i+1, col+1))
 		}
 	}
 	return problems
 }
 
-func hashColumn(line string, quoted bool) int {
+var pythonDocstring = regexp.MustCompile(`^[ \t]*[rRuUbBfF]{0,2}(?:"""|''')`)
+
+func pythonColumn(line string) int {
+	if pythonDocstring.MatchString(line) {
+		return len(line) - len(strings.TrimLeft(line, " \t"))
+	}
+	return quotedHashColumn(line)
+}
+
+func markdownColumn(line string) int {
+	return strings.Index(line, "<!--")
+}
+
+func hashColumn(line string) int {
+	return hashColumnIn(line, false)
+}
+
+func quotedHashColumn(line string) int {
+	return hashColumnIn(line, true)
+}
+
+func hashColumnIn(line string, quoted bool) int {
 	var quote rune
 	prevSpace := true
 	for i, r := range line {
