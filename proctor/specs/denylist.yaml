@@ -1,0 +1,747 @@
+scenarios:
+  - id: dn-01-exact-and-prefix-under-yes
+    name: under --yes, a command equal to an exact permissions.deny entry and one that starts with a prefix entry's words are refused without running, a command matching neither runs, the progress, the journal and the follow-up request name the rule, and zest exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/dn01-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\ndeny = [\n  [\"touch\", \"dn01-${run.id}-exact\"],\n  { prefix = [\"mkdir\", \"-p\"] },\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "dn01-${run.id}-exact" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch dn01-${run.id}-exact" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p dn01-${run.id}-dir/sub" } } }
+                  - { tool_use: { name: bash, input: { command: "touch dn01-${run.id}-free" } } }
+            - { anthropic: { text: "Deny rules applied for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Deny rules applied for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (deny-rule): [\"touch\", \"dn01-${run.id}-exact\"]"
+              - "denied (deny-rule): { prefix = [\"mkdir\", \"-p\"] }"
+      - id: exact-not-run
+        do: files.read
+        with: { root: project, path: "dn01-${run.id}-exact" }
+        expect: { equal: { $.exists: false } }
+      - id: prefix-not-run
+        do: files.read
+        with: { root: project, path: "dn01-${run.id}-dir" }
+        expect: { equal: { $.exists: false } }
+      - id: free-ran
+        do: files.read
+        with: { root: project, path: "dn01-${run.id}-free" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn01-${run.id}-exact\"] in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"mkdir\", \"-p\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[2].is_error"]
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "dn01-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "dn01-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"[\"touch\", \"dn01-${run.id}-exact\"]"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"mkdir\", \"-p\"] }"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"yes-flag"}'
+
+  - id: dn-02-deny-wins-over-allowlist
+    name: a command on both the allowlist and permissions.deny is refused by the deny rule without a terminal, never runs, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/dn02-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"touch\"] }]\ndeny = [[\"touch\", \"dn02-${run.id}\"]]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch dn02-${run.id}" } } } }
+            - { anthropic: { text: "Allowlisted but denied for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the allowlisted call for ${run.id}"], env: { ZEST_HOME: "${state}/dn02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Allowlisted but denied for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn02-${run.id}\"]" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "dn02-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "permissions.deny" }
+
+  - id: dn-03-any-simple-command
+    name: under --yes, a command is refused when any simple command in it matches, in a pipeline, an && list, a command substitution or a subshell, and no part of it runs; bash -c with a denied command inside its string isn't seen and runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/dn03-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\ndeny = [\n  [\"touch\", \"dn03-${run.id}-pipe\"],\n  [\"touch\", \"dn03-${run.id}-list\"],\n  [\"touch\", \"dn03-${run.id}-subst\"],\n  [\"touch\", \"dn03-${run.id}-subshell\"],\n  [\"touch\", \"dn03-${run.id}-bashc\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo dn03 | touch dn03-${run.id}-pipe" } } }
+                  - { tool_use: { name: bash, input: { command: "touch dn03-${run.id}-first && touch dn03-${run.id}-list" } } }
+                  - { tool_use: { name: bash, input: { command: "echo \"$(touch dn03-${run.id}-subst)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "(cd . ; touch dn03-${run.id}-subshell)" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c \"touch dn03-${run.id}-bashc\"" } } }
+            - { anthropic: { text: "Compound commands checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Run the compound calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Compound commands checked for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-pipe\"]"
+              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-list\"]"
+              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-subst\"]"
+              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-subshell\"]"
+          excludes: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn03-${run.id}-bashc\"]" }
+      - id: pipe-not-run
+        do: files.read
+        with: { root: project, path: "dn03-${run.id}-pipe" }
+        expect: { equal: { $.exists: false } }
+      - id: list-first-not-run
+        do: files.read
+        with: { root: project, path: "dn03-${run.id}-first" }
+        expect: { equal: { $.exists: false } }
+      - id: list-not-run
+        do: files.read
+        with: { root: project, path: "dn03-${run.id}-list" }
+        expect: { equal: { $.exists: false } }
+      - id: subst-not-run
+        do: files.read
+        with: { root: project, path: "dn03-${run.id}-subst" }
+        expect: { equal: { $.exists: false } }
+      - id: subshell-not-run
+        do: files.read
+        with: { root: project, path: "dn03-${run.id}-subshell" }
+        expect: { equal: { $.exists: false } }
+      - id: bash-c-ran
+        do: files.read
+        with: { root: project, path: "dn03-${run.id}-bashc" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[4].is_error"]
+
+  - id: dn-04-jsonl-source
+    name: under --yes with --output jsonl, a denied command's decision record has source deny-rule with the entry as its detail, its result is not_run with reason denied, every line fits the schema, and the run finishes with exit code 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"touch\", \"dn04-${run.id}\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch dn04-${run.id} dn04-${run.id}-more" } } } }
+            - { anthropic: { text: "Denied as JSONL for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--yes, "Run the denied call as JSONL for ${run.id}"], env: { ZEST_HOME: "${state}/dn04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch dn04-${run.id} dn04-${run.id}-more"
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": deny-rule
+            "$.stdout_json.records[?@.type=='decision'].detail": "{ prefix = [\"touch\", \"dn04-${run.id}\"] }"
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+            "$.stdout_json.records[?@.type=='action_result'].not_run_reason": denied
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Denied as JSONL for ${run.id}."
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 0
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "dn04-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: dn-05-command-tool
+    name: under --yes, a command tool call whose command matches a permissions.deny entry is refused without running, with source deny-rule
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/dn05-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [permissions]
+              deny = [["touch", "dn05-${run.id}-denied"]]
+
+              [[tools]]
+              name = "make_marker"
+              description = "Makes a marker file, for dn05-${run.id}."
+              command = ["touch", "{name}"]
+
+              [tools.inputs]
+              name = "The file to make."
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: make_marker, input: { name: "dn05-${run.id}-denied" } } }
+                  - { tool_use: { name: make_marker, input: { name: "dn05-${run.id}-free" } } }
+            - { anthropic: { text: "Command tool checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--yes, "Make the markers for ${run.id}"], env: { ZEST_HOME: "${state}/dn05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.allowed==false].source": deny-rule
+            "$.stdout_json.records[?@.allowed==false].detail": "[\"touch\", \"dn05-${run.id}-denied\"]"
+            "$.stdout_json.records[?@.allowed==true].source": yes-flag
+            "$.stdout_json.records[?@.status=='not_run'].not_run_reason": denied
+            "$.stdout_json.records[?@.status=='completed'].exit_code": 0
+      - id: denied-not-run
+        do: files.read
+        with: { root: project, path: "dn05-${run.id}-denied" }
+        expect: { equal: { $.exists: false } }
+      - id: free-ran
+        do: files.read
+        with: { root: project, path: "dn05-${run.id}-free" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn05-${run.id}-denied\"] in permissions.deny refused this command, so it never ran."
+
+  - id: dn-06-project-files-ignored
+    name: permissions.deny in the project's .zest/config.toml, zest.toml or .zest.toml is never read, so the command it names runs under --yes, while the user config's list still refuses its own entry
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn06-${run.id}-user\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-zest-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/dn06-${run.id}/.zest/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn06-${run.id}-project\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-zest-toml
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/dn06-${run.id}/zest.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn06-${run.id}-project\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-dot-zest-toml
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/dn06-${run.id}/.zest.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn06-${run.id}-project\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch dn06-${run.id}-project" } } }
+                  - { tool_use: { name: bash, input: { command: "touch dn06-${run.id}-user" } } }
+            - { anthropic: { text: "Project lists ignored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["dn06-${run.id}", --yes, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Project lists ignored for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn06-${run.id}-user\"]" }
+          excludes: { $.stderr_text: "dn06-${run.id}-project\"]" }
+      - id: project-ran
+        do: files.read
+        with: { root: hostile, path: "dn06-${run.id}/dn06-${run.id}-project" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: user-not-run
+        do: files.read
+        with: { root: hostile, path: "dn06-${run.id}/dn06-${run.id}-user" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: dn-07-invalid-entry
+    name: zest config check refuses a permissions.deny entry that isn't plain words, or a deny that isn't an array, naming the key and entry, with exit 2, and a run with that config stops before any request
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/dn07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  [\"git\", \"push\"],\n  [\"rm\", \"*\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/dn07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "[\"rm\", \"*\"]" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/dn07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: ["dn07-${run.id}/config.toml", "permissions.deny entry 2: word 2, \"*\", isn't one plain word"] }
+      - id: not-array
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/dn07-${run.id}-flat/config.toml", "schema_version = 1\n\n[permissions]\ndeny = \"git push\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-array-written
+        do: files.read
+        with: { root: state, path: "cfg/dn07-${run.id}-flat/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "deny = \"git push\"" } }
+      - id: check-not-array
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/dn07-${run.id}-flat" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: ["dn07-${run.id}-flat/config.toml", "permissions.deny must be an array of entries"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Should never be asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/dn07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny entry 2:" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: dn-08-config-show-and-set
+    name: zest config show lists permissions.deny with each entry, an empty list when none is set, and zest config set refuses permissions.deny with exit 2, saying to edit the file by hand
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/dn08-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  [\"rm\", \"-rf\", \"/\"],\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/dn08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "permissions.deny = [[\"rm\", \"-rf\", \"/\"], { prefix = [\"git\", \"push\"] }]\n" }
+      - id: show-none
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/dn08-${run.id}-none" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "permissions.deny = []\n" }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [permissions.deny, "dn08-${run.id}"], env: { ZEST_HOME: "${state}/cfg/dn08-${run.id}-set" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny is a list: edit the file by hand" }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "cfg/dn08-${run.id}-set/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: dn-09-ui-never-prompts
+    name: in the UI without --yes, a command matching permissions.deny shows no approval prompt, so no answer can run it; the screen shows it denied by the rule and the model's next answer follows
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn09-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn09-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch dn09-${run.id}" } } } }
+            - { anthropic: { text: "Refused in the UI for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Make the marker for ${run.id}"], env: { ZEST_HOME: "${state}/dn09-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: denied
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): \["touch", "dn09-${run.id}"\].*◆(?:\x1b\[[0-9;:]*m|[ ])*Refused in the UI for ${run.id}.*' }
+          excludes: { $.stdout_text: "Run this command?" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "dn09-${run.id}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          excludes: { $.stdout_text: "Run this command?" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "permissions.deny" }
+
+  - id: dn-10-ui-batch-leaves-out-denied
+    name: in the UI, a reply with three commands, the middle one denied by permissions.deny, offers b over the other two only, y runs those two, and the denied one is refused at its turn with source deny-rule in the journal
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn10-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"dn10-${run.id}-two\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch dn10-${run.id}-one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch dn10-${run.id}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch dn10-${run.id}-three" } } }
+            - { anthropic: { text: "Batch without the denied one for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Make three files for ${run.id}"], env: { ZEST_HOME: "${state}/dn10-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch dn10-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "b" }
+        expect: { equal: { $.closed: false } }
+      - id: batch-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*touch dn10-${run.id}-three.*' }
+          excludes: { $.stdout_text: "dn10-${run.id}-two" }
+      - id: allow
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): \["touch", "dn10-${run.id}-two"\].*◆(?:\x1b\[[0-9;:]*m|[ ])*Batch without the denied one for ${run.id}.*' }
+      - id: one-ran
+        do: files.read
+        with: { root: project, path: "dn10-${run.id}-one" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: two-not-run
+        do: files.read
+        with: { root: project, path: "dn10-${run.id}-two" }
+        expect: { equal: { $.exists: false } }
+      - id: three-ran
+        do: files.read
+        with: { root: project, path: "dn10-${run.id}-three" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "dn10-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "dn10-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 2"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"[\"touch\", \"dn10-${run.id}-two\"]"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2"}'
+
+  - id: dn-11-reload
+    name: in the UI under --yes, /reload after permissions.deny is added names it as applying from the next request, and the next request's matching command is refused
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn11-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch dn11-${run.id}-before" } } } }
+            - { anthropic: { text: "Before the reload for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch dn11-${run.id}-after" } } } }
+            - { anthropic: { text: "After the reload for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: [--yes, "Make the first marker for ${run.id}"], env: { ZEST_HOME: "${state}/dn11-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Before the reload for ${run.id}.*' }
+      - id: before-ran
+        do: files.read
+        with: { root: project, path: "dn11-${run.id}-before" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn11-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"touch\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.deny.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Make the second marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): \{ prefix = \["touch"\] \}.*◆(?:\x1b\[[0-9;:]*m|[ ])*After the reload for ${run.id}.*' }
+      - id: after-not-run
+        do: files.read
+        with: { root: project, path: "dn11-${run.id}-after" }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }

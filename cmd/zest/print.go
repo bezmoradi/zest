@@ -108,8 +108,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	policy := newApprover(opts.yes, sanitizer, cfg, home)
-	approver := isolateApprover(opts.isolateOptions, policy)
+	userCfg := newUserConfig(cfg)
+	policy := newApprover(opts.yes, sanitizer, userCfg, cfg, home)
+	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if opts.yes {
 		_, _ = fmt.Fprintln(stderr, "zest: --yes is on: every tool call runs without asking, so the model can run any command with your permissions.")
 	}

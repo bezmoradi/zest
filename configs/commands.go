@@ -91,7 +91,7 @@ const (
 	hooksKey = "hooks"
 )
 
-var listKeys = []string{allowKey, toolsKey, hooksKey}
+var listKeys = []string{allowKey, denyKey, toolsKey, hooksKey}
 
 func toolsValue(c Config) string {
 	names := make([]string, len(c.User.Tools))

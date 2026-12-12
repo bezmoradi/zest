@@ -27,7 +27,7 @@ func (Classifier) Classify(command, sessionRoot string) domain.Classification {
 	if err != nil {
 		return domain.Classification{}
 	}
-	c := domain.Classification{Hints: hints(file, sessionRoot)}
+	c := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
 	if words, ok := simpleWords(command, file); ok {
 		c.Simple = true
 		c.Words = words
@@ -62,6 +62,17 @@ func simpleWords(command string, file *syntax.File) ([]string, bool) {
 		words = append(words, text)
 	}
 	return words, true
+}
+
+func calls(file *syntax.File) [][]string {
+	var out [][]string
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if call, ok := node.(*syntax.CallExpr); ok && len(call.Args) > 0 {
+			out = append(out, wordTexts(call.Args))
+		}
+		return true
+	})
+	return out
 }
 
 func plainLiteral(w *syntax.Word) (string, bool) {

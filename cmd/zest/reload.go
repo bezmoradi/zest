@@ -140,7 +140,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	allowChanged, err := r.reloadAllowlist(fresh.User.Allowlist(), fresh.User.AllowMCPTools)
+	listsChanged, err := r.reloadAllowlist(fresh.User.Allowlist(), fresh.User.AllowMCPTools)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
@@ -161,7 +161,10 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		s.shells = map[string]shell{}
 	}
 	s.mu.Unlock()
-	out.NextRequest = append(allowChanged, out.NextRequest...)
+	if r.allowlist.replaceDenylist(fresh.User.Denylist()) {
+		listsChanged = append(listsChanged, "permissions.deny")
+	}
+	out.NextRequest = append(listsChanged, out.NextRequest...)
 	out.Theme = theme
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{

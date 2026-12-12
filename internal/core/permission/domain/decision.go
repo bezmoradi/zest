@@ -20,6 +20,7 @@ const (
 	SourceReadOnly    Source = "read-only"
 	SourceHook        Source = "hook"
 	SourceInsideRead  Source = "inside-project"
+	SourceDenyRule    Source = "deny-rule"
 )
 
 type Decision struct {

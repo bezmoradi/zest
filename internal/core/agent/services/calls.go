@@ -27,6 +27,12 @@ func notRun(reason domain.NotRunReason) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusNotRun, NotRun: reason, Content: notRunText[reason], IsError: true}
 }
 
+func refusedByRule(entry string) domain.Outcome {
+	out := notRun(domain.NotRunDenied)
+	out.Content = "Not run (denied): the user's rule " + entry + " in permissions.deny refused this command, so it never ran."
+	return out
+}
+
 func cancelledCall() (domain.Outcome, *halt) {
 	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 }
@@ -130,6 +136,8 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 			return notRun(domain.NotRunNoChannel), nil
 		case permission.SourceCancelled:
 			return cancelledCall()
+		case permission.SourceDenyRule:
+			return refusedByRule(decision.Detail), nil
 		default:
 			return notRun(domain.NotRunDenied), nil
 		}

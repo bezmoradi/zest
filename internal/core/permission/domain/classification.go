@@ -14,4 +14,5 @@ type Classification struct {
 	Words    []string
 	Hints    []Hint
 	PathTrap string
+	Calls    [][]string
 }

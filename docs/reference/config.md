@@ -6,7 +6,7 @@ Settings come from these sources, later ones winning (CFG-03): the built-in defa
 
 ## Every key
 
-The example sets every key to its default, except the allowlist:
+The example sets every key to its default, except the allowlist and the deny list:
 
 ```toml
 schema_version = 1
@@ -44,6 +44,9 @@ compact_at_tokens = 150000
 allow = [
   { prefix = ["ls"] },
   ["git", "status", "--porcelain"],
+]
+deny = [
+  { prefix = ["git", "push"] },
 ]
 
 [updates]
@@ -91,6 +94,7 @@ timeout_seconds = 300
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last record is older than that, except the session it opened, one in use and one it can't read. |
 | `isolate.image` | `docker.io/library/buildpack-deps:trixie@sha256:53cc1464…de48fb` | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
+| `permissions.deny` | `[]` | Commands that never run, whatever else allows them; see [the deny list](#the-deny-list). |
 | `permissions.allow_mcp_tools` | `[]` | MCP tools that run without asking while their server offers them unchanged, each a table `{ tool = "<server>__<tool>", fingerprint = "<64 hex digits>" }`: `tool` as Claude sees it, at most 64 letters, digits, `_` and `-`, named once; `fingerprint` the tool's SHA-256 that `zest mcp list` shows. A bare tool name is refused. `a` at an MCP approval prompt adds one, or saves a changed tool's new fingerprint. See [MCP servers](mcp.md#fingerprints). |
 | `mcp.servers.<name>` | none | An MCP server Zest starts (`command`, `args`) or reaches (`url`, `client_id`), with `tools` (the server's tools Claude is offered; unset offers them all, and an empty list is refused), `start_timeout_seconds` (default 30) and `call_timeout_seconds` (default 120). `zest config show` shows each server's `tools`. See [MCP servers](mcp.md#setting-up-a-server). |
 | `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)); `zest update` still works. |
@@ -138,7 +142,7 @@ zest config set agent.max_run_cost_usd 5
 zest config set provider.anthropic.effort high
 ```
 
-It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check`, `ui.theme` and `ui.notify`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, and `tools` and `hooks`, lists of tables you edit by hand.
+It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check`, `ui.theme` and `ui.notify`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, `permissions.deny`, a list you edit by hand, and `tools` and `hooks`, lists of tables you edit by hand.
 
 The value is read by the key's type: a whole number for the token, turn, call, byte, second and day counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `updates.check`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
 
@@ -168,6 +172,26 @@ An allowlisted command runs with your permissions and no review. Known traps (PR
 - Accepted edits can't be undone (Zest has no undo), so commit or stash first.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.
+
+## The deny list
+
+`permissions.deny` lists commands that never run. Its entries are written like the allowlist's, exact (`["git", "push", "--force"]`) or prefix (`{ prefix = ["git", "push"] }`), with the same rules for words, and loading refuses an invalid one as it does for the allowlist. Only your own config file sets it: Zest reads no config from the project.
+
+A `bash` call, or a [command tool](command-tools.md) call, is refused without running when any simple command in it matches an entry. Unlike the allowlist, which needs the whole call to be one simple command, Zest's shell parser reads every command in the call: each side of a pipeline, each command of a `;`, `&&` or `||` list, subshells, groups, the bodies of `if`, `for`, `while`, `case` and functions, and command substitutions, `$(...)` and backticks, inside double quotes too. A word holding an expansion, such as `$HOME`, matches no entry word, though a prefix entry still matches the words before it. A call the parser can't read isn't checked.
+
+The deny list comes before everything else that decides a call: `--isolate`, `--yes`, an answer given to several calls together, the allowlist and the approval prompt. A refused call never shows a prompt, so nothing typed there can run it; when you press `b` for several calls, a refused one isn't among them and is refused at its turn. It shows as `denied (deny-rule): <entry>`. The journal's `approval_resolved` record and the `decision` in `--output jsonl` have `source: "deny-rule"` with the entry as `detail`, and the call's result is `not_run` with reason `denied`. Claude is told `Not run (denied): the user's rule <entry> in permissions.deny refused this command, so it never ran.` A refused call doesn't change the exit code. `/reload` applies a changed list from the next request. MCP tool calls aren't covered: a tool you leave out of `permissions.allow_mcp_tools` asks each time.
+
+### The deny list is a safety net, not a security boundary
+
+It stops a command Claude writes out, such as a `git push` you never want made. It compares the words of each command as written, so it misses the same command when:
+
+- another program runs it from a string or a file: `bash -c "git push"`, `sh -c`, `eval`, `xargs`, `find -exec`, `ssh`, a heredoc fed to a shell, a script, a `Makefile` target, a `git` alias, a hook;
+- a wrapper comes first: `env git push`, `command git push`, `exec git push`, `nohup git push`, `sudo git push`;
+- it is spelled another way: `/usr/bin/git push`, a symbolic link to `git`, `$GIT push`, `git $(echo push)`, or with an option before the subcommand, as in `git -C . push`, which `{ prefix = ["git", "push"] }` doesn't match.
+
+Quotes don't hide a word: `g"it" 'push'` still matches.
+
+To contain what commands can do, use `--isolate` ([isolation.md](isolation.md)) or read each command at its prompt.
 
 ## Allowlisted git commands
 

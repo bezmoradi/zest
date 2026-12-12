@@ -214,6 +214,7 @@ These are the values version 1 writes. Expect new ones.
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
 | `inside-project` | a `read` inside the project that doesn't look like a secret, which never asks ([read.md](read.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
+| `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry |
 
 `action_result.status`:
 

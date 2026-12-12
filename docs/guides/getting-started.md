@@ -76,6 +76,20 @@ An exact entry matches only that command; a prefix entry matches the command fol
 
 **The allowlist is a convenience, not a security boundary.** An allowlisted command runs with your permissions and no review, and many commands run code the project controls: `git` runs programs named in `.git/config` (`git status` included), which is why an allowlisted `git` command [asks first](../reference/config.md#allowlisted-git-commands) when the repository's config holds anything but a few harmless keys, `find -exec` and `rg --pre` run commands, and `make`, `go test` or `npm test` run project code. `zest config check` warns about entries like these, but its list is incomplete. [The allowlist](../reference/config.md#the-allowlist) has the matching rules and the known traps.
 
+## The deny list
+
+The deny list works the other way: a command on it never runs, whatever else would let it, `--yes`, `--isolate`, the allowlist or your answer, and Zest doesn't ask. Add entries by hand, written like the allowlist's:
+
+```toml
+[permissions]
+deny = [
+  { prefix = ["git", "push"] },
+  ["rm", "-rf", "/"],
+]
+```
+
+A call is refused when any command in it matches, also inside a pipeline, a `&&` list or `$(...)`, and Claude is told your rule refused it. **It is a safety net, not a security boundary:** `bash -c "git push"`, a script, `env git push` or `/usr/bin/git push` gets past it. [The deny list](../reference/config.md#the-deny-list) has the rules and what it misses.
+
 ## Accepted edits
 
 With accepted edits on, edits inside the project apply without asking. Edits outside the project, and edits to protected paths, still ask. The protected paths are `.git` and the folders Git points to, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, `.claude/settings.json`, `mise.toml`, `.mise.toml`, `conftest.py`, `.cargo/config.toml`, `build.rs`, `AGENTS.md`, everything under `.agents/`, `.pth` files under a `.venv` folder, and Zest's own config and state folders, wherever they appear in the path.

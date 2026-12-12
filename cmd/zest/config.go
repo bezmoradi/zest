@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"slices"
 	"sync"
 
@@ -15,16 +16,34 @@ type userConfig struct {
 	path     string
 	mu       sync.Mutex
 	list     permission.Allowlist
+	deny     permission.Denylist
 	mcpTools []permission.MCPAllowEntry
 }
 
 var (
 	_ permissionports.AllowlistStore    = (*userConfig)(nil)
 	_ permissionports.MCPAllowlistStore = (*userConfig)(nil)
+	_ permissionports.DenylistStore     = (*userConfig)(nil)
 )
 
 func newUserConfig(cfg configs.Config) *userConfig {
-	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
+	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), deny: cfg.User.Denylist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
+}
+
+func (u *userConfig) Denylist() permission.Denylist {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return permission.Denylist{Entries: slices.Clone(u.deny.Entries)}
+}
+
+func (u *userConfig) replaceDenylist(deny permission.Denylist) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if reflect.DeepEqual(u.deny, deny) {
+		return false
+	}
+	u.deny = deny
+	return true
 }
 
 func (u *userConfig) MCPTools() []permission.MCPAllowEntry {

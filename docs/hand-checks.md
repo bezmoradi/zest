@@ -437,6 +437,15 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 - Steps: with the `files` server of HC-69, run `zest mcp list` three times, then in a session answer `a` at a `files` tool's prompt, quit, start a new session and ask for the same tool again. Then pin an older release of the server in `args` (`@modelcontextprotocol/server-filesystem@<version>`), run `zest mcp list`, and if the saved tool's fingerprint differs there, ask for that tool once more (otherwise try another release).
 - Expected: the three lists show the same fingerprint for each tool, equal to the one `a` saved in `permissions.allow_mcp_tools`; the new session calls the tool without asking; with the older release, the call asks with `files__<tool> changed since you allowed it`, and `a` there replaces the saved fingerprint, leaving one item for the tool.
 
+## Deny list checks
+
+`proctor/specs/denylist.yaml` checks `permissions.deny` through `--print`, `--output jsonl`, the UI's prompts and `/reload`, and `proctor-docker/specs/isolation-deny.yaml` checks it under `--isolate` with `--print`. The UI under `--isolate` and a denied call that a crash left with outcome unknown are checked by hand.
+
+### HC-120: The deny list in the session under `--isolate`, and on resume after a crash
+
+- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --yes --resume <id> "go on"`.
+- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --yes` exits 3 as `no-approval-channel`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

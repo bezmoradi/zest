@@ -270,7 +270,8 @@
             "isolated",
             "read-only",
             "hook",
-            "inside-project"
+            "inside-project",
+            "deny-rule"
           ]
         },
         "detail": {

@@ -995,7 +995,7 @@ tables:
           equal: { $.count: 0, $.unmatched: 0 }
     columns: [case, key, toml]
     rows:
-      - [unknown-key, unknown-key, "schema_version = 1\n\n[permissions]\nallow = []\ndeny = []\n"]
+      - [unknown-key, unknown-key, "schema_version = 1\n\n[permissions]\nallow = []\nask = []\n"]
       - [unknown-table, unknown-table, "schema_version = 1\n\n[sandbox]\nmode = \"off\"\n"]
       - [case-variant-table, case-variant-table, "schema_version = 1\n\n[Permissions]\nallow = []\n"]
       - [case-variant-key, case-variant-key, "schema_version = 1\n\n[permissions]\nAllow = []\n"]

@@ -35,7 +35,8 @@ func (c Config) Settings() []Setting {
 		{Key: "context.compact_at_tokens", Value: strconv.Itoa(c.CompactAtTokens)},
 		retentionSetting(c),
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
-		{Key: "permissions.allow", Value: allowValue(c)},
+		{Key: allowKey, Value: entriesValue(c.User.Allow)},
+		{Key: denyKey, Value: entriesValue(c.User.Deny)},
 		{Key: "permissions.allow_mcp_tools", Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
@@ -89,9 +90,9 @@ func retentionSetting(c Config) Setting {
 	return Setting{Key: "sessions.retention_days", Value: strconv.Itoa(c.RetentionDays)}
 }
 
-func allowValue(c Config) string {
-	entries := make([]string, len(c.User.Allow))
-	for i, e := range c.User.Allow {
+func entriesValue(list []permission.Entry) string {
+	entries := make([]string, len(list))
+	for i, e := range list {
 		entries[i] = e.String()
 	}
 	return "[" + strings.Join(entries, ", ") + "]"

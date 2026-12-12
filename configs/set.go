@@ -37,6 +37,7 @@ var valueKinds = map[string]valueKind{
 const (
 	schemaKey = "schema_version"
 	allowKey  = "permissions.allow"
+	denyKey   = "permissions.deny"
 )
 
 type KeyError struct{ Problem string }
@@ -103,6 +104,8 @@ func checkKey(src Sources, key string) error {
 		return &KeyError{Problem: "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it"}
 	case allowKey:
 		return &KeyError{Problem: "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand"}
+	case denyKey:
+		return &KeyError{Problem: "permissions.deny is a list: edit the file by hand"}
 	case toolsKey, hooksKey:
 		return &KeyError{Problem: key + " is a list of tables: edit the file by hand"}
 	}
@@ -110,7 +113,7 @@ func checkKey(src Sources, key string) error {
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey, toolsKey, hooksKey}, keys...) {
+	for _, k := range append([]string{schemaKey, allowKey, denyKey, toolsKey, hooksKey}, keys...) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}

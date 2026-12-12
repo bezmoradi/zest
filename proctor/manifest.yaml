@@ -135,3 +135,5 @@ specifications:
     path: specs/output-limit.yaml
   - id: mcp-fingerprint
     path: specs/mcp-fingerprint.yaml
+  - id: denylist
+    path: specs/denylist.yaml
