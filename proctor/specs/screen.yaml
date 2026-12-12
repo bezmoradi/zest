@@ -77,7 +77,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "60", "40"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "60", "50"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -100,7 +100,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  /compact \[<focus>\] {5}summarize the conversation so far\n {25}to free context\n  /retry {17}send the request whose answer was\n {25}discarded again\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  /compact \[<focus>\] {12}summarize the conversation\n {32}so far to free context\n  /retry {24}send the request whose\n {32}answer was discarded again\n.*\n  /allowlist-defaults {11}offer ls, pwd and git status\n {32}--porcelain for the\n.*' }
           excludes: { $.stdout_text: [free co…, answer was disc…] }
 
   - id: scr-003-resize-gap

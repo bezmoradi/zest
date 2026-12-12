@@ -24,7 +24,12 @@ func wrapLines(text string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for line := range strings.SplitSeq(expandTabs(text), "\n") {
-		out = append(out, strings.Split(ansi.Wrap(line, width, ""), "\n")...)
+		for row := range strings.SplitSeq(ansi.Wrap(line, width, ""), "\n") {
+			for ansi.StringWidth(row) > width && strings.HasSuffix(row, " ") {
+				row = row[:len(row)-1]
+			}
+			out = append(out, row)
+		}
 	}
 	return out
 }
