@@ -44,7 +44,7 @@ func (s *Store) Describe() string {
 	return "the key file " + s.path
 }
 
-func (s *Store) Load(context.Context) (domain.Key, error) {
+func (s *Store) Load(context.Context) (_ domain.Key, err error) {
 	f, err := os.OpenFile(s.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		switch {
@@ -55,7 +55,11 @@ func (s *Store) Load(context.Context) (domain.Key, error) {
 		}
 		return domain.Key{}, fmt.Errorf("reading the key file: %w", err)
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the key file: %w", cerr))
+		}
+	}()
 	if err := s.checkPrivate(f); err != nil {
 		return domain.Key{}, err
 	}
@@ -106,30 +110,34 @@ func (s *Store) Save(_ context.Context, key domain.Key) error {
 	if err != nil {
 		return fmt.Errorf("writing the key file: %w", err)
 	}
-	stored := false
-	defer func() {
-		if !stored {
-			_ = tmp.Close()
-			_ = os.Remove(tmp.Name())
-		}
-	}()
-	if err := tmp.Chmod(private); err != nil {
-		return fmt.Errorf("writing the key file: %w", err)
+	werr := fillKey(tmp, key)
+	if cerr := tmp.Close(); cerr != nil {
+		werr = errors.Join(werr, cerr)
 	}
-	if _, err := tmp.WriteString(key.Reveal() + "\n"); err != nil {
-		return fmt.Errorf("writing the key file: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return fmt.Errorf("writing the key file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("writing the key file: %w", err)
+	if werr != nil {
+		return errors.Join(fmt.Errorf("writing the key file: %w", werr), removeCopy(tmp.Name()))
 	}
 	if err := os.Rename(tmp.Name(), s.path); err != nil {
-		return fmt.Errorf("writing the key file: %w", err)
+		return errors.Join(fmt.Errorf("writing the key file: %w", err), removeCopy(tmp.Name()))
 	}
-	stored = true
 	return syncDir(dir)
+}
+
+func fillKey(tmp *os.File, key domain.Key) error {
+	if err := tmp.Chmod(private); err != nil {
+		return err
+	}
+	if _, err := tmp.WriteString(key.Reveal() + "\n"); err != nil {
+		return err
+	}
+	return tmp.Sync()
+}
+
+func removeCopy(name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing the unfinished copy of the key %s: %w", name, err)
+	}
+	return nil
 }
 
 func (s *Store) Remove(context.Context) error {
@@ -158,7 +166,13 @@ func (s *Store) RemoveLeftovers() (int, error) {
 	removed := 0
 	for _, name := range names {
 		info, err := os.Lstat(name)
-		if err != nil || info.IsDir() {
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return removed, fmt.Errorf("checking a leftover copy of the key: %w", err)
+		}
+		if info.IsDir() {
 			continue
 		}
 		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -177,9 +191,12 @@ func syncDir(dir string) error {
 	if err != nil {
 		return fmt.Errorf("syncing the key file's folder: %w", err)
 	}
-	defer func() { _ = d.Close() }()
-	if err := d.Sync(); err != nil {
-		return fmt.Errorf("syncing the key file's folder: %w", err)
+	serr := d.Sync()
+	if serr != nil {
+		serr = fmt.Errorf("syncing the key file's folder: %w", serr)
 	}
-	return nil
+	if cerr := d.Close(); cerr != nil {
+		serr = errors.Join(serr, fmt.Errorf("closing the key file's folder: %w", cerr))
+	}
+	return serr
 }
