@@ -161,7 +161,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.flagModel == "" && fresh.Model != r.fileModel {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
-		out.NextSession = append([]string{"model.id"}, out.NextSession...)
+		out.NextSession = append([]string{modelKey}, out.NextSession...)
 	}
 	r.fileModel = fresh.Model
 	s.cfg = next
