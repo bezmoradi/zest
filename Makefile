@@ -21,7 +21,7 @@ run:
 	@go run ./cmd/zest
 
 lint: comments
-	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --config "$(CURDIR)/.golangci.yml" ./...) || { echo "lint: golangci-lint failed in $$m"; exit 1; }; done
 
 comments:
 	@git ls-files -co --exclude-standard | go run -C tools/repocheck . comments "$(CURDIR)"

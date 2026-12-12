@@ -74,7 +74,7 @@ func fail(err error) int {
 
 func parseArgs(args []string) (string, []string, error) {
 	if len(args) < 3 || args[0] != "--schema" || args[2] != "--" {
-		return "", nil, errors.New("usage: zest-jsonl-check --schema FILE -- ZEST-ARGS...")
+		return "", nil, errors.New("usage: zest-jsonl-check --schema FILE -- ZEST-ARGS")
 	}
 	return args[1], args[3:], nil
 }
@@ -84,8 +84,10 @@ func loadSchema(path string) (*jsonschema.Schema, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening the schema: %w", err)
 	}
-	defer f.Close()
 	doc, err := jsonschema.UnmarshalJSON(f)
+	if closeErr := f.Close(); closeErr != nil {
+		return nil, errors.Join(fmt.Errorf("closing the schema %s: %w", path, closeErr), err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the schema %s: %w", path, err)
 	}

@@ -260,7 +260,10 @@ func (f *fake) call(id jsontext.Value, params callParams, token string) []byte {
 	}
 	switch params.Name {
 	case "echo":
-		s, _ := params.Arguments["text"].(string)
+		s, ok := params.Arguments["text"].(string)
+		if !ok {
+			return text("echo: text must be a string", true)
+		}
 		out := "echo: " + s
 		if token != "" {
 			out += "\nsigned in with " + token
