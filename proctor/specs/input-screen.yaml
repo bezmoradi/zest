@@ -317,7 +317,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  Ctrl\+J {24}new line; Return/Enter after a \\ at the end of a line also adds one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the end of a line also adds one\n.*' }
           excludes: { $.stdout_text: Shift+Return }
       - id: first
         do: zest.run
@@ -402,7 +402,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  Shift\+Return/Enter or Ctrl\+J  new line; Return/Enter after a \\ at the end of a line also adds one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Shift\+Return/Enter or Ctrl\+J  New line; Return/Enter after a \\ at the end of a line also adds one\n.*' }
 
   - id: ins-08-cursor-out-of-focus
     name: while the terminal says its window is out of focus the input cursor is hidden, and it shows again when the window gets focus back
@@ -585,7 +585,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  /clear {24}clear the screen; the session goes on, and /new starts a new one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /clear {18}Clear the screen; the session goes on, and /new starts a new one\n.*' }
       - id: before
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Before clear ${run.id}"] }
