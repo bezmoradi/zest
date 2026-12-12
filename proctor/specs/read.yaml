@@ -683,7 +683,7 @@ scenarios:
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${off_sid}",.*"eval_off":\["read"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${off_sid}",.*"eval_off":\["read"\].*\}' }
 
   - id: rd-11-home-root
     name: when the session root is the home folder, a read inside it asks like one outside the project, so with no approval channel it is not run

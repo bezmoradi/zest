@@ -32,7 +32,7 @@ scenarios:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           length: { $.lines: 11 }
           matches:
-            "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*'
+            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message".*'
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message".*'
@@ -251,7 +251,7 @@ scenarios:
           length: { $.lines: 8 }
       - id: recent-kept
         do: files.read
-        with: { root: state, path: sessions/f31-v1.jsonl }
+        with: { root: state, path: sessions/f31-v2.jsonl }
         expect:
           equal: { $.exists: true }
       - id: requests
@@ -264,8 +264,8 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": Fixture prompt for f21-open.
           length: { "$.entries[0].body.messages": 3 }
 
-  - id: s31-schema-v1
-    name: a session fixture in journal schema version 1 resumes with its header's model, system prompt and tools, and its history
+  - id: s31-schema-v2
+    name: a session fixture in journal schema version 2 resumes with its header's model, system prompt and tools, and its history
     steps:
       - id: answer
         do: anthropic.respond
@@ -273,14 +273,14 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "Version one resumed for ${run.id}." } }
+            - { anthropic: { text: "Version two resumed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes-resume, args: [f31-v1, "Resume version one ${run.id}"] }
+        with: { command: print-yes-resume, args: [f31-v2, "Resume version two ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Version one resumed for ${run.id}.\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "Version two resumed for ${run.id}.\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -289,13 +289,13 @@ scenarios:
             $.count: 1
             $.unmatched: 0
             "$.entries[0].body.model": claude-opus-5-5
-            "$.entries[0].body.system[0].text": Fixture system prompt for f31-v1.
+            "$.entries[0].body.system[0].text": Fixture system prompt for f31-v2.
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[0].description": Runs a command with bash.
-            "$.entries[0].body.messages[0].content[0].text": Fixture prompt for f31-v1.
+            "$.entries[0].body.messages[0].content[0].text": Fixture prompt for f31-v2.
             "$.entries[0].body.messages[1].role": assistant
-            "$.entries[0].body.messages[1].content[0].text": Earlier answer for f31-v1.
-            "$.entries[0].body.messages[2].content[0].text": "Resume version one ${run.id}"
+            "$.entries[0].body.messages[1].content[0].text": Earlier answer for f31-v2.
+            "$.entries[0].body.messages[2].content[0].text": "Resume version two ${run.id}"
           length: { "$.entries[0].body.messages": 3, "$.entries[0].body.tools": 1 }
 
   - id: s01-resume-other-model
@@ -479,6 +479,80 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0"
             "$.entries[1].body.messages[2].content[1].content": "Not run (cancelled)"
             "$.entries[1].body.messages[2].content[2].content": "Not run (cancelled)"
+
+  - id: s32-journal-version-2
+    name: a new session's journal is in schema version 2, a version 1 session saved by Zest 0.1.0 is still listed but refused on resume as written by an older Zest, and a version 3 one as written by a newer Zest, each with nothing sent and the file unchanged
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Version two session for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: new
+        do: zest.run
+        with: { command: jsonl, args: ["Start a version two session ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: new-header
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*' }
+      - id: list
+        do: zest.run
+        with: { command: sessions-list }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ +claude-opus-5-5 +/[^\n]* +Fixture prompt for f32-v1\.$.*' }
+      - id: v1-before
+        do: files.read
+        with: { root: state, path: sessions/f32-v1.jsonl }
+        expect:
+          equal: { $.exists: true }
+        save: { v1sum: $.sha256 }
+      - id: v1-resume
+        do: zest.run
+        with: { command: print-yes-resume, args: [f32-v1, "Resume version one ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: ""
+            $.stderr_text: "zest: session f32-v1 was written by an older version of Zest (journal schema version 1; this Zest writes version 2), so it can't be continued; the file is unchanged\n"
+      - id: v1-unchanged
+        do: files.read
+        with: { root: state, path: sessions/f32-v1.jsonl }
+        expect:
+          equal: { $.exists: true, $.sha256: "${v1sum}" }
+      - id: v3-before
+        do: files.read
+        with: { root: state, path: sessions/f32-v3.jsonl }
+        expect:
+          equal: { $.exists: true }
+        save: { v3sum: $.sha256 }
+      - id: v3-resume
+        do: zest.run
+        with: { command: print-yes-resume, args: [f32-v3, "Resume version three ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: ""
+            $.stderr_text: "zest: session f32-v3: written by a newer version of Zest (journal schema version 3; this Zest reads version 2)\n"
+      - id: v3-unchanged
+        do: files.read
+        with: { root: state, path: sessions/f32-v3.jsonl }
+        expect:
+          equal: { $.exists: true, $.sha256: "${v3sum}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
 
   - id: s33-list-unreadable
     name: zest sessions list shows a journal from a newer Zest as written by a newer version, not as damaged, names a damaged journal's problem once, and changes neither file

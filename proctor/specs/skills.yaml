@@ -462,7 +462,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"eval_off":\["skills"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*"eval_off":\["skills"\].*\}' }
 
   - id: skl-09-ui
     name: /skills in the session lists each skill with where it came from and its folder, and the clash notice; a skill the model loads shows as one short line with no approval prompt

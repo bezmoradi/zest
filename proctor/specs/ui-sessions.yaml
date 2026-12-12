@@ -57,7 +57,7 @@ scenarios:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           length: { $.lines: 5 }
           matches:
-            "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"model":"claude-opus-5-5",.*'
+            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*"model":"claude-opus-5-5",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Journal the UI ${run.id}".*'
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message",.*Journaled answer for ${run.id}\..*'
@@ -917,7 +917,7 @@ scenarios:
           equal: { $.exists: true, $.mode: "0600" }
           length: { $.lines: 5 }
           matches:
-            "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${second}",.*'
+            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${second}",.*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Second session prompt ${run.id}".*'
       - id: continue
         do: zest.run

@@ -178,8 +178,8 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if loaded.Header.SessionID != id {
 		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
 	}
-	if v := loaded.Header.SchemaVersion; v != domain.SchemaVersion {
-		return fail(fmt.Errorf("session %s is in journal schema version %d, and this Zest adds records only in version %d, so it can't continue the session; the file is unchanged", id, v, domain.SchemaVersion))
+	if v := loaded.Header.SchemaVersion; v < domain.SchemaVersion {
+		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged", id, v, domain.SchemaVersion))
 	}
 	if loaded.DroppedBytes > 0 {
 		if err := f.Truncate(int64(valid)); err != nil {

@@ -299,7 +299,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${sid}",.*"eval_off":\["limit-summary"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*"eval_off":\["limit-summary"\].*\}' }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

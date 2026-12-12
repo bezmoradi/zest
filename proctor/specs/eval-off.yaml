@@ -56,14 +56,14 @@ scenarios:
         with: { root: state, path: "sessions/${plain_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${plain_sid}",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${plain_sid}",.*' }
           excludes: { "$.lines[0]": eval_off }
       - id: edit-header
         do: files.read
         with: { root: state, path: "sessions/${edit_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${edit_sid}",.*"eval_off":\["edit"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${edit_sid}",.*"eval_off":\["edit"\].*\}' }
       - id: ui-resume-start
         do: zest.start
         as: ui
@@ -220,13 +220,13 @@ scenarios:
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${off_sid}",.*"eval_off":\["agents-md"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${off_sid}",.*"eval_off":\["agents-md"\].*\}' }
       - id: both-header
         do: files.read
         with: { root: state, path: "sessions/${both_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":1,"type":"header","session_id":"${both_sid}",.*"eval_off":\["agents-md","edit"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${both_sid}",.*"eval_off":\["agents-md","edit"\].*\}' }
 
   - id: mec02-refused-and-hidden
     name: an unknown name, a world mechanism, an empty name and --eval-off without --print are usage errors (exit 2) that send no request, and --help doesn't mention the flag

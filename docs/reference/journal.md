@@ -14,7 +14,7 @@ The first line is the header:
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | `1` |
+| `schema_version` | `2` ([Versions](#versions)) |
 | `type` | `header` |
 | `session_id`, `created` | ID and creation time (RFC 3339, UTC) |
 | `root` | canonical session root |
@@ -23,8 +23,9 @@ The first line is the header:
 | `shell_runner` | where the session's commands run: `local` on this machine, or `container` under `--isolate` or `shell.runner = "container"`. A resumed session keeps it (below). A version 1 header without it is a `local` session |
 | `zest_version` | the writing binary's version |
 | `system`, `tools` | the exact system prompt and tool specs as first sent; resume reuses them unchanged. Each tool is `name`, `description`, `input_schema` (the schema's JSON text, as a string) and `native` (`shell`, `text_editor`, or absent) |
+| `eval_off` | the mechanisms the hidden `--eval-off` flag switched off for the session, sorted, each once; left out when there are none, and a resumed session keeps them ([evals.md](../evals.md)) |
 
-Every later line starts with `seq` (1 for the first record, then each one more than the last), `id` (16 hex digits), `parent_id` (the previous record's `id`, `""` for the first; always the previous one in v1, reserved for branching), `time` (RFC 3339, UTC), `type` and, inside a run, `run_id`. Then come the fields of its type.
+Every later line starts with `seq` (1 for the first record, then each one more than the last), `id` (16 hex digits), `parent_id` (the previous record's `id`, `""` for the first; always the previous one in versions 1 and 2, reserved for branching), `time` (RFC 3339, UTC), `type` and, inside a run, `run_id`. Then come the fields of its type.
 
 ## Record types
 
@@ -64,7 +65,7 @@ Zest reads a journal only under its lock, and strictly: unknown fields, repeated
 - An incomplete last line (no line feed after it) is dropped, reported on stderr, and cut from the file before Zest appends. It can only be a record whose write a crash interrupted, and a synced record is complete before Zest goes on, so no command ran on its strength.
 - A corrupt line anywhere else, a `seq` that isn't the previous one plus 1, or a `parent_id` that doesn't name the previous record is refused with the line number. Zest changes nothing and exits 1.
 - A header with a newer `schema_version` is refused the same way, as written by a newer version of Zest, never as damaged.
-- A session in an older `schema_version` is refused too, naming both versions, and the file is left as it was: Zest adds records to a session only in that session's version. Version 1 is the only one so far.
+- A session in an older `schema_version` is refused too, as written by an older version of Zest, naming both versions, and the file is left as it was: Zest adds records to a session only in that session's version ([Versions](#versions)).
 
 Then the conversation is rebuilt: user messages (with their images, before the text), the user messages of `output_limit_continue` and `limit_summary` records and of `hook_run` records with `text`, kept assistant messages, kept `compaction` records (as an assistant message holding the block), and after each assistant turn with tool calls one user message holding each call's result in call order, taken from `tool_rejected`, `not_run`, `tool_completed` or a final `recovery` record. Discarded assistant messages and failed compactions are left out. The rebuilt history is the whole record; the provider adapter builds each request's view from it by the provider's rules (CTX-03), with the same function a session that never stopped uses, so a resumed session sends exactly what an uninterrupted one would. For Anthropic, a view starts at the newest compaction block, on-demand or automatic, and leaves out the messages before it, which the API would drop anyway.
 
@@ -87,11 +88,22 @@ Strings are written with every control character, DEL and non-ASCII character as
 
 ## Versions
 
-`shell_runner`, the `policy_changed` and `model_changed` records and `config_snapshot`'s `accept_edits` setting joined version 1 before Zest's first release, so a version 1 journal may lack them. The `skill` and `mcp` action kinds and `policy_changed`'s `allow_mcp_tools` and `added_mcp_tool` joined version 1 after v0.1.0, before the next release, as additions an older Zest reports as a damaged line. From the first release on, any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
+Version 2 is the format of Zest 0.2.0. Version 1, the format of Zest 0.1.0, is a subset of it. Version 2 adds:
+
+- the record types `hook_run`, `output_limit_continue` and `limit_summary`;
+- `typed` and `images` on `user_message`, and `images` on a `result`; a `user_message` is also written when the `AGENTS.md` and skills blocks are sent again after a compaction, and its `text` can hold the skills block;
+- the action kinds `skill` (with `skill` and `file`), `read` (with `path`, `location`, `offset` and `limit`) and `mcp` (with `server`, `name` and `arguments`);
+- the decision sources `read-only`, `inside-project`, `saved-output`, `hook` and `deny-rule`;
+- `allow_mcp_tools` and `added_mcp_tool` on `policy_changed`;
+- the `eval_off` names `limit-summary`, `output-limit-continue`, `read`, `repeat-stop` and `skills`.
+
+Zest 0.2.0 reads a version 1 journal: `zest sessions list` and `/sessions` list it, the prompt history holds its prompts, and `zest sessions rm` and retention delete it. It refuses to resume or continue it (`--resume`, `--continue`, `/resume`) as written by an older version of Zest, and leaves the file as it was; Zest 0.1.0 can still continue it. Zest 0.1.0 refuses a version 2 journal as written by a newer version of Zest and changes nothing, and its `zest sessions list` shows such a session as damaged, with that reason.
+
+`shell_runner`, the `policy_changed` and `model_changed` records and `config_snapshot`'s `accept_edits` setting joined version 1 before Zest's first release, so a version 1 journal may lack them. From the first release on, any change to what is written, such as a new record type, a new field or value, or a changed meaning, raises `schema_version`, even one an older Zest might seem able to skip: the strict decoder would report the unknown field as a damaged line. An older Zest refuses a journal with a newer version as written by a newer version of Zest, and changes nothing. The release checklist in [development.md](../development.md) checks this before each release.
 
 ## Listing
 
-`zest sessions list`, `--continue`, `/sessions` and retention don't read every line. For each journal they read the header, the lines from the top up to the first `user_message` (the first prompt), and the last complete line (the last activity). A corrupt line between those shows only when the session is opened.
+`zest sessions list`, `--continue`, `/sessions` and retention don't read every line. For each journal they read the header, the lines from the top up to the first `user_message` (the first prompt), and the last complete line (the last activity). A corrupt line between those shows only when the session is opened. A journal they can't read shows the reason in place of its first prompt, such as `(damaged: line 1: ...)` or `(written by a newer version of Zest (journal schema version 3; this Zest reads version 2))`, and retention keeps it.
 
 ## Retention
 
