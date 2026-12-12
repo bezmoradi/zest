@@ -33,4 +33,13 @@ type Outcome struct {
 	IsError     bool
 	Images      []conversation.Image
 	Summary     string
+	SavedNote   string
+}
+
+func (o Outcome) WithSavedNote() Outcome {
+	if o.SavedNote != "" {
+		o.Content += "\n" + o.SavedNote
+		o.SavedNote = ""
+	}
+	return o
 }

@@ -386,3 +386,41 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ls-09-cut-output-stops
+    name: under --yes, six identical bash calls whose output is longer than shell.max_output_bytes, so each one's full output is saved to its own file, still stop at the sixth call, because the note naming each saved file isn't part of the result the repeated-call stop compares
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"ls09 line \" i }'" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"ls09 line \" i }'" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"ls09 line \" i }'" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"ls09 line \" i }'" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"ls09 line \" i }'" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"ls09 line \" i }'" } } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Repeat one long call for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": repeated_tool_call
+          count:
+            $.stdout_json.types: { where: { $: action_result }, is: 6 }
+            $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 1 }
+          contains:
+            "$.stdout_json.records[?@.status=='completed'].output": { each: ["ls09 line 20000\n", "The full output is saved in /", ".txt"] }
+      - id: six-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { present: ["$.entries[5]"] }

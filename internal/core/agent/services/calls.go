@@ -65,6 +65,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 		} else {
 			out, h = rn.call(resp, call, calls[i+1:])
 			rn.noteRepeat(call, out)
+			out = out.WithSavedNote()
 		}
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -188,7 +189,7 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 		return nil
 	}
 	if path != "" && out.Truncated {
-		out.Content += "\n" + domain.SavedOutputNote(path, cut, rn.cfg.ReadTool)
+		out.SavedNote = domain.SavedOutputNote(path, cut, rn.cfg.ReadTool)
 	}
 	return nil
 }
