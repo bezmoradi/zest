@@ -190,7 +190,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ZestVersion:     VERSION,
 		AcceptEditsFlag: opts.accept,
 	})
-	code, err = ui.Run(ctx, release.showIn(sessions, ui.Sink()))
+	code, err = ui.Run(ctx, release.showIn(sessions, ui.Sink(), logger))
 	if err != nil {
 		return code, err
 	}
