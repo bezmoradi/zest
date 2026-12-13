@@ -111,7 +111,7 @@ Zest 0.2.0 reads a version 1 journal: `zest sessions list` and `/sessions` list 
 
 ## Listing
 
-`zest sessions list`, `--continue`, `/sessions` and retention don't read every line. For each journal they read the header, the lines from the top up to the first `user_message` (the first prompt), and the last complete line (the last activity). A corrupt line between those shows only when the session is opened. A journal they can't read shows the reason in place of its first prompt, such as `(damaged: line 1: ...)` or `(written by a newer version of Zest (journal schema version 3; this Zest reads version 2))`, and retention keeps it.
+`zest sessions list`, `--continue`, `/sessions` and retention don't read every line. For each journal they read the header, the lines from the top up to the first `user_message` (the first prompt), and the last complete line (the last activity). A corrupt line between those shows only when the session is opened. The prompt history (Up in the terminal UI) reads every line of this folder's journals, but decodes in full only the `user_message` records; of the others it checks the JSON, `seq`, `id`, `parent_id`, `time` and `type`. Both read up to 8 journals at a time. A journal they can't read shows the reason in place of its first prompt, such as `(damaged: line 1: ...)` or `(written by a newer version of Zest (journal schema version 3; this Zest reads version 2))`, and retention keeps it.
 
 ## Retention
 

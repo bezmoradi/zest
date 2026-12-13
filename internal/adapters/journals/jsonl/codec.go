@@ -490,6 +490,33 @@ func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	return nil
 }
 
+type wireRecordHead struct {
+	Seq      int64  `json:"seq"`
+	ID       string `json:"id"`
+	ParentID string `json:"parent_id"`
+	Time     string `json:"time"`
+	Type     string `json:"type"`
+}
+
+func decodeEnvelope(line []byte) (domain.Entry, error) {
+	var w wireRecordHead
+	if err := json.Unmarshal(line, &w); err != nil {
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+	}
+	t, err := parseTime("time", w.Time)
+	if err != nil {
+		return domain.Entry{}, err
+	}
+	e := domain.Entry{Seq: w.Seq, ID: w.ID, ParentID: w.ParentID, Time: t, Type: domain.RecordType(w.Type)}
+	if !recordTypes[e.Type] {
+		return domain.Entry{}, fmt.Errorf("unknown record type %q", w.Type)
+	}
+	if e.ID == "" {
+		return domain.Entry{}, errors.New("the record has no id")
+	}
+	return e, nil
+}
+
 func decodeEntry(line []byte) (domain.Entry, error) {
 	var w wireEntry
 	if err := decodeStrict(line, &w); err != nil {
