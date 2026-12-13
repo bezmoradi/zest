@@ -135,7 +135,7 @@ scenarios:
           contains: { "$.entries[1].headers.anthropic-beta[0]": compact-2026-01-12 }
 
   - id: c19-05-automatic-compaction-failed
-    name: a reply whose automatic compaction block has content null runs none of its tool calls, is journaled as discarded with compaction_failed, and stops the run as context_limit with exit code 5, naming the failed compaction and offering a new session
+    name: a reply whose automatic compaction block has content null is kept as it came, as the API ignores such a block, so its tool call runs and the run goes on with the original messages; Zest warns that the compaction came back without a summary, doesn't say the conversation was compacted, and journals the reply as kept
     steps:
       - id: answer
         do: anthropic.respond
@@ -169,6 +169,7 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
+            - { anthropic: { text: "Carried on c05 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -176,31 +177,39 @@ scenarios:
         with: { command: jsonl-yes, args: ["Fail the compaction for ${run.id}"] }
         expect:
           equal:
-            $.exit_code: 5
-            $.stdout_json.exit_code: 5
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].type": run_end
-            "$.stdout_json.records[-1].reason": context_limit
-            "$.stdout_json.records[-1].exit_code": 5
-          contains: { "$.stdout_json.records[-1].message": ["automatic compaction failed", /new] }
-          none: { $.stdout_json.types: [action_requested, decision, action_result] }
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-2].text": "Carried on c05 for ${run.id}."
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+          contains: { $.stderr_text: "automatic compaction came back without a summary" }
+          excludes: { $.stderr_text: [conversation was compacted, compacted automatically] }
         save: { sid: "$.stdout_json.records[0].session_id" }
-      - id: no-marker
+      - id: marker
         do: files.read
         with: { root: project, path: "m19-failed-${run.id}" }
         expect:
-          equal: { $.exists: false }
-      - id: no-follow-up
+          equal: { $.exists: true }
+      - id: follow-up
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Fail the compaction for ${run.id}"
+            "$.entries[1].body.messages[1].role": assistant
+            "$.entries[1].body.messages[1].content[1].id": toolu_hand_c05
+            "$.entries[1].body.messages[2].content[0].tool_use_id": toolu_hand_c05
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true, $.type: file }
-          contains: { $.text: ['"disposition":"discarded"', '"reason":"compaction_failed"', "toolu_hand_c05"] }
+          contains: { $.text: ['"disposition":"kept"', "toolu_hand_c05"] }
+          excludes: { $.text: '"reason":"compaction_failed"' }
 
   - id: c05-context-limit-offer
     name: a context-limit stop in the UI runs no tool and offers /compact or a new session
