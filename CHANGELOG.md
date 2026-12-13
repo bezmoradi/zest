@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Ctrl+C while the terminal UI opens a session now stops waiting for MCP servers to start, as its hint says, and stops the servers that had started; before, it waited out `start_timeout_seconds`.
 - The browser `zest mcp login` opens no longer gets the API key variables or `ZEST_*` in its environment, as no command Zest runs does.
 - A command, or a hook, that ran but whose leftover processes Zest couldn't stop now reports its output and exit code with a note that the cleanup failed, instead of saying it never started, which invited the model to run it again.
 - **Breaking:** an MCP program server starts in your home folder instead of the project, so a cloned repository's `node_modules` or `.npmrc` can no longer choose what an `npx` server runs. `PWD` names the folder. A server that should work on one folder takes the new `cwd` key, an absolute path; servers an editor names under `zest acp` start in your home folder too ([MCP servers](docs/reference/mcp.md#setting-up-a-server)).

@@ -346,7 +346,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 			return agentports.Workspace{}, err
 		}
 	}
-	if err := s.mcp.register(s.ctx, registry, s.sink); err != nil {
+	if err := s.mcp.register(ctx, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{}); err != nil {
