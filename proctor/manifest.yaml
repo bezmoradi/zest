@@ -135,6 +135,8 @@ specifications:
     path: specs/skill-commands.yaml
   - id: read
     path: specs/read.yaml
+  - id: search
+    path: specs/search.yaml
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint

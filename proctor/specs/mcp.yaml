@@ -35,15 +35,15 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
-            "$.entries[0].body.tools[3].name": fake__echo
-            "$.entries[0].body.tools[4].name": fake__slow
-            "$.entries[0].body.tools[5].name": fake__fail
-            "$.entries[0].body.tools[6].name": fake__huge
-            "$.entries[0].body.tools[7].name": fake__invalid
-            "$.entries[0].body.tools[3].input_schema": { type: object, properties: { text: { type: string } }, required: [text], additionalProperties: false }
-          length: { "$.entries[0].body.tools": 8 }
+            "$.entries[0].body.tools[4].name": fake__echo
+            "$.entries[0].body.tools[5].name": fake__slow
+            "$.entries[0].body.tools[6].name": fake__fail
+            "$.entries[0].body.tools[7].name": fake__huge
+            "$.entries[0].body.tools[8].name": fake__invalid
+            "$.entries[0].body.tools[4].input_schema": { type: object, properties: { text: { type: string } }, required: [text], additionalProperties: false }
+          length: { "$.entries[0].body.tools": 9 }
           contains:
-            "$.entries[0].body.tools[3].description": ["Echoes the text back.", "MCP server fake"]
+            "$.entries[0].body.tools[4].description": ["Echoes the text back.", "MCP server fake"]
           excludes: { "$.entries[0].body.tools": dotted }
       - id: server-log
         do: files.read
@@ -403,7 +403,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 8 }
+          length: { "$.entries[0].body.tools": 9 }
           excludes: { "$.entries[0].body.tools": ["broken__", "missing__", "garbage__"] }
       - id: config-kept
         do: files.read
@@ -442,7 +442,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 3 }
+          length: { "$.entries[0].body.tools": 4 }
       - id: stopped
         do: files.read
         with: { root: state, path: "mcp08-${run.id}/stuck.log" }
@@ -631,8 +631,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.tools[3].name": fake__echo }
-          length: { "$.entries[0].body.tools": 8 }
+          equal: { $.count: 1, "$.entries[0].body.tools[4].name": fake__echo }
+          length: { "$.entries[0].body.tools": 9 }
           excludes: { "$.entries[0].body.tools": evil }
       - id: never-started
         do: files.read
@@ -898,10 +898,10 @@ scenarios:
         expect:
           equal:
             $.count: 2
-            "$.entries[0].body.tools[3].name": fake__echo
-            "$.entries[0].body.tools[4].name": fake__fail
+            "$.entries[0].body.tools[4].name": fake__echo
+            "$.entries[0].body.tools[5].name": fake__fail
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 5 }
+          length: { "$.entries[0].body.tools": 6 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "unknown tool" }
       - id: never-called
         do: files.read

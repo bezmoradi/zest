@@ -2290,6 +2290,21 @@ drivers:
               mkdir -p "$d/proj/.agents/skills/rd-notes"
               printf '%s\n' '---' 'name: rd-notes' "description: Notes for $d." '---' "Body of rd-notes for $d." >"$d/proj/.agents/skills/rd-notes/SKILL.md"
               ;;
+              search)
+              mkdir -p "$d/proj/src/deep" "$d/proj/.git" "$d/proj/big" "$d/out"
+              printf 'alpha\nbeta\ngamma\n' >"$d/proj/src/main.txt"
+              printf 'Beta two\nnothing\nbeta three\n' >"$d/proj/src/deep/notes.md"
+              printf 'beta in git\n' >"$d/proj/.git/config"
+              printf 'PLAIN=beta-secret\n' >"$d/proj/.env"
+              printf 'beta\000bin\n' >"$d/proj/bin.dat"
+              awk 'BEGIN { for (i = 1; i <= 3000; i++) print "line " i }' >"$d/proj/many.txt"
+              awk 'BEGIN { s = sprintf("%400s", ""); gsub(/ /, "x", s); print "beta" s }' >"$d/proj/wide.txt"
+              i=1
+              while [ "$i" -le 510 ]; do : >"$d/proj/big/f$(printf '%03d' "$i")"; i=$((i + 1)); done
+              printf 'beta outside\n' >"$d/out/notes.txt"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
               home-root)
               mkdir -p "$d"
               ln -s "$(cd ../home && pwd -P)" "$d/proj"

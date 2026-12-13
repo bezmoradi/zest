@@ -231,6 +231,50 @@
                 "location"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "search"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "location": {
+                  "enum": [
+                    "inside",
+                    "outside",
+                    "protected"
+                  ]
+                },
+                "pattern": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "location"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "pattern"
+                  ]
+                },
+                {
+                  "required": [
+                    "name"
+                  ]
+                }
+              ],
+              "additionalProperties": false
             }
           ]
         }
