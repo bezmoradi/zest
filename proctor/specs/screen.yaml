@@ -1626,3 +1626,72 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["◆ Got the long line for ${run.id}", "› [pasted text, 1 line]"] }
 
+tables:
+  - id: scr-016-status-folder
+    name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
+    steps:
+      - id: git-dir
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sl-${run.id}-${row.key}/knowledge-base/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-dir-written
+        do: files.read
+        with: { root: project, path: "sl-${run.id}-${row.key}/knowledge-base/.git/HEAD" }
+        expect: { equal: { $.type: file } }
+      - id: deep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sl-${run.id}-${row.key}/knowledge-base/masnavi/docs/book/part/chapter/keep", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deep-written
+        do: files.read
+        with: { root: project, path: "sl-${run.id}-${row.key}/knowledge-base/masnavi/docs/book/part/chapter/keep" }
+        expect: { equal: { $.type: file } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sl-${run.id}-${row.key}/plain/a/b/c/keep", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-written
+        do: files.read
+        with: { root: project, path: "sl-${run.id}-${row.key}/plain/a/b/c/keep" }
+        expect: { equal: { $.type: file } }
+      - id: wt-git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sl-${run.id}-${row.key}/wt/.git", "gitdir: /nonexistent\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wt-git-written
+        do: files.read
+        with: { root: project, path: "sl-${run.id}-${row.key}/wt/.git" }
+        expect: { equal: { $.type: file } }
+      - id: wt-deep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sl-${run.id}-${row.key}/wt/x/y/z/keep", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wt-deep-written
+        do: files.read
+        with: { root: project, path: "sl-${run.id}-${row.key}/wt/x/y/z/keep" }
+        expect: { equal: { $.type: file } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "f-${run.id}-${row.key}", "120", "12", "sl-${run.id}-${row.key}/${row.dir}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "Opus 5.5 · ${row.label} · $0.00\n"] }
+          excludes: { $.stdout_text: "sl-${run.id}-${row.key}" }
+    columns: [case, key, dir, label]
+    rows:
+      - [scr-016-deep, deep, knowledge-base/masnavi/docs/book/part/chapter, knowledge-base/…/part/chapter]
+      - [scr-016-three, three, knowledge-base/masnavi/docs/book, knowledge-base/…/docs/book]
+      - [scr-016-two, two, knowledge-base/masnavi/docs, knowledge-base/masnavi/docs]
+      - [scr-016-top, top, knowledge-base, knowledge-base]
+      - [scr-016-worktree, worktree, wt/x/y/z, wt/…/y/z]
+      - [scr-016-outside, outside, plain/a/b/c, …/b/c]
