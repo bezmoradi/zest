@@ -1895,6 +1895,106 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
 
+  - id: scr-035-take-back-keeps-paste
+    name: Up on a queued message that holds a pasted-text chip brings back the chip, not the pasted text with its tabs turned into spaces, and the message sent later keeps the tabs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow first answer for ${run.id} arriving word by word while a recipe is queued, taken back and queued again", stream: { pause: 400ms } } }
+            - { anthropic: { text: "Recipe received for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: Ctrl+C to stop }
+      - id: paste-recipe
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "build-${run.id}:\n\tgo build ./...\n\tgo vet ./...\n\techo done\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [pasted text, 4 lines]\n" }
+      - id: queue
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queued
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  queued: [pasted text, 4 lines]\n" }
+      - id: take-back
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› [pasted text, 4 lines]\n" }
+          excludes: { $.stdout_text: ["queued: ", "    go build"] }
+      - id: queue-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: both-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].role": user
+          contains: { "$.entries[1].body.messages[2].content[0].text": "build-${run.id}:\n\tgo build ./...\n\tgo vet ./...\n\techo done" }
+      - id: second-answer
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "◆ Recipe received for ${run.id}" }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
