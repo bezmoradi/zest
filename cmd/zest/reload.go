@@ -115,11 +115,10 @@ var reloadKeys = map[string]reloadKey{
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
-	"Notify":             {"ui.notify", afterRestart},
 	"MCPServers":         {"mcp.servers", afterRestart},
 }
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "User": true, "Paths": true}
 
 type reloader struct {
 	sessions   *uiSessions
@@ -175,6 +174,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	}
 	out.NextRequest = append(listsChanged, out.NextRequest...)
 	out.Theme = theme
+	out.Notify = fresh.Notify
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
 		MaxTurns:           next.MaxTurns,

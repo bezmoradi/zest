@@ -30,6 +30,7 @@ type Settings interface {
 	ValidLimit(dollars string) bool
 	SaveEffort(level string) error
 	SaveTheme(name string) error
+	SaveNotify(setting string) error
 }
 
 type settingKind int
@@ -40,6 +41,7 @@ const (
 	settingLimit
 	settingTheme
 	settingEdits
+	settingNotify
 	settingSession
 )
 
@@ -49,6 +51,7 @@ var settingLabels = map[settingKind]string{
 	settingLimit:  "Spending limit",
 	settingTheme:  "Theme",
 	settingEdits:  "Accept edits",
+	settingNotify: "Notifications",
 }
 
 type settingRow struct {
@@ -132,7 +135,11 @@ func (m *model) settingRows() []settingRow {
 	if m.editsOn {
 		edits = "on"
 	}
-	return append(rows, settingRow{kind: settingEdits, value: edits + thisSession})
+	rows = append(rows, settingRow{kind: settingEdits, value: edits + thisSession})
+	if m.cfg.Notifier != nil {
+		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
+	}
+	return rows
 }
 
 func (m *model) modelName(id string) string {
@@ -210,6 +217,9 @@ func (m *model) openSetting(kind settingKind) {
 		if m.editsOn {
 			p.pick = 1
 		}
+	case settingNotify:
+		p.choices = notifyChoices()
+		p.pick = pickOf(p.choices, m.cfg.Notify.setting)
 	case settingSession:
 		mine, err := m.folderSessions()
 		if err != nil {
@@ -324,6 +334,8 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		err = m.applyEffort(value)
 	case settingTheme:
 		err = m.applyTheme(value)
+	case settingNotify:
+		err = m.applyNotify(value)
 	case settingEdits:
 		m.panelDone()
 		m.acceptEditsCommand([]string{value})

@@ -10,7 +10,7 @@ import (
 func notifier(setting string) tui.Notifier {
 	switch setting {
 	case configs.NotifyOff:
-		return tui.Notifier{}
+		return tui.OffNotifier()
 	case configs.NotifyBell:
 		return tui.BellNotifier()
 	}

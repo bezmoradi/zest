@@ -20,6 +20,7 @@ const (
 	modelKey      = "model.id"
 	costKey       = "agent.max_run_cost_usd"
 	themeKey      = "ui.theme"
+	notifyKey     = "ui.notify"
 	setupNoTTY    = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
 	setupDone     = "Setup is done."
 	setupSettings = "Change these later with /settings."
@@ -243,5 +244,10 @@ func (s uiSettings) SaveEffort(level string) error {
 
 func (s uiSettings) SaveTheme(name string) error {
 	_, err := configs.SetValue(s.src, themeKey, name)
+	return err
+}
+
+func (s uiSettings) SaveNotify(setting string) error {
+	_, err := configs.SetValue(s.src, notifyKey, setting)
 	return err
 }

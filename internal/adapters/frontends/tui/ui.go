@@ -80,6 +80,7 @@ type Config struct {
 	Update       func(notify func(string) error) (UpdateOutcome, error)
 	Attach       Attacher
 	Notify       Notifier
+	Notifier     func(setting string) Notifier
 
 	MaxRunCostMicroUSD int64
 }

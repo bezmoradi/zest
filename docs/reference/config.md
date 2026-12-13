@@ -127,7 +127,7 @@ zest config check   check the config file, risky allowlist entries and the model
 zest config set <key> <value>   set one key, keeping every other byte of the file
 ```
 
-All four take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort`, `agent.max_run_cost_usd` and `ui.theme`, and `/model`, `/effort` and `/theme` write their own key.
+All four take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort`, `agent.max_run_cost_usd`, `ui.theme` and `ui.notify`, and `/model`, `/effort` and `/theme` write their own key.
 
 - `zest config show` prints one `key = value` line per key (for `tools`, the command tools' names; for `hooks`, each hook's event, command and timeout), with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder, one per line as `label: path`, with the paths lined up in one column and written out in full. It works even when the config file is missing or invalid.
@@ -279,4 +279,4 @@ Any other terminal gets the bell, which most terminals turn into a sound, a flas
 
 Zest also asks the terminal to report when its window gains or loses focus. Once the terminal has reported it, Zest notifies only while the window doesn't have focus; a terminal that never reports it gets every notification. Zest turns that reporting off again when it exits, with the other terminal modes it sets, also when it is forced to quit or recovers from a crash. A run you stop with Ctrl+C or Esc doesn't notify, and neither does a run that ends with a queued prompt to send next. `ui.notify = "off"` doesn't ask for focus reports either, so the input's cursor then stays visible while the window is out of focus.
 
-`/reload` doesn't change `ui.notify`: it applies when Zest starts again.
+The Notifications row of `/settings` chooses `auto`, `bell` or `off`, applies it at once and saves it as `ui.notify`. `/reload` applies a `ui.notify` that `zest config set` or a hand edit changed at once too. Turning it off turns focus reporting off straight away, and turning it on again turns focus reporting back on.

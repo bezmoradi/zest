@@ -101,7 +101,7 @@ var slashCommands = []slashCommand{
 	{"/accept-edits [on|off]", "Apply edits inside the project without asking, or ask again", "/accept-edits"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
-	{"/settings", "Change the model, effort, spending limit, theme and accept edits", "/settings"},
+	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
 	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "Read config.toml and the theme again", "/reload"},
 	{"/exit", "Quit", "/exit"},

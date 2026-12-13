@@ -23,6 +23,7 @@ type Themes interface {
 
 type Reloaded struct {
 	Theme           Theme
+	Notify          string
 	Model           string
 	MaxOutputTokens int
 	Limits          agentdomain.Limits
@@ -86,9 +87,17 @@ func (m *model) reloadCommand(args []string) {
 		return
 	}
 	var rows [][]span
+	var now []string
 	if r.Theme != m.theme {
-		rows = append(rows, m.reloadRow("applied now: ", []string{"theme " + m.reveal(r.Theme.Name())}))
+		now = append(now, "theme "+m.reveal(r.Theme.Name()))
 		m.setTheme(r.Theme)
+	}
+	if m.cfg.Notifier != nil && r.Notify != m.cfg.Notify.setting {
+		now = append(now, "notifications "+r.Notify)
+		m.setNotify(m.cfg.Notifier(r.Notify))
+	}
+	if len(now) > 0 {
+		rows = append(rows, m.reloadRow("applied now: ", now))
 	}
 	if m.session.Limits != nil {
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)

@@ -120,7 +120,7 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 
 | When | Settings |
 |---|---|
-| applied now | the theme (`ui.theme`, or a changed theme file) |
+| applied now | the theme (`ui.theme`, or a changed theme file) and `ui.notify` ([Desktop notifications](config.md#desktop-notifications)) |
 | from the next request | `permissions.allow`, `permissions.deny`, `permissions.allow_mcp_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
 | with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
 | when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers` and the provider's settings |
