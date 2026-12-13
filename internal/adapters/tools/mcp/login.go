@@ -83,7 +83,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	}()
 
 	client := newHTTPClient()
-	var saved *savedSource
+	var saved *newSignIn
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
 		Client:              client,
@@ -117,7 +117,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 				Scopes:       oc.Scopes,
 				Token:        tok,
 			}
-			source := &savedSource{
+			source := &newSignIn{
 				server: cfg.Server.Name,
 				base:   oc.TokenSource(ctx, tok),
 				save: func(tok *oauth2.Token) error {

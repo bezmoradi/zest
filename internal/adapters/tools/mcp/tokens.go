@@ -96,6 +96,34 @@ func (f *TokenFile) Save(server string, creds Credentials) error {
 	return err
 }
 
+func (f *TokenFile) Renew(server, url string, renew func(Credentials) *oauth2.Token) (*oauth2.Token, error) {
+	var tok *oauth2.Token
+	var readErr error
+	_, err := f.update(func(file *wireTokenFile) bool {
+		w, ok := file.Servers[server]
+		if !ok || w.URL != url {
+			readErr = fmt.Errorf("its sign-in is no longer in %s; zest mcp login %s signs in again", f.path, server)
+			return false
+		}
+		creds, err := w.credentials()
+		if err != nil {
+			readErr = fmt.Errorf("the MCP token file %s: server %s: %w", f.path, server, err)
+			return false
+		}
+		tok = renew(creds)
+		if tok == nil || tok.AccessToken == creds.Token.AccessToken {
+			return false
+		}
+		creds.Token = tok
+		file.Servers[server] = wireFrom(creds)
+		return true
+	})
+	if err = errors.Join(err, readErr); err != nil {
+		return nil, err
+	}
+	return tok, nil
+}
+
 func (f *TokenFile) Remove(server string) (bool, error) {
 	return f.update(func(file *wireTokenFile) bool {
 		_, found := file.Servers[server]

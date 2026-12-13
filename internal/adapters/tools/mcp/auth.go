@@ -56,6 +56,40 @@ func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.
 }
 
 type savedSource struct {
+	mu      sync.Mutex
+	server  string
+	url     string
+	ctx     context.Context
+	tokens  *TokenFile
+	current *oauth2.Token
+}
+
+func (s *savedSource) Token() (*oauth2.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current.Valid() {
+		return s.current, nil
+	}
+	var renewErr error
+	tok, err := s.tokens.Renew(s.server, s.url, func(stored Credentials) *oauth2.Token {
+		if stored.Token.Valid() {
+			return stored.Token
+		}
+		fresh, err := stored.config().TokenSource(s.ctx, stored.Token).Token()
+		renewErr = err
+		return fresh
+	})
+	if renewErr != nil {
+		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", renewErr)}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("renewing the sign-in of server %s: %w", s.server, err)
+	}
+	s.current = tok
+	return tok, nil
+}
+
+type newSignIn struct {
 	mu     sync.Mutex
 	server string
 	base   oauth2.TokenSource
@@ -63,7 +97,7 @@ type savedSource struct {
 	save   func(*oauth2.Token) error
 }
 
-func (s *savedSource) Token() (*oauth2.Token, error) {
+func (s *newSignIn) Token() (*oauth2.Token, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tok, err := s.base.Token()
@@ -72,7 +106,7 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 	}
 	if tok.AccessToken != s.last {
 		if err := s.save(tok); err != nil {
-			return nil, fmt.Errorf("saving the renewed sign-in of server %s: %w", s.server, err)
+			return nil, fmt.Errorf("saving the sign-in of server %s: %w", s.server, err)
 		}
 		s.last = tok.AccessToken
 	}
@@ -88,15 +122,12 @@ func (c *Client) signIn(server Server) (auth.OAuthHandler, error) {
 	if !ok {
 		return handler, nil
 	}
-	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, c.http)
 	handler.source = &savedSource{
-		server: server.Name,
-		base:   creds.config().TokenSource(ctx, creds.Token),
-		last:   creds.Token.AccessToken,
-		save: func(tok *oauth2.Token) error {
-			creds.Token = tok
-			return c.cfg.Tokens.Save(server.Name, creds)
-		},
+		server:  server.Name,
+		url:     server.URL,
+		ctx:     context.WithValue(context.Background(), oauth2.HTTPClient, c.http),
+		tokens:  c.cfg.Tokens,
+		current: creds.Token,
 	}
 	return handler, nil
 }
