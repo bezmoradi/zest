@@ -47,6 +47,8 @@ const (
 	ActionShell   = "shell"
 )
 
+const ShellStop = "stop"
+
 type Entry struct {
 	Seq      int64
 	ID       string

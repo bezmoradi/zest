@@ -27,6 +27,9 @@ func Classify(p PendingCall) Verdict {
 	case StateEditWriting:
 		return VerdictCheckFile
 	case StateToolStarted:
+		if p.HasAction && p.Action.Kind == ActionShell && p.Action.Operation == ShellStop {
+			return VerdictUnknown
+		}
 		if p.HasAction && slices.Contains([]string{ActionCommand, ActionEdit, ActionSkill, ActionRead, ActionSearch, ActionExplore, ActionShell}, p.Action.Kind) {
 			return VerdictNeverRan
 		}
