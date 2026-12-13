@@ -64,8 +64,8 @@ func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
 }
 
 func (r *Resumed) measure(a Assistant) {
-	used, measured := a.Usage.ContextAfter(a.Kept)
-	if !measured && a.Kept {
+	used, _ := a.Usage.ContextAfter(a.Kept)
+	if a.Kept && a.Usage.Compactions > 0 {
 		r.ContextFrom = len(r.History)
 	}
 	r.Context = used

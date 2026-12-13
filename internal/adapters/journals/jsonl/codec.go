@@ -430,6 +430,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
 		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
 	}
 	w.Disposition = dispositionKept
 	if !a.Kept {
@@ -656,6 +657,7 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 			CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
 			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+			ContextTokens: u.ContextTokens,
 		}
 	}
 	a.Message.Role = conversation.RoleAssistant

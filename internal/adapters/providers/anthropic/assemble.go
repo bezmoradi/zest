@@ -178,6 +178,9 @@ func (u *usageState) usage() domain.Usage {
 	} else {
 		out.CacheWrite5mTokens = u.cacheCreation
 	}
+	if u.compactions > 0 {
+		out.ContextTokens = out.Tokens()
+	}
 	out.InputTokens += u.compaction.InputTokens
 	out.OutputTokens += u.compaction.OutputTokens
 	out.CacheReadTokens += u.compaction.CacheReadInputTokens

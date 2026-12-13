@@ -116,6 +116,7 @@ type wireUsage struct {
 	PriceAssumed       bool  `json:"price_assumed,omitzero"`
 	Estimated          bool  `json:"estimated,omitzero"`
 	Compactions        int64 `json:"compactions,omitzero"`
+	ContextTokens      int64 `json:"context_tokens,omitzero"`
 }
 
 type wireAction struct {

@@ -8,10 +8,10 @@ import (
 )
 
 func (rn *run) measure(u conversation.Usage, kept bool) {
-	used, measured := u.ContextAfter(kept)
+	used, _ := u.ContextAfter(kept)
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
-	if !measured && kept {
+	if kept && u.Compactions > 0 {
 		rn.contextFrom = len(rn.messages)
 	}
 	rn.contextUsed = used
