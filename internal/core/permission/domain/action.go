@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 type ActionKind int
 
 const (
@@ -61,6 +63,7 @@ type SearchQuery struct {
 type ShellOp struct {
 	Operation string
 	ID        string
+	Wait      time.Duration
 }
 
 const (
