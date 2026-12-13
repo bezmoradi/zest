@@ -19,6 +19,8 @@ const (
 	fileMode     = 0o600
 	openFlags    = os.O_WRONLY | os.O_CREATE | os.O_APPEND | syscall.O_NOFOLLOW
 	kindMessage  = "message"
+	kindRequest  = "request"
+	fieldBody    = "body"
 	maxPending   = 4 << 20
 	fieldSession = "session_id"
 )
@@ -126,6 +128,9 @@ func (w *Writer) write(r record) {
 	if w.err != nil {
 		return
 	}
+	if r.kind == kindRequest {
+		r = w.splitRequest(r)
+	}
 	if r.kind == kindMessage {
 		hash := fieldValue(r.fields, "hash")
 		if w.seen[hash] {
@@ -197,4 +202,38 @@ func writeValue(enc *jsontext.Encoder, v any) error {
 		return enc.WriteToken(jsontext.String(v.Error()))
 	}
 	return json.MarshalEncode(enc, v)
+}
+
+func (w *Writer) splitRequest(r record) record {
+	scope := scopeFields(r.fields)
+	fields := make([]any, 0, len(r.fields))
+	for i := 0; i+1 < len(r.fields); i += 2 {
+		body, isBody := r.fields[i+1].(jsontext.Value)
+		key, isKey := r.fields[i].(string)
+		if !isKey || key != fieldBody || !isBody {
+			fields = append(fields, r.fields[i], r.fields[i+1])
+			continue
+		}
+		traced, messages, err := splitMessages(body)
+		if err != nil {
+			w.write(record{at: r.at, kind: "trace_error", fields: append(scope, "error", "the request body couldn't be split into messages: "+err.Error())})
+			fields = append(fields, fieldBody, body)
+			continue
+		}
+		for _, m := range messages {
+			w.write(record{at: r.at, kind: kindMessage, fields: append(append([]any(nil), scope...), "hash", m.hash, "message", m.raw)})
+		}
+		fields = append(fields, fieldBody, traced)
+	}
+	return record{at: r.at, kind: r.kind, fields: fields}
+}
+
+func scopeFields(fields []any) []any {
+	var scope []any
+	for i := 0; i+1 < len(fields); i += 2 {
+		if key, ok := fields[i].(string); ok && (key == "run_id" || key == "parent_call_id") {
+			scope = append(scope, fields[i], fields[i+1])
+		}
+	}
+	return scope
 }
