@@ -336,3 +336,37 @@ scenarios:
         expect:
           equal: { $.exists: true }
           matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${off_sid}",.*"eval_off":\["search"\].*\}' }
+
+  - id: sr-06-long-line
+    name: a match far into a long line is found, past the 64 KiB read buffer too, and the result shows the 300 characters around the match, starting with … where the start of the line is left out
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-long, "sr-${run.id}-long"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-long/proj/mid.js" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Long lines searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-long", "Search long lines for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^end\.js:1: …x{100}needley{50}\nmid\.js:2: …x{100}needley{194}… \[line cut at 300 characters\]\n\n\[2 matches in 2 files\]$'

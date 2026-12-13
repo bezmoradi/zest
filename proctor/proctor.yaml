@@ -2346,6 +2346,13 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              search-long)
+              mkdir -p "$d/proj"
+              awk 'BEGIN { x = "x"; while (length(x) < 100000) x = x x; y = "y"; while (length(y) < 50) y = y y; print substr(x, 1, 100000) "needle" substr(y, 1, 50) }' >"$d/proj/end.js"
+              awk 'BEGIN { x = "x"; while (length(x) < 5000) x = x x; y = "y"; while (length(y) < 1000) y = y y; print "short"; print substr(x, 1, 5000) "needle" substr(y, 1, 1000) }' >"$d/proj/mid.js"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
               home-root)
               mkdir -p "$d"
               ln -s "$(cd ../home && pwd -P)" "$d/proj"
