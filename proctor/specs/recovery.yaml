@@ -319,7 +319,7 @@ scenarios:
       - id: start
         do: zest.start
         as: shell
-        with: { command: print-yes-sh-start, args: ["Crash after completion ${run.id}"] }
+        with: { command: print-yes-sh-start, args: ["Crash after completion ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: follow-up-sent
         do: anthropic.received

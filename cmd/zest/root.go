@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -80,11 +82,11 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				*exitCode = code
 				return err
 			}
-			prompt, err := readPrompt(args, stdin)
+			prompt, err := readPrintPrompt(args, stdin)
 			if err != nil {
 				return err
 			}
-			code, err := runPrint(cmd.Context(), opts, printPrompt{text: prompt, typed: len(args) > 0}, stdout, stderr, kills)
+			code, err := runPrint(cmd.Context(), opts, prompt, stdout, stderr, kills)
 			*exitCode = code
 			return err
 		},
@@ -125,35 +127,76 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 
 const maxPromptBytes = 1 << 20
 
-var errPromptNotUTF8 = usageError{"the prompt isn't valid UTF-8 text"}
+var (
+	errPromptNotUTF8 = usageError{"the prompt isn't valid UTF-8 text"}
+	errNoPrompt      = usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+)
 
 func readPrompt(args []string, stdin io.Reader) (string, error) {
 	if len(args) > 0 {
-		prompt := strings.Join(args, " ")
-		if strings.TrimSpace(prompt) == "" {
-			return "", usageError{"the prompt is empty"}
-		}
-		if !utf8.ValidString(prompt) {
-			return "", errPromptNotUTF8
-		}
-		return prompt, nil
+		return typedPrompt(args)
 	}
 	if isTerminal(stdin) {
-		return "", usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+		return "", errNoPrompt
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, maxPromptBytes+1))
+	data, err := readPiped(stdin, "the prompt on stdin")
 	if err != nil {
 		return "", err
 	}
-	if len(data) > maxPromptBytes {
-		return "", usageError{"the prompt on stdin is larger than 1 MiB"}
+	if !utf8.Valid(data) {
+		return "", errPromptNotUTF8
 	}
 	prompt := strings.TrimSpace(string(data))
 	if prompt == "" {
-		return "", usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+		return "", errNoPrompt
+	}
+	return prompt, nil
+}
+
+func readPrintPrompt(args []string, stdin io.Reader) (printPrompt, error) {
+	if len(args) == 0 {
+		text, err := readPrompt(args, stdin)
+		return printPrompt{text: text}, err
+	}
+	typed, err := typedPrompt(args)
+	if err != nil {
+		return printPrompt{}, err
+	}
+	prompt := printPrompt{text: typed, typed: typed}
+	if isTerminal(stdin) {
+		return prompt, nil
+	}
+	data, err := readPiped(stdin, "the input on stdin")
+	if err != nil {
+		return printPrompt{}, err
+	}
+	if !utf8.Valid(data) {
+		return printPrompt{}, usageError{"the input on stdin isn't valid UTF-8 text"}
+	}
+	if piped := strings.TrimRightFunc(string(data), unicode.IsSpace); strings.TrimSpace(piped) != "" {
+		prompt.text = typed + "\n\n" + piped
+	}
+	return prompt, nil
+}
+
+func typedPrompt(args []string) (string, error) {
+	prompt := strings.Join(args, " ")
+	if strings.TrimSpace(prompt) == "" {
+		return "", usageError{"the prompt is empty"}
 	}
 	if !utf8.ValidString(prompt) {
 		return "", errPromptNotUTF8
 	}
 	return prompt, nil
+}
+
+func readPiped(stdin io.Reader, what string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(stdin, maxPromptBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", what, err)
+	}
+	if len(data) > maxPromptBytes {
+		return nil, usageError{what + " is larger than 1 MiB"}
+	}
+	return data, nil
 }

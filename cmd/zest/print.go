@@ -18,7 +18,7 @@ import (
 
 type printPrompt struct {
 	text  string
-	typed bool
+	typed string
 }
 
 func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
@@ -44,7 +44,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	attached, err := printImages(attach, opts.images, prompt.text, prompt.typed)
+	attached, err := printImages(attach, opts.images, prompt.typed)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

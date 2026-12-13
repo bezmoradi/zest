@@ -22,7 +22,7 @@ zest help [command]         print help for a command; --help or -h works on ever
 zest [flags] [prompt]
 ```
 
-Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first opens the [welcome screen](#the-welcome-screen), then the session. It never shows it once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
+Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first opens the [welcome screen](#the-welcome-screen), then the session. It never shows it once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none. When there are arguments and standard input isn't a terminal, as in `git diff | zest --print "write a commit message"`, Zest reads standard input to its end (up to 1 MiB, UTF-8 text) and sends it after the arguments and a blank line; input that holds only blank lines adds nothing. Since Zest waits for that end, a program that starts `zest --print` with standard input open, such as a pipe it never closes, must close it or pass `</dev/null`.
 
 | Flag | What it does |
 |---|---|

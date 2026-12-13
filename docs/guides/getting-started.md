@@ -140,7 +140,7 @@ zest --print "list the TODO comments in this project"
 git diff | zest --print "write a commit message for this diff"
 ```
 
-The request comes from the arguments, or from standard input when there are none (up to 1 MiB).
+The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest reads standard input to its end before it starts, so a script that runs `zest --print` with nothing to pipe in should pass `</dev/null` unless its standard input is a terminal or already closed.
 
 Approvals in `--print`:
 
