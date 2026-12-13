@@ -1,6 +1,7 @@
 package bash
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -23,11 +24,14 @@ const (
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"},"background":{"type":"boolean"}},"required":["command"],"additionalProperties":false}`
+	foregroundSchema      = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
 	backgroundAdvice      = " Set background to true for a command that keeps running, such as a dev server, a watcher or a long build: " +
 		"it starts after the same approval, the call returns at once with the shell's ID, and the command goes on while you work. " +
 		"Read what it printed with shell_output and stop it with shell_stop; Zest stops it when the session ends."
 	backgroundRefused = "background commands don't run under --isolate: run the command without background"
-	readAdvice        = " To look at a file, use the read tool instead of cat, head, tail or sed -n."
+	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
+	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls."
+	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
 )
 
@@ -40,6 +44,7 @@ type Config struct {
 	MaxOutputBytes int
 	ShellVersion   string
 	ReadTool       bool
+	EditTool       bool
 	SearchTool     bool
 	Background     executionports.BackgroundShells
 }
@@ -70,10 +75,14 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
+	schema := inputSchema
+	if t.cfg.Background == nil {
+		schema = foregroundSchema
+	}
 	return conversation.ToolSpec{
 		Name:        name,
 		Description: t.description(),
-		InputSchema: []byte(inputSchema),
+		InputSchema: []byte(schema),
 		Native:      conversation.NativeShell,
 	}
 }
@@ -92,6 +101,9 @@ func (t *Tool) description() string {
 		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
 	if t.cfg.ReadTool {
 		text += readAdvice
+	}
+	if t.cfg.EditTool {
+		text += editAdvice
 	}
 	if t.cfg.SearchTool {
 		text += searchAdvice
@@ -148,10 +160,14 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if call.Action.Background {
 		return t.cfg.startBackground(ctx, call, hooks)
 	}
-	return t.cfg.execute(ctx, "bash tool", execution.RunOptions{CallID: call.CallID, Command: call.Action.Command}, call.HardenGit, hooks)
+	hint := ""
+	if t.cfg.Background != nil {
+		hint = timeoutAdvice
+	}
+	return t.cfg.execute(ctx, "bash tool", execution.RunOptions{CallID: call.CallID, Command: call.Action.Command}, call.HardenGit, hooks, hint)
 }
 
-func (c Config) execute(ctx context.Context, what string, opts execution.RunOptions, hardenGit bool, hooks domain.ExecHooks) (domain.Outcome, error) {
+func (c Config) execute(ctx context.Context, what string, opts execution.RunOptions, hardenGit bool, hooks domain.ExecHooks, timeoutHint string) (domain.Outcome, error) {
 	if c.Runner == nil || c.Sanitizer == nil {
 		return domain.Outcome{}, fmt.Errorf("%s: runner or sanitizer not configured", what)
 	}
@@ -185,7 +201,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		if !started {
 			return domain.Outcome{}, fmt.Errorf("%s: %w", what, err)
 		}
-		out := c.outcome(res, c.Timeout)
+		out := c.outcome(res, c.Timeout, timeoutHint)
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize(err.Error())
 		return out, fmt.Errorf("%s: %w", what, err)
@@ -204,10 +220,10 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 			IsError: true,
 		}, nil
 	}
-	return c.outcome(res, c.Timeout), nil
+	return c.outcome(res, c.Timeout, timeoutHint), nil
 }
 
-func (c Config) outcome(res execution.RunResult, timeout time.Duration) domain.Outcome {
+func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string) domain.Outcome {
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
@@ -228,7 +244,7 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration) domain.O
 	case res.TimedOut:
 		out.Status = domain.StatusTimedOut
 		out.IsError = true
-		fmt.Fprintf(&b, "timed out: the command was stopped after %s\n", domain.FormatDuration(timeout))
+		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
 	}
 	c.writeStream(&b, "stdout", res.Stdout)
 	c.writeStream(&b, "stderr", res.Stderr)
@@ -243,18 +259,42 @@ func (c Config) writeStream(b *strings.Builder, label string, captured execution
 	}
 	if !captured.Truncated() {
 		fmt.Fprintf(b, "%s:\n", label)
-		writeLine(b, c.sanitize(append(append([]byte{}, captured.Head...), captured.Tail...)))
+		writeLine(b, c.sanitize(lastFrames(append(append([]byte{}, captured.Head...), captured.Tail...))))
 		return
 	}
 	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(captured.Head), len(captured.Tail), captured.Total)
-	writeLine(b, c.sanitize(captured.Head))
+	writeLine(b, c.sanitize(lastFrames(captured.Head)))
 	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", captured.Total-int64(len(captured.Head)+len(captured.Tail)))
-	writeLine(b, c.sanitize(captured.Tail))
+	writeLine(b, c.sanitize(lastFrames(captured.Tail)))
 }
 
 func (c Config) sanitize(segment []byte) string {
 	stream := c.Sanitizer.NewStream()
 	return stream.Write(segment) + stream.Flush()
+}
+
+func lastFrames(text []byte) []byte {
+	if bytes.IndexByte(text, '\r') < 0 {
+		return text
+	}
+	lines := bytes.SplitAfter(text, []byte("\n"))
+	out := make([]byte, 0, len(text))
+	for _, line := range lines {
+		body, end := line, []byte(nil)
+		for _, ending := range [][]byte{[]byte("\r\n"), []byte("\n")} {
+			if bytes.HasSuffix(line, ending) {
+				body, end = line[:len(line)-len(ending)], ending
+				break
+			}
+		}
+		frames := bytes.Split(body, []byte("\r"))
+		last := frames[len(frames)-1]
+		for j := len(frames) - 1; j >= 0 && len(last) == 0; j-- {
+			last = frames[j]
+		}
+		out = append(append(out, last...), end...)
+	}
+	return out
 }
 
 func writeLine(b *strings.Builder, s string) {

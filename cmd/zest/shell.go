@@ -60,6 +60,7 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.ReadTool = off.keeps(switchRead)
+	bashCfg.EditTool = off.keeps(switchEdit)
 	bashCfg.SearchTool = off.keeps(switchSearch)
 	if err := registry.Register(bash.New(bashCfg)); err != nil {
 		return nil, err

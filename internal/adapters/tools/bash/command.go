@@ -85,7 +85,7 @@ func (c *Command) Spec() conversation.ToolSpec {
 }
 
 func (c *Command) description() string {
-	return fmt.Sprintf("%s\n\nEach call needs the user's approval, as a bash call does, and runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
+	return fmt.Sprintf("%s\n\nIt asks for approval as a bash call does, and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
@@ -140,5 +140,5 @@ func (c *Command) Execute(ctx context.Context, call domain.PreparedCall, hooks d
 	if execution.CommandLine(call.Args) != call.Action.Command {
 		return domain.Outcome{}, errors.New(what + ": the arguments differ from the approved command")
 	}
-	return c.cfg.execute(ctx, what, execution.RunOptions{CallID: call.CallID, Args: call.Args}, call.HardenGit, hooks)
+	return c.cfg.execute(ctx, what, execution.RunOptions{CallID: call.CallID, Args: call.Args}, call.HardenGit, hooks, "")
 }

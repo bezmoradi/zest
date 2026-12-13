@@ -173,7 +173,7 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 	if err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer(t.name + " failed: " + err.Error()), IsError: true}, nil
 	}
-	body := out.Text
+	body := string(lastFrames([]byte(out.Text)))
 	if body == "" {
 		body = noNewOutput
 	}

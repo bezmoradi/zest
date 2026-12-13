@@ -15,7 +15,7 @@ A command Claude starts in the background, such as a dev server, a watcher or a 
 - **No time limit:** a background command isn't stopped by `shell.timeout_seconds`.
 - **When the session ends**, Zest stops every background shell it started, the same way `shell_stop` does: when Zest exits, after `--print` finishes, and when `/new` or `/resume` switch sessions. A stopped shell's output is gone with it.
 - **After a crash**, Zest isn't there to stop them: a background shell keeps running. The journal's `tool_launched` record for the `bash` call names its process group, so you can stop it yourself (`kill -TERM -<pgid>`).
-- **Under `--isolate`**, background commands are refused, and `shell_output` and `shell_stop` aren't offered.
+- **Under `--isolate`**, the `bash` tool doesn't offer `background`, a background command is refused, and `shell_output` and `shell_stop` aren't offered.
 
 ## Where they show
 
