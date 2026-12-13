@@ -110,6 +110,9 @@
                 },
                 "command": {
                   "type": "string"
+                },
+                "background": {
+                  "const": true
                 }
               },
               "required": [
@@ -292,6 +295,30 @@
                 "question"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "shell"
+                },
+                "operation": {
+                  "enum": [
+                    "output",
+                    "stop"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "operation",
+                "id"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -333,7 +360,8 @@
             "hook",
             "inside-project",
             "deny-rule",
-            "saved-output"
+            "saved-output",
+            "own-shell"
           ]
         },
         "detail": {

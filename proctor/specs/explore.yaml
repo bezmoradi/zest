@@ -295,7 +295,7 @@ scenarios:
             $.count: 2
             "$.entries[0].body.tools[3].name": search
             "$.entries[0].body.tools[4].name": explore
-          length: { "$.entries[1].body.tools": 4 }
+          length: { "$.entries[1].body.tools": 6 }
           excludes:
             "$.entries[1].body.tools": '"explore"'
       - id: off-header
