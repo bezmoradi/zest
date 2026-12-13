@@ -2037,6 +2037,41 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› still-${run.id}\n" }
 
+  - id: scr-037-tab-stops
+    name: a tab in the output of a failed command moves to the next tab stop, every 4 columns, so tab-aligned columns stay aligned instead of each tab becoming 4 spaces
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'a\\tone-%s\\nabc\\ttwo-%s\\n' ${run.id} ${run.id}; exit 3" } } } }
+            - { anthropic: { text: "Tabs printed for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40", "--yes", "Print tab-aligned columns ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Tabs printed for ${run.id}", "\n    a   one-${run.id}\n    abc two-${run.id}\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
