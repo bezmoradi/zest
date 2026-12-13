@@ -76,7 +76,7 @@ timeout_seconds = 300
 |---|---|---|
 | `schema_version` | none: required | `1` |
 | `model.id` | `"claude-opus-5-5"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it. A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it (D-19). |
-| `model.max_output_tokens` | `64000` | A whole number from 1 to 1000000. The API rejects a value above what the model supports. |
+| `model.max_output_tokens` | `64000` | A whole number from 1 to 128000, the most the Anthropic API takes for any current model. A model that writes less rejects a larger value. |
 | `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic` or `openai` ([OpenAI](openai.md)). With `openai` and no `model.id`, the model is `gpt-6.2-sol`. |
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
 | `provider.anthropic.key_source` | unset: the key file if it exists, else the variable | `"file"` or `"env"`; when set, Zest uses only that source. |

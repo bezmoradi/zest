@@ -26,7 +26,7 @@ const (
 	maxUserFileBytes   = 1 << 20
 	newUserFileMode    = 0o600
 	maxCompactAtTokens = 100_000_000
-	MaxOutputTokens    = 1_000_000
+	MaxOutputTokens    = 128_000
 	MaxTurns           = 10_000
 	MaxToolCalls       = 10_000
 	MaxRunCostUSD      = 10_000
