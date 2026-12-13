@@ -1253,3 +1253,49 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp22-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.text: "{not json" } }
+
+  - id: mcp-23-server-dies-mid-call
+    name: when a program server's connection breaks during a call, the model is told the server may have carried the call out and is off for the session, and a later call to it is refused without being sent
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp23-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--crash-on", "echo", "--log", "${state}/mcp23-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: fake__echo, input: { text: "crash mcp23-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: fake__fail, input: {} } } }
+            - { anthropic: { text: "Server gone for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --yes, "Call the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp23-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Server gone for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["connection to the MCP server fake broke during the call to echo", "may have carried the call out", "off for the rest of the session"]
+            "$.entries[2].body.messages[4].content[0].content": "the call never reached it"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp23-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "crashing on echo" }
+          excludes: { $.text: "call fail" }
