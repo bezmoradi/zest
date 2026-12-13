@@ -287,7 +287,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 }
 
 func (rn *run) sendBlocksIfDue() error {
-	if !rn.resendBlocks || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
+	if !rn.resendBlocks || len(rn.messages) == 0 || rn.contextFrom != len(rn.messages)-1 && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
 	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills); blocks != "" {
