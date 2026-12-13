@@ -139,6 +139,8 @@ specifications:
     path: specs/search.yaml
   - id: explore
     path: specs/explore.yaml
+  - id: trace
+    path: specs/trace.yaml
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint

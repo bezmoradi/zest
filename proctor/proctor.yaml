@@ -2187,6 +2187,26 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        trace-jsonl:
+          program: zest-jsonl-check
+          args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        trace-count:
+          program: /bin/sh
+          args: [-c, 'test -f "$1" || { echo "trace-count: $1 is missing" >&2; exit 2; }; n=$(grep -cF -- "$2" "$1") || true; echo "$n"', trace-count]
+          kind: observe
+          extra_args: 2
+          timeout: 10s
         mcp-isolate:
           program: zest
           args: [--print, --isolate]

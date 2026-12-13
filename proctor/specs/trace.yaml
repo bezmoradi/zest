@@ -1,0 +1,172 @@
+scenarios:
+  - id: tr-01-print-trace
+    name: --trace writes trace-<session-id>.jsonl in the logs folder with mode 0600, with the exact requests (each message written once, a request naming its messages), each response's timings, the approval decisions with their source and reason, each tool call's duration and the MCP server's messages both ways; it never holds the API key, and without --trace no trace file is written
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/tr01-${run.id}/config.toml", 'schema_version = 1\n\n[permissions]\ndeny = [\n  ["touch", "tr01-${run.id}-denied"],\n]\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/tr01-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "tr01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "tr01-${run.id}-denied" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo tr01-${run.id}-ran" } } }
+                  - { tool_use: { name: bash, input: { command: "touch tr01-${run.id}-denied" } } }
+                  - { tool_use: { name: fake__echo, input: { text: "mcp tr01-${run.id}" } } }
+            - { anthropic: { text: "Traced for ${run.id}." } }
+            - { anthropic: { text: "Untraced for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--yes, --trace, "Trace this for ${run.id}"], env: { ZEST_HOME: "${state}/tr01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "tr01-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains:
+            $.text:
+              - '"kind":"session","session_id":"${sid}"'
+              - '"kind":"message"'
+              - '"kind":"request"'
+              - '"messages":["sha256:'
+              - '"max_tokens":'
+              - '"kind":"response"'
+              - '"first_byte_ms":'
+              - '"duration_ms":'
+              - '"kind":"approval"'
+              - '"source":"yes-flag"'
+              - '"source":"deny-rule"'
+              - '"kind":"tool"'
+              - '"tool":"bash"'
+              - '"kind":"mcp","session_id":"${sid}","server":"fake","direction":"send"'
+              - '"direction":"receive"'
+              - '"method":"initialize"'
+              - "tr01-${run.id}-ran"
+          matches:
+            $.text: '(?s)\{"time":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[^"]+","kind":"session".*'
+          excludes: { $.text: [proctor-dummy-key-not-a-secret, x-api-key, X-Api-Key] }
+      - id: prompt-once
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/tr01-${run.id}/logs/trace-${sid}.jsonl", "Trace this for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+      - id: untraced
+        do: zest.run
+        with: { command: trace-jsonl, args: [--yes, "Do not trace this for ${run.id}"], env: { ZEST_HOME: "${state}/tr01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+        save: { untraced_sid: "$.stdout_json.records[0].session_id" }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "tr01-${run.id}/logs/trace-${untraced_sid}.jsonl" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: tr-02-retry
+    name: a request the API answers with 529 and Zest sends again shows in the trace as a retry with its status and wait, followed by the request that succeeded
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/tr02-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 529
+              headers: { retry-after: "1", request-id: "req-tr02-${run.id}" }
+              json: { type: error, error: { type: overloaded_error, message: Overloaded } }
+            - { anthropic: { text: "Answered after a retry for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "Retry this for ${run.id}"], env: { ZEST_HOME: "${state}/tr02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "tr02-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*"kind":"request"[^\n]*"attempt":1.*"kind":"retry"[^\n]*"status":529[^\n]*"request_id":"req-tr02-${run.id}"[^\n]*"wait_ms":[0-9]+.*"kind":"request"[^\n]*"attempt":2.*"kind":"response".*'
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: tr-03-explore-nests
+    name: in the trace, the explore helper's requests and tool calls carry the explore call's ID as their parent, so they sit under the call that started them
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/tr03-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Look around for ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "tr03-${run.id}-none" } } } }
+            - { anthropic: { text: "Nothing found for ${run.id}." } }
+            - { anthropic: { text: "Explored with a trace for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "Explore with a trace for ${run.id}"], env: { ZEST_HOME: "${state}/tr03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save:
+          sid: "$.stdout_json.records[0].session_id"
+          call: "$.stdout_json.records[?@.type=='action_requested'].action_id"
+      - id: trace
+        do: files.read
+        with: { root: state, path: "tr03-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*"kind":"request"[^\n]*"parent_call_id":"${call}".*"kind":"approval"[^\n]*"parent_call_id":"${call}"[^\n]*"tool":"search".*"kind":"tool"[^\n]*"parent_call_id":"${call}"[^\n]*"tool":"search".*"kind":"tool"[^\n]*"call_id":"${call}"[^\n]*"tool":"explore".*'
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
