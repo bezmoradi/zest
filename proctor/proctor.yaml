@@ -2476,6 +2476,18 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              search-span)
+              mkdir -p "$d/proj"
+              awk 'BEGIN { for (i = 1; i <= 10000; i++) printf "func f() int {\n\treturn v\n}\n"; print "func g() int { return 1 }" }' >"$d/proj/span.go"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
+              search-slow)
+              mkdir -p "$d/proj"
+              awk 'BEGIN { s = "abcdefghij"; while (length(s) < 1000) s = s s; s = substr(s, 1, 1000); for (i = 1; i <= 1000; i++) print s; print "Q" }' >"$d/proj/slow.txt"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
               search-fold)
               mkdir -p "$d/proj"
               printf 'te\305\277t here\n' >"$d/proj/longs.txt"

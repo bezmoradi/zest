@@ -567,3 +567,92 @@ scenarios:
           equal:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": ".env:1: PLAIN=rd-env-value\n\n[1 match in 1 file]"
+
+  - id: sr-10-pattern-across-lines
+    name: a pattern that could match across lines, such as (?s)func.*return, over a 270 KB file finishes in seconds and still finds only matches within one line, since search matches line by line
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-span, "sr-${run.id}-span"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-span/proj/span.go" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(?s)func.*return" } } } }
+            - { anthropic: { text: "Searched across lines for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-span", "Search across lines for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          at_most: { $.duration_ms: 15000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "span.go:30001: func g() int { return 1 }\n\n[1 match in 1 file]"
+
+  - id: sr-11-ctrl-c-inside-a-file
+    name: Ctrl+C stops a search at once even while it is still matching inside one large file, and the run ends with exit code 130
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-slow, "sr-${run.id}-slow"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-slow/proj/slow.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "[a-z]{1,1000}Q", path: "sr-${run.id}-slow/proj" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-yes-start, args: ["Search a slow file for ${run.id}"], close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: searching
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stderr_text: "» search" }
+      - id: still-searching
+        do: zest.output
+        on: zest
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 2s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

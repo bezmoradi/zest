@@ -260,7 +260,7 @@ func (r *searchRun) queue(ctx context.Context, hit *fileHit) error {
 func (r *searchRun) work(ctx context.Context) {
 	for hit := range r.jobs {
 		if ctx.Err() == nil {
-			r.grepGuarded(hit)
+			r.grepGuarded(ctx.Done(), hit)
 		}
 		hit.folder.release()
 		close(hit.done)
@@ -293,7 +293,7 @@ func (r *searchRun) merge(ctx context.Context) {
 	}
 }
 
-func (r *searchRun) grepGuarded(hit *fileHit) {
+func (r *searchRun) grepGuarded(stop <-chan struct{}, hit *fileHit) {
 	defer func() {
 		if p := recover(); p != nil {
 			hit.skip = skippedFailed
@@ -301,10 +301,19 @@ func (r *searchRun) grepGuarded(hit *fileHit) {
 			r.crash.CompareAndSwap(nil, &crash)
 		}
 	}()
-	r.grep(hit)
+	r.grep(stop, hit)
 }
 
-func (r *searchRun) grep(hit *fileHit) {
+func stopped(stop <-chan struct{}) bool {
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
 	data, skip := load(hit.folder.root, hit.name)
 	if skip == notSkipped && bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
 		skip = skippedBinary
@@ -318,19 +327,19 @@ func (r *searchRun) grep(hit *fileHit) {
 	}
 	shown := r.show(hit.path)
 	if r.whole != nil && bytes.IndexByte(data, '\r') < 0 {
-		r.grepWhole(hit, shown, data)
+		r.grepWhole(stop, hit, shown, data)
 		return
 	}
-	for line := 1; len(data) > 0; line++ {
+	for line := 1; len(data) > 0 && !stopped(stop); line++ {
 		text, rest, _ := bytes.Cut(data, []byte{'\n'})
 		data = rest
 		r.grepLine(hit, shown, line, bytes.TrimSuffix(text, []byte{'\r'}))
 	}
 }
 
-func (r *searchRun) grepWhole(hit *fileHit, shown string, data []byte) {
+func (r *searchRun) grepWhole(stop <-chan struct{}, hit *fileHit, shown string, data []byte) {
 	line, pos := 1, 0
-	for pos < len(data) {
+	for pos < len(data) && !stopped(stop) {
 		loc := r.whole.FindIndex(data[pos:])
 		if loc == nil {
 			return
@@ -388,7 +397,8 @@ func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
 	if anchoredToText(tree) {
 		return nil, nil
 	}
-	re, err := regexp.Compile(multiline)
+	withinLine(tree)
+	re, err := regexp.Compile(tree.String())
 	if err != nil {
 		return nil, err
 	}
@@ -396,6 +406,36 @@ func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
 		return nil, nil
 	}
 	return re, nil
+}
+
+func withinLine(tree *syntax.Regexp) {
+	switch tree.Op {
+	case syntax.OpAnyChar:
+		tree.Op = syntax.OpAnyCharNotNL
+	case syntax.OpCharClass:
+		tree.Rune = withoutNewline(tree.Rune)
+	}
+	for _, sub := range tree.Sub {
+		withinLine(sub)
+	}
+}
+
+func withoutNewline(ranges []rune) []rune {
+	kept := make([]rune, 0, len(ranges)+2)
+	for i := 0; i+1 < len(ranges); i += 2 {
+		lo, hi := ranges[i], ranges[i+1]
+		if hi < '\n' || lo > '\n' {
+			kept = append(kept, lo, hi)
+			continue
+		}
+		if lo < '\n' {
+			kept = append(kept, lo, '\n'-1)
+		}
+		if hi > '\n' {
+			kept = append(kept, '\n'+1, hi)
+		}
+	}
+	return kept
 }
 
 func anchoredToText(tree *syntax.Regexp) bool {
