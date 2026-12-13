@@ -1068,6 +1068,10 @@ tables:
       - [agents-md-case, agents-md-case, agents.md]
       - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
       - [agents-folder-file, agents-folder-file, .agents/notes.txt]
+      - [git-zwnj, git-zwnj, ".g\u200cit/config"]
+      - [makefile-rtl-mark, makefile-rtl-mark, "Make\u200ffile"]
+      - [makefile-ligature, makefile-ligature, "Make\ufb01le"]
+      - [workflow-ligature, workflow-ligature, ".github/work\ufb02ows/ci.yml"]
   - id: edt-15-zest-folders-protected
     name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
     steps:
