@@ -266,3 +266,34 @@ scenarios:
         with: { after: "${mark}", where: { $.route: chat } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ovf-06-compact-before-the-window
+    name: when the next request would leave less room than max_output_tokens in the context window, as with a large compact_at_tokens, Zest compacts on demand before sending it instead of sending a request that can't fit
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ovf06-${run.id}" } }, usage: { input_tokens: 940000, output_tokens: 20 } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary ovf06 for ${run.id}.", encrypted_content: "enc-ovf06-${run.id}", signature: "sig-ovf06-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 940100, output_tokens: 40 }] } } }
+            - { anthropic: { text: "Final answer ovf06 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Fill the window ovf06 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Final answer ovf06 for ${run.id}.\n" }
+          contains: { $.stderr_text: "compacted automatically" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+            "$.entries[2].body.messages[0].content[0].type": compaction
+          absent: ["$.entries[1].body.context_management"]

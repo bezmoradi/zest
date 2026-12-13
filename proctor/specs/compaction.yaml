@@ -77,6 +77,33 @@ scenarios:
             "$.entries[0].body.context_management.edits[0].type": compact_20260112
             "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 60000 }
 
+  - id: c19-11-haiku-trigger-below-long-price
+    name: with claude-haiku-5-5, whose input costs five times as much above 100,000 tokens, the automatic edit's trigger is 100,000 even though compact_at_tokens is the default 150,000
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Haiku trigger for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--model, claude-haiku-5-5, "Use Haiku for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Haiku trigger for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-haiku-5-5
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 100000 }
+
   - id: c19-04-automatic-block-sent-back
     name: an automatic compaction block is journaled as opaque provider data, counted in usage, and sent back unchanged on the next request, starting at the block, with the edit
     steps:
