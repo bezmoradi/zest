@@ -576,6 +576,11 @@ These need a case-insensitive file system, a file system fault or a platform tha
 - Steps: on macOS with Docker Desktop, in a scratch git project at `~/scratch/Proj`, run `git config core.hooksPath "$HOME/scratch/proj/hooks"` (lower-case `proj`) and `mkdir hooks`, then start `zest --isolate` there with a model that asks for `echo planted > hooks/pre-commit`.
 - Expected: the write fails with "Read-only file system", since the hooks folder is mounted read-only although its setting spells the project's path in other letter case.
 
+### HC-235: Installing and updating under Rosetta
+
+- Steps: on a Mac with Apple silicon, open a shell under Rosetta (`arch -x86_64 /bin/zsh`), check that `uname -m` prints `x86_64`, and run the install command from the README. Then install an older amd64 release by hand (`zest-<old>-darwin-amd64.tar.gz`) and run `zest update` from the same shell.
+- Expected: both leave an arm64 `zest` (`file ~/.local/bin/zest` says `arm64`); `zest update` names the `darwin-arm64` archive.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

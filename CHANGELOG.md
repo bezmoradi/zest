@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- On a Mac with Apple silicon, the install script and `zest update` take the arm64 build even from a shell or a zest that runs under Rosetta, instead of keeping the emulated amd64 build.
 - The warning that session locks may not hold now also appears on FUSE file systems (such as sshfs and rclone, and macFUSE on macOS), CephFS, Lustre and GPFS.
 - `read` and `search` recognize Zest's own folders by file identity too, so a path through macOS's `/System/Volumes/Data` firmlink is refused like the usual one. An edit to a project file whose path spells the project folder in other letter case counts as inside the project, and `--isolate` mounts a git hooks or include path spelled that way read-only.
 - **Breaking:** `/export` with no file name writes `exports/zest-<session-id>.md` in Zest's state folder instead of the current folder, so a transcript holding command output can't be committed with the project by mistake; the line it prints gives the full path. `/export <file>` still writes where you say. Commands, paths, edit text and MCP arguments in the export are written exactly as approved, with escape sequences shown as `\u001b` instead of dropped.
