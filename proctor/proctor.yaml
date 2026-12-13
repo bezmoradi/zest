@@ -308,6 +308,13 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        quit-zest:
+          program: pkill
+          args: [-QUIT, -f]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          timeout: 10s
         kill-zest:
           program: pkill
           args: [-KILL, -f]

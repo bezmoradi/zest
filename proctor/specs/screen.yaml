@@ -1627,6 +1627,63 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["◆ Got the long line for ${run.id}", "› [pasted text, 1 line]"] }
 
+  - id: scr-030-sigquit-restores-terminal
+    name: SIGQUIT while an approval prompt hides the cursor still dumps the goroutines and exits 2, but first gives the terminal back, so the cursor shows again while the pane is still alive
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch scr30-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "scr30", "Wait for SIGQUIT ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: approval-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["touch scr30-${run.id}", "cursor-visible=0\n"] }
+      - id: quit
+        do: zest.run
+        with: { command: quit-zest, args: ["^zest Wait for SIGQUIT ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: restored
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=0\n", "cursor-visible=1\n", "goroutine "] }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n", "exit-code=2\n"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "scr30-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
@@ -1696,3 +1753,4 @@ tables:
       - [scr-016-top, top, knowledge-base, knowledge-base]
       - [scr-016-worktree, worktree, wt/x/y/z, wt/…/y/z]
       - [scr-016-outside, outside, plain/a/b/c, …/b/c]
+
