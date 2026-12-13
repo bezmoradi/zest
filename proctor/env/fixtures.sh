@@ -114,6 +114,17 @@ conversation() {
 	completed 7 toolu_f15f_completed_1
 } | write f15f-completed
 
+for op in stop output; do
+	{
+		header 2 "f15f-shell-$op" "$now"
+		user 1 "$now" "Fixture prompt for f15f-shell-$op."
+		assistant_calls 2 "$now" "{\"kind\":\"tool_call\",\"call_id\":\"toolu_f15f_shell_${op}_1\",\"name\":\"shell_$op\",\"input\":\"{\\\"id\\\":\\\"bg1\\\"}\"}"
+		entry 3 "$now" tool_requested ",\"call_id\":\"toolu_f15f_shell_${op}_1\",\"tool\":\"shell_$op\",\"action\":{\"kind\":\"shell\",\"operation\":\"$op\",\"id\":\"bg1\"}"
+		approved 4 "toolu_f15f_shell_${op}_1"
+		started 5 "toolu_f15f_shell_${op}_1"
+	} | write "f15f-shell-$op"
+done
+
 {
 	header 2 f15f-half "$now"
 	user 1 "$now" "Fixture prompt for f15f-half."

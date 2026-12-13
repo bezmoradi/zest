@@ -205,12 +205,26 @@ Two real processes rarely hit this window, because listing reads only the ends o
 
 ## Linux process cleanup checks
 
-On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner and isn't in Zest's own session. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
+On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner and isn't in Zest's own session. A zombie child in Zest's session that leads no group and isn't in Zest's own process group, such as an MCP server's orphaned worker, is reaped after a command finishes. A process whose state can't be read is skipped. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
 
 ### HC-33: Left-behind processes are cleaned up, Zest's other children are not (SHL-04)
 
 - Steps: on Linux, in a scratch project, run `zest --print --yes "Run exactly this command: (sleep 301 &); set -m; sleep 302 & setsid sleep 303 & echo started"`, then `pgrep -a -f 'sleep 30[123]'`. Then, in a copy of the module outside the repository, write a scratch program that starts `sleep 3` with `os/exec`, runs the same command through `local.New(local.Config{Executable: "bash", SessionRoot: dir}).Run`, and then calls `Wait` on the `sleep 3`. Repeat with `KillActive` called from another goroutine while the runner runs `sleep 304 & sleep 305`, and once with a second `local.Runner` running `sleep 2; echo done` while the first runs `echo quick`.
 - Expected: Zest exits 0 and `pgrep` finds nothing, the `setsid` one included. In the scratch program, `Wait` on the `sleep 3` returns nil each time (before this fix it failed with `waitid: no child processes`, because the runner killed and reaped it), no `sleep 30x` survives, and the second runner's command exits 0 and prints `done` (before the fix the first runner killed it).
+
+### HC-172: Zombies of an MCP server's workers are reaped, and `/proc` with `hidepid` doesn't stop commands
+
+When a helper Zest starts in its own session, such as an MCP stdio server, leaves a worker that its parent no longer waits for, the subreaper adopts the worker; when it ends, Zest reaps its zombie after the next command. A zombie that is the leader of its group, or in Zest's own process group, is left for the `os/exec` call that started it. A process whose `/proc/<pid>/stat` Zest can't read, as `hidepid` makes other users' processes, is no child of Zest's commands and is skipped.
+
+- Steps: on Linux, add `[mcp.servers.forker]` with `command = "/bin/sh"` and `args = ["-c", "(sleep 2 &) ; exec zest-mcp-fake stdio"]` (or any server that double-forks a short-lived worker), run `zest`, wait 3 seconds, ask for `true` through `bash`, then run `ps -o pid,ppid,stat,cmd --ppid <zest pid>` in another terminal. Then, as root, `mount -o remount,hidepid=invisible /proc`, run `zest --print --yes "Run exactly this command: echo ok"` as an ordinary user while another user runs `sleep 60`, and remount `/proc` without `hidepid`.
+- Expected: no `Z` (zombie) `sleep` is listed under Zest after the `true` command, and the MCP server is still connected; under `hidepid` the command prints `ok` and exits 0, with no `reading the state of process` error.
+
+### HC-171: A command whose leftover process Zest can't stop is reported as run
+
+Proctor can't make the cleanup after a command fail: that needs a leftover process Zest may not signal, such as one that changed its user.
+
+- Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project run `zest --print --yes "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply.
+- Expected: the result Claude gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
 
 ## Allowlist PATH lookup
 

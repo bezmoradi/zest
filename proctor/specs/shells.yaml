@@ -265,3 +265,139 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+
+  - id: bg-05-reload-keeps-shells
+    name: after /reload changes a shell setting, the background shells started before it still show in /shells, and Zest stops them when it exits
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bg05-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/bg05-${run.id}/signal.txt; exit 0' TERM; sleep 60 & wait # bg05-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: [--yes], env: { ZEST_HOME: "${state}/bg05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Start a shell for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: started
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Started it for ${run.id}." }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bg05-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 300\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "bg05-${run.id}/config.toml" }
+        expect: { contains: { $.text: "timeout_seconds = 300" } }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*shell\.timeout_seconds.*' }
+      - id: list
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/shells\r" }
+        expect: { equal: { $.closed: false } }
+      - id: listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Background shells.*bg1(?:\x1b\[[0-9;:]*m|[ ])+running.*bg05-${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: stopped
+        do: files.read
+        with: { root: state, path: "bg05-${run.id}/signal.txt" }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.exists: true, $.text: "term-ended\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: bg-06-ids-after-resume
+    name: a resumed session numbers its new background shells after the ones its history already names, so bg1 in the conversation never means two different shells
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30 # bg06-first-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started the first for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30 # bg06-second-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started the second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Start the first shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: resumed
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${sid}", "Start the second shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Started the second for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^Started in the background as bg1 .*'
+            "$.entries[3].body.messages[-1].content[0].content": '^Started in the background as bg2 .*'

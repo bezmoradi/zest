@@ -31,7 +31,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `hook` | after each [hook](hooks.md) ran | `call_id` for `before_tool`, `event`, `command`, `status`, `duration_ms` |
 | `repeat_stop` | when a run stops at a repeated call | `call_id`, `tool`, `reason` |
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
-| `mcp_stderr` | for each line a local MCP server writes to stderr | `server`, `line` |
+| `mcp_stderr` | for each line a local MCP server writes to stderr, up to 1 MiB per server; then one line, `[Zest traces no more of this server's standard error: it wrote more than 1 MiB]` | `server`, `line` |
 | `mcp_error` | when reading from or writing to a server fails | `server`, `direction`, `error` |
 | `trace_error` | when a request body can't be split into messages | `error`; the `request` record that follows keeps the whole body, messages included |
 

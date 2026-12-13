@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -14,13 +18,66 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 type shell struct {
 	runner     executionports.ShellRunner
 	info       execution.ShellInfo
 	isolated   bool
+	host       *local.Runner
 	background *local.Background
+	forget     []func()
+}
+
+func (s shell) withBackground(kills *killSwitch) shell {
+	s = s.freshBackground()
+	s.forget = append(slices.Clone(s.forget), s.registerBackground(kills))
+	return s
+}
+
+func (s shell) registerBackground(kills *killSwitch) func() {
+	if s.background == nil {
+		return func() {}
+	}
+	return kills.add(s.background.KillAll)
+}
+
+func (s shell) freshBackground() shell {
+	if s.host != nil {
+		s.background = local.NewBackground(s.host)
+	}
+	return s
+}
+
+var startedShell = regexp.MustCompile(`^Started in the background as bg([0-9]{1,9}) `)
+
+func (s shell) reserveShellIDs(entries []session.Entry) {
+	if s.background == nil {
+		return
+	}
+	highest := 0
+	for _, e := range entries {
+		text := ""
+		switch {
+		case e.Type == session.RecordToolRequested && e.Action.Kind == session.ActionShell:
+			text = strings.TrimPrefix(e.Action.ShellID, "bg")
+		case e.Type == session.RecordToolCompleted:
+			if m := startedShell.FindStringSubmatch(e.Result.Content); m != nil {
+				text = m[1]
+			}
+		}
+		if n, err := strconv.Atoi(text); err == nil {
+			highest = max(highest, n)
+		}
+	}
+	s.background.Reserve(highest)
+}
+
+func (s shell) release() {
+	for _, forget := range s.forget {
+		forget()
+	}
 }
 
 func (s shell) backgroundShells() executionports.BackgroundShells {
@@ -42,14 +99,13 @@ func (s shell) stopBackground() error {
 
 func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch) (shell, error) {
 	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root})
-	kills.add(runner.KillActive)
-	background := local.NewBackground(runner)
-	kills.add(background.KillAll)
+	forget := kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {
+		forget()
 		return shell{}, fmt.Errorf("finding the shell: %w", err)
 	}
-	return shell{runner: runner, info: info, background: background}, nil
+	return shell{runner: runner, info: info, host: runner, forget: []func(){forget}}, nil
 }
 
 func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
@@ -111,7 +167,7 @@ func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.S
 	}
 }
 
-func stopAllBackground(shells map[string]shell) error {
+func stopAllBackground(shells []shell) error {
 	var errs []error
 	for _, sh := range shells {
 		errs = append(errs, sh.stopBackground())

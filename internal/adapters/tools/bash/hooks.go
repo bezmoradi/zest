@@ -85,9 +85,12 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		Timeout:        hook.Timeout,
 		MaxOutputBytes: h.cfg.MaxOutputBytes,
 	}, nil)
+	cleanup := ""
 	switch {
 	case errors.Is(err, execution.ErrIsolationBroken):
 		return domain.HookRun{}, err
+	case errors.Is(err, execution.ErrCleanupFailed):
+		cleanup = "\n" + h.cfg.Sanitizer.Sanitize("the hook ran, but "+err.Error())
 	case err != nil && ctx.Err() != nil:
 		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
 	case err != nil:
@@ -100,7 +103,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		HasExitCode: out.HasExitCode,
 		Signal:      res.Signal,
 		Truncated:   out.Truncated,
-		Output:      out.Content,
+		Output:      out.Content + cleanup,
 	}
 	switch {
 	case res.Cancelled:

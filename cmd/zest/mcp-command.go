@@ -82,12 +82,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
 		return err
 	}
-	root, err := sessionRoot()
-	if err != nil {
-		*exitCode = agentdomain.ExitError
-		return err
-	}
-	client := connectMCP(ctx, cfg, root, sanitizer, nil)
+	client := connectMCP(ctx, cfg, sanitizer, nil)
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {
@@ -175,7 +170,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			if _, err := io.WriteString(stdout, text); err != nil {
 				return err
 			}
-			ended, err := openBrowser(address)
+			ended, err := openBrowser(address, commandEnv(cfg))
 			if err != nil {
 				return printNotice(stderr, fmt.Sprintf("couldn't open a browser (%s); open the address yourself", sanitizer.Sanitize(err.Error())))
 			}
@@ -227,7 +222,7 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-func openBrowser(address string) (<-chan error, error) {
+func openBrowser(address string, env []string) (<-chan error, error) {
 	argv := strings.Fields(os.Getenv("BROWSER"))
 	if len(argv) == 0 {
 		switch runtime.GOOS {
@@ -238,6 +233,7 @@ func openBrowser(address string) (<-chan error, error) {
 		}
 	}
 	cmd := exec.Command(argv[0], append(argv[1:], address)...)
+	cmd.Env = env
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

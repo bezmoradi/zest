@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -19,6 +20,7 @@ func mcpServer(s configs.MCPServer) mcp.Server {
 		Name:         s.Name,
 		Command:      s.Command,
 		Args:         s.Args,
+		Dir:          s.Dir,
 		URL:          s.URL,
 		ClientID:     s.ClientID,
 		Tools:        s.Tools,
@@ -35,14 +37,13 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 	return servers
 }
 
-func connectMCP(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
-	return connectServers(ctx, cfg, mcpServers(cfg), root, sanitizer, tracer)
+func connectMCP(ctx context.Context, cfg configs.Config, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
+	return connectServers(ctx, cfg, mcpServers(cfg), sanitizer, tracer)
 }
 
-func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, root string, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
+func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
 	return mcp.Connect(ctx, mcp.Config{
 		Servers:        servers,
-		Root:           root,
 		Env:            commandEnv(cfg),
 		Tokens:         mcp.NewTokenFile(cfg.Paths.Config),
 		Sanitizer:      sanitizer,
@@ -102,30 +103,45 @@ type uiMCP struct {
 	sanitizer contracts.Sanitizer
 	off       bool
 	tracer    contracts.Tracer
-	once      sync.Once
+	starting  sync.Mutex
 	mu        sync.Mutex
 	client    *mcp.Client
 }
 
-func (u *uiMCP) register(ctx context.Context, root string, registry agentports.ToolRegistry, sink agentports.EventSink) error {
+func (u *uiMCP) register(ctx context.Context, registry agentports.ToolRegistry, sink agentports.EventSink) error {
 	if u.off || len(u.cfg.MCPServers) == 0 {
 		return nil
 	}
-	var notices []string
-	u.once.Do(func() {
-		client := connectMCP(ctx, u.cfg, root, u.sanitizer, u.tracer)
-		u.mu.Lock()
-		u.client = client
-		u.mu.Unlock()
-		notices = mcpNotices(client)
-	})
+	client, notices, err := u.connected(ctx)
+	if err != nil {
+		return err
+	}
 	if err := emitNotices(sink, notices); err != nil {
 		return err
 	}
+	return registerMCP(client, registry)
+}
+
+func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
+	u.starting.Lock()
+	defer u.starting.Unlock()
 	u.mu.Lock()
 	client := u.client
 	u.mu.Unlock()
-	return registerMCP(client, registry)
+	if client != nil {
+		return client, nil, nil
+	}
+	client = connectMCP(ctx, u.cfg, u.sanitizer, u.tracer)
+	if err := ctx.Err(); err != nil {
+		if cerr := client.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
+		}
+		return nil, nil, err
+	}
+	u.mu.Lock()
+	u.client = client
+	u.mu.Unlock()
+	return client, mcpNotices(client), nil
 }
 
 func (u *uiMCP) close(ctx context.Context, logger contracts.Logger) {

@@ -39,13 +39,34 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		return newShell(ctx, cfg, root, kills)
 	}
 	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root})
-	kills.add(host.KillActive)
+	sh := shell{isolated: true, forget: []func(){kills.add(host.KillActive)}}
+	runner, err := startContainer(ctx, iso, cfg, root, host)
+	if err != nil {
+		sh.release()
+		return shell{}, err
+	}
+	sh.forget = append(sh.forget, kills.add(runner.KillActive))
+	if sh.info, err = runner.Describe(ctx); err != nil {
+		sh.release()
+		return shell{}, fmt.Errorf(isolateRefusal, err)
+	}
+	sh.runner = runner
+	if notice != nil {
+		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
+			sh.release()
+			return shell{}, err
+		}
+	}
+	return sh, nil
+}
+
+func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, host *local.Runner) (*container.Runner, error) {
 	if _, err := host.Describe(ctx); err != nil {
-		return shell{}, fmt.Errorf(isolateRefusal, fmt.Errorf("finding the shell that starts the container client: %w", err))
+		return nil, fmt.Errorf(isolateRefusal, fmt.Errorf("finding the shell that starts the container client: %w", err))
 	}
 	guarded, err := isolateGuarded(cfg.Paths)
 	if err != nil {
-		return shell{}, fmt.Errorf(isolateRefusal, err)
+		return nil, fmt.Errorf(isolateRefusal, err)
 	}
 	runner, err := container.Start(ctx, container.Config{
 		Image:       iso.image,
@@ -55,19 +76,9 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		Guarded:     guarded,
 	})
 	if err != nil {
-		return shell{}, fmt.Errorf(isolateRefusal, err)
+		return nil, fmt.Errorf(isolateRefusal, err)
 	}
-	kills.add(runner.KillActive)
-	info, err := runner.Describe(ctx)
-	if err != nil {
-		return shell{}, fmt.Errorf(isolateRefusal, err)
-	}
-	if notice != nil {
-		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
-			return shell{}, err
-		}
-	}
-	return shell{runner: runner, info: info, isolated: true}, nil
+	return runner, nil
 }
 
 func isolateGuarded(paths configs.Paths) ([]string, error) {

@@ -1322,7 +1322,7 @@ drivers:
             - >-
               set -eu;
               case $2 in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-jsonl: not a project folder: $2" >&2; exit 64;; esac;
-              case $1 in first) PATH="$PWD/$2:$PATH";; relative) PATH="$2:$PATH";; empty) PATH=":$PATH";; *) echo "path-jsonl: unknown PATH mode $1" >&2; exit 64;; esac;
+              case $1 in first) PATH="$PWD/$2:$PATH";; home-first) PATH="$HOME/$2:$PWD/$2:$PATH";; relative) PATH="$2:$PATH";; empty) PATH=":$PATH";; *) echo "path-jsonl: unknown PATH mode $1" >&2; exit 64;; esac;
               export PATH; shift 2;
               exec zest-jsonl-check --schema "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
             - zest-path-jsonl
@@ -2285,6 +2285,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             BROWSER: zest-mcp-fake browse
+        mcp-cmd-browser:
+          program: zest
+          args: [mcp]
+          kind: act
+          targets: [mcp]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            BROWSER: "sh ${instance.dir}/run/zest-home/mcp-browser.sh"
         mcp-http:
           program: zest-mcp-fake
           args: [http]
