@@ -602,6 +602,52 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: cfg-17-check-mode-and-bom
+    name: zest config check warns when the config file can be read by other users and names chmod 600, says nothing when it is private, and loads a file that starts with a byte order mark, as Windows editors write it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c17-${run.id}/config.toml", "\ufeffschema_version = 1\n\n[agent]\nmax_turns = 7\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/cfg/c17-${run.id}/config.toml", "0644"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/c17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.mode: "0644" }, contains: { $.text: "max_turns = 7" } }
+      - id: check-open
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["c17-${run.id}/config.toml is valid", "warning: ", "other users can read", "chmod 600"] }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/c17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "agent.max_turns = 7\n" }
+      - id: private-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/cfg/c17-${run.id}/config.toml", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private-written
+        do: files.read
+        with: { root: state, path: "cfg/c17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.mode: "0600" } }
+      - id: check-private
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "${state}/cfg/c17-${run.id}/config.toml is valid.\n" }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request

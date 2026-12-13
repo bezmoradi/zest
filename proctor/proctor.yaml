@@ -275,6 +275,18 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        sessions-rm-home:
+          program: zest
+          args: [sessions, rm]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
         print-yes-sh:
           program: /bin/sh
           args: [-c, "zest --print --yes \"$1\"; echo zest-exit=$?", sh]

@@ -170,3 +170,68 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4 }
+
+  - id: tr-04-resume-after-torn-line-and-rm
+    name: resuming a traced session whose trace file ends in a torn line starts the new records on a line of their own, and zest sessions rm deletes the session's trace file with the session
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/tr04-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "tr04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First traced for ${run.id}." } }
+            - { anthropic: { text: "Second traced for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "First trace for ${run.id}"], env: { ZEST_HOME: "${state}/tr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: torn
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/tr04-${run.id}/logs/trace-${sid}.jsonl", "{\"time\":\"torn-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, --resume, "${sid}", "Second trace for ${run.id}"], env: { ZEST_HOME: "${state}/tr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+      - id: lines
+        do: files.read
+        with: { root: state, path: "tr04-${run.id}/logs/trace-${sid}.jsonl", format: lines }
+        expect:
+          equal: { "$.lines[0]": "{\"time\":\"torn-${run.id}" }
+          matches: { "$.lines[1]": '^\{"time":"[^"]+","kind":"session","session_id":"${sid}".*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2 } }
+      - id: rm
+        do: zest.run
+        with: { command: sessions-rm-home, args: ["${sid}"], env: { ZEST_HOME: "${state}/tr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Deleted session ${sid}.\n" }
+      - id: session-gone
+        do: files.read
+        with: { root: state, path: "tr04-${run.id}/sessions/${sid}.jsonl" }
+        expect: { equal: { $.exists: false } }
+      - id: trace-gone
+        do: files.read
+        with: { root: state, path: "tr04-${run.id}/logs/trace-${sid}.jsonl" }
+        expect: { equal: { $.exists: false } }
