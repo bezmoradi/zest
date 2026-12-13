@@ -73,7 +73,7 @@ func (m *model) promptTitle() string {
 	case a.isRead():
 		return "Read this file?"
 	case a.isSearch():
-		return "Search outside the project?"
+		return searchTitle(a.req.Action.Read.Location)
 	case a.req.Action.Background:
 		return "Run this command in the background?"
 	}

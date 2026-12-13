@@ -24,7 +24,7 @@ Searching skips:
 
 - folders named `.git`, and links, which it doesn't follow;
 - Zest's own config and state folders;
-- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`). The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking.
+- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`). The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking. A `path` that names one such file is searched once the search is approved, since it always asks.
 
 It reads no `.gitignore` file, so a folder such as `node_modules` is searched unless `path` leaves it out. It reads several files at once, one per CPU core, and still gives results in the order of the folders' names. It stops after 500,000 files and folders and says so. Ctrl+C stops it at once.
 
@@ -45,7 +45,7 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 
 ## Where it shows
 
-- **The terminal UI:** one line with what it looked for and what it found, such as `↳ search "beta" in files named *.md under src, 1 match in 1 file`, never the matches themselves. A search that asks shows `Search outside the project?` with the folder and what it looks for.
+- **The terminal UI:** one line with what it looked for and what it found, such as `↳ search "beta" in files named *.md under src, 1 match in 1 file`, never the matches themselves. A search that asks shows `Search outside the project?`, or `Search inside the project?` for a secret-looking file or when the session root holds your home folder, with the folder and what it looks for.
 - **`--print`:** on stderr, `» search "beta" under src` and `  completed: 1 match in 1 file`.
 - **JSON Lines and the journal:** the action `kind` `search`, with `path` (the folder or file, absolute), `location`, and `pattern` and `name` when given ([JSON Lines](jsonl.md), [the journal](journal.md)).
 - **A [`before_tool` hook](hooks.md)** gets the same action.

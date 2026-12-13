@@ -215,7 +215,7 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		r.files++
 		return nil
 	}
-	if permission.SecretName(p) {
+	if permission.SecretName(p) && p != r.start {
 		r.secret++
 		return nil
 	}

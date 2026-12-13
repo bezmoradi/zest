@@ -112,6 +112,9 @@ func askTitle(a permission.Action) string {
 	case permission.ActionRead:
 		return "Read this file?"
 	case permission.ActionSearch:
+		if a.Read.Location != permission.LocationOutside {
+			return "Search inside the project?"
+		}
 		return "Search outside the project?"
 	}
 	return "Allow this tool call?"
