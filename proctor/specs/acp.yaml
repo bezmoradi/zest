@@ -2570,3 +2570,70 @@ scenarios:
             "$.entries[5].body.messages[-1].content[0].content": term-ended
           excludes:
             "$.entries[3].body.messages[2].content[0].content": "secret-a32"
+
+  - id: acp-33-editor-server-sign-in
+    name: an editor's HTTP MCP server that needs a sign-in is off for the session with a notice that says zest mcp login works only for servers in the config file, not one that sends the user to a command that can't sign it in
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a33-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a33-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a33-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "http", "name": "edweb", "url": "${url}", "headers": []}]}}},
+              {"wait": {"id": 2}, "as": "created"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice"}, "as": "first"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice"}, "after": "first", "as": "second"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice"}, "after": "second", "as": "notice"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a33-${run.id}/script.json" }
+        expect: { contains: { $.text: "edweb" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a33-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+          present: [$.stdout_json.got.created.result.sessionId]
+          contains:
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "MCP server edweb is off for this session: it needs you to sign in: Zest signs in only to servers in your config file" }
+          excludes:
+            $.stdout_text: "sign in: run zest mcp login edweb"
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "a33-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "unauthorized request" }
