@@ -644,6 +644,7 @@ tables:
       - [cfg-11-cost-string, cost-string, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = \"20\"\n"]
       - [cfg-11-cost-nan, cost-nan, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = nan\n"]
       - [cfg-11-tokens-zero, tokens-zero, 'model\.max_output_tokens', "schema_version = 1\n\n[model]\nmax_output_tokens = 0\n"]
+      - [cfg-11-tokens-over-api, tokens-over-api, 'model\.max_output_tokens', "schema_version = 1\n\n[model]\nmax_output_tokens = 128001\n"]
       - [cfg-11-model-empty, model-empty, 'model\.id', "schema_version = 1\n\n[model]\nid = \"\"\n"]
       - [cfg-11-model-spaced, model-spaced, 'model\.id', "schema_version = 1\n\n[model]\nid = \"claude opus\"\n"]
       - [cfg-11-timeout-zero, timeout-zero, 'shell\.timeout_seconds', "schema_version = 1\n\n[shell]\ntimeout_seconds = 0\n"]
