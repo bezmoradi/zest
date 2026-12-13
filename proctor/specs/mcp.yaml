@@ -1299,3 +1299,49 @@ scenarios:
         expect:
           contains: { $.text: "crashing on echo" }
           excludes: { $.text: "call fail" }
+
+  - id: mcp-24-trace-stderr-capped
+    name: with --trace, a program server's standard error goes into the trace only up to 1 MiB, then one line says Zest traces no more of it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp24-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.chatty]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--stderr", "3145728", "--log", "${state}/mcp24-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Traced the chatty server for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "Trace the chatty server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp24-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp24-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "wrote 3145728 bytes to stderr" }
+      - id: cap-note
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/mcp24-${run.id}/logs/trace-${sid}.jsonl", "traces no more of this server's standard error"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+      - id: lines
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/mcp24-${run.id}/logs/trace-${sid}.jsonl", "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn ok"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "16384\n" } }
