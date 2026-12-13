@@ -15,7 +15,7 @@ scenarios:
               - "--continue        resume this folder's latest session\n"
               - "--effort string   effort level, such as low, medium or high\n"
               - "--isolate         auto-run commands in an offline container of this folder\n"
-              - "--model string    model to use (default claude-opus-5-5)\n"
+              - "--model string    model to use (default: the config's model.id)\n"
               - "--output string   --print output format: text or jsonl (default \"text\")\n"
               - "--yes             approve every call; the model can run any command as you\n"
 
