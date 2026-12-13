@@ -93,7 +93,7 @@ Claude gets the tool's text, an image or audio as a short placeholder (Zest does
 zest mcp login <server>
 ```
 
-signs in to a remote server with OAuth: Zest prints the sign-in address and opens it in your browser (the program `$BROWSER` names, split on spaces, with the address added; otherwise `open` on macOS and `xdg-open` elsewhere), waits up to 5 minutes for the browser to come back to a one-time address on `127.0.0.1`, and checks the server works. It uses PKCE and, unless the config gives `client_id`, registers Zest as a client by dynamic client registration. Zest opens only an `https` address, or `http` on this machine.
+signs in to a remote server with OAuth: Zest prints the sign-in address and opens it in your browser (the program `$BROWSER` names, split on spaces, with the address added; otherwise `open` on macOS and `xdg-open` elsewhere; it gets the environment a command gets, without the API key variables and `ZEST_*`), waits up to 5 minutes for the browser to come back to a one-time address on `127.0.0.1`, and checks the server works. It uses PKCE and, unless the config gives `client_id`, registers Zest as a client by dynamic client registration. Zest opens only an `https` address, or `http` on this machine.
 
 With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo, or reads it from stdin when stdin isn't a terminal; press Return/Enter for a client without one. The secret goes into the token file, never into the config file.
 

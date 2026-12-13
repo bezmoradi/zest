@@ -170,7 +170,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			if _, err := io.WriteString(stdout, text); err != nil {
 				return err
 			}
-			ended, err := openBrowser(address)
+			ended, err := openBrowser(address, commandEnv(cfg))
 			if err != nil {
 				return printNotice(stderr, fmt.Sprintf("couldn't open a browser (%s); open the address yourself", sanitizer.Sanitize(err.Error())))
 			}
@@ -222,7 +222,7 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-func openBrowser(address string) (<-chan error, error) {
+func openBrowser(address string, env []string) (<-chan error, error) {
 	argv := strings.Fields(os.Getenv("BROWSER"))
 	if len(argv) == 0 {
 		switch runtime.GOOS {
@@ -233,6 +233,7 @@ func openBrowser(address string) (<-chan error, error) {
 		}
 	}
 	cmd := exec.Command(argv[0], append(argv[1:], address)...)
+	cmd.Env = env
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
