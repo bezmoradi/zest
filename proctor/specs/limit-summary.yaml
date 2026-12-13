@@ -30,7 +30,7 @@ tables:
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
             "$.stdout_json.records[-1].exit_code": 4
-          contains: { $.stderr_text: ["zest: the run reached its max_run_cost_usd limit; asking Claude for a short summary, with no tools", "zest: no summary: Claude's reply stopped with \"${row.stop}\", so it was discarded and no tool ran"] }
+          contains: { $.stderr_text: ["zest: the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools", "zest: no summary: the model's reply stopped with \"${row.stop}\", so it was discarded and no tool ran"] }
           excludes: { $.stdout_text: "Discarded summary words" }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
@@ -57,7 +57,7 @@ tables:
 
 scenarios:
   - id: lsum-01-turn-limit
-    name: at the turn limit Zest sends one last request that offers the same tools but allows none (tool_choice none), asking Claude for a short summary in a user message of its own; JSON Lines shows the summary as the last assistant_text and the run still ends at max_turns with exit 4
+    name: at the turn limit Zest sends one last request that offers the same tools but allows none (tool_choice none), asking the model for a short summary in a user message of its own; JSON Lines shows the summary as the last assistant_text and the run still ends at max_turns with exit 4
     steps:
       - id: state
         do: zest.run
@@ -95,7 +95,7 @@ scenarios:
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_turns
             "$.stdout_json.records[-1].exit_code": 4
-          contains: { $.stderr_text: "zest: the run reached its max_turns limit; asking Claude for a short summary, with no tools" }
+          contains: { $.stderr_text: "zest: the run reached its max_turns limit; asking the model for a short summary, with no tools" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -155,7 +155,7 @@ scenarios:
             $.exit_code: 4
             $.stdout_text: "Summary lsum02 for ${run.id}: made file a, not file b; run again to make b.\n"
           matches:
-            $.stderr_text: '(?s).*zest: the run reached its max_tool_calls limit; asking Claude for a short summary, with no tools\n.*zest: run ended: limit \(max_tool_calls\): the run stopped at its limit of tool calls \(max_tool_calls = 1\)\n.*'
+            $.stderr_text: '(?s).*zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools\n.*zest: run ended: limit \(max_tool_calls\): the run stopped at its limit of tool calls \(max_tool_calls = 1\)\n.*'
       - id: made-a
         do: files.read
         with: { root: project, path: "lsum02-${run.id}-a" }
@@ -292,7 +292,7 @@ scenarios:
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
           contains: { $.stderr_text: "eval switches off for this session: limit-summary" }
-          excludes: { $.stderr_text: "asking Claude for a short summary" }
+          excludes: { $.stderr_text: "asking the model for a short summary" }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: header
         do: files.read
@@ -399,7 +399,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking Claude for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*' }
+          matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*' }
           excludes: { $.stdout_text: "Run this command?" }
       - id: export
         do: zest.stdin
@@ -482,7 +482,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: [asking Claude for a short summary, Ctrl+C to stop] }
+          contains: { $.stdout_text: [asking the model for a short summary, Ctrl+C to stop] }
       - id: esc
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }

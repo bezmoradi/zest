@@ -411,7 +411,7 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_result'].truncated": true
             "$.stdout_json.records[-1].reason": finished
           contains:
-            $.stderr_text: ["zest: warning: couldn't save the full output of call", "Claude got only the cut output"]
+            $.stderr_text: ["zest: warning: couldn't save the full output of call", "the model got only the cut output"]
           excludes:
             "$.stdout_json.records[?@.type=='action_result'].output": ["saved in"]
       - id: requests

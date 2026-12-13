@@ -163,7 +163,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Short answer for ${run.id}.\n" }
           matches:
-            $.stderr_text: '(?s).*zest: reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(1 of 2\)\n.*zest: reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(2 of 2\)\n.*'
+            $.stderr_text: '(?s).*zest: reply cut off at the output limit and discarded; asking the model to continue in smaller steps \(1 of 2\)\n.*zest: reply cut off at the output limit and discarded; asking the model to continue in smaller steps \(2 of 2\)\n.*'
           excludes: { $.stderr_text: "run ended" }
       - id: requests
         do: anthropic.received
@@ -206,7 +206,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (1 of 2)" }
+          contains: { $.stdout_text: "reply cut off at the output limit and discarded; asking the model to continue in smaller steps (1 of 2)" }
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session answer ol04 for ${run.id}.*' }
           excludes: { $.stdout_text: ["Run this command?", "output limit reached; no tool ran"] }
       - id: export

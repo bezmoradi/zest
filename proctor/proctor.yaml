@@ -1076,6 +1076,13 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        key-help:
+          program: zest
+          args: [key, --help]
+          kind: observe
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
         eval-off:
           program: /bin/sh
           args: [-c, 's=$1; cd "$2" && shift 2 && exec zest-jsonl-check --schema "$s" -- --print --yes --output jsonl "$@"', eval-off, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
@@ -2199,6 +2206,20 @@ drivers:
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        openai-jsonl:
+          program: /bin/sh
+          args: [-c, 'OPENAI_BASE_URL="$ANTHROPIC_BASE_URL/v1"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; d=$1; shift; cd "$d" && exec zest-jsonl-check --schema "$0" -- --print --output jsonl "$@"', "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          kind: act
+          targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          env: [ANTHROPIC_BASE_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            OPENAI_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         trace-count:

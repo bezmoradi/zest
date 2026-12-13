@@ -257,7 +257,7 @@ tables:
     columns: [case, key, name, says]
     rows:
       - [cs-04-case, case, Model.Id, "unknown key \"Model.Id\"; keys are case-sensitive: did you mean \"model.id\"?"]
-      - [cs-04-unknown, unknown, model.name, "unknown key \"model.name\"; zest config set takes model.id, model.max_output_tokens, provider.name, provider.anthropic.api_key_env, provider.anthropic.key_source, provider.anthropic.base_url, provider.anthropic.effort, agent.max_turns"]
+      - [cs-04-unknown, unknown, model.name, "unknown key \"model.name\"; zest config set takes model.id, model.max_output_tokens, provider.name, provider.anthropic.api_key_env, provider.anthropic.key_source, provider.anthropic.base_url, provider.anthropic.effort, provider.openai.api_key_env, provider.openai.key_source, provider.openai.base_url, provider.openai.effort, agent.max_turns"]
       - [cs-04-table, table, agent, "unknown key \"agent\"; zest config set takes "]
       - [cs-04-provider-case, provider-case, provider.anthropic.Effort, "did you mean \"provider.anthropic.effort\"?"]
       - [cs-04-provider-other, provider-other, provider.other.effort, "unknown key \"provider.other.effort\""]

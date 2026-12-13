@@ -1186,7 +1186,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Fix things uis16 for ${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(1 of 2\).*◆(?:\x1b\[[0-9;:]*m|[ ])*First pass uis16 for ${run.id}\..*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*!(?:\x1b\[[0-9;:]*m|[ ])*the run reached its max_turns limit; asking Claude for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Summary uis16 for ${run.id}: one pass done.*' }
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Fix things uis16 for ${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*reply cut off at the output limit and discarded; asking the model to continue in smaller steps \(1 of 2\).*◆(?:\x1b\[[0-9;:]*m|[ ])*First pass uis16 for ${run.id}\..*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*!(?:\x1b\[[0-9;:]*m|[ ])*the run reached its max_turns limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Summary uis16 for ${run.id}: one pass done.*' }
       - id: quit
         do: zest.stdin
         on: zest

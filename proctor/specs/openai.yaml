@@ -1,0 +1,195 @@
+scenarios:
+  - id: oa-01-chat-tools-and-cost
+    name: with provider.name "openai", Zest sends the Chat Completions API a streamed request with the system prompt first, the tools as functions and gpt-6.2-sol as the default model, runs the tool call it streams back, sends the result as a tool message with the call's ID, and prices the usage with OpenAI's rates, cached input apart; the API key goes only in the Authorization header
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa01-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "oa-${run.id}-01"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-01/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.text: "alpha\nbeta\ngamma\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: chat
+          answers:
+            - { openai: { tool_calls: [{ name: read, arguments: { path: src/main.txt } }], usage: { prompt_tokens: 1000, completion_tokens: 20 } } }
+            - { openai: { text: "Read it with OpenAI for ${run.id}.", usage: { prompt_tokens: 3000000, completion_tokens: 1000 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-01/proj", "Read the main file for ${run.id}"], env: { ZEST_HOME: "${state}/oa01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[0].provider": openai
+            "$.stdout_json.records[0].model": gpt-6.2-sol
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": read
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[-2].text": "Read it with OpenAI for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+          at_least: { "$.stdout_json.records[-3].run_cost_usd": 6.01 }
+          at_most: { "$.stdout_json.records[-3].run_cost_usd": 6.02 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: chat } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.model": gpt-6.2-sol
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.stream_options.include_usage": true
+            "$.entries[0].body.messages[0].role": system
+            "$.entries[0].body.messages[1].role": user
+            "$.entries[0].body.messages[1].content": "Read the main file for ${run.id}"
+            "$.entries[0].body.tools[0].type": function
+            "$.entries[0].body.tools[0].function.name": bash
+            "$.entries[0].body.tools[2].function.name": read
+            "$.entries[0].body.tools[2].function.parameters.required": [path]
+            "$.entries[1].body.messages[2].role": assistant
+            "$.entries[1].body.messages[2].tool_calls[0].function.name": read
+            "$.entries[1].body.messages[3].role": tool
+            "$.entries[1].body.messages[3].content": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
+          matches:
+            "$.entries[1].body.messages[3].tool_call_id": '^.+$'
+          contains:
+            "$.entries[0].body.messages[0].content": "You are running inside Zest"
+          absent: ["$.entries[0].body.tool_choice", "$.entries[0].body.reasoning_effort"]
+
+  - id: oa-02-compaction-by-summary
+    name: with OpenAI, a reply whose context passes context.compact_at_tokens makes Zest ask the model for a summary with no tools before the next request, and the requests after it start from that summary instead of the earlier messages
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa02-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[context]\ncompact_at_tokens = 50000\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "oa-${run.id}-02"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-02/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: chat
+          answers:
+            - { openai: { tool_calls: [{ name: read, arguments: { path: src/main.txt } }], usage: { prompt_tokens: 60000, completion_tokens: 20 } } }
+            - { openai: { text: "Summary oa02 for ${run.id}.", usage: { prompt_tokens: 60100, completion_tokens: 50 } } }
+            - { openai: { text: "Done after the summary for ${run.id}.", usage: { prompt_tokens: 500, completion_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-02/proj", "Fill the context for ${run.id}"], env: { ZEST_HOME: "${state}/oa02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Done after the summary for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: chat } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.tool_choice": none
+            "$.entries[1].body.messages[-1].role": user
+            "$.entries[2].body.messages[0].role": system
+            "$.entries[2].body.messages[1].role": user
+            "$.entries[2].body.messages[1].content": "Summary of the conversation so far, written when it was compacted:\n\nSummary oa02 for ${run.id}."
+          length: { "$.entries[2].body.messages": 2 }
+          contains:
+            "$.entries[1].body.messages[-1].content": "Write a summary of the conversation so far"
+
+  - id: oa-03-explore-and-search
+    name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa03-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "oa-${run.id}-03"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-03/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: chat
+          answers:
+            - { openai: { tool_calls: [{ name: explore, arguments: { question: "Where is gamma for ${run.id}?" } }] } }
+            - { openai: { tool_calls: [{ name: search, arguments: { pattern: "^gamma$" } }] } }
+            - { openai: { text: "gamma is on line 3 of src/main.txt for ${run.id}." } }
+            - { openai: { text: "Explored with OpenAI for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-03/proj", "Explore with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/oa03-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].tool": explore
+            "$.stdout_json.records[?@.type=='action_result'].output": "gamma is on line 3 of src/main.txt for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: chat } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.model": gpt-6.2-sol
+            "$.entries[1].body.tools[0].function.name": read
+            "$.entries[1].body.tools[1].function.name": search
+            "$.entries[1].body.messages[1].content": "Where is gamma for ${run.id}?"
+            "$.entries[2].body.messages[3].role": tool
+            "$.entries[3].body.messages[3].content": "gamma is on line 3 of src/main.txt for ${run.id}."
+          length: { "$.entries[1].body.tools": 2 }
+          contains:
+            "$.entries[2].body.messages[3].content": "src/main.txt:3: gamma"
+
+  - id: oa-04-key-help
+    name: zest key --help names both providers' key variables
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: key-help }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["else from the provider's variable:", "$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\"."] }

@@ -219,7 +219,7 @@ scenarios:
           length: { $.stdout_json.records: 15 }
           absent: ["$.stdout_json.records[4].action_id"]
           contains:
-            "$.stdout_json.records[14].message": [turn_end hook, still failed, sent Claude back 3 times]
+            "$.stdout_json.records[14].message": [turn_end hook, still failed, sent the model back 3 times]
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -715,8 +715,8 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Done despite hooks for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program didn't start\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program didn't start, so Claude wasn't sent back to work"
-              - "  couldn't run: timed out after 1 s\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, so Claude wasn't sent back to work"
+              - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program didn't start\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program didn't start, so the model wasn't sent back to work"
+              - "  couldn't run: timed out after 1 s\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, so the model wasn't sent back to work"
               - "  couldn't run: ended by signal SIGKILL\nzest: warning:"
       - id: requests
         do: anthropic.received
