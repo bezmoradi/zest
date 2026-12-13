@@ -41,7 +41,7 @@ func (m *model) exportCommand(args []string) {
 		return
 	}
 	id := m.session.Info.ID
-	name := "zest-" + id + exportExtension
+	name := filepath.Join(m.cfg.ExportFolder, "zest-"+id+exportExtension)
 	if len(args) == 1 {
 		name = withExportExtension(args[0])
 	}
@@ -57,6 +57,12 @@ func (m *model) exportCommand(args []string) {
 	if err != nil {
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 		return
+	}
+	if len(args) == 0 {
+		if err := os.MkdirAll(m.cfg.ExportFolder, exportFolderMode); err != nil {
+			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+			return
+		}
 	}
 	created, err := writeExport(name, markdown(loaded, m.cfg.Sanitizer))
 	_, folderFailed := errors.AsType[*folderError](err)
@@ -152,8 +158,8 @@ func writeNewFile(name, content string) error {
 func markdown(l session.Loaded, s contracts.Sanitizer) string {
 	var b strings.Builder
 	h := l.Header
-	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Sanitize(h.SessionID))
-	fmt.Fprintf(&b, "- Folder: %s\n", s.Sanitize(h.Root))
+	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Reveal(h.SessionID))
+	fmt.Fprintf(&b, "- Folder: %s\n", s.Reveal(h.Root))
 	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(h.Model))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
 	for _, e := range l.Entries {
@@ -220,34 +226,34 @@ func section(b *strings.Builder, heading, body string) {
 func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	switch a.Kind {
 	case session.ActionEdit:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path))
-		fence(b, "", "Old text:", s.Sanitize(a.OldText))
-		fence(b, "", "New text:", s.Sanitize(a.NewText))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
+		fence(b, "", "Old text:", s.Reveal(a.OldText))
+		fence(b, "", "New text:", s.Reveal(a.NewText))
 		return
 	case session.ActionSkill:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), strings.TrimSpace(s.Sanitize(a.Skill)+" "+s.Sanitize(a.File)))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.Reveal(a.Skill)+" "+s.Reveal(a.File)))
 		return
 	case session.ActionRead:
-		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path), readRange(a))
+		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Reveal(a.Tool), s.Reveal(a.Path), readRange(a))
 		return
 	case session.ActionShell:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.ShellID))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.ShellID))
 		return
 	case session.ActionExplore:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.Question))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Sanitize(a.Question))
 		return
 	case session.ActionSearch:
 		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(query.Describe(a.Path)))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))
 		return
 	}
 	if a.Kind == session.ActionMCP {
-		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Sanitize(a.Tool), s.Sanitize(a.Server), s.Sanitize(a.Name))
-		fence(b, "json", "", s.Sanitize(a.Args))
+		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Reveal(a.Tool), s.Reveal(a.Server), s.Reveal(a.Name))
+		fence(b, "json", "", s.Reveal(a.Args))
 		return
 	}
-	fmt.Fprintf(b, "\n**%s**\n", s.Sanitize(a.Tool))
-	fence(b, "sh", "", s.Sanitize(a.Command))
+	fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
+	fence(b, "sh", "", s.Reveal(a.Command))
 }
 
 func readRange(a session.Action) string {

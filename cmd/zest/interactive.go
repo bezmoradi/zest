@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -210,6 +211,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Yes:          opts.yes,
 		Clean:        opts.clean,
 		ConfigFile:   cfg.Paths.UserConfig(),
+		ExportFolder: filepath.Join(cfg.Paths.State, "exports"),
 		Notices:      notices,
 		Prompt:       prompt,
 		Kill:         kills.fire,

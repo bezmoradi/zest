@@ -67,6 +67,7 @@ type Config struct {
 	Yes          bool
 	Clean        bool
 	ConfigFile   string
+	ExportFolder string
 	Notices      []string
 	Prompt       string
 	Kill         func()
