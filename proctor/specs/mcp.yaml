@@ -1177,3 +1177,47 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0 }
+
+  - id: mcp-21-leftovers-stopped
+    name: when Zest stops a program server, a child it left running that keeps its stderr open is stopped too, with SIGTERM, instead of holding up the exit and outliving Zest
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp21-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.parent]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--child", "${state}/mcp21-${run.id}/child.txt", "--log", "${state}/mcp21-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Done with the server for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done with the server for ${run.id}.\n" }
+          contains: { $.stderr_text: "MCP server parent: connected" }
+          excludes: { $.stderr_text: "stopping the MCP servers failed" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp21-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["started stdio ok", "child ", "stdin closed"] }
+      - id: child-stopped
+        do: files.read
+        with: { root: state, path: "mcp21-${run.id}/child.txt" }
+        eventually: { within: 3s, every: 100ms }
+        expect: { equal: { $.exists: true, $.text: "term-ended\n" } }

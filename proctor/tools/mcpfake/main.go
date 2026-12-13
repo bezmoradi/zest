@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -102,11 +103,21 @@ func serveStdio(args []string) int {
 	logPath := flags.String("log", "", "append what happens to this file")
 	start := flags.String("start", "ok", "ok, exit, hang or garbage")
 	toolPath := flags.String("tool", "", "read one tool's definition from this file at each tools/list, a JSON object on one line sent byte for byte, in place of the built-in tool of its name or after the built-in tools")
+	childPath := flags.String("child", "", "start a child that keeps this server's stderr open, outlives it, and writes term-ended to this file when SIGTERM stops it")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return usageError()
 	}
 	f := &fake{logPath: *logPath, toolPath: *toolPath}
 	f.note("started stdio %s", *start)
+	if *childPath != "" {
+		child := exec.Command("/bin/sh", "-c", `trap 'echo term-ended > "$1"; exit 0' TERM; sleep 30 & wait`, "zest-mcp-fake-child", *childPath)
+		child.Stderr = os.Stderr
+		if err := child.Start(); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: child: %v\n", err)
+			return 1
+		}
+		f.note("child %d", child.Process.Pid)
+	}
 	switch *start {
 	case "exit":
 		fmt.Fprintln(os.Stderr, "zest-mcp-fake: refusing to start on purpose")
