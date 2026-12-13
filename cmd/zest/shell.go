@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -16,19 +17,39 @@ import (
 )
 
 type shell struct {
-	runner   executionports.ShellRunner
-	info     execution.ShellInfo
-	isolated bool
+	runner     executionports.ShellRunner
+	info       execution.ShellInfo
+	isolated   bool
+	background *local.Background
+}
+
+func (s shell) backgroundShells() executionports.BackgroundShells {
+	if s.background == nil {
+		return nil
+	}
+	return s.background
+}
+
+func (s shell) stopBackground() error {
+	if s.background == nil {
+		return nil
+	}
+	if err := s.background.StopAll(); err != nil {
+		return fmt.Errorf("stopping the background shells: %w", err)
+	}
+	return nil
 }
 
 func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch) (shell, error) {
 	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root})
 	kills.add(runner.KillActive)
+	background := local.NewBackground(runner)
+	kills.add(background.KillAll)
 	info, err := runner.Describe(ctx)
 	if err != nil {
 		return shell{}, fmt.Errorf("finding the shell: %w", err)
 	}
-	return shell{runner: runner, info: info}, nil
+	return shell{runner: runner, info: info, background: background}, nil
 }
 
 func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
@@ -85,5 +106,14 @@ func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.S
 		Timeout:        cfg.ShellTimeout,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		ShellVersion:   sh.info.Version,
+		Background:     sh.backgroundShells(),
 	}
+}
+
+func stopAllBackground(shells map[string]shell) error {
+	var errs []error
+	for _, sh := range shells {
+		errs = append(errs, sh.stopBackground())
+	}
+	return errors.Join(errs...)
 }

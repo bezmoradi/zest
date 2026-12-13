@@ -230,6 +230,9 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	case session.ActionRead:
 		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path), readRange(a))
 		return
+	case session.ActionShell:
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.ShellID))
+		return
 	case session.ActionExplore:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.Question))
 		return

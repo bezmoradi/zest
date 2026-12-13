@@ -131,7 +131,14 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	switch action.Kind {
 	case permission.ActionCommand:
 		u.Kind, u.Title = "execute", reveal(firstLine(action.Command))
-		u.RawInput = map[string]string{"command": reveal(action.Command)}
+		u.RawInput = map[string]any{"command": reveal(action.Command)}
+		if action.Background {
+			u.Title = "In the background: " + u.Title
+			u.RawInput = map[string]any{"command": reveal(action.Command), "background": true}
+		}
+	case permission.ActionShell:
+		u.Kind, u.Title = "execute", action.Tool+" "+reveal(action.Shell.ID)
+		u.RawInput = map[string]string{"id": reveal(action.Shell.ID)}
 	case permission.ActionEdit:
 		e := action.Edit
 		u.Kind, u.Title = "edit", "Edit "+reveal(e.Path)

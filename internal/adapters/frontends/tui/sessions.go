@@ -121,6 +121,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.fileReads = map[string]permission.FileRead{}
 	m.searches = map[string]permission.Action{}
 	m.explores = map[string]exploreStart{}
+	m.shellCalls = map[string]permission.Action{}
 	m.editsOn = msg.session.EditMode != nil && msg.session.EditMode.AcceptingEdits()
 	if o.purpose != openFirst {
 		if err := closeSession(old); err != nil {

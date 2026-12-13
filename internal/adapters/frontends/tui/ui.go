@@ -83,6 +83,7 @@ type Config struct {
 	Attach       Attacher
 	Notify       Notifier
 	Notifier     func(setting string) Notifier
+	Shells       BackgroundShells
 
 	MaxRunCostMicroUSD int64
 }

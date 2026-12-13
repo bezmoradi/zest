@@ -109,7 +109,9 @@ var locationNames = map[permission.Location]string{
 func actionRecord(a permission.Action) session.Action {
 	switch a.Kind {
 	case permission.ActionCommand:
-		return session.Action{Kind: session.ActionCommand, Tool: a.Tool, Command: a.Command}
+		return session.Action{Kind: session.ActionCommand, Tool: a.Tool, Command: a.Command, Background: a.Background}
+	case permission.ActionShell:
+		return session.Action{Kind: session.ActionShell, Tool: a.Tool, Operation: a.Shell.Operation, ShellID: a.Shell.ID}
 	case permission.ActionEdit:
 		return session.Action{
 			Kind:     session.ActionEdit,

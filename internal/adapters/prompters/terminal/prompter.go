@@ -311,8 +311,13 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 	case domain.ActionSearch:
 		return "\nZest needs your approval to search a folder.\n" + p.body(req)
 	}
+	if req.Action.Background {
+		return "\nZest needs your approval to run a command in the background: it " + backgroundKeeps + ".\n" + p.body(req)
+	}
 	return "\nZest needs your approval to run a command.\n" + p.body(req)
 }
+
+const backgroundKeeps = "keeps running after this reply, until it ends, Claude stops it with shell_stop, or the session ends"
 
 func (p *Prompter) body(req domain.ApprovalRequest) string {
 	switch req.Action.Kind {

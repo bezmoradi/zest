@@ -149,6 +149,7 @@ type model struct {
 	fileReads   map[string]permission.FileRead
 	searches    map[string]permission.Action
 	explores    map[string]exploreStart
+	shellCalls  map[string]permission.Action
 	editsOn     bool
 	localPrompt uint64
 
@@ -182,6 +183,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		fileReads:  map[string]permission.FileRead{},
 		searches:   map[string]permission.Action{},
 		explores:   map[string]exploreStart{},
+		shellCalls: map[string]permission.Action{},
 		width:      80,
 		height:     24,
 		dark:       true,

@@ -116,7 +116,9 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 	}
 	switch ev.Action.Kind {
 	case permission.ActionCommand:
-		rec.Action = action{Kind: "command", Command: s.exact(ev.Action.Command)}
+		rec.Action = action{Kind: "command", Command: s.exact(ev.Action.Command), Background: ev.Action.Background}
+	case permission.ActionShell:
+		rec.Action = shellAction{Kind: "shell", Operation: ev.Action.Shell.Operation, ID: s.exact(ev.Action.Shell.ID)}
 	case permission.ActionEdit:
 		e := ev.Action.Edit
 		location, ok := locations[e.Location]

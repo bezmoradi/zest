@@ -119,22 +119,25 @@ type wireUsage struct {
 }
 
 type wireAction struct {
-	Kind     string  `json:"kind"`
-	Command  string  `json:"command,omitzero"`
-	Path     string  `json:"path,omitzero"`
-	Location string  `json:"location,omitzero"`
-	Pattern  string  `json:"pattern,omitzero"`
-	Question string  `json:"question,omitzero"`
-	Create   bool    `json:"create,omitzero"`
-	OldText  *string `json:"old_text,omitzero"`
-	NewText  *string `json:"new_text,omitzero"`
-	Skill    string  `json:"skill,omitzero"`
-	File     string  `json:"file,omitzero"`
-	Server   string  `json:"server,omitzero"`
-	Name     string  `json:"name,omitzero"`
-	Args     string  `json:"arguments,omitzero"`
-	Offset   int     `json:"offset,omitzero"`
-	Limit    int     `json:"limit,omitzero"`
+	Kind       string  `json:"kind"`
+	Command    string  `json:"command,omitzero"`
+	Path       string  `json:"path,omitzero"`
+	Location   string  `json:"location,omitzero"`
+	Pattern    string  `json:"pattern,omitzero"`
+	Question   string  `json:"question,omitzero"`
+	Background bool    `json:"background,omitzero"`
+	Operation  string  `json:"operation,omitzero"`
+	ShellID    string  `json:"id,omitzero"`
+	Create     bool    `json:"create,omitzero"`
+	OldText    *string `json:"old_text,omitzero"`
+	NewText    *string `json:"new_text,omitzero"`
+	Skill      string  `json:"skill,omitzero"`
+	File       string  `json:"file,omitzero"`
+	Server     string  `json:"server,omitzero"`
+	Name       string  `json:"name,omitzero"`
+	Args       string  `json:"arguments,omitzero"`
+	Offset     int     `json:"offset,omitzero"`
+	Limit      int     `json:"limit,omitzero"`
 }
 
 type wireResult struct {

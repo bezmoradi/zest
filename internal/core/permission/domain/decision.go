@@ -22,6 +22,7 @@ const (
 	SourceInsideRead  Source = "inside-project"
 	SourceDenyRule    Source = "deny-rule"
 	SourceSavedOutput Source = "saved-output"
+	SourceOwnShell    Source = "own-shell"
 )
 
 type Decision struct {

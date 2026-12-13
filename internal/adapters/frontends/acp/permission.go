@@ -98,6 +98,9 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 func askTitle(a permission.Action) string {
 	switch a.Kind {
 	case permission.ActionCommand:
+		if a.Background {
+			return "Run this command in the background?"
+		}
 		return "Run this command?"
 	case permission.ActionEdit:
 		if a.Edit.Create {

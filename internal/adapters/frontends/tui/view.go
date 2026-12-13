@@ -168,9 +168,13 @@ func (m *model) statusLine(empty bool) string {
 	cost := m.costItem()
 	root := m.reveal(m.folderLabel(info.Root))
 	fill, fillOn := m.contextFlag()
+	shells := m.shellsItem()
 	right := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 1
 	if fillOn {
 		right += ansi.StringWidth(separator) + ansi.StringWidth(fill.text)
+	}
+	if shells != "" {
+		right += ansi.StringWidth(separator) + ansi.StringWidth(shells)
 	}
 	choices := []statusLeft{
 		{commands: empty, editsKey: true, editsOff: empty},
@@ -200,6 +204,9 @@ func (m *model) statusLine(empty bool) string {
 	parts := []span{{name, th.accent}, sep, {root, th.muted}}
 	if fillOn {
 		parts = append(parts, sep, fill)
+	}
+	if shells != "" {
+		parts = append(parts, sep, span{shells, th.accent})
 	}
 	rightText := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
 	leftText := spans(leftSpans...)

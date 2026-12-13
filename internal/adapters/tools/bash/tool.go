@@ -22,9 +22,13 @@ const (
 	maxInputBytes         = 1 << 20
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
-	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
-	readAdvice            = " To look at a file, use the read tool instead of cat, head, tail or sed -n."
-	searchAdvice          = " To find files or text in files, use the search tool instead of grep, rg or find."
+	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"},"background":{"type":"boolean"}},"required":["command"],"additionalProperties":false}`
+	backgroundAdvice      = " Set background to true for a command that keeps running, such as a dev server, a watcher or a long build: " +
+		"it starts after the same approval, the call returns at once with the shell's ID, and the command goes on while you work. " +
+		"Read what it printed with shell_output and stop it with shell_stop; Zest stops it when the session ends."
+	backgroundRefused = "background commands don't run under --isolate: run the command without background"
+	readAdvice        = " To look at a file, use the read tool instead of cat, head, tail or sed -n."
+	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
 )
 
 type Config struct {
@@ -37,6 +41,7 @@ type Config struct {
 	ShellVersion   string
 	ReadTool       bool
 	SearchTool     bool
+	Background     executionports.BackgroundShells
 }
 
 type Tool struct {
@@ -46,7 +51,8 @@ type Tool struct {
 var _ ports.Tool = (*Tool)(nil)
 
 type input struct {
-	Command *string `json:"command"`
+	Command    *string `json:"command"`
+	Background *bool   `json:"background"`
 }
 
 func New(cfg Config) *Tool {
@@ -90,6 +96,9 @@ func (t *Tool) description() string {
 	if t.cfg.SearchTool {
 		text += searchAdvice
 	}
+	if t.cfg.Background != nil {
+		text += backgroundAdvice
+	}
 	return text
 }
 
@@ -118,16 +127,23 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if strings.ContainsRune(command, 0) {
 		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" contains a NUL character`)
 	}
+	background := in.Background != nil && *in.Background
+	if background && t.cfg.Background == nil {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: backgroundRefused}
+	}
 	return domain.PreparedCall{
 		CallID: callID,
 		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionCommand, Tool: name, Command: command},
+		Action: permission.Action{Kind: permission.ActionCommand, Tool: name, Command: command, Background: background},
 	}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != name {
 		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
+	}
+	if call.Action.Background {
+		return t.cfg.startBackground(ctx, call, hooks)
 	}
 	return t.cfg.execute(ctx, "bash tool", execution.RunOptions{CallID: call.CallID, Command: call.Action.Command}, call.HardenGit, hooks)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
+	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
 	"github.com/bezmoradi/zest/internal/adapters/tools/explore"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -42,4 +43,17 @@ func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanit
 
 func exploreApprover(root string) permissionports.Approver {
 	return services.NewPolicy(services.PolicyConfig{RootHoldsHome: rootHoldsHome(root)}, nil)
+}
+
+func withShells(ws agentports.Workspace, sh shell, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {
+	shells := sh.backgroundShells()
+	if shells == nil {
+		return ws, nil
+	}
+	for _, tool := range []agentports.Tool{bash.NewShellOutput(shells, sanitizer.Sanitize), bash.NewShellStop(shells, sanitizer.Sanitize)} {
+		if err := ws.Tools.Register(tool); err != nil {
+			return ws, err
+		}
+	}
+	return ws, nil
 }

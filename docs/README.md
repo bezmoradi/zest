@@ -22,6 +22,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
 - [The read tool](reference/read.md): how the model reads files and folders, the line and size limits, images, and which reads ask, which don't and which are refused.
 - [The search tool](reference/search.md): how the model finds files by name and text in files, what it skips, its result limits, and which searches ask.
+- [Background shells](reference/background-shells.md): commands Claude leaves running, such as a dev server, and how their output is read, capped and stopped.
 - [The explore tool](reference/explore.md): the read-only helper Claude can ask one question about the project, what it can and can't do, its limits, and where it shows.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.

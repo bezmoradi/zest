@@ -314,7 +314,10 @@ func decodeImages(images []wireImage, owner string) ([]conversation.Image, error
 }
 
 func encodeAction(a domain.Action) *wireAction {
-	w := &wireAction{Kind: a.Kind, Command: a.Command}
+	w := &wireAction{Kind: a.Kind, Command: a.Command, Background: a.Background}
+	if a.Kind == domain.ActionShell {
+		w.Operation, w.ShellID = a.Operation, a.ShellID
+	}
 	if a.Kind == domain.ActionSkill {
 		w.Skill, w.File = a.Skill, a.File
 	}
@@ -338,7 +341,14 @@ func encodeAction(a domain.Action) *wireAction {
 }
 
 func decodeAction(w *wireAction, tool string) (domain.Action, error) {
-	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Path: w.Path, Location: w.Location, Create: w.Create}
+	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Background: w.Background, Path: w.Path, Location: w.Location, Create: w.Create}
+	if w.Kind == domain.ActionShell {
+		if w.Operation == "" || w.ShellID == "" {
+			return domain.Action{}, errors.New("a shell action without its operation or id")
+		}
+		a.Operation, a.ShellID = w.Operation, w.ShellID
+		return a, nil
+	}
 	if w.Kind == domain.ActionSkill {
 		if w.Skill == "" {
 			return domain.Action{}, errors.New("a skill action without its skill")

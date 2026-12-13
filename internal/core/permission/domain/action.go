@@ -10,6 +10,7 @@ const (
 	ActionRead
 	ActionSearch
 	ActionExplore
+	ActionShell
 )
 
 type Location int
@@ -57,14 +58,26 @@ type SearchQuery struct {
 	Name    string
 }
 
+type ShellOp struct {
+	Operation string
+	ID        string
+}
+
+const (
+	ShellOutput = "output"
+	ShellStop   = "stop"
+)
+
 type Action struct {
-	Kind     ActionKind
-	Tool     string
-	Command  string
-	Edit     EditChange
-	Skill    SkillRead
-	MCP      MCPCall
-	Read     FileRead
-	Search   SearchQuery
-	Question string
+	Kind       ActionKind
+	Tool       string
+	Command    string
+	Background bool
+	Shell      ShellOp
+	Edit       EditChange
+	Skill      SkillRead
+	MCP        MCPCall
+	Read       FileRead
+	Search     SearchQuery
+	Question   string
 }

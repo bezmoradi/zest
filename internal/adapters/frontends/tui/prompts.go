@@ -74,6 +74,8 @@ func (m *model) promptTitle() string {
 		return "Read this file?"
 	case a.isSearch():
 		return "Search outside the project?"
+	case a.req.Action.Background:
+		return "Run this command in the background?"
 	}
 	return "Run this command?"
 }
@@ -110,6 +112,9 @@ func (m *model) approvalBody() []bodyLine {
 		m.addCommand(add, a.req.Action.Command)
 		if trap := a.req.Shell.PathTrap; trap != "" {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
+		}
+		if a.req.Action.Background {
+			add(span{"note  ", th.warning}, bgNote, th.warning)
 		}
 	}
 	return out

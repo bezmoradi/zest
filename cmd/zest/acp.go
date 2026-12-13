@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -141,6 +142,17 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		startNotices: start,
 		shells:       map[string]shell{},
 	}
+	defer func() {
+		host.mu.Lock()
+		shells := maps.Clone(host.shells)
+		host.mu.Unlock()
+		if serr := stopAllBackground(shells); serr != nil {
+			err = errors.Join(err, serr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 	var models []acp.Model
 	for _, m := range wiring.models() {
 		models = append(models, acp.Model{ID: m.id, Name: m.name, Description: m.strength + "; " + m.price})
@@ -281,6 +293,10 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		}
 	}
 	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved, evalOff{}); err != nil {
+		closeMCP(ctx, client, h.logger)
+		return nil, nil, nil, nil, err
+	}
+	if ws, err = withShells(ws, sh, h.sanitizer); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return nil, nil, nil, nil, err
 	}

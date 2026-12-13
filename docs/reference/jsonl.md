@@ -71,12 +71,14 @@ The model asked for an action.
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
-| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
+| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
 | `action.pattern`, `action.name` | string, optional | for `search`, the regular expression and the file name pattern the model gave; at least one is there |
+| `action.background` | boolean, optional | for `command`, `true` when the command runs in the background ([Background shells](background-shells.md)) |
+| `action.operation`, `action.id` | string | for `shell`, `output` or `stop`, and the shell's ID, such as `bg1` |
 | `action.question` | string | for `explore`, the question the model asked; the helper's own calls get no records, and its answer is the `action_result` output |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
@@ -216,6 +218,7 @@ These are the values version 1 writes. Expect new ones.
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |
 | `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
+| `own-shell` | a `shell_output` or `shell_stop` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
 

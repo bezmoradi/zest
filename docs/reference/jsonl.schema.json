@@ -143,6 +143,15 @@
             "question": {
               "type": "string"
             },
+            "background": {
+              "type": "boolean"
+            },
+            "operation": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
             "offset": {
               "type": "integer",
               "minimum": 1

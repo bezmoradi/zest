@@ -24,8 +24,15 @@ type textRecord struct {
 }
 
 type action struct {
-	Kind    string `json:"kind"`
-	Command string `json:"command"`
+	Kind       string `json:"kind"`
+	Command    string `json:"command"`
+	Background bool   `json:"background,omitzero"`
+}
+
+type shellAction struct {
+	Kind      string `json:"kind"`
+	Operation string `json:"operation"`
+	ID        string `json:"id"`
 }
 
 type editAction struct {

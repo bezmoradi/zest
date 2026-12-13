@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"io"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -107,6 +109,14 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
+	defer func() {
+		if serr := sessions.stopBackground(); serr != nil {
+			err = errors.Join(err, serr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 	root, keep := cwd, ""
 	if opts.resume != "" || opts.cont {
 		old, code, err := findSession(lifecycle, opts, cfg, cwd)
@@ -213,6 +223,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Attach:       attach,
 		Notify:       notifier(cfg.Notify),
 		Notifier:     notifier,
+		Shells:       uiShellsFor(sessions, opts.isolate),
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
@@ -335,7 +346,10 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := s.mcp.register(s.ctx, root, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
-	return withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{})
+	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{}); err != nil {
+		return agentports.Workspace{}, err
+	}
+	return withShells(ws, sh, s.sanitizer)
 }
 
 func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
@@ -462,6 +476,9 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		return tui.Session{}, err
 	}
 	s.savedOutput.set(folder)
+	if err := s.stopBackground(); err != nil {
+		return tui.Session{}, err
+	}
 	if err := startTrace(s.trace, started.Header.SessionID, started.Info.Model, started.Header.Provider, started.Header.Root); err != nil {
 		return tui.Session{}, err
 	}
@@ -533,4 +550,65 @@ func (r loggedRunner) CanCompact() error {
 func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
 	r.logger.Info(ctx, what, "session", r.session, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
 	return end
+}
+
+func (s *uiSessions) stopBackground() error {
+	s.mu.Lock()
+	shells := maps.Clone(s.shells)
+	s.mu.Unlock()
+	return stopAllBackground(shells)
+}
+
+const stoppedByUser = "stopped with /shells stop"
+
+type uiShells struct {
+	s *uiSessions
+}
+
+var _ tui.BackgroundShells = uiShells{}
+
+func (u uiShells) managers() []*local.Background {
+	u.s.mu.Lock()
+	defer u.s.mu.Unlock()
+	var out []*local.Background
+	for _, sh := range u.s.shells {
+		if sh.background != nil {
+			out = append(out, sh.background)
+		}
+	}
+	return out
+}
+
+func (u uiShells) List() []tui.BackgroundShell {
+	var out []tui.BackgroundShell
+	for _, b := range u.managers() {
+		for _, s := range b.List() {
+			out = append(out, tui.BackgroundShell{ID: s.ID, Command: s.Command, Started: s.Started, Running: s.Running, End: s.End})
+		}
+	}
+	return out
+}
+
+func (u uiShells) Stop(id string) (string, error) {
+	for _, b := range u.managers() {
+		if !b.Has(id) {
+			continue
+		}
+		out, err := b.StopWith(id, stoppedByUser)
+		if err != nil {
+			return "", err
+		}
+		if !strings.HasPrefix(out.Shell.End, "stopped") {
+			return id + " had already ended: " + out.Shell.End, nil
+		}
+		return "stopped " + id, nil
+	}
+	return "", fmt.Errorf("no background shell %s; /shells lists them", id)
+}
+
+func uiShellsFor(s *uiSessions, isolated bool) tui.BackgroundShells {
+	if isolated {
+		return nil
+	}
+	return uiShells{s: s}
 }

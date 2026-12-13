@@ -1,0 +1,286 @@
+package local
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/core/execution/domain"
+	"github.com/bezmoradi/zest/internal/core/execution/ports"
+)
+
+const (
+	shellIDPrefix = "bg"
+	stoppedByTool = "stopped by shell_stop"
+	stoppedAtEnd  = "stopped when the session ended"
+)
+
+type Background struct {
+	runner *Runner
+	mu     sync.Mutex
+	next   int
+	shells map[string]*bgShell
+	order  []string
+}
+
+var _ ports.BackgroundShells = (*Background)(nil)
+
+type bgShell struct {
+	id      string
+	command string
+	pgid    int
+	started time.Time
+	termAt  atomic.Int64
+	done    chan struct{}
+
+	mu      sync.Mutex
+	ring    []byte
+	start   int
+	size    int
+	total   int64
+	readAt  int64
+	end     string
+	stopped string
+}
+
+func NewBackground(runner *Runner) *Background {
+	return &Background{runner: runner, shells: map[string]*bgShell{}}
+}
+
+func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.BackgroundShell, error) {
+	r := b.runner
+	setupOnce.Do(func() { setupErr = setupProcess() })
+	if setupErr != nil {
+		return domain.BackgroundShell{}, fmt.Errorf("prepare process for commands: %w", setupErr)
+	}
+	if launched == nil {
+		launched = func(domain.Launch) error { return nil }
+	}
+	info, err := r.Describe(ctx)
+	if err != nil {
+		return domain.BackgroundShell{}, err
+	}
+	if err := checkDir(opts.Dir); err != nil {
+		return domain.BackgroundShell{}, err
+	}
+	program, _, err := programArgs(info.Path, opts)
+	if err != nil {
+		return domain.BackgroundShell{}, err
+	}
+	gateRead, gateWrite, err := os.Pipe()
+	if err != nil {
+		return domain.BackgroundShell{}, fmt.Errorf("create launch gate pipe: %w", err)
+	}
+	s := &bgShell{command: opts.Command, ring: make([]byte, domain.BackgroundBufferBytes), done: make(chan struct{})}
+	cmd := exec.Command(info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
+	cmd.Dir = opts.Dir
+	cmd.Env = append([]string{}, opts.Env...)
+	cmd.Stdout = s
+	cmd.Stderr = s
+	cmd.ExtraFiles = []*os.File{gateRead}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.WaitDelay = defaultGrace
+	err = r.start(cmd)
+	readErr := gateRead.Close()
+	if readErr != nil {
+		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)
+	}
+	if err != nil {
+		return domain.BackgroundShell{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite))
+	}
+	s.pgid, s.started = cmd.Process.Pid, time.Now()
+	b.mu.Lock()
+	b.next++
+	s.id = shellIDPrefix + strconv.Itoa(b.next)
+	b.shells[s.id] = s
+	b.order = append(b.order, s.id)
+	b.mu.Unlock()
+	gateErr := release(s.pgid, launched, gateWrite, readErr)
+	go b.wait(cmd, s)
+	if gateErr != nil {
+		_, stopErr := b.stop(s, stoppedAtEnd)
+		return domain.BackgroundShell{}, errors.Join(gateErr, stopErr)
+	}
+	return s.info(), nil
+}
+
+func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
+	waitErr := cmd.Wait()
+	stopErr := b.runner.stopGroup(s.pgid, &s.termAt)
+	finishErr := b.runner.finished(s.pgid)
+	end := "ended"
+	if state := cmd.ProcessState; state != nil {
+		signal := ""
+		if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			signal = unix.SignalName(status.Signal())
+		}
+		end = domain.ExitDescription(state.ExitCode(), signal)
+	} else if waitErr != nil {
+		end = "ended: " + waitErr.Error()
+	}
+	if err := errors.Join(stopErr, finishErr); err != nil {
+		end += "; cleaning up after it failed: " + err.Error()
+	}
+	s.mu.Lock()
+	if s.stopped != "" {
+		end = s.stopped
+	}
+	s.end = end
+	s.mu.Unlock()
+	close(s.done)
+}
+
+func (s *bgShell) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range p {
+		pos := (s.start + s.size) % len(s.ring)
+		s.ring[pos] = c
+		if s.size < len(s.ring) {
+			s.size++
+		} else {
+			s.start = (s.start + 1) % len(s.ring)
+		}
+	}
+	s.total += int64(len(p))
+	return len(p), nil
+}
+
+func (s *bgShell) info() domain.BackgroundShell {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end}
+}
+
+func (s *bgShell) read() domain.ShellOutput {
+	s.mu.Lock()
+	unread := s.total - s.readAt
+	kept := min(unread, int64(s.size))
+	shown := min(kept, int64(domain.BackgroundReadBytes))
+	out := make([]byte, shown)
+	for i := range out {
+		out[i] = s.ring[(s.start+s.size-int(shown)+i)%len(s.ring)]
+	}
+	s.readAt = s.total
+	s.mu.Unlock()
+	return domain.ShellOutput{Shell: s.info(), Text: string(out), Dropped: unread - shown}
+}
+
+func (b *Background) lookup(id string) (*bgShell, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s, ok := b.shells[id]
+	if !ok {
+		return nil, fmt.Errorf("no background shell %s", id)
+	}
+	return s, nil
+}
+
+func (b *Background) Has(id string) bool {
+	_, err := b.lookup(id)
+	return err == nil
+}
+
+func (b *Background) Output(id string) (domain.ShellOutput, error) {
+	s, err := b.lookup(id)
+	if err != nil {
+		return domain.ShellOutput{}, err
+	}
+	return s.read(), nil
+}
+
+func (b *Background) Stop(id string) (domain.ShellOutput, error) {
+	return b.StopWith(id, stoppedByTool)
+}
+
+func (b *Background) StopWith(id, why string) (domain.ShellOutput, error) {
+	s, err := b.lookup(id)
+	if err != nil {
+		return domain.ShellOutput{}, err
+	}
+	return b.stop(s, why)
+}
+
+func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
+	s.mu.Lock()
+	running := s.end == ""
+	if running && s.stopped == "" {
+		s.stopped = why
+	}
+	s.mu.Unlock()
+	if !running {
+		return s.read(), nil
+	}
+	err := b.runner.stopGroup(s.pgid, &s.termAt)
+	<-s.done
+	if err != nil {
+		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
+	}
+	return s.read(), nil
+}
+
+func (b *Background) List() []domain.BackgroundShell {
+	b.mu.Lock()
+	ids := append([]string(nil), b.order...)
+	shells := make([]*bgShell, 0, len(ids))
+	for _, id := range ids {
+		shells = append(shells, b.shells[id])
+	}
+	b.mu.Unlock()
+	out := make([]domain.BackgroundShell, 0, len(shells))
+	for _, s := range shells {
+		out = append(out, s.info())
+	}
+	return out
+}
+
+func (b *Background) StopAll() error {
+	b.mu.Lock()
+	shells := make([]*bgShell, 0, len(b.shells))
+	for _, id := range b.order {
+		shells = append(shells, b.shells[id])
+	}
+	b.mu.Unlock()
+	var errs []error
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for _, s := range shells {
+		wg.Go(func() {
+			if _, err := b.stop(s, stoppedAtEnd); err != nil {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	b.mu.Lock()
+	for _, s := range shells {
+		delete(b.shells, s.id)
+	}
+	b.order = slices.DeleteFunc(b.order, func(id string) bool { _, kept := b.shells[id]; return !kept })
+	b.mu.Unlock()
+	return errors.Join(errs...)
+}
+
+func (b *Background) KillAll() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var errs []error
+	for _, s := range b.shells {
+		if err := signalGroup(s.pgid, syscall.SIGKILL); err != nil {
+			errs = append(errs, fmt.Errorf("stopping background shell %s (process group %d): %w", s.id, s.pgid, err))
+		}
+	}
+	return errors.Join(errs...)
+}

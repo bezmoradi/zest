@@ -44,6 +44,7 @@ const (
 	ActionRead    = "read"
 	ActionSearch  = "search"
 	ActionExplore = "explore"
+	ActionShell   = "shell"
 )
 
 type Entry struct {
@@ -95,23 +96,26 @@ const (
 )
 
 type Action struct {
-	Kind     string
-	Tool     string
-	Command  string
-	Path     string
-	Location string
-	Create   bool
-	OldText  string
-	NewText  string
-	Skill    string
-	File     string
-	Server   string
-	Name     string
-	Args     string
-	Pattern  string
-	Question string
-	Offset   int
-	Limit    int
+	Kind       string
+	Tool       string
+	Command    string
+	Path       string
+	Location   string
+	Create     bool
+	OldText    string
+	NewText    string
+	Skill      string
+	File       string
+	Server     string
+	Name       string
+	Args       string
+	Pattern    string
+	Question   string
+	Background bool
+	Operation  string
+	ShellID    string
+	Offset     int
+	Limit      int
 }
 
 type EditHashes struct {

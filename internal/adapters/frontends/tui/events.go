@@ -46,7 +46,12 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.searches[ev.CallID] = ev.Action
 		case permission.ActionExplore:
 			m.commitExploreCall(ev.CallID, ev.Action.Question)
+		case permission.ActionShell:
+			m.shellCalls[ev.CallID] = ev.Action
 		default:
+			if ev.Action.Background {
+				m.shellCalls[ev.CallID] = ev.Action
+			}
 			m.commitCommand(ev.Action.Command)
 		}
 	case agentdomain.EventDecision:
@@ -72,6 +77,11 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		if search, ok := m.searches[ev.CallID]; ok {
 			delete(m.searches, ev.CallID)
 			m.commitSearch(ev.Outcome, search)
+			return nil
+		}
+		if call, ok := m.shellCalls[ev.CallID]; ok {
+			delete(m.shellCalls, ev.CallID)
+			m.commitShellResult(ev.Outcome, call)
 			return nil
 		}
 		if m.takeExploreResult(ev.CallID, ev.Outcome) {

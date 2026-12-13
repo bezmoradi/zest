@@ -182,6 +182,17 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved, off); err != nil {
 		return agentdomain.ExitError, err
 	}
+	if workspace, err = withShells(workspace, shell, sanitizer); err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if serr := shell.stopBackground(); serr != nil {
+			err = errors.Join(err, serr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
