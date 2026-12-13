@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -82,7 +84,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				*exitCode = code
 				return err
 			}
-			prompt, err := readPrintPrompt(args, stdin)
+			prompt, err := readPrintPrompt(args, stdin, stderr)
 			if err != nil {
 				return err
 			}
@@ -153,7 +155,7 @@ func readPrompt(args []string, stdin io.Reader) (string, error) {
 	return prompt, nil
 }
 
-func readPrintPrompt(args []string, stdin io.Reader) (printPrompt, error) {
+func readPrintPrompt(args []string, stdin io.Reader, stderr io.Writer) (printPrompt, error) {
 	if len(args) == 0 {
 		text, err := readPrompt(args, stdin)
 		return printPrompt{text: text}, err
@@ -166,7 +168,11 @@ func readPrintPrompt(args []string, stdin io.Reader) (printPrompt, error) {
 	if isTerminal(stdin) {
 		return prompt, nil
 	}
-	data, err := readPiped(stdin, "the input on stdin")
+	input, arrived := firstInput(stdin, pipedInputWait)
+	if !arrived {
+		return prompt, printNotice(stderr, fmt.Sprintf("no input arrived on stdin within %d s; sending the prompt alone", int(pipedInputWait/time.Second)))
+	}
+	data, err := readPiped(input, "the input on stdin")
 	if err != nil {
 		return printPrompt{}, err
 	}
@@ -178,6 +184,41 @@ func readPrintPrompt(args []string, stdin io.Reader) (printPrompt, error) {
 	}
 	return prompt, nil
 }
+
+const pipedInputWait = 3 * time.Second
+
+type firstRead struct {
+	data []byte
+	err  error
+}
+
+func firstInput(stdin io.Reader, wait time.Duration) (io.Reader, bool) {
+	got := make(chan firstRead, 1)
+	go func() {
+		buf := make([]byte, 1)
+		for {
+			n, err := stdin.Read(buf)
+			if n > 0 || err != nil {
+				got <- firstRead{data: buf[:n], err: err}
+				return
+			}
+		}
+	}()
+	select {
+	case r := <-got:
+		rest := stdin
+		if r.err != nil {
+			rest = failedReader{err: r.err}
+		}
+		return io.MultiReader(bytes.NewReader(r.data), rest), true
+	case <-time.After(wait):
+		return nil, false
+	}
+}
+
+type failedReader struct{ err error }
+
+func (f failedReader) Read([]byte) (int, error) { return 0, f.err }
 
 func typedPrompt(args []string) (string, error) {
 	prompt := strings.Join(args, " ")
