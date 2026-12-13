@@ -173,6 +173,48 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: ctx-04-explore-cost-after-resume
+    name: the explore helper's usage is journaled, so a resumed session's cost counts it as the live session did
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "What is here for ${run.id}?" } }, usage: { input_tokens: 1000, output_tokens: 100 } } }
+            - { anthropic: { text: "Nothing much for ${run.id}.", usage: { input_tokens: 100000, output_tokens: 10000 } } }
+            - { anthropic: { text: "Explored ctx04 for ${run.id}.", usage: { input_tokens: 1000, output_tokens: 100 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print, args: ["Explore for the cost ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Explored ctx04 for ${run.id}.\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "e-${run.id}", "160", "50", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Explored ctx04 for ${run.id}." }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$0\.61\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
   - id: ctx-02-resumed
     name: a resumed session measures its context from the last response in its journal, so /context shows it before anything is sent, and the status line leaves out a fill under 50%
     steps:
