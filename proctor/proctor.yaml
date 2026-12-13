@@ -37,6 +37,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-stdin-file:
+          program: /bin/sh
+          args: [-c, 'case $2 in "" | /* | *..*) echo "print-stdin-file: $2 must be a file in the project" >&2; exit 64;; esac; exec zest --print "$1" <"$2"', print-stdin-file]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-odd-config:
           program: /bin/sh
           args: [-c, 'exec zest --print --config "$PWD/$1$(printf "\033]0;pwned\007").toml" hello', print-odd-config]

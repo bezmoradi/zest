@@ -52,7 +52,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	}
 	flags := cmd.Flags()
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
-	flags.StringVar(&opts.model, "model", "", "model for new sessions (default claude-opus-5-5)")
+	flags.StringVar(&opts.model, "model", "", "model for new sessions (default: the config's model.id)")
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	cmd.AddCommand(newSetupCommand(exitCode, load, sources))
 	return cmd

@@ -28,7 +28,7 @@ func newAttachments(cfg configs.Config) (*agentservices.Attachments, error) {
 	return agentservices.NewAttachments(files.Reader{}, reader, wiring.images(), os.TempDir()), nil
 }
 
-func printImages(attach *agentservices.Attachments, flagged []string, prompt string, scan bool) ([]conversation.Prepared, error) {
+func printImages(attach *agentservices.Attachments, flagged []string, typed string) ([]conversation.Prepared, error) {
 	var found []conversation.Prepared
 	for _, path := range flagged {
 		p, err := attach.File(path)
@@ -37,8 +37,8 @@ func printImages(attach *agentservices.Attachments, flagged []string, prompt str
 		}
 		found = append(found, p)
 	}
-	if scan {
-		written, err := attach.InPrompt(prompt)
+	if typed != "" {
+		written, err := attach.InPrompt(typed)
 		if err != nil {
 			return nil, usageError{err.Error()}
 		}

@@ -5,7 +5,13 @@
 | Config folder: `config.toml`, the key files `api-key` (Anthropic) and `openai-api-key` (OpenAI), the MCP token file `mcp-tokens.json`, `themes/` | `~/.config/zest`, or `$XDG_CONFIG_HOME/zest` | `~/Library/Application Support/zest`, or `$XDG_CONFIG_HOME/zest` |
 | State folder: `sessions/` (each session's journal, and its `<id>.output/` folder of [saved full outputs](read.md#saved-full-output)), `logs/zest.log`, and with [`--trace`](trace.md) `logs/trace-<session-id>.jsonl` | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
 
-Zest also reads [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, folders other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them.
+Zest also reads your `~/.agents/AGENTS.md` and [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, files other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them.
+
+A few small files sit next to those above:
+
+- In the state folder, `first-run-notice-shown`, `env-key-notice-shown` and `allowlist-offer-shown`: empty files that record that a one-time notice was shown. Delete one to see its notice again.
+- Lock files, mode 0600: `config.toml.lock` beside the config file and `mcp-tokens.json.lock` beside the token file, which stay in place, and `sessions/<id>.lock` beside each journal, which `zest sessions rm` deletes with the session.
+- Temporary files that start with a dot, such as `.config.toml.tmp-*`, which exist only while Zest replaces a file. A copy of the key that an interrupted `zest key set` leaves behind is deleted by the next `zest key set` or `zest key rm` ([The API key](keys.md)).
 
 `ZEST_HOME`, when set to an absolute path, puts everything in that one folder. `zest config path` prints the exact paths on your machine.
 

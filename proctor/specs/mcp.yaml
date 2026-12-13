@@ -666,7 +666,7 @@ scenarios:
       - id: start
         do: zest.start
         as: shell
-        with: { command: mcp-print-start, args: ["Start the slow call ${run.id}"], env: { ZEST_HOME: "${state}/mcp12-${run.id}" } }
+        with: { command: mcp-print-start, args: ["Start the slow call ${run.id}"], env: { ZEST_HOME: "${state}/mcp12-${run.id}" }, close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: calling
         do: files.read

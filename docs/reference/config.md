@@ -1,12 +1,12 @@
 # The user config file
 
-Zest reads one config file: `config.toml` in its config folder (CFG-01; `$ZEST_HOME/config.toml` when `ZEST_HOME` is set), or the file `--config <path>` names instead. It reads no config from the project: not `.zest/`, `zest.toml`, `.zest.toml`, a project `config.toml` or `.env`. No file means the built-in defaults; a `--config` file that doesn't exist is an error.
+Zest reads one config file: `config.toml` in its config folder (`$ZEST_HOME/config.toml` when `ZEST_HOME` is set), or the file `--config <path>` names instead. It reads no config from the project: not `.zest/`, `zest.toml`, `.zest.toml`, a project `config.toml` or `.env`. No file means the built-in defaults; a `--config` file that doesn't exist is an error.
 
-Settings come from these sources, later ones winning (CFG-03): the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). `ANTHROPIC_BASE_URL` belongs to the `anthropic` provider: its adapter reads it, and it overrides only `provider.anthropic.base_url`. Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
+Settings come from these sources, later ones winning: the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). `ANTHROPIC_BASE_URL` belongs to the `anthropic` provider: its adapter reads it, and it overrides only `provider.anthropic.base_url`; `OPENAI_BASE_URL` overrides only `provider.openai.base_url` the same way. Approval settings such as `--yes` and `--accept-edits` are never read from the config or the environment.
 
 ## Every key
 
-The example sets every key to its default, except the allowlist and the deny list:
+The example sets most keys to their defaults; its allowlist and deny list entries are examples. It leaves out keys with no default, such as `provider.anthropic.key_source`, `base_url` and `effort` and `sessions.retention_days`, and the `[provider.openai]` keys and `isolate.image`. The table below lists every key with its default:
 
 ```toml
 schema_version = 1
@@ -75,7 +75,7 @@ timeout_seconds = 300
 | Key | Default | Accepted values |
 |---|---|---|
 | `schema_version` | none: required | `1` |
-| `model.id` | `"claude-opus-5-5"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it. A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it (D-19). |
+| `model.id` | `"claude-opus-5-5"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it. A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it. |
 | `model.max_output_tokens` | `64000` | A whole number from 1 to 1000000. The API rejects a value above what the model supports. |
 | `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic` or `openai` ([OpenAI](openai.md)). With `openai` and no `model.id`, the model is `gpt-6.2-sol`. |
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
@@ -131,7 +131,7 @@ zest config check   check the config file, risky allowlist entries and the model
 zest config set <key> <value>   set one key, keeping every other byte of the file
 ```
 
-All four take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort`, `agent.max_run_cost_usd`, `ui.theme` and `ui.notify`, and `/model`, `/effort` and `/theme` write their own key.
+All four take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort` (`provider.openai.effort` under OpenAI), `agent.max_run_cost_usd`, `ui.theme` and `ui.notify`, and `/model`, `/effort` and `/theme` write their own key.
 
 - `zest config show` prints one `key = value` line per key (for `tools`, the command tools' names; for `hooks`, each hook's event, command and timeout), with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder, one per line as `label: path`, with the paths lined up in one column and written out in full. It works even when the config file is missing or invalid.
@@ -164,7 +164,7 @@ At a command's approval prompt, `a` (always allow) offers the exact entry for th
 
 ## The allowlist is a convenience, not a security boundary
 
-An allowlisted command runs with your permissions and no review. Known traps (PRM-04):
+An allowlisted command runs with your permissions and no review. Known traps:
 
 - `git` commands can run programs set in the repository's `.git/config`, such as `core.fsmonitor`, `core.pager` and `diff.external`; `git status` runs `core.fsmonitor`. Zest checks the repository's config and turns some of these off before an allowlisted `git` command runs ([below](#allowlisted-git-commands)), but not for a command that points git at another repository.
 - `find -exec` and `rg --pre` run commands.
@@ -253,7 +253,7 @@ The harmless keys, from git's documentation (`git help config`). Each holds data
 
 ## Compaction
 
-Every request asks the Anthropic API to compact the conversation once its input reaches `context.compact_at_tokens`: the API replaces the older turns with a summary it writes, and Zest keeps the summary block in the journal and sends it back unchanged. From then on each request starts at the newest summary block and leaves out the messages before it, which the API would drop anyway (CTX-03), so requests stop growing across compactions; the journal still keeps every message. In the interactive session, `/compact` asks for a summary at once, and `/compact <focus>` adds your text to the summary's instructions for that compaction. A compaction that comes back without a summary changes nothing: an automatic one stops the run as `context_limit` (exit code 5), says that the compaction failed and offers a new session.
+Every request asks the Anthropic API to compact the conversation once its input reaches `context.compact_at_tokens`: the API replaces the older turns with a summary it writes, and Zest keeps the summary block in the journal and sends it back unchanged. From then on each request starts at the newest summary block and leaves out the messages before it, which the API would drop anyway, so requests stop growing across compactions; the journal still keeps every message. In the interactive session, `/compact` asks for a summary at once, and `/compact <focus>` adds your text to the summary's instructions for that compaction. A compaction that comes back without a summary changes nothing: an automatic one stops the run as `context_limit` (exit code 5), says that the compaction failed and offers a new session.
 
 After `/compact`, every request starts with the signed summary block, and the API can't compact a request that carries one by itself. So while `context.compaction` is `"auto"`, Zest compacts such a conversation on demand when it fills up again: once a reply's input tokens (cached ones included) plus its output tokens reach `context.compact_at_tokens`, Zest sends the same compaction request `/compact` sends before the next request, between tool calls too, and that next request starts at the new block. It records the compaction in the journal like `/compact` and says so in one line (on stderr under `--print`). A compaction that comes back without a summary is recorded as failed; that and a compaction request that fails outright are shown as a warning, and the conversation goes on uncompacted. Zest tries again after the next reply that reaches the trigger.
 

@@ -14,7 +14,7 @@ tables:
       - id: start
         do: zest.start
         as: zest
-        with: { command: print-yes-start, args: ["Start a slow command for ${row.marker} ${run.id}"] }
+        with: { command: print-yes-start, args: ["Start a slow command for ${row.marker} ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: command-running
         do: files.read

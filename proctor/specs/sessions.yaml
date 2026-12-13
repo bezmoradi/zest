@@ -130,7 +130,7 @@ scenarios:
       - id: start
         do: zest.start
         as: holder
-        with: { command: print-yes-start, args: ["Hold the session ${run.id}"] }
+        with: { command: print-yes-start, args: ["Hold the session ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: holding
         do: files.read

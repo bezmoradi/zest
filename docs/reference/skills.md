@@ -63,7 +63,7 @@ The model loads a skill with the `skill` tool:
 - With a skill's `name`, it gets the instructions in `SKILL.md` without the front matter, the skill's folder, and the names of up to 50 other files in the folder, which it doesn't read.
 - With `file` as well, a path relative to the skill's folder such as `references/guide.md`, it gets that file.
 
-The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses a path with `..`, an absolute path, and a file whose path, symbolic links followed, leads outside the skill's folder. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
+The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
 
 Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
 
@@ -78,7 +78,7 @@ An [image](images.md) attached to the line, as a chip or a path among the argume
 
 The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends Claude the same text again.
 
-Typing `/` lists the skill commands after Zest's own commands, each with `skill:` and its description. During a run, a skill command waits in the queue like a prompt.
+Typing `/` lists the skill commands after Zest's own commands, each with `Skill:` and its description. During a run, a skill command waits in the queue like a prompt.
 
 A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` sends the text as typed, `/skills` says why, and the model can still load the skill. Neither can a skill whose name breaks the naming rule. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
 

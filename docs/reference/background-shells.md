@@ -5,7 +5,7 @@ A command Claude starts in the background, such as a dev server, a watcher or a 
 ## How Claude uses them
 
 - **Starting one:** the `bash` tool takes `background: true`. The command needs the same approval as any other: the prompt is titled **Run this command in the background?** and says that it keeps running after the reply. The allowlist and `--yes` apply as usual, and it is never part of an "allow these N" prompt. The call returns at once with the shell's ID: `Started in the background as bg1 (process group 4242). …`. IDs count up from `bg1` for each project folder in a Zest process.
-- **Reading its output:** `shell_output` with `id` gives what the shell printed since the last read, stdout and stderr together, and whether it still runs (`bg1 is still running.`) or how it ended (`bg1 ended: exit code 0.`, `… killed by SIGTERM.`, `… stopped by shell_stop.`). With nothing new it says `[no new output]`.
+- **Reading its output:** `shell_output` with `id` gives what the shell printed since the last read, stdout and stderr together, and whether it still runs (`bg1 is still running.`) or how it ended (`bg1 ended: exit code 0.`, `… killed by SIGTERM.`, `… stopped by shell_stop.`, or `… stopped with /shells stop.` when you stopped it). With nothing new it says `[no new output]`.
 - **Stopping it:** `shell_stop` with `id` sends SIGTERM to the shell's whole process group, then SIGKILL after 2 seconds, and gives the output it printed since the last read.
 - `shell_output` and `shell_stop` run without asking, since they only touch shells this session started; the journal records them with the approval source `own-shell`. An ID that isn't one of this session's shells is refused.
 
@@ -13,7 +13,7 @@ A command Claude starts in the background, such as a dev server, a watcher or a 
 
 - **Output:** each shell keeps its last 1 MiB of output. A read gives at most the last 32 KiB of what is new, and starts with `[N bytes of older output left out]` when it leaves some out.
 - **No time limit:** a background command isn't stopped by `shell.timeout_seconds`.
-- **When the session ends**, Zest stops every background shell it started, the same way `shell_stop` does: when Zest exits, after `--print` finishes, and when `/new` or `/resume` switch sessions. A stopped shell's output is gone with it.
+- **When the session ends**, Zest stops every background shell it started, the same way `shell_stop` does: when Zest exits, after `--print` finishes, and when `/new` or `/resume` switch sessions. A stopped shell's output is gone with it. A second Ctrl+C while a run is stopping, or a second interrupt or SIGTERM to Zest, sends SIGKILL at once to every command and background shell still running, without the 2 seconds' grace, and quits.
 - **After a crash**, Zest isn't there to stop them: a background shell keeps running. The journal's `tool_launched` record for the `bash` call names its process group, so you can stop it yourself (`kill -TERM -<pgid>`).
 - **Under `--isolate`**, background commands are refused, and `shell_output` and `shell_stop` aren't offered.
 

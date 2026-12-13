@@ -22,8 +22,6 @@ It doesn't ask for approval: like loading a skill, it only reads inside the proj
 ## Where it shows
 
 - **The terminal UI:** one line with the question, such as `◎ explore Where is the config file written?`, and when it's done, one line with what the helper did, how long it took and what it cost: `↳ explore answered after 3 calls: search "config", read cmd/zest/config.go, read configs/paths.go · 12s · $0.04`. Its reads and searches don't show as calls of their own, and the answer isn't printed: Claude gets it.
-- **`--print`:** on stderr, `» explore <question>` and `  completed: answered after …`.
+- **`--print`:** on stderr, `» explore <question>` and, indented by two spaces, `completed: answered after …`.
 - **JSON Lines and the journal:** one call, the action `kind` `explore` with `question`, and its result, the answer ([JSON Lines](jsonl.md), [the journal](journal.md)). The helper's own requests and tool calls aren't recorded; its token usage shows as `usage` records of the run. A resumed session holds the answer, not the helper's conversation.
 - **A [`before_tool` hook](hooks.md)** gets the action `kind` `explore` with `question`.
-
-With `--eval-off explore`, the request offers no `explore` tool.

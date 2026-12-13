@@ -14,7 +14,7 @@ Give `pattern`, `name` or both. With `name` alone, the result lists the files wi
 
 ## What comes back
 
-- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. The whole line is searched, however long. A line longer than 300 characters is shown cut to 300 characters, ending with `… [line cut at 300 characters]`: from its start, or, when the first match ends past that, from about 100 characters before the match, with `…` in front, such as `app.min.js:1: …var a=1;function needle(){`.
+- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. The whole line is searched, however long. A line longer than 300 characters is shown as 300 of its characters: from its start, or, when the first match ends past that, from 100 characters before the match, with `…` in front. When the line goes on past what is shown, `… [line cut at 300 characters]` follows.
 - **With a name only:** one path per line.
 - **The footer** gives the count, such as `[3 matches in 2 files]` or `[4 files]`, or `[no matches]`.
 - **At most 200 results and 64 KiB** come back. Past that the footer gives the total and says what to narrow: `[the first 200 of 1111 matches, in 1 file; narrow the pattern or the path to see the rest]`.
@@ -37,6 +37,7 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 | What | Asks? |
 |---|---|
 | a folder or file inside the project | no; recorded with the approval source `inside-project` |
+| a folder or file inside the project with a secret-looking name, such as `.env.d` | yes |
 | anything, when the session root is your home folder or holds it | yes |
 | outside the project | yes, showing the folder, where a link leads, and what it looks for; there is no *always allow* |
 | Zest's own config and state folders | refused, even with `--yes` |
@@ -46,8 +47,6 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 ## Where it shows
 
 - **The terminal UI:** one line with what it looked for and what it found, such as `↳ search "beta" in files named *.md under src, 1 match in 1 file`, never the matches themselves. A search that asks shows `Search outside the project?` with the folder and what it looks for.
-- **`--print`:** on stderr, `» search "beta" under src` and `  completed: 1 match in 1 file`.
+- **`--print`:** on stderr, `» search "beta" under src` and, indented by two spaces, `completed: 1 match in 1 file`.
 - **JSON Lines and the journal:** the action `kind` `search`, with `path` (the folder or file, absolute), `location`, and `pattern` and `name` when given ([JSON Lines](jsonl.md), [the journal](journal.md)).
 - **A [`before_tool` hook](hooks.md)** gets the same action.
-
-With `--eval-off search`, the request offers no `search` tool and the `bash` description drops its advice to use it.

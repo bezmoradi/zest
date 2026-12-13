@@ -4,7 +4,7 @@ This guide assumes Zest is installed and has a key ([Installation](install.md)).
 
 ## Before you start
 
-- **Commit or stash your work.** Zest has no undo: it can't take back a command or an edit once it ran. `git diff` and `git stash` are your way back.
+- **Commit or stash your work.** Zest has no undo: it can't take back a command or an edit once it ran. `git diff` and `git stash` are your way back for files git tracks. Nothing brings back what an approved command deleted or changed outside them, such as untracked files or files outside the project; for work where that matters, use [`--isolate`](#isolated-commands) or run Zest in a virtual machine.
 - **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and accepted edits cover every unprotected file below it. Started in your home folder or above it, that would include files such as `~/.ssh/config` and your shell's startup files, so Zest refuses to turn accepted edits on there.
 
 ## A first session
@@ -33,9 +33,9 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
 
-Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+**Return/Enter on its own runs the command**, as `y` does: read the command before you press it. Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
 
-On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On your machine, a process that leaves the group, for example by calling `setsid()`, keeps running.
+On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On macOS, a process that leaves the group, for example by calling `setsid()`, keeps running; on Linux, Zest stops it too.
 
 Commands run with no terminal and an empty stdin, so nobody could type into an editor they open. Zest sets `GIT_EDITOR` and `GIT_SEQUENCE_EDITOR` to `false` for every command it runs, on your machine and under `--isolate`, replacing yours, so `git commit` without `-m` or `git rebase -i` fails at once with git's own error instead of waiting for the timeout.
 
@@ -140,7 +140,7 @@ zest --print "list the TODO comments in this project"
 git diff | zest --print "write a commit message for this diff"
 ```
 
-The request comes from the arguments, or from standard input when there are none (up to 1 MiB).
+The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait.
 
 Approvals in `--print`:
 
