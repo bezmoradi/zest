@@ -128,12 +128,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": '^big/f001\nbig/f002\n(?:big/f[0-9]{3}\n){197}big/f200\n\n\[the first 200 of 510 files; narrow the name or the path to see the rest\]$'
             "$.entries[2].body.messages[4].content[0].content": '^many\.txt:1: line 1\nmany\.txt:10: line 10\n(?:many\.txt:[0-9]+: line [0-9]+\n){197}many\.txt:1088: line 1088\n\n\[the first 200 of 1111 matches, in 1 file; narrow the pattern or the path to see the rest\]$'
           contains:
-            "$.entries[3].body.messages[6].content[0].content": 'search input is not valid: give "pattern", "name" or both'
-            "$.entries[4].body.messages[8].content[0].content": ['search input is not valid: "pattern" is not a valid regular expression', "RE2 has no lookaround or backreferences"]
-            "$.entries[5].body.messages[10].content[0].content": 'search input is not valid: "name" matches file names, not paths, so it can''t hold a /; put the folder in "path"'
+            "$.entries[3].body.messages[6].content[0].content": 'invalid input for search, so nothing ran: give "pattern", "name" or both'
+            "$.entries[4].body.messages[8].content[0].content": ['invalid input for search, so nothing ran: "pattern" is not a valid regular expression', "RE2 has no lookaround or backreferences"]
+            "$.entries[5].body.messages[10].content[0].content": 'invalid input for search, so nothing ran: "name" matches file names, not paths, so it can''t hold a /; put the folder in "path"'
             "$.entries[6].body.messages[12].content[0].content": "search refused: missing does not exist"
-            "$.entries[7].body.messages[14].content[0].content": 'search input is not valid: "name" can''t hold {a,b}: search once for each name'
-            "$.entries[8].body.messages[16].content[0].content": 'search input is not valid: "name" is not a valid file name pattern (syntax error in pattern): it takes *, ? and [...], and a [ needs its ]'
+            "$.entries[7].body.messages[14].content[0].content": 'invalid input for search, so nothing ran: "name" can''t hold {a,b}: search once for each name'
+            "$.entries[8].body.messages[16].content[0].content": 'invalid input for search, so nothing ran: "name" is not a valid file name pattern (syntax error in pattern): it takes *, ? and [...], and a [ needs its ]'
 
   - id: sr-03-outside
     name: a search outside the project asks first, so with no approval channel it is not run; --yes approves it, and its results show absolute paths

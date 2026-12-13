@@ -175,3 +175,36 @@ scenarios:
           contains:
             "$.entries[0].body.tools[0].description": ["use the read tool instead of cat, head, tail, sed -n or ls", "use the edit tool instead of sed -i"]
             "$.entries[1].body.messages[2].content[0].content": "timed out: the command was stopped after 1 s; run a long command with background true and read it with shell_output\n"
+
+  - id: s29-input-errors
+    name: a tool call with a field the tool doesn't have names the field and lists the tool's fields, a field of the wrong type says which type it needs, without Go type names or a second "input is not valid" prefix, and a call to a tool that doesn't exist lists the tools there are
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { file_path: "s29-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "s29-${run.id}.txt", old_string: a, new_text: b } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "s29-${run.id}.txt", offset: "3" } } } }
+            - { anthropic: { tool_use: { name: Read, input: { path: "s29-${run.id}.txt" } } } }
+            - { anthropic: { text: "Input errors for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Send bad input for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Input errors for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": 'invalid input for read, so nothing ran: unknown field "file_path"; the fields are path, offset, limit'
+            "$.entries[2].body.messages[4].content[0].content": 'invalid input for edit, so nothing ran: unknown field "old_string"; the fields are path, old_text, new_text'
+            "$.entries[3].body.messages[6].content[0].content": 'invalid input for read, so nothing ran: "offset" must be a whole number'
+            "$.entries[4].body.messages[8].content[0].content": 'unknown tool "Read", so nothing ran; the tools are bash, edit, read, search, explore, shell_output, shell_stop'
