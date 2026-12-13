@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An `edit` inside the project reports its file relative to the project, as `read` and `search` do, such as `edited src/main.go: replaced 1 occurrence`. The `edit` description no longer says every edit needs approval, which accepted edits and `--yes` make untrue.
 - A compaction summary is also asked to keep the ID and command of each background shell still running, so the model can still read or stop a server it started before the conversation was compacted.
 - Invalid tool input tells the model how to fix it: a field the tool doesn't have, such as `file_path` or `old_string`, names it and lists the tool's fields; a field of the wrong type says which type it needs; and the message no longer repeats `<tool> input is not valid:` or shows Go type names. A call to a tool that doesn't exist lists the tools there are.
 - The `search` description now says what the tool does and doesn't do: RE2 has no lookaround or backreferences, `name` has no `**` or `{a,b}`, results come in folder-name order with absolute paths outside the project, at most 200 or 64 KiB, and `.gitignore` isn't read. A `name` such as `*.{ts,tsx}`, which matched nothing, is refused with what to do instead, and a bad pattern's error says why. A cut line ends in `…`, explained once in the footer, instead of `… [line cut at 300 characters]` on every line.

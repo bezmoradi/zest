@@ -35,7 +35,7 @@ const (
 		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet. " +
 		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, symbolic links and anything that isn't a regular file are refused. " +
 		"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. " +
-		"The file's permissions are kept. Each edit needs approval, and a file outside the session root isn't read until the edit is approved."
+		"The file's permissions are kept. A file outside the session root isn't read until the edit is approved."
 )
 
 type Config struct {
@@ -226,9 +226,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		}
 		return t.failure(fmt.Sprintf("%s can't be written: %v", change.Path, err)), nil
 	}
-	text := fmt.Sprintf("edited %s: replaced 1 occurrence", change.Path)
+	shown := change.Path
+	if plan.Location.Inside {
+		shown = filepath.ToSlash(plan.Location.Rel)
+	}
+	text := fmt.Sprintf("edited %s: replaced 1 occurrence", shown)
 	if plan.Expect.Kind == execution.FileMissing {
-		text = "created " + change.Path
+		text = "created " + shown
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}, nil
 }
