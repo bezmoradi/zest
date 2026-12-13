@@ -582,6 +582,13 @@ The UI measures text the way bubbletea's renderer does: by wcwidth, or by graphe
 - Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷 ` while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
 - Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge
 
+### HC-195: Typing while a long answer streams
+
+How fast the input answers during a long, code-heavy answer, and how long a resize takes after a long session, depends on the machine; no spec times it.
+
+- Steps: against Proctor's simulator, have the model stream an answer with ten 15 KB Go code blocks in 20-byte pieces while you type into the input; then, after a session with many such answers, resize the window once
+- Expected: what you type shows at once while the answer streams, and the reprint after the resize takes well under a second
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

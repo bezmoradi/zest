@@ -4,6 +4,7 @@ import (
 	"errors"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -15,7 +16,48 @@ const (
 	maxHighlightBytes   = 16 << 10
 	highlightTimeLimit  = 50 * time.Millisecond
 	highlightMatchLimit = 20 * time.Millisecond
+	tokenCacheEntries   = 128
 )
+
+type tokenKey struct {
+	lang string
+	code string
+}
+
+type tokenResult struct {
+	tokens []chroma.Token
+	ok     bool
+}
+
+type tokenCache struct {
+	mu      sync.Mutex
+	results map[tokenKey]tokenResult
+	order   []tokenKey
+}
+
+var tokenized = &tokenCache{results: map[tokenKey]tokenResult{}}
+
+func (c *tokenCache) get(lexer chroma.Lexer, lang, code string) ([]chroma.Token, bool) {
+	key := tokenKey{lang: lang, code: code}
+	c.mu.Lock()
+	result, found := c.results[key]
+	c.mu.Unlock()
+	if found {
+		return result.tokens, result.ok
+	}
+	tokens, ok := tokenize(lexer, code)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, found := c.results[key]; !found {
+		if len(c.order) == tokenCacheEntries {
+			delete(c.results, c.order[0])
+			c.order = c.order[1:]
+		}
+		c.order = append(c.order, key)
+		c.results[key] = tokenResult{tokens: tokens, ok: ok}
+	}
+	return tokens, ok
+}
 
 func init() {
 	chroma.MatchTimeout = highlightMatchLimit
@@ -33,7 +75,7 @@ func highlightedLines(lang string, lines []string, th theme) ([][]span, bool) {
 	if lexer == nil {
 		return nil, false
 	}
-	tokens, ok := tokenize(lexer, code)
+	tokens, ok := tokenized.get(lexer, lang, code)
 	if !ok {
 		return nil, false
 	}

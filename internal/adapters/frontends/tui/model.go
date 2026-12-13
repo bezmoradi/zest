@@ -94,6 +94,13 @@ type alwaysChoice struct {
 type liveText struct {
 	stream contracts.SanitizerStream
 	text   strings.Builder
+	shown  liveRender
+}
+
+type liveRender struct {
+	lines []string
+	bytes int
+	width int
 }
 
 type model struct {
@@ -315,6 +322,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.checkReady()
 	case tea.ModeReportMsg:
 		measureLikeTerminal(msg)
+		if m.live != nil {
+			m.live.shown = liveRender{}
+		}
 		return nil
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
@@ -435,6 +445,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 
 func (m *model) restyle() {
 	m.th = newTheme(m.theme, m.dark, m.convert)
+	if m.live != nil {
+		m.live.shown = liveRender{}
+	}
 	m.styleInput()
 	m.input.SetWidth(m.width)
 }

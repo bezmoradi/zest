@@ -59,7 +59,11 @@ func (m *model) liveLines(room int) []string {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	lines := renderMarkdown(closeOpenMarks(text), m.th, m.width-2)
+	shown := &m.live.shown
+	if shown.lines == nil || shown.bytes != m.live.text.Len() || shown.width != m.width {
+		*shown = liveRender{lines: renderMarkdown(closeOpenMarks(text), m.th, m.width-2), bytes: m.live.text.Len(), width: m.width}
+	}
+	lines := shown.lines
 	if len(lines) > room {
 		lines = lines[len(lines)-room:]
 		return gutter(span{"  ", m.th.plain}, "  ", lines, m.th.plain)

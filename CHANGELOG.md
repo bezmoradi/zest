@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A long answer with many code blocks streams without slowing the input: each code block is colored once and the streaming answer is drawn again only when it grows, not on every frame.
 - The terminal UI measures text the way the screen is drawn, by wcwidth unless the terminal reports grapheme-cluster widths (mode 2027), so emoji with skin tones, flags and other multi-character emoji no longer push rows out of place.
 - A tab in the terminal UI, in command output, commands, diffs and answers, moves to the next tab stop every 4 columns instead of always taking 4 spaces, so tab-aligned columns such as `ls`-style tables stay aligned.
 - Ctrl+Z suspends Zest and gives the terminal back to your shell, and `fg` brings it back; `kill -TSTP` does the same. Before, Ctrl+Z did nothing and `kill -TSTP` stopped Zest with the terminal still in its raw mode. Started without a job-control shell, Zest says it can't be suspended.
