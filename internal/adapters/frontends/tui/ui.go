@@ -196,6 +196,10 @@ func (u *UI) LastSession() string {
 	return u.last
 }
 
+func (u *UI) Done() <-chan struct{} {
+	return u.done
+}
+
 func (u *UI) ForceQuit() {
 	u.mu.Lock()
 	p := u.program

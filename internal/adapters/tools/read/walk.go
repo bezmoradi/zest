@@ -49,6 +49,7 @@ type searchRun struct {
 	stopped    bool
 	full       atomic.Bool
 	closeFails atomic.Int64
+	crash      atomic.Pointer[error]
 	jobs       chan *fileHit
 	pending    chan *fileHit
 }
@@ -120,6 +121,9 @@ func (r *searchRun) walk(ctx context.Context) error {
 	close(r.pending)
 	group.Wait()
 	<-merged
+	if crash := r.crash.Load(); crash != nil {
+		return errors.Join(err, *crash)
+	}
 	return err
 }
 
@@ -237,7 +241,7 @@ func (r *searchRun) queue(ctx context.Context, hit *fileHit) error {
 func (r *searchRun) work(ctx context.Context) {
 	for hit := range r.jobs {
 		if ctx.Err() == nil {
-			r.grep(hit)
+			r.grepGuarded(hit)
 		}
 		hit.folder.release()
 		close(hit.done)
@@ -268,6 +272,17 @@ func (r *searchRun) merge(ctx context.Context) {
 		}
 		r.results += hit.matches - len(hit.lines)
 	}
+}
+
+func (r *searchRun) grepGuarded(hit *fileHit) {
+	defer func() {
+		if p := recover(); p != nil {
+			hit.skip = skippedFailed
+			crash := fmt.Errorf("searching %s crashed: %v", hit.path, p)
+			r.crash.CompareAndSwap(nil, &crash)
+		}
+	}()
+	r.grep(hit)
 }
 
 func (r *searchRun) grep(hit *fileHit) {

@@ -554,6 +554,13 @@ Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 by
 - Steps: on Linux, with a fresh `ZEST_HOME`, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator and a dummy key, run `mkdir "$(printf 'p\377')" "$(printf 'p\376')"`, then in each folder run `zest --print --output jsonl "hi"`
 - Expected: the `session` record's `root` ends in `p\\xff` in the first run and `p\\xfe` in the second, never in the same U+FFFD
 
+### HC-191: The terminal after a forced exit
+
+A second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably, and a slow shutdown after a forced quit needs a command or MCP server that ignores SIGTERM.
+
+- Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Return/Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
+- Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

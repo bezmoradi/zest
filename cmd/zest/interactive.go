@@ -230,7 +230,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
-	kills.onForce(ui.ForceQuit)
+	kills.onForce(ui.ForceQuit, ui.Done())
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.sink = allowlist, ui.Prompter(), ui.Sink()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
@@ -247,7 +247,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	})
 	withRelease := release.showIn(sessions, ui.Sink(), logger)
 	defer withRelease.finish()
-	code, err = ui.Run(ctx, withRelease)
+	err = withTerminalModes(func() error {
+		var runErr error
+		code, runErr = ui.Run(ctx, withRelease)
+		return runErr
+	})
 	if err != nil {
 		return code, err
 	}

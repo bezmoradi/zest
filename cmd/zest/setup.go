@@ -81,7 +81,7 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	err = tui.Welcome(ctx, tui.WelcomeConfig{
+	welcomeConfig := tui.WelcomeConfig{
 		In:        in,
 		Out:       out,
 		Sanitizer: newSanitizer(),
@@ -96,6 +96,9 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 		},
 		Defaults: welcomeDefaults(cfg),
 		Closing:  closing,
+	}
+	err = withTerminalModes(func() error {
+		return tui.Welcome(ctx, welcomeConfig)
 	})
 	switch {
 	case errors.Is(err, tui.ErrWelcomeStopped):
