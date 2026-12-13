@@ -11,6 +11,10 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/pc01-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-pc01-${run.id}\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: config-private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/pc01-${run.id}/config.toml", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
         with: { root: state, path: "pc01-${run.id}/config.toml" }

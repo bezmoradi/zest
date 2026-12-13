@@ -1384,7 +1384,7 @@ scenarios:
       - id: server
         do: zest.start
         as: http
-        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "15"] }
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "30"] }
         expect: { equal: { $.started: true } }
       - id: listening
         do: zest.output
@@ -1403,7 +1403,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: remote__slow, input: { seconds: 8 } } } }
+            - { anthropic: { tool_use: { name: remote__slow, input: { seconds: 24 } } } }
             - { anthropic: { text: "Other Zest done for ${run.id}." } }
             - { anthropic: { tool_use: { name: remote__echo, input: { text: "after renewal mcp26-${run.id}" } } } }
             - { anthropic: { text: "First Zest done for ${run.id}." } }
@@ -1420,9 +1420,15 @@ scenarios:
         as: first
         with: { command: mcp-print-start, args: ["Hold the old token for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect: { equal: { $.started: true } }
+      - id: slow-started
+        do: files.read
+        eventually: { within: 20s, every: 200ms }
+        with: { root: state, path: "mcp26-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "call slow" }
       - id: other
         do: zest.run
-        wait: 5500ms
+        wait: 19s
         with: { command: mcp-print, args: [".", --yes, "Renew the sign-in for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Other Zest done for ${run.id}.\n" }

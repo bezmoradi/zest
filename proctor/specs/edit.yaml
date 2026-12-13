@@ -1019,7 +1019,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/e17-${run.id}\.txt: wrote new_text into the empty file$' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e17-${run.id}\.txt: wrote new_text into the empty file$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
 
   - id: edt-18-mixed-line-endings
@@ -1057,7 +1057,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/e18-${run.id}\.txt: replaced 1 occurrence$' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e18-${run.id}\.txt: replaced 1 occurrence$' }
 
   - id: edt-19-hard-link
     name: an edit to a file with a second hard link is refused before approval, naming the links and suggesting bash, and neither name changes
@@ -1146,7 +1146,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/e20-${run.id}\.sh: replaced 1 occurrence$' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e20-${run.id}\.sh: replaced 1 occurrence$' }
 
 tables:
   - id: edt-04-refused-files
