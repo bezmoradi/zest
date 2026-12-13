@@ -461,6 +461,10 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	if err != nil {
 		return tui.Session{}, err
 	}
+	s.mu.Lock()
+	sh := s.shells[h.Root]
+	s.mu.Unlock()
+	sh.reserveShellIDs(opened.Loaded.Entries)
 	if b := started.Recovery.Blocked; b != nil {
 		return tui.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d",
 			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)

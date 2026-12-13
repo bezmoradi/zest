@@ -58,6 +58,12 @@ func NewBackground(runner *Runner) *Background {
 	return &Background{runner: runner, shells: map[string]*bgShell{}}
 }
 
+func (b *Background) Reserve(n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.next = max(b.next, n)
+}
+
 func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.BackgroundShell, error) {
 	r := b.runner
 	setupOnce.Do(func() { setupErr = setupProcess() })

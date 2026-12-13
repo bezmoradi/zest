@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -15,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 type shell struct {
@@ -44,6 +48,30 @@ func (s shell) freshBackground() shell {
 		s.background = local.NewBackground(s.host)
 	}
 	return s
+}
+
+var startedShell = regexp.MustCompile(`^Started in the background as bg([0-9]{1,9}) `)
+
+func (s shell) reserveShellIDs(entries []session.Entry) {
+	if s.background == nil {
+		return
+	}
+	highest := 0
+	for _, e := range entries {
+		text := ""
+		switch {
+		case e.Type == session.RecordToolRequested && e.Action.Kind == session.ActionShell:
+			text = strings.TrimPrefix(e.Action.ShellID, "bg")
+		case e.Type == session.RecordToolCompleted:
+			if m := startedShell.FindStringSubmatch(e.Result.Content); m != nil {
+				text = m[1]
+			}
+		}
+		if n, err := strconv.Atoi(text); err == nil {
+			highest = max(highest, n)
+		}
+	}
+	s.background.Reserve(highest)
 }
 
 func (s shell) release() {

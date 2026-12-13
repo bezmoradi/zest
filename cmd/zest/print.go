@@ -147,6 +147,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	shell = shell.withBackground(kills)
+	shell.reserveShellIDs(opened.Loaded.Entries)
 	saved := &savedOutputFolder{}
 	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
 	if err != nil {

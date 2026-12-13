@@ -392,6 +392,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if err != nil {
 		return acp.Session{}, err
 	}
+	w.shell.reserveShellIDs(opened.Loaded.Entries)
 	if note, ok := droppedNote(opened, h.sanitizer); ok {
 		w.notices = append(w.notices, note)
 	}

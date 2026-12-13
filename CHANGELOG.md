@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A resumed session numbers its new background shells after the ones its conversation already names, instead of starting at `bg1` again, so `shell_output` and `shell_stop` can't reach a new shell by an old shell's ID.
 - Two Zests signed in to the same remote MCP server no longer break each other's sign-in when its token expires: the second takes the token the first renewed instead of spending a refresh token the server has already used.
 - On Linux, commands no longer all fail with `reading the state of process …: permission denied` when `/proc` is mounted with `hidepid`, and zombies left by an MCP server's orphaned workers are reaped instead of piling up for the session.
 - A `shell_stop` call that Zest was running when it crashed is recovered as *outcome unknown*, since it may already have stopped the shell, instead of *not run*.
