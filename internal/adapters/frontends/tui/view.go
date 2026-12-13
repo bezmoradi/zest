@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
@@ -85,7 +84,7 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 		identity = "Zest can't confirm it is the same process: its leader is gone or was started at another time, so it won't terminate it"
 	}
 	return []string{
-		bar + ansi.Truncate(spans(span{"process group ", th.muted}, span{fmt.Sprintf("%d", call.Launch.PGID), th.plain}, span{separator + "Zest stopped while it ran, so its result wasn't recorded", th.muted}), inner, ellipsis),
+		bar + cellTruncate(spans(span{"process group ", th.muted}, span{fmt.Sprintf("%d", call.Launch.PGID), th.plain}, span{separator + "Zest stopped while it ran, so its result wasn't recorded", th.muted}), inner, ellipsis),
 		bar + th.muted.Render(fit(identity, inner)),
 	}
 }
@@ -173,12 +172,12 @@ func (m *model) statusLine(empty bool) string {
 	root := m.reveal(m.folderLabel(info.Root))
 	fill, fillOn := m.contextFlag()
 	shells := m.shellsItem()
-	right := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 1
+	right := cellWidth(name) + 2*cellWidth(separator) + cellWidth(cost) + 1
 	if fillOn {
-		right += ansi.StringWidth(separator) + ansi.StringWidth(fill.text)
+		right += cellWidth(separator) + cellWidth(fill.text)
 	}
 	if shells != "" {
-		right += ansi.StringWidth(separator) + ansi.StringWidth(shells)
+		right += cellWidth(separator) + cellWidth(shells)
 	}
 	choices := []statusLeft{
 		{commands: empty, editsKey: true, editsOff: empty},
@@ -189,14 +188,14 @@ func (m *model) statusLine(empty bool) string {
 	left := m.statusLeftItems(choices[len(choices)-1])
 	for _, c := range choices {
 		items := m.statusLeftItems(c)
-		if m.width >= leftWidth(items)+right+ansi.StringWidth(root) {
+		if m.width >= leftWidth(items)+right+cellWidth(root) {
 			left = items
 			break
 		}
 	}
 	fixed := leftWidth(left) + right
-	if room := m.width - fixed; ansi.StringWidth(root) > room {
-		root = ansi.TruncateLeft(root, ansi.StringWidth(root)-max(room-1, 1), ellipsis)
+	if room := m.width - fixed; cellWidth(root) > room {
+		root = cellTruncateLeft(root, cellWidth(root)-max(room-1, 1), ellipsis)
 	}
 	leftSpans := []span{{" ", th.plain}}
 	for i, item := range left {
@@ -214,9 +213,9 @@ func (m *model) statusLine(empty bool) string {
 	}
 	rightText := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
 	leftText := spans(leftSpans...)
-	pad := max(m.width-ansi.StringWidth(leftText)-ansi.StringWidth(rightText), 0)
+	pad := max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)
 	line := leftText + strings.Repeat(" ", pad) + rightText
-	return ansi.Truncate(line, max(m.width, 1), ellipsis)
+	return cellTruncate(line, max(m.width, 1), ellipsis)
 }
 
 func (m *model) statusLeftItems(c statusLeft) []span {
@@ -243,9 +242,9 @@ func leftWidth(items []span) int {
 	if len(items) == 0 {
 		return 1
 	}
-	width := 1 + hintGap + (len(items)-1)*ansi.StringWidth(separator)
+	width := 1 + hintGap + (len(items)-1)*cellWidth(separator)
 	for _, item := range items {
-		width += ansi.StringWidth(item.text)
+		width += cellWidth(item.text)
 	}
 	return width
 }

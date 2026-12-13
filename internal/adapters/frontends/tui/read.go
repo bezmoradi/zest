@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -46,7 +45,7 @@ func (m *model) addSearch(add func(span, string, lipgloss.Style), action permiss
 	path := m.reveal(read.Shown)
 	where := read.Where()
 	lead := span{glyphRead + " ", th.command.Bold(true)}
-	if ansi.StringWidth(path+separator+where) <= m.width-4 {
+	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)
@@ -76,7 +75,7 @@ func (m *model) addRead(add func(span, string, lipgloss.Style), read permission.
 	path := m.reveal(read.Shown)
 	where := read.Where()
 	lead := span{glyphRead + " ", th.command.Bold(true)}
-	if ansi.StringWidth(path+separator+where) <= m.width-4 {
+	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)

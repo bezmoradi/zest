@@ -5,7 +5,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
@@ -311,7 +310,7 @@ func (m *model) commitDone(lines ...[]span) {
 func (m *model) commitRefused(parts ...span) {
 	m.commit(func() string {
 		row := spans(append([]span{{glyphError + " ", m.th.danger.Bold(true)}}, parts...)...)
-		return ansi.Truncate(row, max(m.width, 1), ellipsis)
+		return cellTruncate(row, max(m.width, 1), ellipsis)
 	})
 }
 
@@ -324,7 +323,7 @@ func (m *model) commitInfo(lines ...[]span) {
 		out := make([]string, 0, len(lines))
 		for _, parts := range lines {
 			row := spans(append([]span{{"  ", m.th.plain}}, parts...)...)
-			out = append(out, ansi.Truncate(row, max(m.width, 1), ellipsis))
+			out = append(out, cellTruncate(row, max(m.width, 1), ellipsis))
 		}
 		return strings.Join(out, "\n")
 	})

@@ -575,6 +575,13 @@ The specs run the line prompt under `script(1)`, whose terminal reports no size,
 - Steps: in bash or zsh, start `zest` against Proctor's simulator, press Ctrl+Z, run `echo hi`, paste a line, then `fg` and type a prompt; then send `kill -TSTP <pid>` from another terminal, run `echo hi` again and `fg`
 - Expected: after each stop the shell prints its prompt, `echo hi` prints `hi`, and the paste arrives as plain text with no `ESC[200~` markers and no `ESC[99;5u`-style keys; after `fg` the input box takes keys again and Ctrl+C, arrows and Return/Enter work
 
+### HC-194: Emoji widths against the renderer
+
+The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Which one a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
+
+- Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷 ` while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
+- Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

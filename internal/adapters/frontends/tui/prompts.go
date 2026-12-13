@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -122,9 +121,9 @@ func (m *model) approvalBody() []bodyLine {
 
 func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyLine {
 	inner := m.width - 2
-	leadWidth := ansi.StringWidth(lead.text)
+	leadWidth := cellWidth(lead.text)
 	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
-	rows := exactRows(expandTabs(text), inner-leadWidth, inner-ansi.StringWidth(wrap.text))
+	rows := exactRows(expandTabs(text), inner-leadWidth, inner-cellWidth(wrap.text))
 	out := make([]bodyLine, 0, len(rows))
 	for i, row := range rows {
 		l := lead
@@ -179,7 +178,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 	}
 	where := change.Location.Describe()
 	lead := span{glyphEdit + " ", th.command.Bold(true)}
-	if ansi.StringWidth(path+separator+where) <= m.width-4 {
+	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)
@@ -337,7 +336,7 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, bar+ansi.Truncate(spans(m.promptKeys()...), inner, ellipsis))
+	lines = append(lines, bar+cellTruncate(spans(m.promptKeys()...), inner, ellipsis))
 	return lines
 }
 

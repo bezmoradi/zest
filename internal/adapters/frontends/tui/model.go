@@ -313,6 +313,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case backgroundTimeout:
 		m.haveColors = true
 		return m.checkReady()
+	case tea.ModeReportMsg:
+		measureLikeTerminal(msg)
+		return nil
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:

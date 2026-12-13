@@ -3,8 +3,6 @@ package tui
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 const codeIndent = "  "
@@ -48,8 +46,8 @@ func hardWrap(line []span, width int) []string {
 		text := s.text
 		for text != "" {
 			head := text
-			if ansi.StringWidth(text) > width-used {
-				head = ansi.Truncate(text, width-used, "")
+			if cellWidth(text) > width-used {
+				head = cellTruncate(text, width-used, "")
 				if head == "" || !strings.HasPrefix(text, head) {
 					if used > 0 {
 						endRow()
@@ -60,7 +58,7 @@ func hardWrap(line []span, width int) []string {
 				}
 			}
 			b.WriteString(s.style.Render(head))
-			used += ansi.StringWidth(head)
+			used += cellWidth(head)
 			text = text[len(head):]
 			if text != "" {
 				endRow()

@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const hiddenMask = "********"
@@ -53,7 +52,7 @@ func (f *lineField) view(width int, cursor lipgloss.Style) string {
 		return hiddenView(len(f.value)) + cursor.Render(" ")
 	}
 	shown := f.value
-	for room := max(width-1, 1); len(shown) > 0 && ansi.StringWidth(string(shown)) > room; {
+	for room := max(width-1, 1); len(shown) > 0 && cellWidth(string(shown)) > room; {
 		shown = shown[1:]
 	}
 	return string(shown) + cursor.Render(" ")

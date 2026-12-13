@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -533,7 +532,7 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) []string {
 			if i >= len(widths) {
 				widths = append(widths, 0)
 			}
-			widths[i] = max(widths[i], ansi.StringWidth(col))
+			widths[i] = max(widths[i], cellWidth(col))
 		}
 	}
 	rows := make([]string, 0, len(choices))
@@ -550,7 +549,7 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) []string {
 			}
 			pad := ""
 			if j < len(c.cols)-1 {
-				pad = strings.Repeat(" ", widths[j]-ansi.StringWidth(col)+3)
+				pad = strings.Repeat(" ", widths[j]-cellWidth(col)+3)
 			}
 			parts = append(parts, span{col + pad, s})
 		}

@@ -166,6 +166,8 @@ func (w *welcome) Init() tea.Cmd {
 
 func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.ModeReportMsg:
+		measureLikeTerminal(msg)
 	case tea.WindowSizeMsg:
 		w.width = max(msg.Width, 20)
 		w.haveSize = true

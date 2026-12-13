@@ -3,8 +3,6 @@ package tui
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 type piece struct {
@@ -70,7 +68,7 @@ func (w *spanWrapper) addSpaces(spaces string, from int) {
 func (w *spanWrapper) flushWord() {
 	size := 0
 	for _, p := range w.word {
-		size += ansi.StringWidth(p.text)
+		size += cellWidth(p.text)
 	}
 	if size == 0 {
 		w.word = nil
@@ -88,12 +86,12 @@ func (w *spanWrapper) flushWord() {
 func (w *spanWrapper) place(p piece) {
 	for p.text != "" {
 		room := w.width - w.used
-		if size := ansi.StringWidth(p.text); size <= room {
+		if size := cellWidth(p.text); size <= room {
 			w.row = append(w.row, p)
 			w.used += size
 			return
 		}
-		head := ansi.Truncate(p.text, room, "")
+		head := cellTruncate(p.text, room, "")
 		if head == "" || !strings.HasPrefix(p.text, head) {
 			if w.used > 0 {
 				w.endRow()
@@ -103,7 +101,7 @@ func (w *spanWrapper) place(p piece) {
 			head = p.text[:n]
 		}
 		w.row = append(w.row, piece{head, p.from})
-		w.used += ansi.StringWidth(head)
+		w.used += cellWidth(head)
 		p.text = p.text[len(head):]
 		w.endRow()
 	}

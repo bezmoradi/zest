@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -94,7 +93,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	th := m.th
 	keyWidth := 0
 	for _, c := range m.slashItems() {
-		keyWidth = max(keyWidth, ansi.StringWidth(c.key))
+		keyWidth = max(keyWidth, cellWidth(c.key))
 	}
 	lines := make([]string, 0, rows+1)
 	if m.run != nil {
@@ -106,8 +105,8 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		if i == m.menuSel {
 			lead, keyStyle = span{glyphSelected + " ", th.accent}, th.accent
 		}
-		key := c.key + strings.Repeat(" ", keyWidth-ansi.StringWidth(c.key)+reportGap)
-		about := fit(c.about, m.width-2-ansi.StringWidth(key))
+		key := c.key + strings.Repeat(" ", keyWidth-cellWidth(c.key)+reportGap)
+		about := fit(c.about, m.width-2-cellWidth(key))
 		lines = append(lines, fit(spans(lead, span{key, keyStyle}, span{about, th.muted}), m.width))
 	}
 	return lines
