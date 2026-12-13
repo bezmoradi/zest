@@ -1,6 +1,6 @@
 # The read tool
 
-`read` gives Claude one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files.
+`read` gives Claude one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files. To find files or text in them, the model has [the search tool](search.md).
 
 ## Input
 

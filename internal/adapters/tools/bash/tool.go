@@ -24,6 +24,7 @@ const (
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
 	readAdvice            = " To look at a file, use the read tool instead of cat, head, tail or sed -n."
+	searchAdvice          = " To find files or text in files, use the search tool instead of grep, rg or find."
 )
 
 type Config struct {
@@ -35,6 +36,7 @@ type Config struct {
 	MaxOutputBytes int
 	ShellVersion   string
 	ReadTool       bool
+	SearchTool     bool
 }
 
 type Tool struct {
@@ -84,6 +86,9 @@ func (t *Tool) description() string {
 		shell, byteSize(t.cfg.MaxOutputBytes/2), domain.FormatDuration(t.cfg.Timeout))
 	if t.cfg.ReadTool {
 		text += readAdvice
+	}
+	if t.cfg.SearchTool {
+		text += searchAdvice
 	}
 	return text
 }

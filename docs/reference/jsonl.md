@@ -71,11 +71,12 @@ The model asked for an action.
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
-| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
+| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search` or `skill` |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
 | `action.command` | string | for `command`, the exact command, in full |
-| `action.path` | string | for `edit` and `read`, the absolute path of the file |
-| `action.location` | string | for `edit` and `read`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read, the real path after links decides |
+| `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
+| `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
+| `action.pattern`, `action.name` | string, optional | for `search`, the regular expression and the file name pattern the model gave; at least one is there |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file |
@@ -212,7 +213,7 @@ These are the values version 1 writes. Expect new ones.
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
-| `inside-project` | a `read` inside the project that doesn't look like a secret, which never asks ([read.md](read.md)) |
+| `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |

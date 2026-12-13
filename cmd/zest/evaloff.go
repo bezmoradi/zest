@@ -18,11 +18,12 @@ const (
 	switchOutputLimitContinue = "output-limit-continue"
 	switchRead                = "read"
 	switchRepeatStop          = "repeat-stop"
+	switchSearch              = "search"
 	switchSkills              = "skills"
 )
 
 func modelMechanisms() []string {
-	return []string{switchAgentsMD, switchEdit, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSkills}
+	return []string{switchAgentsMD, switchEdit, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSearch, switchSkills}
 }
 
 type evalOff struct {

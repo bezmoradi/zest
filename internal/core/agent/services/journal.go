@@ -127,6 +127,8 @@ func actionRecord(a permission.Action) session.Action {
 	case permission.ActionRead:
 		r := a.Read
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
+	case permission.ActionSearch:
+		return session.Action{Kind: session.ActionSearch, Tool: a.Tool, Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
 }

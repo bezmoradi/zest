@@ -8,6 +8,7 @@ const (
 	ActionSkill
 	ActionMCP
 	ActionRead
+	ActionSearch
 )
 
 type Location int
@@ -50,6 +51,11 @@ type FileRead struct {
 	Limit    int
 }
 
+type SearchQuery struct {
+	Pattern string
+	Name    string
+}
+
 type Action struct {
 	Kind    ActionKind
 	Tool    string
@@ -58,4 +64,5 @@ type Action struct {
 	Skill   SkillRead
 	MCP     MCPCall
 	Read    FileRead
+	Search  SearchQuery
 }

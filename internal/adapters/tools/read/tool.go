@@ -42,7 +42,7 @@ type Config struct {
 	SessionRoot string
 	Guarded     []string
 	SavedOutput func() string
-	InsideOnly  bool
+	InsideOnly  string
 	Images      conversation.ImageLimits
 }
 
@@ -104,8 +104,8 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := within(realRoot, real)
-	if !inside && !saved && t.cfg.InsideOnly {
-		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and under --isolate the read tool reads only inside it")
+	if !inside && !saved && t.cfg.InsideOnly != "" {
+		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and " + t.cfg.InsideOnly)
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if inside {

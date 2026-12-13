@@ -137,6 +137,9 @@
             "arguments": {
               "type": "string"
             },
+            "pattern": {
+              "type": "string"
+            },
             "offset": {
               "type": "integer",
               "minimum": 1

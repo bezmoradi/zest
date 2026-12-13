@@ -230,6 +230,10 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	case session.ActionRead:
 		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path), readRange(a))
 		return
+	case session.ActionSearch:
+		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(query.Describe(a.Path)))
+		return
 	}
 	if a.Kind == session.ActionMCP {
 		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Sanitize(a.Tool), s.Sanitize(a.Server), s.Sanitize(a.Name))

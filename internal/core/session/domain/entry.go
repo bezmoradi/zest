@@ -42,6 +42,7 @@ const (
 	ActionSkill   = "skill"
 	ActionMCP     = "mcp"
 	ActionRead    = "read"
+	ActionSearch  = "search"
 )
 
 type Entry struct {
@@ -106,6 +107,7 @@ type Action struct {
 	Server   string
 	Name     string
 	Args     string
+	Pattern  string
 	Offset   int
 	Limit    int
 }

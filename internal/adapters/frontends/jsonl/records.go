@@ -59,6 +59,14 @@ type readAction struct {
 	Limit    int    `json:"limit,omitzero"`
 }
 
+type searchAction struct {
+	Kind     string `json:"kind"`
+	Path     string `json:"path"`
+	Location string `json:"location"`
+	Pattern  string `json:"pattern,omitzero"`
+	Name     string `json:"name,omitzero"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`

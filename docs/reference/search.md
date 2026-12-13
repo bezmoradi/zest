@@ -1,0 +1,53 @@
+# The search tool
+
+`search` finds files by name and text inside files under a folder, without running a command, so Claude doesn't need `grep`, `rg` or `find` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for that.
+
+## Input
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pattern` | string, optional | a regular expression in Go's RE2 syntax, matched against each line of each text file; `(?i)` at its start ignores case |
+| `name` | string, optional | a file name pattern such as `*.go`, matched against the file's name only, never its folders |
+| `path` | string, optional | the folder or file to search, relative to the session root or absolute; the session root when not given |
+
+Give `pattern`, `name` or both. With `name` alone, the result lists the files with that name; with both, only those files are searched for the pattern. Input is decoded strictly: an unknown field, a duplicate key, neither `pattern` nor `name`, a `pattern` that isn't a valid regular expression, a `name` that holds a `/` or isn't a valid pattern, or an empty `path` is refused before anything is read, with the reason.
+
+## What comes back
+
+- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. A line longer than 300 characters is cut with `… [line cut at 300 characters]`, and only a line's first 2,000 characters are searched.
+- **With a name only:** one path per line.
+- **The footer** gives the count, such as `[3 matches in 2 files]` or `[4 files]`, or `[no matches]`.
+- **At most 200 results and 64 KiB** come back. Past that the footer gives the total and says what to narrow: `[the first 200 of 1111 matches, in 1 file; narrow the pattern or the path to see the rest]`.
+- **Paths** are relative to the session root for a search inside the project, and absolute outside it. Results come in the order of the folders' names.
+
+Searching skips:
+
+- folders named `.git`, and links, which it doesn't follow;
+- Zest's own config and state folders;
+- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`). The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking.
+
+It reads no `.gitignore` file, so a folder such as `node_modules` is searched unless `path` leaves it out. It stops after 50,000 files and folders and says so. Ctrl+C stops it at once.
+
+What the model gets goes through the same sanitizing as command output.
+
+## When it asks
+
+It asks as [read](read.md#when-it-asks) does for the folder or file named in `path`:
+
+| What | Asks? |
+|---|---|
+| a folder or file inside the project | no; recorded with the approval source `inside-project` |
+| anything, when the session root is your home folder or holds it | yes |
+| outside the project | yes, showing the folder, where a link leads, and what it looks for; there is no *always allow* |
+| Zest's own config and state folders | refused, even with `--yes` |
+
+`--yes` approves the searches that ask. Under `--isolate`, it searches only inside the project. A search is never part of an "allow these N" prompt.
+
+## Where it shows
+
+- **The terminal UI:** one line with what it looked for and what it found, such as `↳ search "beta" in files named *.md under src, 1 match in 1 file`, never the matches themselves. A search that asks shows `Search outside the project?` with the folder and what it looks for.
+- **`--print`:** on stderr, `» search "beta" under src` and `  completed: 1 match in 1 file`.
+- **JSON Lines and the journal:** the action `kind` `search`, with `path` (the folder or file, absolute), `location`, and `pattern` and `name` when given ([JSON Lines](jsonl.md), [the journal](journal.md)).
+- **A [`before_tool` hook](hooks.md)** gets the same action.
+
+With `--eval-off search`, the request offers no `search` tool and the `bash` description drops its advice to use it.

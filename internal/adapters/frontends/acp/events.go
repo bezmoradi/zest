@@ -149,6 +149,11 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
 		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
 		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionSearch:
+		r := action.Read
+		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))
+		u.Locations = []location{{Path: r.Path}}
+		u.RawInput = searchInput{Pattern: reveal(action.Search.Pattern), Name: reveal(action.Search.Name), Path: reveal(r.Path)}
 	case permission.ActionMCP:
 		m := action.MCP
 		u.Kind, u.Title = "other", "Call "+reveal(m.Tool)+" on MCP server "+reveal(m.Server)
@@ -314,6 +319,12 @@ type readInput struct {
 	Path   string `json:"path"`
 	Offset *int   `json:"offset,omitzero"`
 	Limit  *int   `json:"limit,omitzero"`
+}
+
+type searchInput struct {
+	Pattern string `json:"pattern,omitzero"`
+	Name    string `json:"name,omitzero"`
+	Path    string `json:"path"`
 }
 
 func positive(n int) *int {

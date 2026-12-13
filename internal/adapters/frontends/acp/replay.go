@@ -16,6 +16,7 @@ var recordedKinds = map[string]permission.ActionKind{
 	session.ActionSkill:   permission.ActionSkill,
 	session.ActionMCP:     permission.ActionMCP,
 	session.ActionRead:    permission.ActionRead,
+	session.ActionSearch:  permission.ActionSearch,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -33,6 +34,7 @@ func recordedAction(a session.Action) permission.Action {
 		Skill:   permission.SkillRead{Name: a.Skill, File: a.File},
 		MCP:     permission.MCPCall{Server: a.Server, Tool: a.Name, Arguments: a.Args},
 		Read:    permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
+		Search:  permission.SearchQuery{Pattern: a.Pattern, Name: a.Name},
 	}
 }
 

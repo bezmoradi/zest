@@ -21,6 +21,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.
 - [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
 - [The read tool](reference/read.md): how the model reads files and folders, the line and size limits, images, and which reads ask, which don't and which are refused.
+- [The search tool](reference/search.md): how the model finds files by name and text in files, what it skips, its result limits, and which searches ask.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.

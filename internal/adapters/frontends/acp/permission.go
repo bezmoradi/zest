@@ -108,6 +108,8 @@ func askTitle(a permission.Action) string {
 		return "Call this MCP tool?"
 	case permission.ActionRead:
 		return "Read this file?"
+	case permission.ActionSearch:
+		return "Search outside the project?"
 	}
 	return "Allow this tool call?"
 }
@@ -140,6 +142,13 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		r := a.Read
 		b.WriteString(fenced(reveal(r.Shown)))
 		fmt.Fprintf(&b, "\n%s, %s.", r.Range(), r.Where())
+		if r.Linked {
+			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+		}
+	case permission.ActionSearch:
+		r := a.Read
+		b.WriteString(fenced(reveal(r.Shown)))
+		fmt.Fprintf(&b, "\n%s, %s.", reveal(a.Search.Describe("")), r.Where())
 		if r.Linked {
 			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
 		}

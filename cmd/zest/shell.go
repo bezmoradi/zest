@@ -39,6 +39,7 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.ReadTool = off.keeps(switchRead)
+	bashCfg.SearchTool = off.keeps(switchSearch)
 	if err := registry.Register(bash.New(bashCfg)); err != nil {
 		return nil, err
 	}
@@ -48,7 +49,16 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		}
 	}
 	if off.keeps(switchRead) {
-		tool, err := newReadTool(cfg, root, sh, sanitizer, saved)
+		tool, err := newReadTool(cfg, root, sanitizer, saved, isolatedOnly(sh, readIsolated))
+		if err != nil {
+			return nil, err
+		}
+		if err := registry.Register(tool); err != nil {
+			return nil, err
+		}
+	}
+	if off.keeps(switchSearch) {
+		tool, err := newSearchTool(cfg, root, sanitizer, saved, isolatedOnly(sh, searchIsolated))
 		if err != nil {
 			return nil, err
 		}

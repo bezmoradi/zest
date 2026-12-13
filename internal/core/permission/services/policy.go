@@ -103,7 +103,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.Kind == domain.ActionRead && req.Action.Read.SavedOutputOf(req.SavedOutput) {
 		return domain.Decision{Allowed: true, Source: domain.SourceSavedOutput, Detail: detailSavedOutput}, nil
 	}
-	if req.Action.Kind == domain.ActionRead && req.Action.Read.RunsWithoutAsking() && !p.cfg.RootHoldsHome {
+	if req.Action.ReadsFiles() && req.Action.Read.RunsWithoutAsking() && !p.cfg.RootHoldsHome {
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil
 	}
 	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {

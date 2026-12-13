@@ -72,6 +72,8 @@ func (m *model) promptTitle() string {
 		return "Call this MCP tool?"
 	case a.isRead():
 		return "Read this file?"
+	case a.isSearch():
+		return "Search outside the project?"
 	}
 	return "Run this command?"
 }
@@ -102,6 +104,8 @@ func (m *model) approvalBody() []bodyLine {
 		m.addMCPCall(add, a.req.Action.MCP)
 	case a.isRead():
 		m.addRead(add, a.req.Action.Read)
+	case a.isSearch():
+		m.addSearch(add, a.req.Action)
 	default:
 		m.addCommand(add, a.req.Action.Command)
 		if trap := a.req.Shell.PathTrap; trap != "" {
@@ -233,7 +237,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	if a.req.OutcomeUnknownRepeat {
 		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), inner)))
 	}
-	if !a.isEdit() && !a.isMCP() && !a.isRead() {
+	if !a.isEdit() && !a.isMCP() && !a.isRead() && !a.isSearch() {
 		root := m.reveal(a.req.SessionRoot)
 		lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
 	}
@@ -376,6 +380,8 @@ func (m *model) promptKeys() []span {
 			return join(withBatch(all, key("↓", what), key("n", "don't apply"), stop)...)
 		case a.isRead():
 			return join(key("↓", "see the whole request first"), key("n", "don't read"), stop)
+		case a.isSearch():
+			return join(key("↓", "see the whole request first"), key("n", "don't search"), stop)
 		case a.kind == promptDefaults:
 			return join(key("↓", "read them all first"), key("n", "don't"))
 		}
@@ -403,6 +409,8 @@ func (m *model) promptKeys() []span {
 		return join(withBatch(all, append(groups, key("n", "don't apply"), stop)...)...)
 	case a.isRead():
 		return join(yes("read it"), key("n", "don't read"), stop)
+	case a.isSearch():
+		return join(yes("search"), key("n", "don't search"), stop)
 	}
 	if a.isMCP() {
 		groups := [][]span{yes("call it")}

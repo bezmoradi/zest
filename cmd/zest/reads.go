@@ -27,17 +27,45 @@ func (s *savedOutputFolder) get() string {
 	return s.folder
 }
 
-func newReadTool(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Tool, error) {
+const (
+	readIsolated   = "under --isolate the read tool reads only inside it"
+	searchIsolated = "under --isolate the search tool searches only inside it"
+)
+
+func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (agentports.Tool, error) {
+	readCfg, err := readConfig(cfg, root, sanitizer, saved, insideOnly)
+	if err != nil {
+		return nil, err
+	}
+	return read.New(readCfg)
+}
+
+func newSearchTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (agentports.Tool, error) {
+	readCfg, err := readConfig(cfg, root, sanitizer, saved, insideOnly)
+	if err != nil {
+		return nil, err
+	}
+	return read.NewSearch(readCfg)
+}
+
+func isolatedOnly(sh shell, reason string) string {
+	if sh.isolated {
+		return reason
+	}
+	return ""
+}
+
+func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (read.Config, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
-		return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
+		return read.Config{}, fmt.Errorf("unknown provider %q", cfg.Provider)
 	}
-	return read.New(read.Config{
+	return read.Config{
 		Sanitizer:   sanitizer,
 		SessionRoot: root,
 		Guarded:     zestFolders(cfg.Paths),
 		SavedOutput: saved.get,
-		InsideOnly:  sh.isolated,
+		InsideOnly:  insideOnly,
 		Images:      wiring.images(),
-	})
+	}, nil
 }

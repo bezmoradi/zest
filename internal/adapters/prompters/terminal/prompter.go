@@ -308,6 +308,8 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 		return "\nZest needs your approval to call an MCP tool.\n" + p.body(req)
 	case domain.ActionRead:
 		return "\nZest needs your approval to read a file.\n" + p.body(req)
+	case domain.ActionSearch:
+		return "\nZest needs your approval to search a folder.\n" + p.body(req)
 	}
 	return "\nZest needs your approval to run a command.\n" + p.body(req)
 }
@@ -320,6 +322,8 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 		return p.describeMCP(req)
 	case domain.ActionRead:
 		return p.describeRead(req.Action.Read)
+	case domain.ActionSearch:
+		return p.describeSearch(req.Action)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
@@ -379,6 +383,17 @@ func (p *Prompter) describeRead(read domain.FileRead) string {
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", read.Where())
 	fmt.Fprintf(&b, "  lines:   %s\n", read.Range())
+	return b.String()
+}
+
+func (p *Prompter) describeSearch(a domain.Action) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "  folder:  %s\n", p.exact(a.Read.Path))
+	if a.Read.Linked {
+		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(a.Read.Real))
+	}
+	fmt.Fprintf(&b, "  where:   %s\n", a.Read.Where())
+	fmt.Fprintf(&b, "  finds:   %s\n", p.exact(a.Search.Describe("")))
 	return b.String()
 }
 

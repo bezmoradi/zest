@@ -144,6 +144,14 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			return fmt.Errorf("jsonl: read %s has unknown location %d", ev.CallID, r.Location)
 		}
 		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
+	case permission.ActionSearch:
+		r := ev.Action.Read
+		location, ok := locations[r.Location]
+		if !ok {
+			return fmt.Errorf("jsonl: search %s has unknown location %d", ev.CallID, r.Location)
+		}
+		q := ev.Action.Search
+		rec.Action = searchAction{Kind: "search", Path: s.exact(r.Path), Location: location, Pattern: s.exact(q.Pattern), Name: s.exact(q.Name)}
 	default:
 		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
 	}

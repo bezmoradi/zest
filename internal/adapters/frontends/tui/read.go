@@ -16,6 +16,41 @@ func (a *pendingApproval) isRead() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionRead
 }
 
+func (a *pendingApproval) isSearch() bool {
+	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionSearch
+}
+
+func (m *model) commitSearch(o agentdomain.Outcome, action permission.Action) {
+	what := m.reveal(action.Search.Describe(action.Read.Shown))
+	switch {
+	case o.Status == agentdomain.StatusCompleted && !o.IsError:
+		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "search "+what+", "+m.sanitize(o.Summary), m.th.success)
+	case o.Status == agentdomain.StatusNotRun:
+		m.commitResult(o)
+	default:
+		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "couldn't search "+what+": "+reason, m.th.danger)
+	}
+}
+
+func (m *model) addSearch(add func(span, string, lipgloss.Style), action permission.Action) {
+	th := m.th
+	read := action.Read
+	path := m.reveal(read.Shown)
+	where := read.Where()
+	lead := span{glyphRead + " ", th.command.Bold(true)}
+	if ansi.StringWidth(path+separator+where) <= m.width-4 {
+		add(lead, path+separator+where, th.plain)
+	} else {
+		add(lead, path, th.plain)
+		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
+	}
+	if read.Linked {
+		add(span{"  ", th.plain}, "leads to "+m.reveal(read.Real), th.warning)
+	}
+	add(span{"  ", th.plain}, m.reveal(action.Search.Describe("")), th.muted)
+}
+
 func (m *model) commitFileRead(o agentdomain.Outcome, read permission.FileRead) {
 	path := m.reveal(read.Shown)
 	switch {
