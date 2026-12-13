@@ -119,6 +119,60 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Fill the context for ${run.id}" }
 
+  - id: ctx-03-after-automatic-compaction
+    name: after a reply that compacted automatically, the context is measured from the reply's own tokens, as the API's last usage iteration gives them, so a resumed session's /context shows that figure instead of falling back to estimates
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ compaction: { content: "Summary ctx03 for ${run.id}.", encrypted_content: "enc-ctx03-${run.id}", signature: "sig-ctx03-${run.id}" } }, { text: "Compacted answer ctx03 for ${run.id}" }], stop_reason: end_turn, usage: { input_tokens: 23000, output_tokens: 1000, iterations: [{ type: compaction, input_tokens: 180000, output_tokens: 3500 }, { type: message, input_tokens: 23000, output_tokens: 1000 }] } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print, args: ["Compact the context for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Compacted answer ctx03 for ${run.id}\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "c-${run.id}", "160", "50", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Compacted answer ctx03 for ${run.id}" }
+      - id: context
+        do: zest.run
+        with: { command: tmux, args: [type, "c-${run.id}", /context] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: context-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "c-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: measured
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}24,000 of 1,000,000 tokens \(2%\)\n.*Measured from the last response.*' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: ctx-02-resumed
     name: a resumed session measures its context from the last response in its journal, so /context shows it before anything is sent, and the status line leaves out a fill under 50%
     steps:
