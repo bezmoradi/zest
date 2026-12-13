@@ -30,6 +30,7 @@ func (s *savedOutputFolder) get() string {
 const (
 	readIsolated   = "under --isolate the read tool reads only inside it"
 	searchIsolated = "under --isolate the search tool searches only inside it"
+	exploreInside  = "the explore helper reads only inside it"
 )
 
 func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (agentports.Tool, error) {

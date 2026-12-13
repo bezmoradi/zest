@@ -26,6 +26,9 @@ type Deps struct {
 	Journal  sessionports.Journal
 	Hooks    ports.HookRunner
 	Outputs  sessionports.OutputStore
+
+	ExploreTools    ports.ToolRegistry
+	ExploreApprover permissionports.Approver
 }
 
 type Config struct {

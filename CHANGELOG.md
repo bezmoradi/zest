@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An `explore` tool lets Claude hand one question about the project to a read-only helper with a conversation of its own, such as "where is the config file written?". The helper reads and searches inside the project only, never asks, and sends back just its answer, so the files it read don't fill the main conversation. Its tokens count toward the run's cost and spending limit ([The explore tool](docs/reference/explore.md)).
 - A `search` tool finds files by name and text inside files under a folder, without running a command: Claude uses it instead of `grep`, `rg` or `find` through `bash`, so searching inside the project no longer asks. It gives up to 200 matches as `path:line: text`, skips `.git`, binary files and secret-looking names such as `.env`, and asks before searching outside the project ([The search tool](docs/reference/search.md)).
 - `--yes` and `accepting edits (Shift+Tab to turn off)` move to the left of the line under the input, next to `/ for commands`, and stay while you type. While edits ask, the empty input shows a muted `Shift+Tab to accept edits` there instead. The right keeps the model, folder, context and cost.
 - `/hooks` lists the hooks your config file sets, by event and in the order they run, with each one's command and timeout and the config file's path; with none set, it says where to add one.

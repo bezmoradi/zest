@@ -46,6 +46,7 @@ type SessionSettings struct {
 	ContinueOutputLimit bool
 	SummarizeAtLimit    bool
 	ReadTool            bool
+	ExploreApprover     permissionports.Approver
 }
 
 type Session struct {
@@ -143,6 +144,9 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,
 		Outputs:  s.deps.Outputs,
+
+		ExploreTools:    sess.workspace.ExploreTools,
+		ExploreApprover: settings.ExploreApprover,
 	}, Config{
 		Model:                 sess.Info.Model,
 		System:                sess.Header.System,

@@ -15,7 +15,7 @@
 
 # Zest
 
-Zest is a small, open-source coding agent for the terminal, written in Go. You type a request in your project folder, and Claude works on it through four tools: `bash`, which runs one shell command, `edit`, which replaces exact text in a file or creates one, `read`, which reads a file or folder, and `search`, which finds files by name and text in files. Zest shows each command and edit and asks before it runs, reads and searches files inside the project without asking, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
+Zest is a small, open-source coding agent for the terminal, written in Go. You type a request in your project folder, and Claude works on it through five tools: `bash`, which runs one shell command, `edit`, which replaces exact text in a file or creates one, `read`, which reads a file or folder, `search`, which finds files by name and text in files, and `explore`, which hands one question about the project to a read-only helper. Zest shows each command and edit and asks before it runs, reads and searches files inside the project without asking, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
 
 It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it runs only inside WSL 2, with the Linux build; there is no native Windows build.
 

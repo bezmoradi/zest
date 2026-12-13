@@ -43,6 +43,7 @@ const (
 	ActionMCP     = "mcp"
 	ActionRead    = "read"
 	ActionSearch  = "search"
+	ActionExplore = "explore"
 )
 
 type Entry struct {
@@ -108,6 +109,7 @@ type Action struct {
 	Name     string
 	Args     string
 	Pattern  string
+	Question string
 	Offset   int
 	Limit    int
 }

@@ -280,6 +280,10 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 			return nil, nil, nil, nil, err
 		}
 	}
+	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved, evalOff{}); err != nil {
+		closeMCP(ctx, client, h.logger)
+		return nil, nil, nil, nil, err
+	}
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     h.lifecycle,
 		Workspaces:   fixedWorkspace(ws),
@@ -412,6 +416,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	w.saved.set(folder)
 	policy := services.NewPolicy(policyConfig(false, h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
+	settings.ExploreApprover = exploreApprover(w.Header.Root)
 	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)

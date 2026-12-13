@@ -1,0 +1,45 @@
+package main
+
+import (
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/tools"
+	"github.com/bezmoradi/zest/internal/adapters/tools/explore"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	"github.com/bezmoradi/zest/internal/core/permission/services"
+)
+
+func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, off evalOff) (agentports.Workspace, error) {
+	if !off.keeps(switchExplore) {
+		return ws, nil
+	}
+	inner := tools.NewRegistry()
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, exploreInside)
+	if err != nil {
+		return ws, err
+	}
+	if err := inner.Register(readTool); err != nil {
+		return ws, err
+	}
+	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, exploreInside)
+	if err != nil {
+		return ws, err
+	}
+	if err := inner.Register(searchTool); err != nil {
+		return ws, err
+	}
+	tool, err := explore.New(sanitizer)
+	if err != nil {
+		return ws, err
+	}
+	if err := ws.Tools.Register(tool); err != nil {
+		return ws, err
+	}
+	ws.ExploreTools = inner
+	return ws, nil
+}
+
+func exploreApprover(root string) permissionports.Approver {
+	return services.NewPolicy(services.PolicyConfig{RootHoldsHome: rootHoldsHome(root)}, nil)
+}

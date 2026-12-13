@@ -144,6 +144,8 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			return fmt.Errorf("jsonl: read %s has unknown location %d", ev.CallID, r.Location)
 		}
 		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
+	case permission.ActionExplore:
+		rec.Action = exploreAction{Kind: "explore", Question: s.exact(ev.Action.Question)}
 	case permission.ActionSearch:
 		r := ev.Action.Read
 		location, ok := locations[r.Location]

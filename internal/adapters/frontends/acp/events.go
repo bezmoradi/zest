@@ -149,6 +149,9 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
 		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
 		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionExplore:
+		u.Kind, u.Title = "read", "Explore: "+firstLine(reveal(action.Question))
+		u.RawInput = map[string]string{"question": reveal(action.Question)}
 	case permission.ActionSearch:
 		r := action.Read
 		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))

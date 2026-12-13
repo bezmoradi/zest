@@ -327,6 +327,9 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionSearch {
 		w.Path, w.Location, w.Pattern, w.Name = a.Path, a.Location, a.Pattern, a.Name
 	}
+	if a.Kind == domain.ActionExplore {
+		w.Question = a.Question
+	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
 		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
@@ -355,6 +358,13 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, errors.New("a read action without its path or location, or with a negative offset or limit")
 		}
 		a.Offset, a.Limit = w.Offset, w.Limit
+		return a, nil
+	}
+	if w.Kind == domain.ActionExplore {
+		if w.Question == "" {
+			return domain.Action{}, errors.New("an explore action without its question")
+		}
+		a.Question = w.Question
 		return a, nil
 	}
 	if w.Kind == domain.ActionSearch {

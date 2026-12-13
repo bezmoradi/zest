@@ -140,6 +140,9 @@
             "pattern": {
               "type": "string"
             },
+            "question": {
+              "type": "string"
+            },
             "offset": {
               "type": "integer",
               "minimum": 1

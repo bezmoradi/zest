@@ -60,6 +60,13 @@ func (b *Budget) CostMicroUSD() int64 {
 	return b.costMicroUSD
 }
 
+func (b *Budget) CostLeft() int64 {
+	if b.limits.MaxRunCostMicroUSD <= 0 {
+		return 0
+	}
+	return max(b.limits.MaxRunCostMicroUSD-b.costMicroUSD, 1)
+}
+
 func (b *Budget) Describe(kind LimitKind) string {
 	switch kind {
 	case LimitTurns:

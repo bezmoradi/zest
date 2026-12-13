@@ -124,6 +124,7 @@ type wireAction struct {
 	Path     string  `json:"path,omitzero"`
 	Location string  `json:"location,omitzero"`
 	Pattern  string  `json:"pattern,omitzero"`
+	Question string  `json:"question,omitzero"`
 	Create   bool    `json:"create,omitzero"`
 	OldText  *string `json:"old_text,omitzero"`
 	NewText  *string `json:"new_text,omitzero"`

@@ -161,6 +161,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	}
 	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: call.ID}
 	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID), SaveOutput: saved.save}
+	if rn.deps.ExploreTools != nil && rn.deps.ExploreApprover != nil {
+		hooks.Explore = rn.explore
+	}
 	prepared.HardenGit = decision.HardenGit
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
 	if h := rn.noteSaved(call.ID, saved, &out); h != nil {

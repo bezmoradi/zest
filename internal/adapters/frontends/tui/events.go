@@ -44,6 +44,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.fileReads[ev.CallID] = ev.Action.Read
 		case permission.ActionSearch:
 			m.searches[ev.CallID] = ev.Action
+		case permission.ActionExplore:
+			m.commitExploreCall(ev.CallID, ev.Action.Question)
 		default:
 			m.commitCommand(ev.Action.Command)
 		}
@@ -70,6 +72,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		if search, ok := m.searches[ev.CallID]; ok {
 			delete(m.searches, ev.CallID)
 			m.commitSearch(ev.Outcome, search)
+			return nil
+		}
+		if m.takeExploreResult(ev.CallID, ev.Outcome) {
 			return nil
 		}
 		if m.takeMCPResult(ev.CallID, ev.Outcome) {

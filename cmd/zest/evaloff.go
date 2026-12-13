@@ -14,6 +14,7 @@ import (
 const (
 	switchAgentsMD            = "agents-md"
 	switchEdit                = "edit"
+	switchExplore             = "explore"
 	switchLimitSummary        = "limit-summary"
 	switchOutputLimitContinue = "output-limit-continue"
 	switchRead                = "read"
@@ -23,7 +24,7 @@ const (
 )
 
 func modelMechanisms() []string {
-	return []string{switchAgentsMD, switchEdit, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSearch, switchSkills}
+	return []string{switchAgentsMD, switchEdit, switchExplore, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSearch, switchSkills}
 }
 
 type evalOff struct {

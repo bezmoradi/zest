@@ -148,6 +148,7 @@ type model struct {
 	mcpCalls    map[string]permission.MCPCall
 	fileReads   map[string]permission.FileRead
 	searches    map[string]permission.Action
+	explores    map[string]exploreStart
 	editsOn     bool
 	localPrompt uint64
 
@@ -180,6 +181,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		skillReads: map[string]permission.SkillRead{},
 		fileReads:  map[string]permission.FileRead{},
 		searches:   map[string]permission.Action{},
+		explores:   map[string]exploreStart{},
 		width:      80,
 		height:     24,
 		dark:       true,

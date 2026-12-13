@@ -9,6 +9,7 @@ const (
 	ActionMCP
 	ActionRead
 	ActionSearch
+	ActionExplore
 )
 
 type Location int
@@ -57,12 +58,13 @@ type SearchQuery struct {
 }
 
 type Action struct {
-	Kind    ActionKind
-	Tool    string
-	Command string
-	Edit    EditChange
-	Skill   SkillRead
-	MCP     MCPCall
-	Read    FileRead
-	Search  SearchQuery
+	Kind     ActionKind
+	Tool     string
+	Command  string
+	Edit     EditChange
+	Skill    SkillRead
+	MCP      MCPCall
+	Read     FileRead
+	Search   SearchQuery
+	Question string
 }

@@ -167,6 +167,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
+	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved, off); err != nil {
+		return agentdomain.ExitError, err
+	}
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
@@ -225,6 +228,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
+	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {
 		return agentdomain.ExitError, err

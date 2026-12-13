@@ -320,7 +320,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := s.mcp.register(s.ctx, root, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
-	return ws, nil
+	return withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{})
 }
 
 func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
@@ -448,6 +448,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	s.savedOutput.set(folder)
 	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
+	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))
 	if err != nil {
 		return tui.Session{}, err

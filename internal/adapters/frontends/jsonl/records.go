@@ -67,6 +67,11 @@ type searchAction struct {
 	Name     string `json:"name,omitzero"`
 }
 
+type exploreAction struct {
+	Kind     string `json:"kind"`
+	Question string `json:"question"`
+}
+
 type actionRequestedRecord struct {
 	header
 	ActionID string `json:"action_id"`

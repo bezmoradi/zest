@@ -1,0 +1,69 @@
+package services
+
+import (
+	"context"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+func (rn *run) explore(ctx context.Context, question string) domain.ExploreResult {
+	sink := &exploreSink{outer: rn}
+	inner := NewRunner(Deps{
+		Provider: rn.deps.Provider,
+		Tools:    rn.deps.ExploreTools,
+		Approver: rn.deps.ExploreApprover,
+		Sink:     sink,
+		Hooks:    rn.deps.Hooks,
+	}, Config{
+		Model:                 rn.cfg.Model,
+		System:                domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
+		MaxOutputTokens:       rn.maxOutputTokens,
+		Limits:                domain.ExploreLimits(rn.budget.CostLeft()),
+		SessionID:             rn.cfg.SessionID,
+		SessionRoot:           rn.cfg.SessionRoot,
+		ReadTool:              true,
+		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
+		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
+		ContinueOutputLimit:   rn.cfg.ContinueOutputLimit,
+		SummarizeAtLimit:      true,
+		StopRepeats:           rn.cfg.StopRepeats,
+	})
+	end := inner.Run(ctx, domain.Prompt{Text: question})
+	if sink.err != nil && end.Reason != domain.EndCancelled {
+		end = outputError(sink.err)
+	}
+	return domain.ExploreResult{Answer: sink.answer, Calls: sink.calls, End: end}
+}
+
+type exploreSink struct {
+	outer  *run
+	answer string
+	calls  []string
+	err    error
+}
+
+func (s *exploreSink) Emit(ev domain.Event) error {
+	switch ev.Kind {
+	case domain.EventUsage:
+		if err := s.outer.countUsage(ev.Usage); err != nil {
+			s.err = err
+			return err
+		}
+	case domain.EventActionRequested:
+		s.calls = append(s.calls, exploreCall(ev.Action))
+	case domain.EventAssistantText:
+		s.answer = ev.Text
+	}
+	return nil
+}
+
+func exploreCall(a permission.Action) string {
+	switch a.Kind {
+	case permission.ActionRead:
+		return "read " + a.Read.Shown
+	case permission.ActionSearch:
+		return "search " + a.Search.Describe(a.Read.Shown)
+	}
+	return a.Tool
+}

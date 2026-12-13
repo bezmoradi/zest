@@ -35,6 +35,7 @@ type hookAction struct {
 	Path     string  `json:"path,omitzero"`
 	Location string  `json:"location,omitzero"`
 	Pattern  string  `json:"pattern,omitzero"`
+	Question string  `json:"question,omitzero"`
 	Create   bool    `json:"create,omitzero"`
 	OldText  *string `json:"old_text,omitzero"`
 	NewText  *string `json:"new_text,omitzero"`
@@ -140,6 +141,8 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionRead:
 		r := a.Read
 		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
+	case permission.ActionExplore:
+		return &hookAction{Kind: "explore", Question: a.Question}, nil
 	case permission.ActionSearch:
 		return &hookAction{Kind: "search", Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}, nil
 	case permission.ActionMCP:
