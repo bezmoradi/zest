@@ -1073,3 +1073,50 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp18-url-${run.id}/config.toml" }
         expect: { contains: { $.text: 'cwd = "/tmp"' } }
+
+  - id: mcp-19-browser-without-keys
+    name: the browser zest mcp login opens gets the user's environment without the API key variables and ZEST_*, as every command Zest runs does
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp19-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: browser
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp-browser.sh", 'env > "${home}/browser.env"; exec zest-mcp-fake browse "$1"'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp19-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd-browser, args: [login, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to remote" }
+      - id: browser-env
+        do: files.read
+        with: { root: state, path: "mcp19-${run.id}/browser.env" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "BROWSER=sh " }
+          excludes: { $.text: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY, ZEST_HOME] }
+      - id: tokens
+        do: files.read
+        with: { root: state, path: "mcp19-${run.id}/mcp-tokens.json", format: json }
+        expect:
+          equal: { $.exists: true, $.json.servers.remote.url: "${url}" }

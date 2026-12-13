@@ -2256,6 +2256,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             BROWSER: zest-mcp-fake browse
+        mcp-cmd-browser:
+          program: zest
+          args: [mcp]
+          kind: act
+          targets: [mcp]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            BROWSER: "sh ${instance.dir}/run/zest-home/mcp-browser.sh"
         mcp-http:
           program: zest-mcp-fake
           args: [http]
