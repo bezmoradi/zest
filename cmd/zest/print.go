@@ -91,7 +91,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return code, err
 		}
-		defer closeJournal(ctx, opened.Journal, logger)
+		defer closeJournalInto(opened.Journal, &code, &err)
 		h := opened.Loaded.Header
 		if h.Root != root {
 			moved := fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
@@ -227,7 +227,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		defer closeJournal(ctx, started.Journal, logger)
+		defer closeJournalInto(started.Journal, &code, &err)
 	}
 	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
 		return agentdomain.ExitError, err

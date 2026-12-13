@@ -378,8 +378,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
 	sess, err := s.session(started, settings, false, nil)
 	if err != nil {
-		closeJournal(s.ctx, started.Journal, s.logger)
-		return tui.Session{}, err
+		return tui.Session{}, withJournalClosed(started.Journal, err)
 	}
 	return sess, nil
 }
@@ -431,8 +430,7 @@ func (s *uiSessions) Transcript(id string) (session.Loaded, error) {
 func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
 	resumed, err := s.recover(ctx, opened)
 	if err != nil {
-		closeJournal(s.ctx, opened.Journal, s.logger)
-		return tui.Session{}, err
+		return tui.Session{}, withJournalClosed(opened.Journal, err)
 	}
 	return resumed, nil
 }

@@ -362,8 +362,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 	h.logger.Info(ctx, "acp session started", "session", started.Header.SessionID, "model", started.Info.Model)
 	finished, err := h.finish(ctx, acpWorkspace{Session: started, core: core, provider: provider, client: client, notices: notices, saved: saved}, settings, setup, false)
 	if err != nil {
-		closeJournal(ctx, started.Journal, h.logger)
-		return acp.Session{}, err
+		return acp.Session{}, withJournalClosed(started.Journal, err)
 	}
 	return finished, nil
 }
@@ -378,8 +377,7 @@ func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.S
 	}
 	resumed, err := h.resume(ctx, opened, setup)
 	if err != nil {
-		closeJournal(ctx, opened.Journal, h.logger)
-		return acp.Session{}, err
+		return acp.Session{}, withJournalClosed(opened.Journal, err)
 	}
 	return resumed, nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -129,6 +130,20 @@ func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg con
 		return printNotice(stderr, fmt.Sprintf("warning: retention: %v", err))
 	}
 	return nil
+}
+
+func withJournalClosed(journal sessionports.Journal, err error) error {
+	if cerr := journal.Close(); cerr != nil {
+		return errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
+	}
+	return err
+}
+
+func closeJournalInto(journal sessionports.Journal, code *int, err *error) {
+	*err = withJournalClosed(journal, *err)
+	if *err != nil && *code == agentdomain.ExitSuccess {
+		*code = agentdomain.ExitError
+	}
 }
 
 func closeJournal(ctx context.Context, journal sessionports.Journal, logger contracts.Logger) {

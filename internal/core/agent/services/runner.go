@@ -151,11 +151,15 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.ExitCode = domain.ExitCodeFor(end)
-	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
-		end = journalEnd(err)
-		end.NoChannelDenials = rn.noChannel
-		end.Unasked = rn.unasked
-		end.ExitCode = domain.ExitCodeFor(end)
+	if err := rn.record(endRecord(end)); err != nil {
+		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
+			end.Message += "; " + err.Error()
+		} else {
+			end = journalEnd(err)
+			end.NoChannelDenials = rn.noChannel
+			end.Unasked = rn.unasked
+			end.ExitCode = domain.ExitCodeFor(end)
+		}
 	}
 	if err := r.emit(domain.Event{Kind: domain.EventRunEnd, End: end}); err != nil && end.Reason != domain.EndCancelled {
 		end = domain.RunEnd{

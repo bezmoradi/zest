@@ -554,6 +554,13 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 - Steps: with a fresh `ZEST_HOME`, put six PNG screenshots of about 3 MB each in a scratch project, run `zest --trace --yes --print "read each PNG file here, one at a time, and describe it"`, then read the trace
 - Expected: after the reads whose images add up to 16 MiB, a `compaction` trace event with `image_bytes` at or above 16777216 comes before the next `request`, stderr says the conversation was compacted automatically, and the run ends without an HTTP 413
 
+### HC-162: A journal that can't be closed
+
+Proctor can't make the final sync or close of the journal fail.
+
+- Steps: on Linux, make a 1 MiB loop-mounted ext4 file system, set `ZEST_HOME` to a folder on it, fill it with `fallocate` until about 20 KiB are free, then run `zest --print --yes "print 50 KiB of text with bash"` against a simulator or a test endpoint
+- Expected: the run ends with exit code 1, stderr names the journal (`recording the session journal` or `closing the session journal`) and the reason (`no space left on device`), and the exit code is never 0
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
