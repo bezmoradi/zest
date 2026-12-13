@@ -106,6 +106,49 @@ func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
 	text := m.sanitize(o.Summary)
 	if a.Kind == permission.ActionShell {
 		text = a.Tool + " " + text
+		if a.Shell.Operation == permission.ShellOutput {
+			m.pollShell(a.Shell.ID, text)
+			return
+		}
 	}
 	m.commitWrapped(lead, text, m.th.success)
+}
+
+type shellPoll struct {
+	id    string
+	reads int
+	text  string
+}
+
+func (p shellPoll) label() string {
+	if p.reads == 1 {
+		return p.text
+	}
+	return fmt.Sprintf("%s, read %d times", p.text, p.reads)
+}
+
+func (m *model) pollShell(id, text string) {
+	reads := 1
+	if m.poll != nil && m.poll.id == id {
+		reads = m.poll.reads + 1
+	} else {
+		m.settlePoll()
+	}
+	m.poll = &shellPoll{id: id, reads: reads, text: text}
+}
+
+func (m *model) settlePoll() {
+	if m.poll == nil {
+		return
+	}
+	text := m.poll.label()
+	m.poll = nil
+	m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, text, m.th.success)
+}
+
+func (m *model) pollLine() []string {
+	if m.poll == nil {
+		return nil
+	}
+	return []string{spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(m.poll.label(), m.width-4), m.th.success})}
 }

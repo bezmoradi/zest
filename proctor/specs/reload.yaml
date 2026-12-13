@@ -477,7 +477,7 @@ scenarios:
         expect:
           equal:
             $.count: 1
-            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
       - id: exit
         do: zest.stdin
         on: zest

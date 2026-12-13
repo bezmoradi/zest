@@ -35,12 +35,14 @@ func (m *model) View() tea.View {
 		return v
 	}
 	bottom := m.bottomLines()
+	poll := m.pollLine()
 	var top []string
 	if m.live != nil {
-		top = m.liveLines(m.height - len(bottom) - 2)
+		top = m.liveLines(m.height - len(bottom) - len(poll) - 2)
 	}
 	lines := []string{""}
 	lines = append(lines, top...)
+	lines = append(lines, poll...)
 	above := len(lines) + m.inputOffset()
 	lines = append(lines, bottom...)
 	v.SetContent(strings.Join(lines, "\n"))

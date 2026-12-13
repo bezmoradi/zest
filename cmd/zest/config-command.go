@@ -78,7 +78,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, or nothing is written. Put -- before a value that starts\nwith -.",
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, and a new ui.theme must load as starting Zest loads it,\nor nothing is written. Put -- before a value that starts with -.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
 				return usageError{"zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"}
@@ -94,9 +94,16 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 
 func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
-	if _, err := configs.Locate(src); err != nil {
+	paths, err := configs.Locate(src)
+	if err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
+	}
+	if key == themeKey && configs.ValidThemeName(value) {
+		if _, err := loadTheme(newThemeFiles(paths), value); err != nil {
+			*exitCode = agentdomain.ExitUsage
+			return errors.New(sanitizer.Reveal(err.Error() + "; nothing was written"))
+		}
 	}
 	change, err := configs.SetValue(src, key, value)
 	if err != nil {

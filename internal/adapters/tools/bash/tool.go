@@ -30,7 +30,7 @@ const (
 		"Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."
 	backgroundRefused = "background commands don't run under --isolate: run the command without background"
 	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
-	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls."
+	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls, one call per file or line range."
 	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
 )
@@ -108,10 +108,23 @@ func (t *Tool) description() string {
 	if t.cfg.SearchTool {
 		text += searchAdvice
 	}
+	text += noAskAdvice(t.cfg.ReadTool, t.cfg.SearchTool)
 	if t.cfg.Background != nil {
 		text += backgroundAdvice
 	}
 	return text
+}
+
+func noAskAdvice(read, search bool) string {
+	switch {
+	case read && search:
+		return " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
+	case read:
+		return " Inside the project, read runs without asking, while a bash command asks unless the allowlist covers it."
+	case search:
+		return " Inside the project, search runs without asking, while a bash command asks unless the allowlist covers it."
+	}
+	return ""
 }
 
 func byteSize(n int) string {

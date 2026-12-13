@@ -29,7 +29,8 @@ const (
 )
 
 var shellOutputAbout = fmt.Sprintf("Gives what a background shell, started with bash and background true, printed since the last read, stdout and stderr together, and whether it still runs or how it ended. "+
-	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it first waits until the shell prints something new or ends, or that many seconds pass; use it instead of sleep. "+
+	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it waits until the shell ends or that many seconds pass, and gives everything printed meanwhile; use it instead of sleep. "+
+	"To wait on a long command, use 60 and read again only when it returns; for a line you expect soon, such as a server saying it is ready, use a few seconds. "+
 	"A read gives at most the last %s of what is new and says how much older output it left out; the shell keeps at most its last %s. It runs without asking.",
 	maxWaitSeconds, byteSize(execution.BackgroundReadBytes), byteSize(execution.BackgroundBufferBytes))
 
@@ -177,7 +178,7 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 		body = noNewOutput
 	}
 	if out.Dropped > 0 {
-		body = fmt.Sprintf("[%d bytes of older output left out; read more often to see all of it]\n", out.Dropped) + body
+		body = fmt.Sprintf("[%d bytes of older output left out: a read gives at most the last %s of new output]\n", out.Dropped, byteSize(execution.BackgroundReadBytes)) + body
 	}
 	return domain.Outcome{
 		Status:    domain.StatusCompleted,
@@ -189,19 +190,25 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 
 func (t *ShellTool) output(ctx context.Context, op permission.ShellOp) (execution.ShellOutput, error) {
 	deadline := time.Now().Add(op.Wait)
-	for {
-		out, err := t.shells.Output(op.ID)
-		if err != nil || out.Text != "" || out.Dropped > 0 || !out.Shell.Running || !time.Now().Before(deadline) {
-			return out, err
-		}
+	for t.running(op.ID) && time.Now().Before(deadline) {
 		timer := time.NewTimer(min(waitPoll, time.Until(deadline)))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return out, nil
+			return execution.ShellOutput{}, nil
 		case <-timer.C:
 		}
 	}
+	return t.shells.Output(op.ID)
+}
+
+func (t *ShellTool) running(id string) bool {
+	for _, shell := range t.shells.List() {
+		if shell.ID == id {
+			return shell.Running
+		}
+	}
+	return false
 }
 
 func (t *ShellTool) summary(out execution.ShellOutput) string {

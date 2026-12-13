@@ -658,8 +658,8 @@ scenarios:
           answers:
             - { anthropic: { text: "First answer cc03 for ${run.id}" } }
             - { anthropic: { content: [{ compaction: { content: "Summary one cc03 for ${run.id}.", encrypted_content: "enc-cc03-a-${run.id}", signature: "sig-cc03-a-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300, output_tokens: 40 }] } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo cc03-${run.id}" } }, usage: { input_tokens: 149990, output_tokens: 20 } } }
-            - { anthropic: { content: [{ compaction: { content: "Summary two cc03 for ${run.id}.", encrypted_content: "enc-cc03-b-${run.id}", signature: "sig-cc03-b-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 150000, output_tokens: 40 }] } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo cc03-${run.id}" } }, usage: { input_tokens: 299990, output_tokens: 20 } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary two cc03 for ${run.id}.", encrypted_content: "enc-cc03-b-${run.id}", signature: "sig-cc03-b-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300000, output_tokens: 40 }] } } }
             - { anthropic: { text: "Final answer cc03 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

@@ -31,7 +31,7 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
-            - { anthropic: { text: "Second answer ca01 for ${run.id}", usage: { input_tokens: 149500, output_tokens: 600 } } }
+            - { anthropic: { text: "Second answer ca01 for ${run.id}", usage: { input_tokens: 299500, output_tokens: 600 } } }
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
@@ -44,7 +44,7 @@ scenarios:
                 data: {"type":"content_block_stop","index":0}
 
                 event: message_delta
-                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":150100,"output_tokens":40}]}}
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300100,"output_tokens":40}]}}
 
                 event: message_stop
                 data: {"type":"message_stop"}
@@ -219,7 +219,7 @@ scenarios:
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
-                data: {"type":"message_start","message":{"id":"msg_hand_ca02_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"cache_read_input_tokens":120000,"cache_creation_input_tokens":29970,"output_tokens":0}}}
+                data: {"type":"message_start","message":{"id":"msg_hand_ca02_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"cache_read_input_tokens":270000,"cache_creation_input_tokens":29970,"output_tokens":0}}}
 
                 event: content_block_start
                 data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_hand_ca02_1","name":"bash","input":{}}}
@@ -248,7 +248,7 @@ scenarios:
                 data: {"type":"content_block_stop","index":0}
 
                 event: message_delta
-                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":150000,"output_tokens":40}]}}
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300000,"output_tokens":40}]}}
 
                 event: message_stop
                 data: {"type":"message_stop"}
@@ -315,7 +315,7 @@ scenarios:
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": finished
           any:
-            $.stdout_json.records: { type: usage, compactions: 1, input_tokens: 150000, output_tokens: 40 }
+            $.stdout_json.records: { type: usage, compactions: 1, input_tokens: 300000, output_tokens: 40 }
           contains: { $.stderr_text: "compacted automatically" }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: requests
@@ -398,8 +398,8 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-one-${run.id}" } }, usage: { input_tokens: 148000, output_tokens: 999 } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-two-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 1000 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-one-${run.id}" } }, usage: { input_tokens: 298000, output_tokens: 999 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-two-${run.id}" } }, usage: { input_tokens: 299000, output_tokens: 1000 } } }
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
@@ -412,7 +412,7 @@ scenarios:
                 data: {"type":"content_block_stop","index":0}
 
                 event: message_delta
-                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":150000,"output_tokens":40}]}}
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300000,"output_tokens":40}]}}
 
                 event: message_stop
                 data: {"type":"message_stop"}
@@ -536,9 +536,9 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca04-${run.id}" } }, usage: { input_tokens: 160000, output_tokens: 100 } } }
-            - { anthropic: { text: "Off answer ca04 for ${run.id}.", usage: { input_tokens: 160200, output_tokens: 100 } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca04-again-${run.id}" } }, usage: { input_tokens: 160400, output_tokens: 100 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca04-${run.id}" } }, usage: { input_tokens: 310000, output_tokens: 100 } } }
+            - { anthropic: { text: "Off answer ca04 for ${run.id}.", usage: { input_tokens: 310200, output_tokens: 100 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca04-again-${run.id}" } }, usage: { input_tokens: 310400, output_tokens: 100 } } }
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
@@ -551,7 +551,7 @@ scenarios:
                 data: {"type":"content_block_stop","index":0}
 
                 event: message_delta
-                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":160500,"output_tokens":40}]}}
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":310500,"output_tokens":40}]}}
 
                 event: message_stop
                 data: {"type":"message_stop"}
@@ -695,14 +695,14 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca05-${run.id}" } }, usage: { input_tokens: 155000, output_tokens: 100 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca05-${run.id}" } }, usage: { input_tokens: 305000, output_tokens: 100 } } }
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
                 data: {"type":"message_start","message":{"id":"msg_hand_ca05_none","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
 
                 event: message_delta
-                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ca05 for ${run.id}"}},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":155000,"output_tokens":0}]}}
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ca05 for ${run.id}"}},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":305000,"output_tokens":0}]}}
 
                 event: message_stop
                 data: {"type":"message_stop"}
@@ -806,8 +806,8 @@ scenarios:
           answers:
             - { anthropic: { text: "First answer ca04 for ${run.id}" } }
             - { anthropic: { content: [{ compaction: { content: "Summary a ca04 for ${run.id}.", encrypted_content: "enc-ca04-a-${run.id}", signature: "sig-ca04-a-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300, output_tokens: 40 }] } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 8000 /dev/zero | tr '\\0' a; echo ca04-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 20 } } }
-            - { anthropic: { content: [{ compaction: { content: "Summary b ca04 for ${run.id}.", encrypted_content: "enc-ca04-b-${run.id}", signature: "sig-ca04-b-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 151000, output_tokens: 40 }] } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 8000 /dev/zero | tr '\\0' a; echo ca04-${run.id}" } }, usage: { input_tokens: 299000, output_tokens: 20 } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary b ca04 for ${run.id}.", encrypted_content: "enc-ca04-b-${run.id}", signature: "sig-ca04-b-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 301000, output_tokens: 40 }] } } }
             - { anthropic: { text: "Final answer ca04 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

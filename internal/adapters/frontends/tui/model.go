@@ -134,6 +134,7 @@ type model struct {
 
 	queue    []func() string
 	printing bool
+	poll     *shellPoll
 
 	usage    conversation.Usage
 	run      *activeRun
@@ -494,6 +495,7 @@ func (m *model) flush() tea.Cmd {
 }
 
 func (m *model) commit(render func() string) {
+	m.settlePoll()
 	m.queue = append(m.queue, render)
 }
 
@@ -511,6 +513,7 @@ func (m *model) clearHint() {
 }
 
 func (m *model) quit(code int) tea.Cmd {
+	m.settlePoll()
 	m.quitting = true
 	m.exitCode = code
 	m.input.Blur()
@@ -552,6 +555,7 @@ func (m *model) stopRun() {
 }
 
 func (m *model) onRunDone() tea.Cmd {
+	m.settlePoll()
 	m.commitInterrupted()
 	m.closeApproval()
 	if m.run != nil {

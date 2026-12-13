@@ -173,7 +173,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[2].body.messages[4].content[0].content": "exit code: 0\nstdout:\ndone-${run.id}\nstderr: empty"
           contains:
-            "$.entries[0].body.tools[0].description": ["use the read tool instead of cat, head, tail, sed -n or ls", "use the edit tool instead of sed -i"]
+            "$.entries[0].body.tools[0].description": ["use the read tool instead of cat, head, tail, sed -n or ls", "use the edit tool instead of sed -i", "one call per file or line range", "Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."]
             "$.entries[1].body.messages[2].content[0].content": "timed out: the command was stopped after 1 s; run a long command with background true and read it with shell_output\n"
 
   - id: s29-input-errors

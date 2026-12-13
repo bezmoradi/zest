@@ -65,8 +65,8 @@ func New(cfg Config) (*Adapter, error) {
 			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
 		}
 	}
-	if cfg.CompactAt <= 0 || cfg.CompactAt >= contextWindow {
-		return nil, fmt.Errorf("openai provider: the compaction trigger must be between 1 and %d tokens, got %d", contextWindow-1, cfg.CompactAt)
+	if cfg.CompactAt <= 0 {
+		return nil, fmt.Errorf("openai provider: the compaction trigger must be at least 1 token, got %d", cfg.CompactAt)
 	}
 	a := &Adapter{
 		endpoint:  endpoint,
@@ -75,7 +75,7 @@ func New(cfg Config) (*Adapter, error) {
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    cfg.Logger,
 		tracer:    cfg.Tracer,
-		compactAt: cfg.CompactAt,
+		compactAt: min(cfg.CompactAt, contextWindow-1),
 		autoOff:   cfg.AutoOff,
 	}
 	if a.logger == nil {

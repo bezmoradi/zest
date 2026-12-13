@@ -33,7 +33,7 @@ When `ui.theme` names a theme that can't be used, `zest` stops before the UI ope
 zest: ui.theme: theme ocean: /home/me/.config/zest/themes/ocean.json: colors.rule is missing
 ```
 
-It doesn't fall back to the default, so a mistake in a theme is seen at once rather than hidden behind the default colors. `zest --print` doesn't use themes and never reads one.
+It doesn't fall back to the default, so a mistake in a theme is seen at once rather than hidden behind the default colors. `zest config check` loads the theme the same way and fails with the same message, and `zest config set ui.theme <name>` refuses such a theme with that message and writes nothing. `zest --print` doesn't use themes and never reads one.
 
 ## In a session
 

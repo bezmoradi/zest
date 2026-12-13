@@ -230,6 +230,112 @@ scenarios:
         expect:
           equal: { $.count: 3, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock, "$.entries[2].path": notes.tmp-123456 }
 
+  - id: cs-09-set-theme-loads-it-first
+    name: zest config set ui.theme loads the theme as starting Zest does before it writes, so a name with no theme file in the config folder, or a theme file Zest can't use, is refused with exit 2 and the loader's message, leaving the file as it was and creating none; a built-in theme or a valid theme file is set, and the file then passes zest config check
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs09-${run.id}/config.toml", "schema_version = 1\n\n# kept for cs09-${run.id}\n[ui]\ntheme = \"calm\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "cs09-${run.id}" } }
+      - id: set-ghost
+        do: zest.run
+        with: { command: config-set, args: [ui.theme, ghost], env: { ZEST_HOME: "${state}/cfg/cs09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.theme: theme ghost: ${state}/cfg/cs09-${run.id}/themes/ghost.json: not found", "nothing was written"] }
+      - id: ghost-unchanged
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n# kept for cs09-${run.id}\n[ui]\ntheme = \"calm\"\n" }
+      - id: set-ghost-no-file
+        do: zest.run
+        with: { command: config-set, args: [ui.theme, ghost], env: { ZEST_HOME: "${state}/cfg/cs09-${run.id}-new" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.theme: theme ghost: ${state}/cfg/cs09-${run.id}-new/themes/ghost.json: not found", "nothing was written"] }
+      - id: no-file-created
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}-new/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: broken-theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs09-${run.id}/themes/broken.json", "{\"schema_version\": 1,"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-theme-written
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}/themes/broken.json" }
+        expect: { equal: { $.type: file } }
+      - id: set-broken
+        do: zest.run
+        with: { command: config-set, args: [ui.theme, broken], env: { ZEST_HOME: "${state}/cfg/cs09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.theme: theme broken: ${state}/cfg/cs09-${run.id}/themes/broken.json: ", "isn't valid JSON", "nothing was written"] }
+      - id: broken-unchanged
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n# kept for cs09-${run.id}\n[ui]\ntheme = \"calm\"\n" }
+      - id: set-built-in
+        do: zest.run
+        with: { command: config-set, args: [ui.theme, high-contrast], env: { ZEST_HOME: "${state}/cfg/cs09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set ui.theme = \"high-contrast\" in ${state}/cfg/cs09-${run.id}/config.toml.\n" }
+      - id: probe-theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs09-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: probe-theme-written
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}/themes/probe.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"probe\"" } }
+      - id: set-probe
+        do: zest.run
+        with: { command: config-set, args: [ui.theme, probe], env: { ZEST_HOME: "${state}/cfg/cs09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set ui.theme = \"probe\" in ${state}/cfg/cs09-${run.id}/config.toml.\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/cs09-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n# kept for cs09-${run.id}\n[ui]\ntheme = \"probe\"\n" }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/cs09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "${state}/cfg/cs09-${run.id}/config.toml is valid.\n" }
+
+  - id: cs-10-set-theme-bad-name
+    name: zest config set ui.theme with a name that isn't a theme name is refused with the config file's own message, the one a hand-edited file gets, not a second wording of the same rule, and nothing is written
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: set-bad
+        do: zest.run
+        with: { command: config-set, args: [ui.theme, Bad_Name], env: { ZEST_HOME: "${state}/cfg/cs10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.theme must be a theme name of 1 to 64 lowercase letters, digits and hyphens", "\"Bad_Name\"", "nothing was written"] }
+          excludes: { $.stderr_text: "isn't a theme name" }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "cfg/cs10-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

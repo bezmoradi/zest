@@ -127,10 +127,10 @@ scenarios:
         expect:
           equal: { $.count: 4 }
           matches:
-            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\n\[[0-9]+ bytes of older output left out; read more often to see all of it\]\n.*end-${run.id}\n$'
+            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\n\[[0-9]+ bytes of older output left out: a read gives at most the last 32 KiB of new output\]\n.*end-${run.id}\n$'
 
   - id: bg-05-wait
-    name: shell_output with wait_seconds waits until the shell prints something new, ends or that many seconds pass, so the model can wait on a quiet shell without a sleep command; the line saying it still runs gives how long it has run, so waiting on a quiet shell many times isn't stopped as a repeated call; a wait over 60 seconds is refused
+    name: shell_output with wait_seconds waits until the shell ends or that many seconds pass, so the model can wait on a quiet shell without a sleep command; the line saying it still runs gives how long it has run, so waiting on a quiet shell many times isn't stopped as a repeated call; a wait over 60 seconds is refused
     steps:
       - id: answer
         do: anthropic.respond
@@ -139,7 +139,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1; echo late-${run.id}; sleep 30", background: true } } } }
-            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 20 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
@@ -171,6 +171,39 @@ scenarios:
           matches:
             "$.entries[2].body.messages[4].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\nlate-${run.id}\n$'
             "$.entries[8].body.messages[16].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\n\[no new output\]$'
+
+  - id: bg-07-wait-gathers
+    name: shell_output with wait_seconds doesn't return at the first new line of a busy shell; it waits the whole time and gives everything printed meanwhile in one read, and it returns as soon as the shell ends, so waiting on a long command takes one call a minute, not one a second
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "for i in 1 2 3 4 5; do echo tick-$i-${run.id}; sleep 0.4; done; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 4 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1; echo fin-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg2, wait_seconds: 30 } } } }
+            - { anthropic: { text: "Gathered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Wait on a busy shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          at_most: { $.duration_ms: 20000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.tools[?@.name=='shell_output'].description": ["waits until the shell ends or that many seconds pass", "To wait on a long command, use 60"]
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\ntick-1-${run.id}\ntick-2-${run.id}\ntick-3-${run.id}\ntick-4-${run.id}\ntick-5-${run.id}\n$'
+            "$.entries[4].body.messages[8].content[0].content": '^bg2 ended: exit code 0\.\n\nfin-${run.id}\n$'
 
   - id: bg-04-ui
     name: in the terminal UI a background command asks with "Run this command in the background?", the line under the input counts the running shells, /shells lists them with their command and how long they've run, /shells stop <id> stops one, and the count goes away
@@ -265,6 +298,80 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+
+  - id: bg-08-ui-reads-one-line
+    name: in the terminal UI, reads of the same background shell in a row share one line that counts them, instead of one line per read; any other line ends the group
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do echo p-${run.id}; sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 2 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 2 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 2 } } } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Read it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "160", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Read a shell for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Run this command in the background?" }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reading
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  ↳ shell_output bg1, running, [^\n]*, read 2 times\n.*' }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Read it for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n  ↳ started in the background as bg1\n  ↳ shell_output bg1, running, [^\n]*, read 3 times\n  ↳ shell_stop bg1, [^\n]*\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6 }
 
   - id: bg-05-reload-keeps-shells
     name: after /reload changes a shell setting, the background shells started before it still show in /shells, and Zest stops them when it exits

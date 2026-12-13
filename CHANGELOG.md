@@ -4,8 +4,13 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `shell_output` with `wait_seconds` waits until the shell ends or that many seconds pass and gives everything printed meanwhile; before, it returned at the first new line, so a model waiting on a busy command such as a test suite read it about once a second, each read a full request. One dogfood session spent $9 of $10.87 that way.
+- In the terminal UI, reads of the same background shell in a row share one line that counts them, such as `↳ shell_output bg1, running, 32768 bytes, read 7 times`, instead of one line per read.
+- `context.compact_at_tokens` defaults to 300,000 instead of 150,000, so a long session compacts half as often. With OpenAI the trigger is at most 271,999 whatever the setting says, instead of Zest refusing to start with a larger one.
+- The `bash` tool's description says to read one file or line range per `read` call, and that inside the project `read` and `search` run without asking, while a `bash` command asks unless the allowlist covers it.
 - `zest --version` prints the same line as `zest version`; before, it failed with `unknown flag: --version`.
 - `zest config check` loads `ui.theme` the way starting Zest does, so a theme with no theme file is an error with exit 2 instead of "is valid" followed by a `zest` that won't start. Its `--help` and `docs/reference/commands.md` say it asks the provider for the model list with one request.
+- `zest config set ui.theme <name>` loads the theme the way starting Zest does before it writes, so a name with no theme file, or a theme file Zest can't use, is refused with exit 2 and nothing written, instead of being saved and leaving a `zest` that won't start.
 - `logs/zest.log` writes its times in UTC, like session file names, writes how a run ended as a word (`reason=finished`) instead of a number, and leaves out `limit` when no limit stopped the run.
 - A session journal's `config_snapshot` shows a spending limit of 0 as `off` and an unset `sessions.retention_days` as `unset`, as `zest config show` does, instead of `$0.00` and `0`.
 - `zest help` with a topic that isn't a command, such as `zest help bogus` or `zest help config bogus`, prints `zest: unknown help topic "bogus"` (or `"config bogus"`) on stderr and exits with code 2, like other usage errors; before, it printed the help of the nearest command and exited 0.

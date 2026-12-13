@@ -22,7 +22,7 @@ const (
 	DefaultShell           = "bash"
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
-	DefaultCompactAtTokens = 150_000
+	DefaultCompactAtTokens = 300_000
 	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
 	DefaultTheme           = "default"
 	NotifyAuto             = "auto"

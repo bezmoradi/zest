@@ -1,6 +1,6 @@
 scenarios:
   - id: c19-01-edit-on-every-request
-    name: every request carries the compact_20260112 edit with the default trigger of 150000 input tokens, pause_after_compaction off, instructions that forbid tool calls, and the compact-2026-01-12 beta header
+    name: every request carries the compact_20260112 edit with the default trigger of 300000 input tokens, pause_after_compaction off, instructions that forbid tool calls, and the compact-2026-01-12 beta header
     steps:
       - id: answer
         do: anthropic.respond
@@ -25,10 +25,10 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[0].body.context_management.edits[0].type": compact_20260112
-            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
             "$.entries[0].body.context_management.edits[0].pause_after_compaction": false
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
-            "$.entries[1].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[1].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
             "$.entries[1].body.context_management.edits[0].pause_after_compaction": false
           length: { "$.entries[0].body.context_management.edits": 1, "$.entries[1].body.context_management.edits": 1 }
           contains:
