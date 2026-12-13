@@ -14,7 +14,7 @@ export OPENAI_API_KEY=<your key>
 zest
 ```
 
-The welcome screen and `zest key set` store the key in the key file as they do for Anthropic ([The API key](keys.md)). `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([Config](config.md)).
+The welcome screen and `zest key set` store the key in OpenAI's own key file, `openai-api-key` in Zest's config folder; Zest never reads the Anthropic key file `api-key` for OpenAI, or OpenAI's for Anthropic ([The API key](keys.md)). `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([Config](config.md)).
 
 ## Models and prices
 
@@ -30,9 +30,9 @@ Prices are US dollars per million tokens, OpenAI's standard rates for prompts up
 - **The API:** Zest sends `POST <base_url>/chat/completions` with `stream: true` and `stream_options.include_usage: true`, the system prompt as the first message, the tools as functions, and the key in the `Authorization` header.
 - **Context:** Zest counts each model's context as 272,000 tokens, though the models take more, because OpenAI charges a higher rate past 272,000 input tokens and Zest doesn't know those rates. Compaction keeps a session below it.
 - **Compaction:** OpenAI has no compaction of its own, so when a reply leaves the context at or past `context.compact_at_tokens` (150,000 by default, and it must be below 272,000), Zest asks the model, with no tools, for a summary of the conversation so far, then starts the next request from that summary instead of the earlier messages. `/compact` does the same at once.
-- **Effort:** `/effort` and `provider.openai.effort` take `low`, `medium`, `high`, `xhigh` or `max`, sent as `reasoning_effort`.
+- **Effort:** `/effort`, an editor's effort option, `--effort` and `provider.openai.effort` take `low`, `medium`, `high`, `xhigh` or `max`, sent as `reasoning_effort`.
 - **Images:** a prompt's images go as data URLs; an image a tool returns, such as one `read` loads, follows the tool results in a user message of its own, since a tool message holds only text.
 - **Explore and search** work the same: they are Zest's own tools, and the explore helper uses the session's provider and model.
 - **Retries:** a 429 or a server error before the answer starts is sent again up to twice, after `retry-after` or a short wait.
 
-`zest config check` doesn't check `model.id` against OpenAI's model list. A session keeps the provider it started with: resuming it under the other provider is refused.
+`zest config check` doesn't check `model.id` against OpenAI's model list. A session keeps the provider it started with: resuming it under the other provider is refused, with `/resume` in a session, `--resume` and `--continue` at startup (exit 2), and an editor's `session/resume`.

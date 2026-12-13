@@ -107,6 +107,7 @@ var reloadKeys = map[string]reloadKey{
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
 	"Provider":           {"provider.name", afterRestart},
 	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
+	"OtherKeyEnvs":       {"provider.*.api_key_env", afterRestart},
 	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},

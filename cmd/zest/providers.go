@@ -28,7 +28,9 @@ type providerWiring struct {
 	decode  configs.ProviderDecoder
 	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error)
 	keyEnv  string
+	keyFile string
 	baseURL string
+	efforts []string
 	models  func() []modelChoice
 	effort  func(level string) string
 	images  func() conversation.ImageLimits
@@ -43,8 +45,8 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
-	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, baseURL: openai.DefaultBaseURL, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
+	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: []string{"low", "medium", "high"}, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
 }
 
 func openaiModels() []modelChoice {
@@ -148,7 +150,7 @@ func providerDecoders() map[string]configs.ProviderDecoder {
 }
 
 func keyVariables(cfg configs.Config) []string {
-	vars := []string{cfg.APIKeyEnv}
+	vars := append([]string{cfg.APIKeyEnv}, cfg.OtherKeyEnvs...)
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}

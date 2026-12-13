@@ -27,8 +27,6 @@ const (
 	keyFileName   = "the key file"
 )
 
-var effortLevels = []string{"low", "medium", "high"}
-
 func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",

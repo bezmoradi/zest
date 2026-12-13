@@ -55,17 +55,23 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 	if s.KeySource, err = setting(table, "key_source", keySourceProblem); err != nil {
 		return Settings{}, err
 	}
-	base, err := setting(table, "base_url", baseURLProblem)
+	base, err := setting(table, "base_url", anyText)
 	if err != nil {
 		return Settings{}, err
 	}
 	if base != "" {
+		if err := checkBaseURL(base); err != nil {
+			return Settings{}, fmt.Errorf("provider.%s.base_url is not usable: %w", providerName, err)
+		}
 		s.BaseURL, s.BaseURLFrom = base, fromFile
 	}
 	if s.Effort, err = setting(table, "effort", EffortProblem); err != nil {
 		return Settings{}, err
 	}
 	if base := getenv(BaseURLEnv); base != "" {
+		if err := checkBaseURL(base); err != nil {
+			return Settings{}, fmt.Errorf("%s is not usable: %w", BaseURLEnv, err)
+		}
 		s.BaseURL, s.BaseURLFrom = base, BaseURLEnv
 	}
 	return s, nil
@@ -106,11 +112,13 @@ func keySourceProblem(source string) string {
 	return ""
 }
 
-func baseURLProblem(base string) string {
-	if _, err := messagesEndpoint(base); err != nil {
-		return "is not usable: " + err.Error()
-	}
+func anyText(string) string {
 	return ""
+}
+
+func checkBaseURL(base string) error {
+	_, err := messagesEndpoint(base)
+	return err
 }
 
 func EffortProblem(effort string) string {

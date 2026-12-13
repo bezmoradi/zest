@@ -93,6 +93,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		defer closeJournal(ctx, opened.Journal, logger)
 		h := opened.Loaded.Header
+		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
+			return agentdomain.ExitUsage, err
+		}
 		if h.Root != root {
 			moved := fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 				sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root), sanitizer.Reveal(root))
@@ -102,7 +105,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		root = h.Root
 		cfg.Model = opened.Loaded.Model()
-		cfg.Provider = h.Provider
 		if opts.model != "" {
 			cfg.Model = opts.model
 		}

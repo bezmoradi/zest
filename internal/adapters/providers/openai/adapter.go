@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -57,7 +56,7 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	endpoint, err := chatEndpoint(cfg.BaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("openai provider: %w", err)
+		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
 	}
 	if cfg.Effort != "" {
 		if p := EffortProblem(cfg.Effort); p != "" {
@@ -85,15 +84,9 @@ func New(cfg Config) (*Adapter, error) {
 }
 
 func chatEndpoint(base string) (string, error) {
-	u, err := url.Parse(base)
+	u, err := domain.Endpoint(base)
 	if err != nil {
-		return "", fmt.Errorf("base URL %q is not a valid URL", base)
-	}
-	if u.Scheme != "https" && u.Scheme != "http" {
-		return "", fmt.Errorf("base URL %q must start with https:// or http://", base)
-	}
-	if u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return "", fmt.Errorf("base URL %q must be a plain address, with a host and no user, query or fragment", base)
+		return "", err
 	}
 	return strings.TrimSuffix(u.String(), "/") + "/chat/completions", nil
 }

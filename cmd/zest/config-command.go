@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -35,7 +37,7 @@ func loadConfig(path string) (configs.Config, error) {
 }
 
 func keySourceNames() []string {
-	return []string{file.New("").Source(), env.New("").Source()}
+	return []string{file.New("", "").Source(), env.New("").Source()}
 }
 
 func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
@@ -166,12 +168,16 @@ func configPaths(stdout io.Writer, exitCode *int, locate configLocator) error {
 	lines := [][2]string{
 		{"config file", p.UserConfig()},
 		{"config folder", p.Config},
-		{"key file", filepath.Join(p.Config, file.Name)},
-		{"themes", p.Themes()},
-		{"state folder", p.State},
-		{"sessions", p.Sessions()},
-		{"logs", p.Logs()},
 	}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		lines = append(lines, [2]string{"key file (" + name + ")", filepath.Join(p.Config, providerWirings[name].keyFile)})
+	}
+	lines = append(lines,
+		[2]string{"themes", p.Themes()},
+		[2]string{"state folder", p.State},
+		[2]string{"sessions", p.Sessions()},
+		[2]string{"logs", p.Logs()},
+	)
 	width := 0
 	for _, l := range lines {
 		width = max(width, len(l[0])+len(":"))

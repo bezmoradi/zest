@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"github.com/bezmoradi/zest/internal/core/conversation/ports"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
@@ -55,7 +55,7 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	endpoint, err := messagesEndpoint(cfg.BaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("anthropic provider: %w", err)
+		return nil, fmt.Errorf("anthropic provider: the base URL is not usable: %w", err)
 	}
 	if strings.TrimSpace(cfg.Effort) != cfg.Effort {
 		return nil, fmt.Errorf("anthropic provider: effort %q has surrounding spaces", cfg.Effort)
@@ -94,29 +94,9 @@ func (a *Adapter) SetEffort(level string) error {
 }
 
 func messagesEndpoint(base string) (string, error) {
-	u, err := url.Parse(base)
+	u, err := domain.Endpoint(base)
 	if err != nil {
-		return "", fmt.Errorf("base URL %q is not a valid URL", base)
-	}
-	if u.User != nil {
-		return "", errors.New("the base URL must not carry user credentials")
-	}
-	if u.Host == "" || u.Opaque != "" {
-		return "", fmt.Errorf("base URL %q has no host", base)
-	}
-	if u.RawQuery != "" || u.Fragment != "" {
-		return "", fmt.Errorf("base URL %q must not have a query or fragment", base)
-	}
-	switch u.Scheme {
-	case "https":
-	case "http":
-		switch u.Hostname() {
-		case "127.0.0.1", "::1", "localhost":
-		default:
-			return "", fmt.Errorf("base URL %q must use https (http is allowed only for 127.0.0.1, ::1 and localhost)", base)
-		}
-	default:
-		return "", fmt.Errorf("base URL %q must use https", base)
+		return "", err
 	}
 	return strings.TrimRight(u.String(), "/") + "/v1/messages", nil
 }
