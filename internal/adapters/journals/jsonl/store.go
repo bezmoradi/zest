@@ -532,8 +532,6 @@ func syncDir(dir string) error {
 	return errors.Join(syncErr, closeErr)
 }
 
-const maxPrompts = 1000
-
 func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	if !domain.ValidSessionID(id) {
 		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
@@ -588,8 +586,8 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 			out = append(out, p.text)
 		}
 	}
-	if len(out) > maxPrompts {
-		out = out[len(out)-maxPrompts:]
+	if len(out) > domain.PromptHistoryLimit {
+		out = out[len(out)-domain.PromptHistoryLimit:]
 	}
 	return out, skipped, nil
 }

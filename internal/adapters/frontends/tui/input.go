@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -142,6 +144,9 @@ func (m *model) remember(text string) {
 		return
 	}
 	m.history = append(m.history, text)
+	if extra := len(m.history) - session.PromptHistoryLimit; extra > 0 {
+		m.history = slices.Delete(m.history, 0, extra)
+	}
 }
 
 func (m *model) recall(older bool) bool {
