@@ -83,9 +83,10 @@ func (e *ProviderError) DoesNotFit() bool {
 }
 
 func (e *ProviderError) ResendableAfterStreamStart() bool {
-	if !e.StreamStarted {
-		return false
-	}
+	return e.StreamStarted && e.Unavailable()
+}
+
+func (e *ProviderError) Unavailable() bool {
 	switch e.Kind {
 	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport:
 		return true

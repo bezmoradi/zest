@@ -66,10 +66,11 @@ func refusedEnd(err error) domain.RunEnd {
 	return end
 }
 
-func (r *Runner) setLastEnd(reason string) {
+func (r *Runner) setLastEnd(end domain.RunEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.lastEnd = reason
+	r.lastEnd = end.Reason.String()
+	r.lastResendable = end.Resendable
 }
 
 func (r *Runner) CanRetry() error {
@@ -78,7 +79,7 @@ func (r *Runner) CanRetry() error {
 	if r.activeRun != "" {
 		return ErrBusy
 	}
-	if domain.Retryable(r.lastEnd) && len(r.messages) > 0 && r.messages[len(r.messages)-1].Role == conversation.RoleUser {
+	if (r.lastResendable || domain.Retryable(r.lastEnd)) && len(r.messages) > 0 && r.messages[len(r.messages)-1].Role == conversation.RoleUser {
 		return nil
 	}
 	return r.nothingToRetry()
@@ -229,7 +230,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.mu.Lock()
 	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
 	rn.messages = append(rn.messages, resp.Message)
-	rn.lastEnd = ""
+	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
 	rn.resendBlocks = true
 	if leftOut > 0 {

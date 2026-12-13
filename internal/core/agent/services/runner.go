@@ -74,6 +74,7 @@ type Runner struct {
 	acceptFlag      bool
 	activeRun       string
 	lastEnd         string
+	lastResendable  bool
 	maxOutputTokens int
 	limits          domain.Limits
 	recordedModel   string
@@ -142,7 +143,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	}
 	defer r.setActiveRun("")
 	end := rn.summarize(body(rn))
-	r.setLastEnd(end.Reason.String())
+	r.setLastEnd(end)
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.ExitCode = domain.ExitCodeFor(end)
@@ -348,11 +349,10 @@ func providerEnd(err error, perr *conversation.ProviderError, resent bool) domai
 	if perr != nil && perr.DoesNotFit() {
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
 	}
-	reason := domain.EndError
 	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
-		reason = domain.EndResponseInterrupted
+		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: err.Error()}
 	}
-	return domain.RunEnd{Reason: reason, Message: err.Error()}
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Resendable: perr != nil && perr.Unavailable()}
 }
 
 func (rn *run) wait(d time.Duration) bool {
