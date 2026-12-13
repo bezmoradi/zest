@@ -95,11 +95,11 @@ func reapAdopted(pgid int) error {
 		if err != nil || pid == pgid {
 			continue
 		}
-		fields, gone, err := liveStat(pid)
+		fields, skip, err := liveStat(pid)
 		if err != nil {
 			return err
 		}
-		if gone {
+		if skip {
 			continue
 		}
 		if fields[0] == "Z" && fields[1] == self && fields[2] == group {
@@ -114,7 +114,7 @@ func reapAdopted(pgid int) error {
 
 func liveStat(pid int) ([]string, bool, error) {
 	fields, err := statFields(pid)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) || errors.Is(err, os.ErrPermission) {
 		return nil, true, nil
 	}
 	if err != nil {
@@ -132,6 +132,11 @@ type adoptee struct {
 }
 
 func killAdopted(live map[int]struct{}, reap bool) error {
+	if reap {
+		if err := reapOrphanZombies(); err != nil {
+			return err
+		}
+	}
 	own := unix.Getpgrp()
 	deadline := time.Now().Add(killWait)
 	var errs []error
@@ -189,11 +194,11 @@ func adopted(live map[int]struct{}) ([]adoptee, error) {
 		if _, ok := live[pid]; ok {
 			continue
 		}
-		fields, gone, err := liveStat(pid)
+		fields, skip, err := liveStat(pid)
 		if err != nil {
 			return nil, err
 		}
-		if gone || fields[1] != parent || fields[3] == session {
+		if skip || fields[1] != parent || fields[3] == session {
 			continue
 		}
 		pgrp, err := strconv.Atoi(fields[2])
@@ -203,6 +208,38 @@ func adopted(live map[int]struct{}) ([]adoptee, error) {
 		found = append(found, adoptee{pid: pid, pgrp: pgrp})
 	}
 	return found, nil
+}
+
+func reapOrphanZombies() error {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return fmt.Errorf("listing processes in /proc: %w", err)
+	}
+	self := strconv.Itoa(os.Getpid())
+	ownGroup := strconv.Itoa(unix.Getpgrp())
+	ownSession, err := unix.Getsid(0)
+	if err != nil {
+		return fmt.Errorf("finding Zest's own session: %w", err)
+	}
+	session := strconv.Itoa(ownSession)
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+		fields, skip, err := liveStat(pid)
+		if err != nil {
+			return err
+		}
+		if skip || fields[0] != "Z" || fields[1] != self || fields[3] != session || fields[2] == ownGroup || fields[2] == entry.Name() {
+			continue
+		}
+		var status unix.WaitStatus
+		if _, err := unix.Wait4(pid, &status, unix.WNOHANG, nil); err != nil && !errors.Is(err, unix.ECHILD) {
+			return fmt.Errorf("reaping process %d: %w", pid, err)
+		}
+	}
+	return nil
 }
 
 func reapProcess(pid int, deadline time.Time) error {

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- On Linux, commands no longer all fail with `reading the state of process …: permission denied` when `/proc` is mounted with `hidepid`, and zombies left by an MCP server's orphaned workers are reaped instead of piling up for the session.
 - A `shell_stop` call that Zest was running when it crashed is recovered as *outcome unknown*, since it may already have stopped the shell, instead of *not run*.
 - An editor's http MCP server that needs a sign-in now gets a notice that says how to sign in, adding it to the config file and running `zest mcp login`, or sending a header; before, it pointed to `zest mcp login <name>`, which can't sign in a server the editor names.
 - `--trace` keeps at most 1 MiB of each MCP server's standard error, so a chatty server can't fill the disk; a last line says the rest was left out.
