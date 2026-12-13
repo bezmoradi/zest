@@ -6,15 +6,15 @@
 
 | Field | Type | Meaning |
 |---|---|---|
-| `pattern` | string, optional | a regular expression in Go's RE2 syntax, matched against each line of each text file; `(?i)` at its start ignores case |
-| `name` | string, optional | a file name pattern such as `*.go`, matched against the file's name only, never its folders |
+| `pattern` | string, optional | a regular expression in Go's RE2 syntax, which has no lookaround or backreferences, matched against each line of each text file; `(?i)` at its start ignores case |
+| `name` | string, optional | a file name pattern such as `*.go`, with `*`, `?` and `[...]`, matched against the file's name only, never its folders; it has no `**` or `{a,b}` |
 | `path` | string, optional | the folder or file to search, relative to the session root or absolute; the session root when not given |
 
-Give `pattern`, `name` or both. With `name` alone, the result lists the files with that name; with both, only those files are searched for the pattern. Input is decoded strictly: an unknown field, a duplicate key, neither `pattern` nor `name`, a `pattern` that isn't a valid regular expression, a `name` that holds a `/` or isn't a valid pattern, or an empty `path` is refused before anything is read, with the reason.
+Give `pattern`, `name` or both. With `name` alone, the result lists the files with that name; with both, only those files are searched for the pattern. Input is decoded strictly: an unknown field, a duplicate key, neither `pattern` nor `name`, a `pattern` that isn't a valid regular expression, a `name` that holds a `/`, holds `{` and `,` as in `*.{ts,tsx}` (which would otherwise match nothing), or isn't a valid pattern, or an empty `path` is refused before anything is read, with the reason and what to do instead.
 
 ## What comes back
 
-- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. The whole line is searched, however long. A line longer than 300 characters is shown cut to 300 characters, ending with `… [line cut at 300 characters]`: from its start, or, when the first match ends past that, from about 100 characters before the match, with `…` in front, such as `app.min.js:1: …var a=1;function needle(){`.
+- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. The whole line is searched, however long. A line longer than 300 characters is shown cut to 300 characters, ending with `…`, and the footer then adds `Lines starting or ending in … were cut to 300 characters`: from its start, or, when the first match ends past that, from about 100 characters before the match, with `…` in front, such as `app.min.js:1: …var a=1;function needle(){`.
 - **With a name only:** one path per line.
 - **The footer** gives the count, such as `[3 matches in 2 files]` or `[4 files]`, or `[no matches]`.
 - **At most 200 results and 64 KiB** come back. Past that the footer gives the total and says what to narrow: `[the first 200 of 1111 matches, in 1 file; narrow the pattern or the path to see the rest]`.
