@@ -31,6 +31,7 @@ type searchRun struct {
 	query      permission.SearchQuery
 	re         *regexp.Regexp
 	whole      *regexp.Regexp
+	prefilter  *prefilter
 	root       *os.Root
 	show       func(string) string
 	guarded    func(string) bool
@@ -278,6 +279,9 @@ func (r *searchRun) grep(hit *fileHit) {
 		hit.skip = skip
 		return
 	}
+	if !r.prefilter.mayMatch(data) {
+		return
+	}
 	shown := r.show(hit.path)
 	if r.whole != nil && bytes.IndexByte(data, '\r') < 0 {
 		r.grepWhole(hit, shown, data)
@@ -323,20 +327,40 @@ func (r *searchRun) grepLine(hit *fileHit, shown string, line int, text []byte) 
 	hit.bytes += len(result) + 1
 }
 
-func wholeFilePattern(pattern string) *regexp.Regexp {
+func (r *searchRun) setPattern(pattern string) error {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return err
+	}
+	whole, err := wholeFilePattern(pattern)
+	if err != nil {
+		return err
+	}
+	filter, err := newPrefilter(pattern)
+	if err != nil {
+		return err
+	}
+	r.re, r.whole, r.prefilter = re, whole, filter
+	return nil
+}
+
+func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
 	multiline := "(?m)" + pattern
 	tree, err := syntax.Parse(multiline, syntax.Perl)
-	if err != nil || anchoredToText(tree) {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if anchoredToText(tree) {
+		return nil, nil
 	}
 	re, err := regexp.Compile(multiline)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	if prefix, _ := re.LiteralPrefix(); prefix == "" {
-		return nil
+		return nil, nil
 	}
-	return re
+	return re, nil
 }
 
 func anchoredToText(tree *syntax.Regexp) bool {
