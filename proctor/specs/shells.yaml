@@ -44,7 +44,7 @@ scenarios:
           length: { "$.entries[0].body.tools[?@.name=='shell_output'].input_schema.required": 1 }
           matches:
             "$.entries[1].body.messages[2].content[0].content": '^Started in the background as bg1 \(process group [0-9]+\)\. Read its output with shell_output and stop it with shell_stop; Zest stops it when the session ends\.$'
-            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running\.\n\ntick-0-${run.id}\ntick-1-${run.id}\n.*'
+            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\ntick-0-${run.id}\ntick-1-${run.id}\n.*'
             "$.entries[5].body.messages[10].content[0].content": '(?s)^Stopped bg1\.\n.*'
             "$.entries[6].body.messages[12].content[0].content": '(?s)^bg1 ended: stopped by shell_stop\..*'
           contains:
@@ -127,7 +127,50 @@ scenarios:
         expect:
           equal: { $.count: 4 }
           matches:
-            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running\.\n\n\[[0-9]+ bytes of older output left out\]\n.*end-${run.id}\n$'
+            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\n\[[0-9]+ bytes of older output left out; read more often to see all of it\]\n.*end-${run.id}\n$'
+
+  - id: bg-05-wait
+    name: shell_output with wait_seconds waits until the shell prints something new, ends or that many seconds pass, so the model can wait on a quiet shell without a sleep command; the line saying it still runs gives how long it has run, so waiting on a quiet shell many times isn't stopped as a repeated call; a wait over 60 seconds is refused
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1; echo late-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 20 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 61 } } } }
+            - { anthropic: { text: "Waited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Wait on a quiet shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          at_most: { $.duration_ms: 18000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 10
+            $.unmatched: 0
+            "$.entries[0].body.tools[?@.name=='shell_output'].input_schema.properties.wait_seconds.type": integer
+            "$.entries[9].body.messages[18].content[0].is_error": true
+          contains:
+            "$.entries[0].body.tools[?@.name=='shell_output'].description": wait_seconds
+            "$.entries[9].body.messages[18].content[0].content": '"wait_seconds" must be from 1 to 60'
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\nlate-${run.id}\n$'
+            "$.entries[8].body.messages[16].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\n\[no new output\]$'
 
   - id: bg-04-ui
     name: in the terminal UI a background command asks with "Run this command in the background?", the line under the input counts the running shells, /shells lists them with their command and how long they've run, /shells stop <id> stops one, and the count goes away
