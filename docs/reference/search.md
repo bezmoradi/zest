@@ -46,7 +46,7 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 ## Where it shows
 
 - **The terminal UI:** one line with what it looked for and what it found, such as `↳ search "beta" in files named *.md under src, 1 match in 1 file`, never the matches themselves. A search that asks shows `Search outside the project?` with the folder and what it looks for.
-- **`--print`:** on stderr, `» search "beta" under src` and `  completed: 1 match in 1 file`.
+- **`--print`:** on stderr, `» search "beta" under src` and, indented under it, `completed: 1 match in 1 file`.
 - **JSON Lines and the journal:** the action `kind` `search`, with `path` (the folder or file, absolute), `location`, and `pattern` and `name` when given ([JSON Lines](jsonl.md), [the journal](journal.md)).
 - **A [`before_tool` hook](hooks.md)** gets the same action.
 
