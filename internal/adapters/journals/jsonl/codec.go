@@ -58,6 +58,11 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordHookStarted:   true,
 }
 
+var discardReasons = map[domain.DiscardReason]bool{
+	domain.DiscardOutputLimit: true, domain.DiscardRefused: true, domain.DiscardContextLimit: true,
+	domain.DiscardUnexpectedStop: true, domain.DiscardRepeatedCallID: true, domain.DiscardCompaction: true,
+}
+
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
 
 var callStates = map[domain.CallState]bool{
@@ -704,6 +709,9 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		a.Kept = true
 	case dispositionDrop:
 		a.Discard = domain.DiscardReason(w.Reason)
+		if !discardReasons[a.Discard] {
+			return domain.Assistant{}, fmt.Errorf("unknown discard reason %q", w.Reason)
+		}
 	default:
 		return domain.Assistant{}, fmt.Errorf("unknown disposition %q", w.Disposition)
 	}

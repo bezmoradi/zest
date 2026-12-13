@@ -19,7 +19,11 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	if r.activeRun != "" {
 		return nil, ErrBusy
 	}
-	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens}
+	id, err := newRunID()
+	if err != nil {
+		return nil, err
+	}
+	rn := &run{Runner: r, ctx: ctx, id: id, budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens}
 	if r.cfg.StopRepeats {
 		rn.repeats = &domain.RepeatWatch{}
 	}
