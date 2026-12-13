@@ -930,3 +930,146 @@ scenarios:
         with: { root: state, path: "mcp16-empty-${run.id}/config.toml" }
         expect:
           contains: { $.text: "tools = []" }
+
+  - id: mcp-17-starts-outside-the-project
+    name: a program server starts in the user's home folder with PWD naming it, not in the project, so the project's launcher settings can't choose its code
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp17-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [mcp.servers.where]
+              command = "/bin/sh"
+              args = ['-c', 'pwd -P > "$1"; (cd "$PWD" && pwd -P) > "$2"; exec zest-mcp-fake stdio', 'sh', '${state}/mcp17-${run.id}/cwd.txt', '${state}/mcp17-${run.id}/pwd.txt']
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Server started for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Start the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Server started for ${run.id}.\n" }
+          contains: { $.stderr_text: "MCP server where: connected" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          any: { "$.entries[0].body.tools": { name: where__echo } }
+      - id: cwd
+        do: files.read
+        with: { root: state, path: "mcp17-${run.id}/cwd.txt" }
+        expect: { equal: { $.text: "${home}\n" } }
+      - id: pwd
+        do: files.read
+        with: { root: state, path: "mcp17-${run.id}/pwd.txt" }
+        expect: { equal: { $.text: "${home}\n" } }
+
+  - id: mcp-18-cwd
+    name: a program server whose table gives cwd starts in that folder with PWD naming it, a relative cwd is refused when the config loads, and a remote server can't take cwd
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp18-${run.id}/work", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { work: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp18-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [mcp.servers.work]
+              command = "/bin/sh"
+              cwd = "${work}"
+              args = ['-c', 'pwd -P > "$1"; (cd "$PWD" && pwd -P) > "$2"; exec zest-mcp-fake stdio', 'sh', '${state}/mcp18-${run.id}/cwd.txt', '${state}/mcp18-${run.id}/pwd.txt']
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Server started in its folder for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Start the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp18-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Server started in its folder for ${run.id}.\n" }
+          contains: { $.stderr_text: "MCP server work: connected" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          any: { "$.entries[0].body.tools": { name: work__echo } }
+      - id: cwd
+        do: files.read
+        with: { root: state, path: "mcp18-${run.id}/cwd.txt" }
+        expect: { equal: { $.text: "${work}\n" } }
+      - id: pwd
+        do: files.read
+        with: { root: state, path: "mcp18-${run.id}/pwd.txt" }
+        expect: { equal: { $.text: "${work}\n" } }
+      - id: relative
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp18-rel-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.work]\ncommand = "zest-mcp-fake"\ncwd = "work"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: relative-refused
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp18-rel-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["mcp.servers.work.cwd must be an absolute path", '"work"'] }
+      - id: relative-kept
+        do: files.read
+        with: { root: state, path: "mcp18-rel-${run.id}/config.toml" }
+        expect: { contains: { $.text: 'cwd = "work"' } }
+      - id: remote
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp18-url-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.web]\nurl = "https://mcp.example.com/mcp"\ncwd = "/tmp"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remote-refused
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp18-url-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "mcp.servers.web.cwd is for a program Zest starts, one with command" }
+      - id: remote-kept
+        do: files.read
+        with: { root: state, path: "mcp18-url-${run.id}/config.toml" }
+        expect: { contains: { $.text: 'cwd = "/tmp"' } }
