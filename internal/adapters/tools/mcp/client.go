@@ -46,6 +46,7 @@ type Server struct {
 	Tools        []string
 	StartTimeout time.Duration
 	CallTimeout  time.Duration
+	Editor       bool
 }
 
 type Header struct {

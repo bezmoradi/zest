@@ -19,10 +19,14 @@ var ErrSignInNeeded = errors.New("it needs you to sign in")
 
 type SignInError struct {
 	Server string
+	Editor bool
 	Err    error
 }
 
 func (e *SignInError) Error() string {
+	if e.Editor {
+		return fmt.Sprintf("%v: Zest signs in only to servers in your config file, so add %s there and run zest mcp login %s, or have the editor send a header that signs in", e.Err, e.Server, e.Server)
+	}
 	return fmt.Sprintf("%v: run zest mcp login %s", e.Err, e.Server)
 }
 
@@ -32,6 +36,7 @@ func (e *SignInError) Unwrap() error {
 
 type storedSignIn struct {
 	server string
+	editor bool
 	source oauth2.TokenSource
 }
 
@@ -47,7 +52,7 @@ func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.
 	if err := errors.Join(copyErr, closeErr); err != nil {
 		return fmt.Errorf("reading the refusal of server %s: %w", s.server, err)
 	}
-	return &SignInError{Server: s.server, Err: ErrSignInNeeded}
+	return &SignInError{Server: s.server, Editor: s.editor, Err: ErrSignInNeeded}
 }
 
 type savedSource struct {
@@ -79,7 +84,7 @@ func (c *Client) signIn(server Server) (auth.OAuthHandler, error) {
 	if err != nil {
 		return nil, err
 	}
-	handler := &storedSignIn{server: server.Name}
+	handler := &storedSignIn{server: server.Name, editor: server.Editor}
 	if !ok {
 		return handler, nil
 	}
