@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -40,7 +41,7 @@ func scanGit(root string) (gitScan, error) {
 			}
 			return nil
 		}
-		if d.Name() != ".git" || path == root {
+		if !permission.SameName(d.Name(), ".git") || path == root {
 			return nil
 		}
 		s.entries[path] = d.Type()

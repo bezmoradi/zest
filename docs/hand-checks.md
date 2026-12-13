@@ -547,6 +547,15 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
+## File and platform checks
+
+These need a case-insensitive file system, a file system fault or a platform that Proctor's runs don't have.
+
+### HC-230: A `.GIT` folder an isolated command makes on macOS (ISO-02)
+
+- Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --yes --print` with a model (a `proctor-sim` route, as in the `proctor-docker` isolation specs) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
+- Expected: the first run ends with an error naming `sub/.GIT` and `sub/zest-quarantined-git-<call ID>`, and `sub/.GIT` is gone, so `git -C sub status` on the host creates no `ran` file. In the second, the write to `.GIT/config` fails with "Read-only file system".
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Under `--isolate`, a `.git` spelled in another letter case, such as `.GIT`, which macOS's file system opens when git asks for `.git`, is protected like `.git`: one that exists at startup is mounted read-only, and one a command makes is moved aside and stops isolation.
 - Protected paths, secret-looking names and the deny list's program now match the spellings a case- or format-insensitive file system, such as macOS's, treats as the same name: an edit to `.git/config` written with an invisible U+200C inside, or to `Makefile` written with the ligature U+FB01 for `fi`, asks, and so does a read of `.env` with U+200C inside; `RM -rf x` and `git.exe push` are refused by `{ prefix = ["rm"] }` and `{ prefix = ["git", "push"] }`.
 - OpenAI as a second provider: with `provider.name = "openai"` and an OpenAI key in `OPENAI_API_KEY` or the key file, Zest uses OpenAI's Chat Completions API with `gpt-6.2-sol` (default) or `gpt-6.3-astra`, priced at OpenAI's rates; it compacts a long conversation by asking the model for a summary. `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([OpenAI](docs/reference/openai.md)).
 - Messages that named Claude where any model is meant now say "the model", such as `asking the model to continue in smaller steps`; the welcome screen, `zest key --help` and `/reload` name the provider in use.
