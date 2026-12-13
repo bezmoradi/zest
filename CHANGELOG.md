@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The interactive session refuses a terminal that can't move the cursor, `TERM=dumb` (such as Emacs' `M-x shell`) or no `TERM`, and a locale whose character set isn't UTF-8, such as `en_US.ISO8859-1`, with exit 2 and a message that points to `zest --print`, instead of filling the screen with raw escape codes.
+- `NO_COLOR` with any value but empty, such as `yes` or `0`, turns colors off, as no-color.org says; before, only `1`, `true` and the like did.
 - Answers and your own prompts show the zero-width joiner and non-joiner and the emoji variation selectors as themselves, so Persian, Arabic and Indic words and emoji such as `⚠️` and `👨‍💻` read as written, in the terminal UI and in `zest --print`; before, each showed as an escape such as `\u200c`. Commands, paths, diffs and approval prompts still show them as escapes.
 - An escape string that never ends, such as a stray `ESC ]` in a build log, no longer hides the rest of the output from you and from the model: it is cut at the end of its line, or after 4096 bytes, and shown as `\u001b` followed by its text.
 - Approval prompts, and the commands, paths and diffs in JSON Lines output, show look-alike characters as escapes: a Cyrillic, Greek or other look-alike letter inside a word with ASCII letters, such as the `о` in `githubuserc\u043entent.com`, every space but the ASCII space, the line and paragraph separators, the braille blank, the combining grapheme joiner and other default-ignorable characters, and the third and later combining marks stacked on one letter. An invalid UTF-8 byte in a path shows as `\xff` instead of U+FFFD, so two different paths never look alike.

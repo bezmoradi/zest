@@ -8,8 +8,8 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ### HC-02: Interactive terminal UI
 
-- Steps: run an interactive session in a color terminal and in a monochrome one (`TERM=dumb`, `NO_COLOR=1`); approve a long diff.
-- Expected: every kind of line (user text, assistant text, command, output, approval, denial, timeout, error) is distinguishable without color; the approve key can't approve text that wasn't reachable.
+- Steps: run an interactive session in a color terminal and in a monochrome one (`NO_COLOR=1`, and a terminal set to 16 colors or none); approve a long diff. Then run `zest` in Emacs' `M-x shell`, which sets `TERM=dumb`.
+- Expected: every kind of line (user text, assistant text, command, output, approval, denial, timeout, error) is distinguishable without color; the approve key can't approve text that wasn't reachable; in `M-x shell`, Zest exits 2 at once, naming `TERM is dumb` and `zest --print`, with no raw escape codes in the buffer.
 
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 

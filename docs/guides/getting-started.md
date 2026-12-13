@@ -14,7 +14,7 @@ cd ~/projects/my-app
 zest
 ```
 
-`zest "add a --verbose flag"` opens the same session and sends that request at once. The session needs a terminal; from a script, use [`--print`](#run-once-with---print).
+`zest "add a --verbose flag"` opens the same session and sends that request at once. The session needs a terminal that can move the cursor and a UTF-8 locale; from a script, or from Emacs' `M-x shell`, use [`--print`](#run-once-with---print).
 
 Type a request and press Return/Enter; Ctrl+J, or `\` at the end of the line followed by Return/Enter, starts a new line, and so does Shift+Return/Enter in a terminal that tells it apart from Return/Enter. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
 

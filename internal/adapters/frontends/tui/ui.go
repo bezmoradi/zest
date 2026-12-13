@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -128,7 +129,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		return agentdomain.ExitError, errors.New("tui: no image attacher")
 	}
 	m := newModel(ctx, u.cfg, sessions)
-	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}
+	opts := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithEnvironment(programEnviron())}
 	if u.cfg.In != nil {
 		opts = append(opts, tea.WithInput(u.cfg.In))
 	}
@@ -230,4 +231,18 @@ func waitFor(done <-chan struct{}, d time.Duration) bool {
 	case <-t.C:
 		return false
 	}
+}
+
+func programEnviron() []string {
+	env := os.Environ()
+	if os.Getenv("NO_COLOR") == "" {
+		return env
+	}
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "NO_COLOR=") {
+			out = append(out, kv)
+		}
+	}
+	return append(out, "NO_COLOR=1")
 }

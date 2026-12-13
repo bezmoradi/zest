@@ -22,7 +22,7 @@ zest help [command]         print help for a command; --help or -h works on ever
 zest [flags] [prompt]
 ```
 
-Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, and exits with code 2 without one. When no API key is set up yet, it first opens the [welcome screen](#the-welcome-screen), then the session. It never shows it once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
+Without `--print`, `zest` opens the interactive session in the current folder, and sends `prompt` at once if you give one; it needs a terminal on standard input and output, one that can move the cursor (`TERM` set and not `dumb`, so not Emacs' `M-x shell`) and a UTF-8 locale (`LC_ALL`, `LC_CTYPE` or `LANG` naming no character set, or UTF-8), and exits with code 2 without them. When no API key is set up yet, it first opens the [welcome screen](#the-welcome-screen), then the session. It never shows it once a key exists, with `--print`, or when `key_source` names a source Zest can't store a key in. With `--print`, it runs one request and exits; the request is the arguments joined by spaces, or standard input (up to 1 MiB) when there are none.
 
 | Flag | What it does |
 |---|---|
@@ -246,7 +246,7 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 | `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
 | `HTTPS_PROXY` | The release check and `zest update` use this proxy. |
 | `BROWSER` | The program `zest mcp login` opens the sign-in address with, split on spaces, with the address added as its last argument. Without it, `open` on macOS and `xdg-open` elsewhere. |
-| `NO_COLOR` | The session draws without colors; every kind of line keeps its symbol. |
+| `NO_COLOR` | Any value but empty, such as `1`, `yes` or even `0`, as [no-color.org](https://no-color.org) says: the session draws without colors; every kind of line keeps its symbol. |
 | `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `TMUX` | With `ui.notify = "auto"`, tell the session which terminal it runs in, to pick how it notifies you ([Desktop notifications](config.md#desktop-notifications)). |
 | `ZEST_INSTALL_DIR` | The folder the install script installs into, instead of `~/.local/bin`. |
 

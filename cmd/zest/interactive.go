@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"io"
 	"maps"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
+	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -39,6 +39,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	out, outOK := stdout.(*os.File)
 	if !inOK || !outOK || !term.IsTerminal(in.Fd()) || !term.IsTerminal(out.Fd()) {
 		return agentdomain.ExitUsage, usageError{needsTerminal}
+	}
+	if problem := terminalProblem(os.Getenv); problem != "" {
+		return agentdomain.ExitUsage, usageError{"the interactive session needs " + problem + `; use zest --print "<prompt>" to run once`}
 	}
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
@@ -611,4 +614,29 @@ func uiShellsFor(s *uiSessions, isolated bool) tui.BackgroundShells {
 		return nil
 	}
 	return uiShells{s: s}
+}
+
+func terminalProblem(getenv func(string) string) string {
+	switch kind := getenv("TERM"); kind {
+	case "":
+		return "a terminal that can move the cursor, and TERM isn't set"
+	case "dumb":
+		return "a terminal that can move the cursor, and TERM is dumb"
+	}
+	locale := firstSet(getenv, "LC_ALL", "LC_CTYPE", "LANG")
+	_, codeset, found := strings.Cut(locale, ".")
+	codeset, _, _ = strings.Cut(codeset, "@")
+	if found && strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(codeset)) != "utf8" {
+		return fmt.Sprintf("a UTF-8 terminal, and the locale %s isn't UTF-8: set LC_ALL or LANG to a UTF-8 locale such as en_US.UTF-8", locale)
+	}
+	return ""
+}
+
+func firstSet(getenv func(string) string, names ...string) string {
+	for _, name := range names {
+		if value := getenv(name); value != "" {
+			return value
+		}
+	}
+	return ""
 }
