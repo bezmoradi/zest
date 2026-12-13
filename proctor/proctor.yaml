@@ -2353,6 +2353,14 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              search-wide)
+              mkdir -p "$d/proj/zz"
+              awk 'BEGIN { for (i = 0; i < 60; i++) print "d" i }' | (cd "$d/proj" && xargs mkdir)
+              awk 'BEGIN { for (i = 0; i < 60000; i++) print "d" int(i / 1000) "/f" i }' | (cd "$d/proj" && xargs touch)
+              printf 'needle\n' >"$d/proj/zz/needle.txt"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
               home-root)
               mkdir -p "$d"
               ln -s "$(cd ../home && pwd -P)" "$d/proj"

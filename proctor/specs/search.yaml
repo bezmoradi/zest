@@ -370,3 +370,37 @@ scenarios:
           equal: { $.count: 2 }
           matches:
             "$.entries[1].body.messages[2].content[0].content": '^end\.js:1: …x{100}needley{50}\nmid\.js:2: …x{100}needley{194}… \[line cut at 300 characters\]\n\n\[2 matches in 2 files\]$'
+
+  - id: sr-07-many-entries
+    name: a search walks a project with more than 50,000 files and folders to the end and finds a match in the last folder, without saying it stopped
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-wide, "sr-${run.id}-wide"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-wide/proj/d59/f59999" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Wide project searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-wide", "Search a wide project for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "zz/needle.txt:1: needle\n\n[1 match in 1 file]"
