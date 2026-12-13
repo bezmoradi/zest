@@ -2004,6 +2004,31 @@ drivers:
             ZEST_TMUX_ID: "${instance.dir}"
             WAYLAND_DISPLAY: proctor-fake-wayland
             TMPDIR: "${instance.dir}/run/tmp"
+        ui-term:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui-term
+          kind: act
+          targets: [model]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [TERM, NO_COLOR, LC_ALL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         ui-nocolor:
           program: sh
           args:
