@@ -152,6 +152,39 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.messages[0].content[0].text": "Only the prompt for ${run.id}"
 
+  - id: prt-05-prompt-and-silent-stdin
+    name: with a prompt argument and stdin left open with nothing written, --print waits 3 seconds for input, says so on stderr and sends the prompt alone
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No input for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-yes-start, args: ["Answer without input ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "No input for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: no input arrived on stdin within 3 s; sending the prompt alone\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Answer without input ${run.id}"
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model
