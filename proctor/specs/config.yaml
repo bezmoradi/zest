@@ -48,7 +48,9 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
           contains:
             "$.entries[0].body.tools[0].description": ["over 2 KiB keeps only its head and tail", "still running after 7 s is stopped"]
-            "$.entries[0].body.system[0].text": "Command output is capped at 4096 bytes"
+            "$.entries[0].body.system[0].text": "don't try the same thing another way"
+          excludes:
+            "$.entries[0].body.system[0].text": [capped at, "4096", fresh shell]
 
   - id: cfg-02-compaction-off
     name: context.compaction = "off" leaves the automatic compaction edit off the request, while the rest of the request is unchanged
