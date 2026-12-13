@@ -89,7 +89,7 @@ func (t *Tool) description() string {
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		shell, byteSize(t.cfg.MaxOutputBytes/2), domain.FormatDuration(t.cfg.Timeout))
+		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
 	if t.cfg.ReadTool {
 		text += readAdvice
 	}

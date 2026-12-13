@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The system prompt no longer restates the `bash` output cap, which it gave wrongly as the cap for each of stdout and stderr, or that each call starts a fresh shell: the `bash` description says both. It now asks the model not to work around a denied call another way, but to ask what you want instead.
 - Tool results say what to do next: an `edit` whose `old_text` matches nothing says to copy it again without the line numbers `read` adds, and one that matches more than once says to add nearby lines; `read` points to `search` for a path that doesn't exist and for the rest of a folder over 500 names. A line `read` cuts at 2,000 characters now ends in `…`, explained once in the footer, and the explore helper refuses a secret-looking name such as `.env` with its own reason instead of saying the run is non-interactive.
 - OpenAI as a second provider: with `provider.name = "openai"` and an OpenAI key in `OPENAI_API_KEY` or the key file, Zest uses OpenAI's Chat Completions API with `gpt-6.2-sol` (default) or `gpt-6.3-astra`, priced at OpenAI's rates; it compacts a long conversation by asking the model for a summary. `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([OpenAI](docs/reference/openai.md)).
 - Messages that named Claude where any model is meant now say "the model", such as `asking the model to continue in smaller steps`; the welcome screen, `zest key --help` and `/reload` name the provider in use.

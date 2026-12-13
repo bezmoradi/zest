@@ -89,7 +89,6 @@ func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalO
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		OutputCapBytes:      cfg.MaxOutputBytes,
 		Runner:              runnerOf(iso),
 		EvalOff:             off.names,
 		Snapshot:            snapshotSettings(cfg, yes),

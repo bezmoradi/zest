@@ -89,7 +89,7 @@ func (c *Command) description() string {
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/2), domain.FormatDuration(c.cfg.Timeout))
+		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
 }
 
 func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
