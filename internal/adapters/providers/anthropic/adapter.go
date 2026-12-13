@@ -23,6 +23,7 @@ const (
 	maxRetries     = 2
 	minBackoff     = 500 * time.Millisecond
 	maxBackoff     = 8 * time.Second
+	maxRetryAfter  = 60 * time.Second
 )
 
 type Config struct {
@@ -32,11 +33,13 @@ type Config struct {
 	Logger         contracts.Logger
 	CompactAt      int
 	AutoCompactOff bool
+	CacheOneHour   bool
 	Tracer         contracts.Tracer
 }
 
 type Adapter struct {
 	endpoint      string
+	cache         cacheControl
 	keys          keyports.KeyStore
 	client        *http.Client
 	effort        atomic.Pointer[string]
@@ -65,6 +68,7 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	a := &Adapter{
 		endpoint: endpoint,
+		cache:    cacheFiveMinutes,
 		keys:     cfg.Keys,
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -76,6 +80,9 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
+	}
+	if cfg.CacheOneHour {
+		a.cache = cacheOneHour
 	}
 	a.effort.Store(&cfg.Effort)
 	return a, nil

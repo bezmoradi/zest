@@ -138,7 +138,7 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error 
 	if err != nil {
 		return err
 	}
-	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil)
+	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, false)
 	if err != nil {
 		return err
 	}

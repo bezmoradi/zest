@@ -18,12 +18,12 @@ The welcome screen and `zest key set` store the key in OpenAI's own key file, `o
 
 ## Models and prices
 
-| Model ID | Name | Input | Cached input | Output |
-|---|---|---|---|---|
-| `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2.00 | $0.10 | $10.00 |
-| `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8.00 | $0.40 | $40.00 |
+| Model ID | Name | Input | Cache write | Cached input | Output |
+|---|---|---|---|---|---|
+| `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2.00 | $2.50 | $0.10 | $10.00 |
+| `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8.00 | $10.00 | $0.40 | $40.00 |
 
-Prices are US dollars per million tokens, OpenAI's standard rates for prompts up to 272,000 tokens, as OpenAI's pricing page listed them on 2026-12-12. `/model`, `/settings` and the welcome screen offer these two. OpenAI's cheaper models aren't offered: OpenAI's model pages say they call tools only through its Responses API, or only at the lowest reasoning effort, and Zest talks to the Chat Completions API.
+Prices are US dollars per million tokens, OpenAI's standard rates for prompts up to 272,000 tokens, as OpenAI's pricing page listed them on 2026-12-12. Input tokens OpenAI reports as written to its cache (`cache_write_tokens`) cost 1.25 times the input price. `/model`, `/settings` and the welcome screen offer these two. OpenAI's cheaper models aren't offered: OpenAI's model pages say they call tools only through its Responses API, or only at the lowest reasoning effort, and Zest talks to the Chat Completions API.
 
 ## How it differs from Anthropic
 
@@ -33,6 +33,7 @@ Prices are US dollars per million tokens, OpenAI's standard rates for prompts up
 - **Effort:** `/effort`, an editor's effort option, `--effort` and `provider.openai.effort` take `low`, `medium`, `high`, `xhigh` or `max`, sent as `reasoning_effort`.
 - **Images:** a prompt's images go as data URLs; an image a tool returns, such as one `read` loads, follows the tool results in a user message of its own, since a tool message holds only text.
 - **Explore and search** work the same: they are Zest's own tools, and the explore helper uses the session's provider and model.
-- **Retries:** a 429 or a server error before the answer starts is sent again up to twice, after `retry-after` or a short wait.
+- **Retries:** a 408, 409, 429 or server error before the answer starts is sent again up to twice, after `retry-after` or a short wait, as with Anthropic. A `retry-after` over 60 seconds ends the run at once, with a message saying how long OpenAI asks to wait. A stream that sends nothing for 90 seconds, or breaks, is handled as Anthropic's is: `--print` sends the request once more, and the text shown so far is taken back. A 401 is reported as `the API refused the API key` with the request ID, since OpenAI's own message repeats part of the key.
+- **Reasoning:** Chat Completions doesn't send a reply's reasoning back with the next request, so its reasoning tokens don't count toward `context.compact_at_tokens`.
 
 `zest config check` doesn't check `model.id` against OpenAI's model list. A session keeps the provider it started with: resuming it under the other provider is refused, with `/resume` in a session, `--resume` and `--continue` at startup (exit 2), and an editor's `session/resume`.

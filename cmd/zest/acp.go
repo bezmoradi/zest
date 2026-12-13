@@ -272,7 +272,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	provider, err := buildProvider(cfg, keys, h.logger, nil)
+	provider, err := buildProvider(cfg, keys, h.logger, nil, true)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}

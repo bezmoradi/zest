@@ -18,10 +18,12 @@ import (
 )
 
 const (
+	idleTimeout    = 90 * time.Second
 	requestTimeout = 60 * time.Minute
 	maxRetries     = 2
 	minBackoff     = 500 * time.Millisecond
 	maxBackoff     = 8 * time.Second
+	maxRetryAfter  = 60 * time.Second
 	compactPrompt  = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, and the last open question word for word. Answer with the summary only."
 	focusLead      = "\n\nPay most attention to: "
 )
@@ -114,11 +116,12 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	resp, err := a.send(ctx, req.Trace, body, onText)
+	r, err := a.send(ctx, req.Trace, req.Model, body, onText)
 	if err != nil {
 		return domain.Response{}, err
 	}
-	if tokens := resp.Usage.InputTokens + resp.Usage.CacheReadTokens + resp.Usage.OutputTokens; !a.autoOff && tokens >= int64(a.compactAt) {
+	resp := r.resp
+	if tokens := resp.Usage.InputTokens + resp.Usage.CacheReadTokens + resp.Usage.OutputTokens - r.reasoning; !a.autoOff && tokens >= int64(a.compactAt) {
 		resp.CompactBeforeNext = true
 		a.trace(req.Trace, "decision", "decision", "compact before the next request", "context_tokens", tokens, "trigger_tokens", a.compactAt)
 	}
@@ -134,10 +137,11 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
-	resp, err := a.send(ctx, req.Trace, body, nil)
+	r, err := a.send(ctx, req.Trace, req.Model, body, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
+	resp := r.resp
 	summary := strings.TrimSpace(resp.Message.Text())
 	if resp.Stop.Kind != domain.StopFinished || summary == "" {
 		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: "the model wrote no summary"}
@@ -159,35 +163,45 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, body []byte, onText domain.OnText) (domain.Response, error) {
+func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model string, body []byte, onText domain.OnText) (attemptResult, error) {
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
+			return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
 		}
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
+		return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
 	}
+	reqCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
+	defer cancel()
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		resp, pe, retry, hint := a.attempt(ctx, body, key.Reveal(), onText, t)
+		r := a.attempt(ctx, reqCtx, model, body, key.Reveal(), onText, t)
 		took := time.Since(t.start)
+		pe := r.err
 		if pe == nil {
-			a.trace(scope, "response", "attempt", attempt, "request_id", resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", resp.Stop.Raw, "input_tokens", resp.Usage.InputTokens, "output_tokens", resp.Usage.OutputTokens)
-			return resp, nil
+			a.trace(scope, "response", "attempt", attempt, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
+			return r, nil
 		}
-		if !retry || attempt > maxRetries || pe.StreamStarted {
+		if r.retry && r.wait > maxRetryAfter {
+			r.retry = false
+			pe.Message += fmt.Sprintf("; the API asks to wait %s before trying again", r.wait.Round(time.Second))
+		}
+		if !r.retry || attempt > maxRetries || pe.StreamStarted {
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
-			return domain.Response{}, pe
+			return attemptResult{}, pe
 		}
-		wait := backoff(attempt, hint)
+		wait := backoff(attempt, r.wait)
 		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
 		a.logger.Warn(ctx, "retrying the model request", "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "wait", wait.String())
 		timer := time.NewTimer(wait)
 		select {
-		case <-ctx.Done():
+		case <-reqCtx.Done():
 			timer.Stop()
-			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while waiting to retry"}
+			if ctx.Err() != nil {
+				return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while waiting to retry"}
+			}
+			return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorTimeout, Message: "the request ran past its time limit while waiting to retry"}
 		case <-timer.C:
 		}
 	}
@@ -195,7 +209,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, body []byte
 
 func backoff(attempt int, hint time.Duration) time.Duration {
 	if hint > 0 {
-		return min(hint, maxBackoff)
+		return hint
 	}
 	return min(minBackoff<<(attempt-1), maxBackoff)
 }

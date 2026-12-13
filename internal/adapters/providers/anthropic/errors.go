@@ -137,16 +137,16 @@ func retryAfter(h http.Header) time.Duration {
 		return time.Duration(secs * float64(time.Second))
 	}
 	if t, err := http.ParseTime(v); err == nil {
-		return time.Until(t)
+		return max(time.Until(t), 0)
 	}
 	return 0
 }
 
 func backoff(attempt int, hint time.Duration) time.Duration {
-	d := hint
-	if d <= 0 {
-		d = minBackoff << attempt
-		d -= time.Duration(rand.Float64() * 0.25 * float64(d))
+	if hint > 0 {
+		return hint
 	}
+	d := minBackoff << attempt
+	d -= time.Duration(rand.Float64() * 0.25 * float64(d))
 	return min(max(d, minBackoff), maxBackoff)
 }
