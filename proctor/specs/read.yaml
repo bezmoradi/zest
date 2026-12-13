@@ -632,7 +632,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "     2\tbeta\n     3\tgamma\n\n[lines 2-3 of 3: the end of the file]"
 
   - id: rd-10-eval-off
-    name: --eval-off read sends no read tool and drops the bash description's advice to use it, and the journal header records the switch; without it the request offers read after bash and edit
+    name: --eval-off read sends no read tool and drops the bash and explore descriptions' advice to use it, and the journal header records the switch; without it the request offers read after bash and edit
     steps:
       - id: fixture
         do: zest.run
@@ -675,9 +675,12 @@ scenarios:
             "$.entries[1].body.tools[1].name": edit
           contains:
             "$.entries[0].body.tools[0].description": "use the read tool"
+            "$.entries[0].body.tools[?@.name=='explore'].description": "for one known file, use read"
+            "$.entries[1].body.tools[?@.name=='explore'].description": "for one search, use search"
           excludes:
             "$.entries[1].body.tools": '"read"'
             "$.entries[1].body.tools[0].description": "read tool"
+            "$.entries[1].body.tools[?@.name=='explore'].description": "use read"
       - id: off-header
         do: files.read
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
