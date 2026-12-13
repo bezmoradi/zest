@@ -26,7 +26,7 @@ Searching skips:
 - Zest's own config and state folders;
 - for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`). The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking.
 
-It reads no `.gitignore` file, so a folder such as `node_modules` is searched unless `path` leaves it out. It stops after 50,000 files and folders and says so. Ctrl+C stops it at once.
+It reads no `.gitignore` file, so a folder such as `node_modules` is searched unless `path` leaves it out. It reads several files at once, one per CPU core, and still gives results in the order of the folders' names. It stops after 500,000 files and folders and says so. Ctrl+C stops it at once.
 
 What the model gets goes through the same sanitizing as command output.
 

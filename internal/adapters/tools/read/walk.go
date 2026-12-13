@@ -1,0 +1,375 @@
+package read
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"regexp/syntax"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	searchWindow         = 256
+	searchQueuePerWorker = 4
+)
+
+var errWalkStopped = errors.New("search stopped")
+
+type searchRun struct {
+	query      permission.SearchQuery
+	re         *regexp.Regexp
+	whole      *regexp.Regexp
+	root       *os.Root
+	show       func(string) string
+	guarded    func(string) bool
+	start      string
+	shown      []string
+	bytes      int
+	results    int
+	files      int
+	walked     int
+	binary     int
+	large      int
+	secret     int
+	failed     int
+	unread     int
+	stopped    bool
+	full       atomic.Bool
+	closeFails atomic.Int64
+	jobs       chan *fileHit
+	pending    chan *fileHit
+}
+
+type folder struct {
+	root  *os.Root
+	owned bool
+	refs  atomic.Int64
+	run   *searchRun
+}
+
+func (r *searchRun) openFolder(root *os.Root, owned bool) *folder {
+	f := &folder{root: root, owned: owned, run: r}
+	f.refs.Store(1)
+	return f
+}
+
+func (f *folder) hold() {
+	f.refs.Add(1)
+}
+
+func (f *folder) release() {
+	if f.refs.Add(-1) != 0 || !f.owned {
+		return
+	}
+	if err := f.root.Close(); err != nil {
+		f.run.closeFails.Add(1)
+	}
+}
+
+type fileHit struct {
+	folder  *folder
+	name    string
+	path    string
+	lines   []string
+	bytes   int
+	matches int
+	skip    skipKind
+	done    chan struct{}
+}
+
+type skipKind int
+
+const (
+	notSkipped skipKind = iota
+	skippedLarge
+	skippedBinary
+	skippedFailed
+)
+
+func (r *searchRun) walk(ctx context.Context) error {
+	if r.re == nil {
+		return r.walkFrom(ctx)
+	}
+	workers := runtime.GOMAXPROCS(0)
+	r.jobs = make(chan *fileHit, workers*searchQueuePerWorker)
+	r.pending = make(chan *fileHit, searchWindow)
+	var group sync.WaitGroup
+	for range workers {
+		group.Go(func() { r.work(ctx) })
+	}
+	merged := make(chan struct{})
+	go func() {
+		defer close(merged)
+		r.merge(ctx)
+	}()
+	err := r.walkFrom(ctx)
+	close(r.jobs)
+	close(r.pending)
+	group.Wait()
+	<-merged
+	return err
+}
+
+func (r *searchRun) walkFrom(ctx context.Context) error {
+	info, err := r.root.Lstat(filepath.FromSlash(r.start))
+	if err != nil {
+		return err
+	}
+	r.walked++
+	base := r.openFolder(r.root, false)
+	defer base.release()
+	if !info.IsDir() {
+		return r.visitFile(ctx, base, filepath.FromSlash(r.start), r.start, fs.FileInfoToDirEntry(info))
+	}
+	if path.Base(r.start) == ".git" || r.guarded(r.start) {
+		return nil
+	}
+	sub, err := r.root.OpenRoot(filepath.FromSlash(r.start))
+	if err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(sub.FS(), ".")
+	if err != nil {
+		return errors.Join(err, sub.Close())
+	}
+	return r.walkEntries(ctx, r.openFolder(sub, true), r.start, entries)
+}
+
+func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string) error {
+	sub, err := parent.root.OpenRoot(name)
+	if err != nil {
+		r.failed++
+		return nil
+	}
+	entries, err := fs.ReadDir(sub.FS(), ".")
+	if err != nil {
+		r.failed++
+		if cerr := sub.Close(); cerr != nil {
+			r.closeFails.Add(1)
+		}
+		return nil
+	}
+	return r.walkEntries(ctx, r.openFolder(sub, true), rel, entries)
+}
+
+func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, entries []fs.DirEntry) error {
+	defer dir.release()
+	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		r.walked++
+		if r.walked > maxWalked {
+			r.stopped = true
+			return errWalkStopped
+		}
+		p := path.Join(rel, entry.Name())
+		if !entry.IsDir() {
+			if err := r.visitFile(ctx, dir, entry.Name(), p, entry); err != nil {
+				return err
+			}
+			continue
+		}
+		if entry.Name() == ".git" || r.guarded(p) {
+			continue
+		}
+		if err := r.walkFolder(ctx, dir, entry.Name(), p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, entry fs.DirEntry) error {
+	if !entry.Type().IsRegular() || entry.Name() == ".git" || r.guarded(p) {
+		return nil
+	}
+	if r.query.Name != "" {
+		matched, err := path.Match(r.query.Name, entry.Name())
+		if err != nil {
+			return fmt.Errorf("the name pattern %q can't be used: %w", r.query.Name, err)
+		}
+		if !matched {
+			return nil
+		}
+	}
+	if r.re == nil {
+		r.add(r.show(p))
+		r.files++
+		return nil
+	}
+	if permission.SecretName(p) {
+		r.secret++
+		return nil
+	}
+	return r.queue(ctx, &fileHit{folder: dir, name: name, path: p, done: make(chan struct{})})
+}
+
+func (r *searchRun) queue(ctx context.Context, hit *fileHit) error {
+	select {
+	case r.pending <- hit:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	hit.folder.hold()
+	select {
+	case r.jobs <- hit:
+		return nil
+	case <-ctx.Done():
+		hit.folder.release()
+		return ctx.Err()
+	}
+}
+
+func (r *searchRun) work(ctx context.Context) {
+	for hit := range r.jobs {
+		if ctx.Err() == nil {
+			r.grep(hit)
+		}
+		hit.folder.release()
+		close(hit.done)
+	}
+}
+
+func (r *searchRun) merge(ctx context.Context) {
+	for hit := range r.pending {
+		select {
+		case <-hit.done:
+		case <-ctx.Done():
+			return
+		}
+		switch hit.skip {
+		case skippedFailed:
+			r.unread++
+		case skippedLarge:
+			r.large++
+		case skippedBinary:
+			r.binary++
+		}
+		if hit.matches == 0 {
+			continue
+		}
+		r.files++
+		for _, line := range hit.lines {
+			r.add(line)
+		}
+		r.results += hit.matches - len(hit.lines)
+	}
+}
+
+func (r *searchRun) grep(hit *fileHit) {
+	data, skip := load(hit.folder.root, hit.name)
+	if skip == notSkipped && bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
+		skip = skippedBinary
+	}
+	if skip != notSkipped {
+		hit.skip = skip
+		return
+	}
+	shown := r.show(hit.path)
+	if r.whole != nil && bytes.IndexByte(data, '\r') < 0 {
+		r.grepWhole(hit, shown, data)
+		return
+	}
+	for line := 1; len(data) > 0; line++ {
+		text, rest, _ := bytes.Cut(data, []byte{'\n'})
+		data = rest
+		r.grepLine(hit, shown, line, bytes.TrimSuffix(text, []byte{'\r'}))
+	}
+}
+
+func (r *searchRun) grepWhole(hit *fileHit, shown string, data []byte) {
+	line, pos := 1, 0
+	for pos < len(data) {
+		loc := r.whole.FindIndex(data[pos:])
+		if loc == nil {
+			return
+		}
+		first := pos + bytes.LastIndexByte(data[pos:pos+loc[0]], '\n') + 1
+		if first >= len(data) {
+			return
+		}
+		line += bytes.Count(data[pos:first], []byte{'\n'})
+		text, _, _ := bytes.Cut(data[first:], []byte{'\n'})
+		r.grepLine(hit, shown, line, text)
+		pos = first + len(text) + 1
+		line++
+	}
+}
+
+func (r *searchRun) grepLine(hit *fileHit, shown string, line int, text []byte) {
+	loc := r.re.FindIndex(text)
+	if loc == nil {
+		return
+	}
+	hit.matches++
+	if r.full.Load() || len(hit.lines) == maxResults || hit.bytes > maxTextBytes {
+		return
+	}
+	result := fmt.Sprintf("%s:%d: %s", shown, line, excerpt(text, loc[0], loc[1]))
+	hit.lines = append(hit.lines, result)
+	hit.bytes += len(result) + 1
+}
+
+func wholeFilePattern(pattern string) *regexp.Regexp {
+	multiline := "(?m)" + pattern
+	tree, err := syntax.Parse(multiline, syntax.Perl)
+	if err != nil || anchoredToText(tree) {
+		return nil
+	}
+	re, err := regexp.Compile(multiline)
+	if err != nil {
+		return nil
+	}
+	if prefix, _ := re.LiteralPrefix(); prefix == "" {
+		return nil
+	}
+	return re
+}
+
+func anchoredToText(tree *syntax.Regexp) bool {
+	return tree.Op == syntax.OpBeginText || tree.Op == syntax.OpEndText || slices.ContainsFunc(tree.Sub, anchoredToText)
+}
+
+func load(root *os.Root, name string) ([]byte, skipKind) {
+	f, err := root.OpenFile(name, openFlags, 0)
+	if err != nil {
+		return nil, skippedFailed
+	}
+	data, skip := readSearched(f)
+	if err := f.Close(); err != nil {
+		return nil, skippedFailed
+	}
+	return data, skip
+}
+
+func readSearched(f *os.File) ([]byte, skipKind) {
+	info, err := f.Stat()
+	switch {
+	case err != nil || !info.Mode().IsRegular():
+		return nil, skippedFailed
+	case info.Size() > maxSearchedBytes:
+		return nil, skippedLarge
+	}
+	var buf bytes.Buffer
+	buf.Grow(int(info.Size()) + 1)
+	if _, err := buf.ReadFrom(io.LimitReader(f, maxSearchedBytes+1)); err != nil {
+		return nil, skippedFailed
+	}
+	if buf.Len() > maxSearchedBytes {
+		return nil, skippedLarge
+	}
+	return buf.Bytes(), notSkipped
+}

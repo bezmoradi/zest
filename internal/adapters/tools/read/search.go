@@ -1,12 +1,10 @@
 package read
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -27,7 +25,7 @@ const (
 	searchFailedPrefix  = "search failed: "
 	maxResults          = 200
 	maxSearchedBytes    = 1 << 20
-	maxWalked           = 50_000
+	maxWalked           = 500_000
 	maxShownRunes       = 300
 	shownBeforeMatch    = 100
 	shownCutMarker      = "… [line cut at 300 characters]"
@@ -165,27 +163,6 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	return q, folder, nil
 }
 
-type searchRun struct {
-	query   permission.SearchQuery
-	re      *regexp.Regexp
-	fsys    fs.FS
-	root    *os.Root
-	show    func(string) string
-	guarded func(string) bool
-	shown   []string
-	bytes   int
-	results int
-	files   int
-	walked  int
-	binary  int
-	large   int
-	secret  int
-	failed  int
-	start   string
-	full    bool
-	stopped bool
-}
-
 func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
 	if a.Kind != permission.ActionSearch || a.Tool != searchName {
@@ -209,7 +186,7 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 	if err != nil {
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
-	run := &searchRun{query: a.Search, fsys: root.FS(), root: root, show: show, start: start}
+	run := &searchRun{query: a.Search, root: root, show: show, start: start}
 	run.guarded = func(rel string) bool { return s.read.guarded(filepath.Join(base, filepath.FromSlash(rel))) }
 	if a.Search.Pattern != "" {
 		re, err := regexp.Compile(a.Search.Pattern)
@@ -217,10 +194,9 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 			return s.failure(fmt.Sprintf("the pattern is not a valid regular expression: %v; %s", err, closeRoot(root))), nil
 		}
 		run.re = re
+		run.whole = wholeFilePattern(a.Search.Pattern)
 	}
-	walkErr := fs.WalkDir(run.fsys, start, func(p string, d fs.DirEntry, err error) error {
-		return run.visit(ctx, p, d, err)
-	})
+	walkErr := run.walk(ctx)
 	if cerr := root.Close(); cerr != nil && walkErr == nil {
 		walkErr = cerr
 	}
@@ -263,128 +239,6 @@ func (s *Search) walkBase(read permission.FileRead) (string, string, func(string
 	return base, start, func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }, ""
 }
 
-var errWalkStopped = errors.New("search stopped")
-
-func (r *searchRun) visit(ctx context.Context, p string, d fs.DirEntry, err error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if err != nil {
-		if d != nil && d.IsDir() && p != r.start {
-			r.failed++
-			return fs.SkipDir
-		}
-		return err
-	}
-	r.walked++
-	if r.walked > maxWalked {
-		r.stopped = true
-		return errWalkStopped
-	}
-	if d.IsDir() {
-		if d.Name() == ".git" || r.guarded(p) {
-			return fs.SkipDir
-		}
-		return nil
-	}
-	if !d.Type().IsRegular() || d.Name() == ".git" || r.guarded(p) {
-		return nil
-	}
-	if r.query.Name != "" {
-		matched, err := path.Match(r.query.Name, d.Name())
-		if err != nil {
-			return fmt.Errorf("the name pattern %q can't be used: %w", r.query.Name, err)
-		}
-		if !matched {
-			return nil
-		}
-	}
-	if r.re == nil {
-		r.add(r.show(p))
-		r.files++
-		return nil
-	}
-	if permission.SecretName(p) {
-		r.secret++
-		return nil
-	}
-	return r.grep(ctx, p)
-}
-
-func (r *searchRun) grep(ctx context.Context, p string) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	data, skip := r.load(p)
-	switch skip {
-	case skippedFailed:
-		r.failed++
-		return nil
-	case skippedLarge:
-		r.large++
-		return nil
-	}
-	if bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
-		r.binary++
-		return nil
-	}
-	found := false
-	for line := 1; len(data) > 0; line++ {
-		text, rest, _ := bytes.Cut(data, []byte{'\n'})
-		data = rest
-		text = bytes.TrimSuffix(text, []byte{'\r'})
-		loc := r.re.FindIndex(text)
-		if loc == nil {
-			continue
-		}
-		found = true
-		r.add(fmt.Sprintf("%s:%d: %s", r.show(p), line, excerpt(text, loc[0], loc[1])))
-	}
-	if found {
-		r.files++
-	}
-	return nil
-}
-
-type skipKind int
-
-const (
-	notSkipped skipKind = iota
-	skippedLarge
-	skippedFailed
-)
-
-func (r *searchRun) load(p string) ([]byte, skipKind) {
-	f, err := r.root.OpenFile(filepath.FromSlash(p), openFlags, 0)
-	if err != nil {
-		return nil, skippedFailed
-	}
-	data, skip := readSearched(f)
-	if err := f.Close(); err != nil {
-		return nil, skippedFailed
-	}
-	return data, skip
-}
-
-func readSearched(f *os.File) ([]byte, skipKind) {
-	info, err := f.Stat()
-	switch {
-	case err != nil || !info.Mode().IsRegular():
-		return nil, skippedFailed
-	case info.Size() > maxSearchedBytes:
-		return nil, skippedLarge
-	}
-	var buf bytes.Buffer
-	buf.Grow(int(info.Size()) + 1)
-	if _, err := buf.ReadFrom(io.LimitReader(f, maxSearchedBytes+1)); err != nil {
-		return nil, skippedFailed
-	}
-	if buf.Len() > maxSearchedBytes {
-		return nil, skippedLarge
-	}
-	return buf.Bytes(), notSkipped
-}
-
 func excerpt(text []byte, start, end int) string {
 	if utf8.RuneCount(text) <= maxShownRunes {
 		return string(text)
@@ -417,8 +271,8 @@ func runeOffset(text []byte, runes int) int {
 
 func (r *searchRun) add(line string) {
 	r.results++
-	if r.full || len(r.shown) == maxResults || r.bytes+len(line)+1 > maxTextBytes {
-		r.full = true
+	if r.full.Load() || len(r.shown) == maxResults || r.bytes+len(line)+1 > maxTextBytes {
+		r.full.Store(true)
 		return
 	}
 	r.shown = append(r.shown, line)
@@ -465,8 +319,8 @@ func (r *searchRun) skipped() string {
 	if r.large > 0 {
 		parts = append(parts, count(r.large, "file", "files")+" over 1 MiB")
 	}
-	if r.failed > 0 {
-		parts = append(parts, count(r.failed, "file or folder", "files or folders")+" that couldn't be read")
+	if failed := r.failed + r.unread + int(r.closeFails.Load()); failed > 0 {
+		parts = append(parts, count(failed, "file or folder", "files or folders")+" that couldn't be read")
 	}
 	if r.secret > 0 {
 		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
