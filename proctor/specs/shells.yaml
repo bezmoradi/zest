@@ -323,3 +323,38 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+
+  - id: bg-06-ids-after-resume
+    name: a resumed session numbers its new background shells after the ones its history already names, so bg1 in the conversation never means two different shells
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30 # bg06-first-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started the first for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30 # bg06-second-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started the second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Start the first shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: resumed
+        do: zest.run
+        with: { command: print-yes-resume, args: ["${sid}", "Start the second shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Started the second for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^Started in the background as bg1 .*'
+            "$.entries[3].body.messages[-1].content[0].content": '^Started in the background as bg2 .*'
