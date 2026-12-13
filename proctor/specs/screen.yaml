@@ -1684,6 +1684,158 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: scr-031-narrow-approval-title
+    name: in a window too narrow for an approval's title, the title is cut with … instead of clipped by the terminal
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30", background: true } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "30", "40", "scr31", "Start a narrow background ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: approval-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n┃ Run this command in the [a-z]*…\n.*sleep 30.*' }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "denied" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: scr-032-too-narrow
+    name: a window narrower than 20 columns shows only a too narrow line instead of clipped rows, and the UI comes back when the window is wide again
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "14", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "too narrow" }
+          excludes: { $.stdout_text: ["Ask Zest", "for commands"] }
+      - id: wide
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wide-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+
+  - id: scr-033-wide-characters-in-a-field
+    name: the spending-limit field in /settings keeps wide characters within the window, showing the end of what was typed by cells, not by characters
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "40", "30", "scr33"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Spending limit" }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-field
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› 20" }
+      - id: limit-clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wide-typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "一二三四五六七八九十一二三四五六七八九十"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field-fits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› 三四五六七八九十一二三四五六七八九十" }
+          excludes: { $.stdout_text: ["› 一", "› 二"] }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
