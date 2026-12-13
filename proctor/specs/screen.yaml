@@ -1995,6 +1995,48 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "◆ Recipe received for ${run.id}" }
 
+  - id: scr-036-ctrl-z-without-job-control
+    name: Ctrl+Z in a terminal where no shell does job control, such as a tmux pane that runs Zest itself, says Zest can't be suspended there and keeps the session working, instead of doing nothing
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: suspend
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-z] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=0\n", "Ctrl+Z can't suspend Zest here", "cursor-row=› Ask Zest to do something\n"] }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "still-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-working
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› still-${run.id}\n" }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
