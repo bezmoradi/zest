@@ -4,18 +4,16 @@
   <img src="https://img.shields.io/badge/Engineered-not%20vibe%20coded-blue?style=for-the-badge" alt="Engineered, not vibe coded">
 </p>
 
-## #1 STOP VIBE CODING <img src="https://img.shields.io/badge/Merged-8957e5?style=flat-square&logo=git&logoColor=white" alt="Merged">
+## #1 STOP VIBE CODING
 
 ```diff
 - vibe coded: shipped because it compiled
 + engineered: designed, reviewed, documented
 ```
 
-<sub>✅ Approved by human reviewers · All checks passed</sub>
-
 # Zest
 
-Zest is a small, open-source coding agent for the terminal, written in Go. It works with Anthropic's Claude models and, with `provider.name = "openai"`, with OpenAI's GPT models ([OpenAI](docs/reference/openai.md)). You type a request in your project folder, and Claude works on it through five tools: `bash`, which runs one shell command, `edit`, which replaces exact text in a file or creates one, `read`, which reads a file or folder, `search`, which finds files by name and text in files, and `explore`, which hands one question about the project to a read-only helper. A command such as a dev server can keep running in the background while Claude works. Zest shows each command and edit and asks before it runs, reads and searches files inside the project without asking, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
+Zest is a small, open-source coding agent for the terminal, written in Go. It works with Anthropic's Claude models and, with `provider.name = "openai"`, with OpenAI's GPT models ([OpenAI](docs/reference/openai.md)). You type a request in your project folder, and the model works on it through its tools: `bash`, which runs one shell command, `edit`, which replaces exact text in a file or creates one, `read`, which reads a file or folder, `search`, which finds files by name and text in files, `explore`, which hands one question about the project to a read-only helper, and `skill`, which loads a [skill](docs/reference/skills.md). A command such as a dev server can keep running in the background while the model works, and `shell_output` and `shell_stop` read and stop it. [MCP servers](docs/reference/mcp.md) and [command tools](docs/reference/command-tools.md) in your config file add more. Zest shows each command and edit and asks before it runs, reads and searches files inside the project without asking, and records every action in a session journal, so a crash never runs an action twice and you can resume a session later.
 
 It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it runs only inside WSL 2, with the Linux build; there is no native Windows build.
 
@@ -28,6 +26,12 @@ It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it run
 
 Zest runs commands with your operating-system account's permissions, and your project folder is not a sandbox. Read [the security model](docs/security.md) before you approve commands or use `--yes`.
 
+## Before you install
+
+- **An API key.** Zest calls the model with your own key: an Anthropic API key, which you create in the [Claude Console](https://console.anthropic.com), or an OpenAI key for [OpenAI's models](docs/reference/openai.md).
+- **Every request costs money.** The account the key belongs to pays for every token Zest sends and receives, at the model's price. The default model is Claude Opus 5.5 ($4 / $20 per million input and output tokens), and each run stops at a spending limit of $20 by default (`agent.max_run_cost_usd`). A run is one prompt you send and all the work the model does for it, so a session of several prompts can cost more than that. `/status` shows what a session has cost so far, and a run that reaches the limit ends with exit code 4.
+- **`bash`, `curl` and `tar`.** Zest runs the model's commands with `bash`; the install script needs `curl`, `tar`, and `sha256sum` or `shasum`. macOS and most Linux systems have them.
+
 ## Install
 
 On macOS or Linux, amd64 or arm64 (on Windows, inside WSL 2):
@@ -36,11 +40,11 @@ On macOS or Linux, amd64 or arm64 (on Windows, inside WSL 2):
 curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | sh
 ```
 
-The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`, without sudo. Zest runs the model's commands with `bash`, so `bash` must be installed. [Installation](docs/guides/install.md) covers another install folder, building from source, updating, and checking a release's attestation.
+The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`, without sudo. When that folder isn't on your `PATH`, as on a new Mac, it prints an `export PATH=...` line: add it to your shell's profile, `~/.zshrc` for zsh (the macOS default) or `~/.bashrc` for bash, then open a new terminal before you run `zest`. [Installation](docs/guides/install.md) covers another install folder, building from source, updating, and checking a release's attestation.
 
 ## Quick start
 
-The first time you run `zest` with no API key, it opens a welcome screen: paste your Anthropic API key (it shows only `********` and a count of its characters), pick the default model from a list, and the session opens. `/settings` in a session changes the model, effort, spending limit, theme and notifications later. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`.
+The first time you run `zest` with no API key, it opens a welcome screen: paste your Anthropic API key (it shows only `********` and a count of its characters), pick the default model from a list, and the session opens. Zest stores the key in plain text in its key file, readable only by your account (`zest config path` shows where). The session then shows, once, a notice on what Zest can do with your permissions and an offer to allow three common commands with `/allowlist-defaults`; [Installation](docs/guides/install.md#first-run) lists the rest. `/settings` in a session changes the model, effort, spending limit, theme and notifications later. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`, which skips the welcome screen.
 
 Zest has no undo, so commit or stash your work first. Then start Zest in your project folder:
 
