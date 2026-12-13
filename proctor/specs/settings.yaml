@@ -618,7 +618,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "✗ effort LOUD isn't on the list; choose low, medium or high\n" }
+          contains: { $.stdout_text: "✗ effort LOUD isn't on the list; choose low, medium, high, xhigh or max\n" }
       - id: bad-theme
         do: zest.run
         with: { command: tmux, args: [type, "st4-${run.id}", /theme nosuch] }

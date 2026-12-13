@@ -25,6 +25,8 @@ type Settings struct {
 	Effort      string
 }
 
+var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
+
 var settingKeys = []string{"api_key_env", "key_source", "base_url", "effort"}
 
 func DecodeSettings(table map[string]any, getenv func(string) string) (Settings, error) {

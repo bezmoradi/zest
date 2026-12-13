@@ -127,7 +127,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "✗ effort LOUD isn't on the list; choose low, medium or high\n" }
+          contains: { $.stdout_text: "✗ effort LOUD isn't on the list; choose low, medium, high, xhigh or max\n" }
       - id: set
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /effort low] }
@@ -173,3 +173,102 @@ scenarios:
         with: { root: state, path: "keys/eff03-${run.id}/config.toml" }
         expect:
           equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"low\"\n" }
+  - id: eff-004-session-top-levels
+    name: Claude's effort picker also offers xhigh and max, and /effort max sends max and saves it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Max effort answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "160", "40", "eff04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: show
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /effort] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: show-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› the model's default\n", "  low\n", "  medium\n", "  high\n", "  xhigh\n", "  max\n"] }
+      - id: picker-close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: set
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /effort max] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ effort max from the next request, and saved for new sessions\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Max effort prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Max effort prompt ${run.id}"
+            "$.entries[0].body.output_config.effort": max
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "◆ Max effort answer for ${run.id}" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/eff04-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"max\"\n" }
