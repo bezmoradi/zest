@@ -48,7 +48,7 @@ scenarios:
           args:
             - write
             - "zest-home/sd02-${run.id}/config.toml"
-            - "schema_version = 1\n\n[context]\ncompact_at_tokens = 100000000\n"
+            - "schema_version = 1\n\n[context]\ncompact_at_tokens = 100000000\ncompaction = \"off\"\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond

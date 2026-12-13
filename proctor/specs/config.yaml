@@ -246,7 +246,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/cfg/c06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0\n"] }
+        with: { command: fixture, args: [write, "zest-home/cfg/c06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0\n\n[context]\ncompaction = \"off\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
