@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"io"
 	"net/http"
 	"net/url"
@@ -18,10 +19,7 @@ const (
 	maxModelListBytes = 8 << 20
 )
 
-var (
-	errModelList   = errors.New("the model list answer isn't valid")
-	ErrKeyRejected = errors.New("the API rejected the key")
-)
+var errModelList = errors.New("the model list answer isn't valid")
 
 type modelListStatusError int
 
@@ -30,7 +28,7 @@ func (e modelListStatusError) Error() string {
 }
 
 func (e modelListStatusError) Is(target error) bool {
-	return target == ErrKeyRejected && int(e) == http.StatusUnauthorized
+	return target == domain.ErrKeyRejected && int(e) == http.StatusUnauthorized
 }
 
 type modelPage struct {

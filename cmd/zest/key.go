@@ -28,7 +28,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's\nconfig folder, if that file exists, else from $ANTHROPIC_API_KEY; key_source in\nthe config file makes it use only the source it names.\nAny program running as you can read the key file, including a command you\napprove or one that --yes lets through.",
+		Long:  "Zest reads the API key from its key file, a private plain-text file in Zest's\nconfig folder, if that file exists, else from the provider's variable:\n$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\".\nkey_source in the config file makes it use only the source it names.\nAny program running as you can read the key file, including a command you\napprove or one that --yes lets through.",
 		Args:  noKeyArgs("zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()

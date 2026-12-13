@@ -95,6 +95,8 @@ type reloadKey struct {
 	when reloadTiming
 }
 
+const providerKeyPrefix = "provider.<name>."
+
 var reloadKeys = map[string]reloadKey{
 	"MaxOutputTokens":    {"model.max_output_tokens", fromNextRequest},
 	"MaxTurns":           {"agent.max_turns", fromNextRequest},
@@ -104,13 +106,13 @@ var reloadKeys = map[string]reloadKey{
 	"ShellTimeout":       {"shell.timeout_seconds", fromNextSession},
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
 	"Provider":           {"provider.name", afterRestart},
-	"APIKeyEnv":          {"provider.anthropic.api_key_env", afterRestart},
-	"BaseURL":            {"provider.anthropic.base_url", afterRestart},
+	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
+	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
-	"KeySource":          {"provider.anthropic.key_source", afterRestart},
-	"BaseURLFrom":        {"provider.anthropic.base_url", afterRestart},
-	"Effort":             {"provider.anthropic.effort", afterRestart},
+	"KeySource":          {providerKeyPrefix + "key_source", afterRestart},
+	"BaseURLFrom":        {providerKeyPrefix + "base_url", afterRestart},
+	"Effort":             {providerKeyPrefix + "effort", afterRestart},
 	"ShellRunner":        {"shell.runner", afterRestart},
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
@@ -231,6 +233,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 		}
 		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
 		k, known := reloadKeys[name]
+		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
 		if !known || k.when == afterRestart {
 			nextValue.Field(i).Set(oldValue.Field(i))
 		}

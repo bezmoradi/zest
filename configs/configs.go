@@ -83,6 +83,7 @@ type ProviderFacts struct {
 	BaseURL     string
 	BaseURLFrom string
 	Effort      string
+	Model       string
 }
 
 type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
@@ -222,6 +223,9 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURL = facts.BaseURL
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
+	if u.Model == "" && facts.Model != "" {
+		c.Model = facts.Model
+	}
 	return nil
 }
 

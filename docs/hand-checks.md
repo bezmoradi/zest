@@ -435,7 +435,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 ### HC-100: Continuing after the output limit against the real API
 
 - Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --yes "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
-- Expected: stderr shows `reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
+- Expected: stderr shows `reply cut off at the output limit and discarded; asking the model to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
 
 ### HC-110: Fingerprints of a real server's tools
 
@@ -460,11 +460,11 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 ### HC-130: The summary at a limit against the real API
 
 - Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --yes "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --yes "List the files here, then count them"`, and set `agent.max_turns` back.
-- Expected: each run shows `zest: the run reached its max_tool_calls limit; asking Claude for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`.
+- Expected: each run shows `zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`.
 
 ### HC-131: Ctrl+C in `--print` while the summary streams
 
-- Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --yes "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking Claude for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
+- Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --yes "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking the model for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
 - Expected: Zest exits with code 130 and `run ended: cancelled`, prints no summary on stdout, and runs no tool after the notice.
 
 ## Clean start checks
@@ -539,6 +539,13 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 
 - Steps: with a fresh `ZEST_HOME`, run `zest --trace`, send one prompt, run `/status` and note the session ID, then `/new`, send another prompt and note the new ID, then quit
 - Expected: `logs/` holds `trace-<first-id>.jsonl` and `trace-<second-id>.jsonl`, each with mode 0600, each starting with a `session` record of its own ID, and each holding only its own session's `request` records
+
+### HC-154: OpenAI against the real API
+
+`oa-01` to `oa-04` use Proctor's Chat Completions simulator; only the real API shows that OpenAI accepts the request Zest sends, including `reasoning_effort` and `max_completion_tokens`, and that the cost line matches OpenAI's usage page.
+
+- Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
+- Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
 ## Results
 

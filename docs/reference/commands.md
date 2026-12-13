@@ -94,7 +94,7 @@ It ends with what it set, the spending limit, effort and theme in use, and that 
 
 ## `zest key`
 
-Zest reads the API key from its key file, `api-key` in the config folder, if that file exists, else from `$ANTHROPIC_API_KEY`. `key_source` in the config file makes it use only the source it names ([The API key](keys.md)).
+Zest reads the API key from its key file, `api-key` in the config folder, if that file exists, else from the provider's variable: `$ANTHROPIC_API_KEY`, or `$OPENAI_API_KEY` when `provider.name` is `openai`. `key_source` in the config file makes it use only the source it names ([The API key](keys.md)).
 
 | Command | What it does |
 |---|---|

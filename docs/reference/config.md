@@ -77,11 +77,15 @@ timeout_seconds = 300
 | `schema_version` | none: required | `1` |
 | `model.id` | `"claude-opus-5-5"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it. A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it (D-19). |
 | `model.max_output_tokens` | `64000` | A whole number from 1 to 1000000. The API rejects a value above what the model supports. |
-| `provider.name` | `"anthropic"` | The name of a provider built into Zest; this version has only `anthropic`. |
+| `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic` or `openai` ([OpenAI](openai.md)). With `openai` and no `model.id`, the model is `gpt-6.2-sol`. |
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
 | `provider.anthropic.key_source` | unset: the key file if it exists, else the variable | `"file"` or `"env"`; when set, Zest uses only that source. |
 | `provider.anthropic.base_url` | unset: `https://api.anthropic.com` | An `https` URL with a host and no user name, password, query or fragment; `http` only for `127.0.0.1`, `::1` and `localhost`. `ANTHROPIC_BASE_URL` overrides it. A base URL other than the default is shown at startup (on stderr with `--print`) and in `zest config show`. |
 | `provider.anthropic.effort` | unset: the model's own default | `output_config.effort` for every request: 1 to 32 lowercase letters or underscores, such as `low`, `medium` or `high`. The API rejects a level the model doesn't support. `--effort` overrides it for one invocation; `/effort` and `/settings` change it from the next request and write it here. |
+| `provider.openai.api_key_env` | `"OPENAI_API_KEY"` | As `provider.anthropic.api_key_env`, for OpenAI. |
+| `provider.openai.key_source` | unset: the key file if it exists, else the variable | `"file"` or `"env"`. |
+| `provider.openai.base_url` | unset: `https://api.openai.com/v1` | The address before `/chat/completions`, with the same rules as `provider.anthropic.base_url`. `OPENAI_BASE_URL` wins over it. |
+| `provider.openai.effort` | unset: the model's own default | `reasoning_effort` for every request: `low`, `medium`, `high`, `xhigh` or `max`. |
 | `agent.max_turns` | `100` | Model replies per run: a whole number from 1 to 10000. The summary Zest asks for when a run stops at one of these three limits is one more reply. |
 | `agent.max_tool_calls` | `100` | Tool calls per run, denied and refused ones included: a whole number from 1 to 10000. |
 | `agent.max_run_cost_usd` | `20` | The spending limit per run, in US dollars: a number from 0 to 10000, kept to the micro-dollar. `0` turns the limit off, and `zest config show` says so. When a run stops at this limit, or at `max_turns` or `max_tool_calls`, Zest sends Claude one more request, with no tool allowed, for a short summary of what is done and what to do next. That request is sent even past this limit, so a run can cost slightly more than it; its cost is counted and shown. |

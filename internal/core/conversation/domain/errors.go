@@ -5,7 +5,10 @@ import (
 	"fmt"
 )
 
-var ErrUnsupported = errors.New("not supported by this provider")
+var (
+	ErrUnsupported = errors.New("not supported by this provider")
+	ErrKeyRejected = errors.New("the API rejected the key")
+)
 
 type ErrorKind int
 

@@ -1,0 +1,73 @@
+package openai
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const contextWindow = 272_000
+
+type price struct {
+	input, cached, output int64
+}
+
+var priceTable = map[string]price{
+	"gpt-6.3-astra": {input: 8_000_000, cached: 400_000, output: 40_000_000},
+	"gpt-6.2-sol":   {input: 2_000_000, cached: 100_000, output: 10_000_000},
+}
+
+type ModelChoice struct {
+	ID       string
+	Name     string
+	Strength string
+	Price    string
+	Rates    string
+}
+
+func ModelChoices() []ModelChoice {
+	choices := []ModelChoice{
+		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable, at four times Sol's price"},
+		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Strength: "Very capable"},
+	}
+	for i, c := range choices {
+		p := priceTable[c.ID]
+		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(p.input), dollars(p.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", dollars(p.input), dollars(p.output))
+	}
+	return choices
+}
+
+func dollars(microUSDPerMillion int64) string {
+	return fmt.Sprintf("$%.2f", float64(microUSDPerMillion)/1_000_000)
+}
+
+func (a *Adapter) ContextWindow(string) int64 {
+	return contextWindow
+}
+
+func priced(model string, u domain.Usage) domain.Usage {
+	p, known := priceTable[model]
+	if !known {
+		p = highestPrice()
+		u.PriceAssumed = true
+	}
+	u.InputTokens = max(u.InputTokens, 0)
+	u.OutputTokens = max(u.OutputTokens, 0)
+	u.CacheReadTokens = max(u.CacheReadTokens, 0)
+	var total float64
+	for _, part := range [][2]int64{{u.InputTokens, p.input}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
+		total += float64(part[0]) * float64(part[1]) / 1_000_000
+	}
+	u.CostMicroUSD = int64(math.Min(math.Ceil(total), math.MaxInt64/2))
+	return u
+}
+
+func highestPrice() price {
+	var hi price
+	for _, p := range priceTable {
+		hi.input, hi.cached, hi.output = max(hi.input, p.input), max(hi.cached, p.cached), max(hi.output, p.output)
+	}
+	return hi
+}

@@ -41,7 +41,7 @@ func (rn *run) summarize(end domain.RunEnd) domain.RunEnd {
 		if discarded := rn.discard(resp, reason, end); discarded.Reason != domain.EndLimit {
 			return discarded
 		}
-		return rn.noSummary(end.Limit, fmt.Sprintf("Claude's reply stopped with %q, so it was discarded and no tool ran", resp.Stop.Raw))
+		return rn.noSummary(end.Limit, fmt.Sprintf("the model's reply stopped with %q, so it was discarded and no tool ran", resp.Stop.Raw))
 	}
 	if kept, ok := rn.keep(resp); !ok {
 		return kept

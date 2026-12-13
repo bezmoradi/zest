@@ -14,6 +14,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
+	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
@@ -23,6 +24,7 @@ import (
 const modelListTimeout = 10 * time.Second
 
 type providerWiring struct {
+	label   string
 	decode  configs.ProviderDecoder
 	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error)
 	keyEnv  string
@@ -41,7 +43,40 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, baseURL: openai.DefaultBaseURL, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
+}
+
+func openaiModels() []modelChoice {
+	var choices []modelChoice
+	for _, c := range openai.ModelChoices() {
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price, rates: c.Rates})
+	}
+	return choices
+}
+
+func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
+	s, err := openai.DecodeSettings(table, getenv)
+	if err != nil {
+		return configs.ProviderFacts{}, err
+	}
+	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, Model: openai.DefaultModel}, nil
+}
+
+func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error) {
+	adapter, err := openai.New(openai.Config{
+		BaseURL:   cfg.BaseURL,
+		Keys:      keys,
+		Logger:    logger,
+		Tracer:    tracer,
+		Effort:    cfg.Effort,
+		CompactAt: cfg.CompactAtTokens,
+		AutoOff:   !cfg.AutoCompaction(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return adapter, nil
 }
 
 func anthropicModels() []modelChoice {
@@ -185,4 +220,11 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 		return fmt.Sprintf("model.id %s isn't in the provider's model list", model)
 	}
 	return ""
+}
+
+func providerLabel(name string) string {
+	if w, ok := providerWirings[name]; ok {
+		return w.label
+	}
+	return name
 }

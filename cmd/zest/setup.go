@@ -10,8 +10,8 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
 )
@@ -88,6 +88,7 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 		Theme:     theme,
 		Key:       welcomeKey(ctx, cfg),
 		Models:    uiModels(cfg),
+		Provider:  providerLabel(cfg.Provider),
 		Model:     cfg.Model,
 		SaveModel: func(id string) error {
 			_, err := configs.SetValue(src, modelKey, id)
@@ -151,7 +152,7 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error 
 	defer cancel()
 	err = checker.ChecksKey(ctx)
 	switch {
-	case errors.Is(err, anthropic.ErrKeyRejected):
+	case errors.Is(err, conversation.ErrKeyRejected):
 		return fmt.Errorf("%w: %w", tui.ErrKeyRejected, err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return errors.New("the model list request timed out")

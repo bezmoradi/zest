@@ -11,5 +11,5 @@ type OutputLimitContinue struct {
 }
 
 func (c OutputLimitContinue) Notice() string {
-	return fmt.Sprintf("reply cut off at the output limit and discarded; asking Claude to continue in smaller steps (%d of %d)", c.Try, MaxOutputLimitContinues)
+	return fmt.Sprintf("reply cut off at the output limit and discarded; asking the model to continue in smaller steps (%d of %d)", c.Try, MaxOutputLimitContinues)
 }

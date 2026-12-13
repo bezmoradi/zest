@@ -51,7 +51,7 @@ So Claude can read the part it missed, with `offset` and `limit`, instead of run
 - **How much:** at most 32 MiB per file. Past that, Zest stops saving and ends the file with the line `[the saved copy was cut at 32 MiB; the rest of the output wasn't saved]`, and the result says `The first 32 MiB of the output is saved in …`.
 - **Who can read it:** the read tool reads this session's saved files without asking. Other sessions' saved files, and everything else in Zest's folders, stay refused. A [hook](hooks.md)'s output is never saved.
 - **When it goes:** `zest sessions rm <id>` and [retention](journal.md#retention) delete the folder with the session.
-- **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so Claude got only the cut output: <reason>`. The call itself isn't affected.
+- **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so the model got only the cut output: <reason>`. The call itself isn't affected.
 
 With `--eval-off read`, the last line gives the path only: `The full output is saved in <path>.`
 

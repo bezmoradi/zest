@@ -1,0 +1,228 @@
+package openai
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+	"github.com/bezmoradi/zest/internal/core/conversation/ports"
+	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
+)
+
+const (
+	requestTimeout = 60 * time.Minute
+	maxRetries     = 2
+	minBackoff     = 500 * time.Millisecond
+	maxBackoff     = 8 * time.Second
+	compactPrompt  = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, and the last open question word for word. Answer with the summary only."
+	focusLead      = "\n\nPay most attention to: "
+)
+
+type Config struct {
+	BaseURL   string
+	Keys      keyports.KeyStore
+	Effort    string
+	Logger    contracts.Logger
+	Tracer    contracts.Tracer
+	CompactAt int
+	AutoOff   bool
+}
+
+type Adapter struct {
+	endpoint  string
+	models    string
+	keys      keyports.KeyStore
+	client    *http.Client
+	effort    atomic.Pointer[string]
+	logger    contracts.Logger
+	tracer    contracts.Tracer
+	compactAt int
+	autoOff   bool
+}
+
+var _ ports.Provider = (*Adapter)(nil)
+
+func New(cfg Config) (*Adapter, error) {
+	if cfg.Keys == nil {
+		return nil, errors.New("openai provider: no key store")
+	}
+	endpoint, err := chatEndpoint(cfg.BaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("openai provider: %w", err)
+	}
+	if cfg.Effort != "" {
+		if p := EffortProblem(cfg.Effort); p != "" {
+			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
+		}
+	}
+	if cfg.CompactAt <= 0 || cfg.CompactAt >= contextWindow {
+		return nil, fmt.Errorf("openai provider: the compaction trigger must be between 1 and %d tokens, got %d", contextWindow-1, cfg.CompactAt)
+	}
+	a := &Adapter{
+		endpoint:  endpoint,
+		models:    strings.TrimSuffix(endpoint, "/chat/completions") + "/models",
+		keys:      cfg.Keys,
+		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		logger:    cfg.Logger,
+		tracer:    cfg.Tracer,
+		compactAt: cfg.CompactAt,
+		autoOff:   cfg.AutoOff,
+	}
+	if a.logger == nil {
+		a.logger = nopLogger{}
+	}
+	a.effort.Store(&cfg.Effort)
+	return a, nil
+}
+
+func chatEndpoint(base string) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("base URL %q is not a valid URL", base)
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return "", fmt.Errorf("base URL %q must start with https:// or http://", base)
+	}
+	if u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("base URL %q must be a plain address, with a host and no user, query or fragment", base)
+	}
+	return strings.TrimSuffix(u.String(), "/") + "/chat/completions", nil
+}
+
+func (a *Adapter) Name() string {
+	return Name
+}
+
+func (a *Adapter) Effort() string {
+	return *a.effort.Load()
+}
+
+func (a *Adapter) SetEffort(level string) error {
+	if level != "" {
+		if p := EffortProblem(level); p != "" {
+			return errors.New("it " + p)
+		}
+	}
+	a.effort.Store(&level)
+	return nil
+}
+
+func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
+	body, err := buildBody(req, a.Effort(), nil, false)
+	if err != nil {
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
+	}
+	resp, err := a.send(ctx, req.Trace, body, onText)
+	if err != nil {
+		return domain.Response{}, err
+	}
+	if tokens := resp.Usage.InputTokens + resp.Usage.CacheReadTokens + resp.Usage.OutputTokens; !a.autoOff && tokens >= int64(a.compactAt) {
+		resp.CompactBeforeNext = true
+		a.trace(req.Trace, "decision", "decision", "compact before the next request", "context_tokens", tokens, "trigger_tokens", a.compactAt)
+	}
+	return resp, nil
+}
+
+func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
+	prompt := compactPrompt
+	if focus != "" {
+		prompt += focusLead + focus
+	}
+	body, err := buildBody(req, a.Effort(), []apiMessage{{Role: "user", Content: prompt}}, true)
+	if err != nil {
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
+	}
+	resp, err := a.send(ctx, req.Trace, body, nil)
+	if err != nil {
+		return domain.Response{}, err
+	}
+	summary := strings.TrimSpace(resp.Message.Text())
+	if resp.Stop.Kind != domain.StopFinished || summary == "" {
+		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: "the model wrote no summary"}
+		return resp, nil
+	}
+	raw, err := json.Marshal(compactionData{Type: compactionMarker, Summary: summary})
+	if err != nil {
+		return domain.Response{}, fmt.Errorf("encoding the compaction summary: %w", err)
+	}
+	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: Name, Raw: raw}}}}
+	resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: compactionMarker}
+	resp.Usage.Compactions = 1
+	return resp, nil
+}
+
+type timing struct {
+	start      time.Time
+	firstByte  time.Duration
+	firstEvent time.Duration
+}
+
+func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, body []byte, onText domain.OnText) (domain.Response, error) {
+	key, err := a.keys.Load(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
+		}
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
+	}
+	for attempt := 1; ; attempt++ {
+		a.traceRequest(scope, attempt, body)
+		t := &timing{start: time.Now()}
+		resp, pe, retry, hint := a.attempt(ctx, body, key.Reveal(), onText, t)
+		took := time.Since(t.start)
+		if pe == nil {
+			a.trace(scope, "response", "attempt", attempt, "request_id", resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", resp.Stop.Raw, "input_tokens", resp.Usage.InputTokens, "output_tokens", resp.Usage.OutputTokens)
+			return resp, nil
+		}
+		if !retry || attempt > maxRetries || pe.StreamStarted {
+			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
+			return domain.Response{}, pe
+		}
+		wait := backoff(attempt, hint)
+		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
+		a.logger.Warn(ctx, "retrying the model request", "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "wait", wait.String())
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while waiting to retry"}
+		case <-timer.C:
+		}
+	}
+}
+
+func backoff(attempt int, hint time.Duration) time.Duration {
+	if hint > 0 {
+		return min(hint, maxBackoff)
+	}
+	return min(minBackoff<<(attempt-1), maxBackoff)
+}
+
+func (a *Adapter) trace(scope domain.TraceScope, kind string, fields ...any) {
+	if a.tracer == nil {
+		return
+	}
+	a.tracer.Trace(kind, append(scope.Fields(), fields...)...)
+}
+
+func (a *Adapter) traceRequest(scope domain.TraceScope, attempt int, body []byte) {
+	if a.tracer == nil {
+		return
+	}
+	a.trace(scope, "request", "attempt", attempt, "body", jsontext.Value(body))
+}
+
+type nopLogger struct{}
+
+func (nopLogger) Error(context.Context, string, ...any) {}
+func (nopLogger) Info(context.Context, string, ...any)  {}
+func (nopLogger) Warn(context.Context, string, ...any)  {}

@@ -167,6 +167,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Version:      VERSION,
 		Models:       models,
 		EffortLevels: effortLevels,
+		Provider:     providerLabel(cfg.Provider),
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)
 	if err := agent.Serve(ctx); err != nil {

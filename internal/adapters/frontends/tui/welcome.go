@@ -19,8 +19,8 @@ import (
 const (
 	welcomeTitle    = "Welcome to Zest"
 	welcomeChecking = "checking…"
-	welcomeRefused  = "Anthropic refused this key"
-	welcomeKeyHint  = "Paste your Anthropic API key and press Return/Enter; Ctrl+C quits without saving."
+	welcomeRefused  = "%s refused this key"
+	welcomeKeyHint  = "Paste your %s API key and press Return/Enter; Ctrl+C quits without saving."
 	welcomeLabel    = 7
 	welcomeKeyMax   = 4096
 )
@@ -53,6 +53,7 @@ type WelcomeConfig struct {
 	Theme     Theme
 	Key       WelcomeKey
 	Models    []ModelChoice
+	Provider  string
 	Model     string
 	SaveModel func(id string) error
 	Defaults  string
@@ -254,7 +255,7 @@ func (w *welcome) checked(msg keyCheckedMsg) tea.Cmd {
 	}
 	w.checking = false
 	if errors.Is(msg.err, ErrKeyRejected) {
-		w.problem = welcomeRefused
+		w.problem = fmt.Sprintf(welcomeRefused, w.cfg.Provider)
 		return nil
 	}
 	if err := w.cfg.Key.Save(msg.value); err != nil {
@@ -341,7 +342,7 @@ func (w *welcome) lines() []string {
 			value = th.muted.Render(welcomeChecking)
 		}
 		lines = append(lines, w.row(span{"? ", th.accent}, "API key", value))
-		hint := welcomeKeyHint
+		hint := fmt.Sprintf(welcomeKeyHint, w.cfg.Provider)
 		if w.cfg.Key.From != "" {
 			hint = "Return/Enter keeps the key from " + w.reveal(w.cfg.Key.From) + "; type a new one to replace it."
 		}

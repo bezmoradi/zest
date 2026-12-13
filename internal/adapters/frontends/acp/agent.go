@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -102,6 +103,7 @@ type Config struct {
 	Version      string
 	Models       []Model
 	EffortLevels []string
+	Provider     string
 }
 
 type InvalidError struct {
@@ -331,7 +333,7 @@ func (a *Agent) initialize(params jsontext.Value) (any, error) {
 		Type:        "agent",
 		MethodID:    methodKey,
 		Name:        "Zest's API key",
-		Description: "Checks that Zest has an Anthropic API key, from its key file (`zest key set`) or its environment variable.",
+		Description: "Checks that Zest has " + article(a.cfg.Provider) + " " + a.cfg.Provider + " API key, from its key file (`zest key set`) or its environment variable.",
 	}}
 	if a.terminalAuth {
 		methods = append(methods, authMethod{
@@ -357,7 +359,7 @@ func (a *Agent) authState(ctx context.Context) authStatus {
 	if !key.Present || a.loggedOut {
 		return authStatus{State: authStateNone}
 	}
-	return authStatus{State: authStateOK, Accounts: []authAccount{{Label: "Anthropic API key", Description: "Zest reads it from " + key.Source, Active: true}}}
+	return authStatus{State: authStateOK, Accounts: []authAccount{{Label: a.cfg.Provider + " API key", Description: "Zest reads it from " + key.Source, Active: true}}}
 }
 
 func (a *Agent) status(ctx context.Context, _ jsontext.Value) (any, error) {
@@ -443,4 +445,11 @@ func (a *Agent) forgetKeys(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.keys, id)
+}
+
+func article(word string) string {
+	if word != "" && strings.ContainsRune("AEIOU", rune(word[0])) {
+		return "an"
+	}
+	return "a"
 }

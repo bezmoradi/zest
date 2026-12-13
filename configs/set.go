@@ -75,12 +75,29 @@ func SettableKeys(src Sources) []string {
 	var keys []string
 	for _, name := range names {
 		for _, s := range (Config{Provider: name}).Settings() {
-			if !slices.Contains(listKeys, s.Key) && !slices.Contains(keys, s.Key) {
-				keys = append(keys, s.Key)
+			if slices.Contains(listKeys, s.Key) || slices.Contains(keys, s.Key) {
+				continue
 			}
+			at := len(keys)
+			if strings.HasPrefix(s.Key, providerPrefix) {
+				at = lastProviderKey(keys) + 1
+			}
+			keys = slices.Insert(keys, at, s.Key)
 		}
 	}
 	return keys
+}
+
+const providerPrefix = "provider."
+
+func lastProviderKey(keys []string) int {
+	last := len(keys) - 1
+	for i, k := range keys {
+		if strings.HasPrefix(k, providerPrefix) {
+			last = i
+		}
+	}
+	return last
 }
 
 func ValidRunCost(dollars string) bool {
