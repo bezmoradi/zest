@@ -1,13 +1,107 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"os"
+	"sync/atomic"
 
 	"github.com/charmbracelet/x/term"
+	"golang.org/x/sys/unix"
+)
+
+const terminalModesOff = "\x1b[m\x1b[?25h\x1b[?2004l\x1b[?1004l\x1b[<u\x1b[>4;0m\x1b[0 q\r\n"
+
+type terminalState struct {
+	fd    int
+	saved *unix.Termios
+	out   io.Writer
+}
+
+var (
+	savedTerminal atomic.Pointer[terminalState]
+	terminalModes atomic.Bool
 )
 
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
 	return ok && term.IsTerminal(f.Fd())
+}
+
+func saveTerminal(stdin io.Reader, stdout io.Writer) error {
+	in, ok := stdin.(*os.File)
+	if !ok || !term.IsTerminal(in.Fd()) {
+		return nil
+	}
+	fd := int(in.Fd())
+	saved, err := unix.IoctlGetTermios(fd, getTermios)
+	if err != nil {
+		return fmt.Errorf("reading the terminal's settings: %w", err)
+	}
+	state := &terminalState{fd: fd, saved: saved}
+	if out, ok := stdout.(*os.File); ok && term.IsTerminal(out.Fd()) {
+		state.out = out
+	}
+	savedTerminal.Store(state)
+	return nil
+}
+
+func withTerminalModes(run func() error) error {
+	terminalModes.Store(true)
+	defer terminalModes.Store(false)
+	return run()
+}
+
+func restoreTerminal() error {
+	state := savedTerminal.Load()
+	if state == nil {
+		return nil
+	}
+	var err error
+	if state.out != nil && terminalModes.Load() {
+		if _, werr := io.WriteString(state.out, terminalModesOff); werr != nil {
+			err = fmt.Errorf("turning off the terminal UI's modes: %w", werr)
+		}
+	}
+	if serr := unix.IoctlSetTermios(state.fd, setTermios, state.saved); serr != nil {
+		err = errors.Join(err, fmt.Errorf("restoring the terminal's settings: %w", serr))
+	}
+	return err
+}
+
+func restoreTerminalOnPanic() {
+	r := recover()
+	if r == nil {
+		return
+	}
+	if err := restoreTerminal(); err != nil {
+		fmt.Fprintf(os.Stderr, "zest: %v\n", err)
+	}
+	panic(r)
+}
+
+var errNoJobControl = errors.New("it wasn't started from a shell with job control")
+
+func underJobControl() error {
+	parent := os.Getppid()
+	parentGroup, err := unix.Getpgid(parent)
+	if err != nil {
+		return fmt.Errorf("reading the process group of its parent: %w", err)
+	}
+	if parentGroup == unix.Getpgrp() {
+		return errNoJobControl
+	}
+	session, err := unix.Getsid(0)
+	if err != nil {
+		return fmt.Errorf("reading its session: %w", err)
+	}
+	parentSession, err := unix.Getsid(parent)
+	if err != nil {
+		return fmt.Errorf("reading the session of its parent: %w", err)
+	}
+	if parentSession != session {
+		return errNoJobControl
+	}
+	return nil
 }

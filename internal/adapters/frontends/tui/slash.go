@@ -100,7 +100,7 @@ var slashCommands = []slashCommand{
 	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "The skills this session found, and any problem with them", "/skills"},
 	{"/hooks", "The hooks your config file sets", "/hooks"},
-	{"/shells", "The background shells Claude started, and stop one", "/shells"},
+	{"/shells", "The background shells the model started, and stop one", "/shells"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
@@ -134,6 +134,7 @@ func (m *model) keyRows() [][2]string {
 		{"Esc", "Stop the run, or close the command list"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
+		{"Ctrl+Z", "Suspend; fg in your shell brings Zest back"},
 		{"Shift+Tab", "Turn accept edits on or off"},
 	}
 }

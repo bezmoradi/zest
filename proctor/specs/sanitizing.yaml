@@ -77,3 +77,106 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", "\x9b", "\u202e", Zm9v] }
+
+  - id: s18-prose-joiners
+    name: the final answer shows the zero-width joiner and non-joiner and the emoji variation selectors as themselves, so Persian words and emoji read as written, while the command in the progress lines and the bidirectional and zero-width-space characters still show as visible escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo joined-‍-${run.id}" } } } }
+            - { anthropic: { text: "Persian می‌خواهم, careful ⚠️, coder \U0001f468‍\U0001f4bb, text ℹ︎, space ​here, flip ‮end-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Answer with joiners for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: ["Persian می‌خواهم,", "careful ⚠️,", "coder \U0001f468‍\U0001f4bb,", "text ℹ︎,", "space \\u200bhere", "flip \\u202eend-${run.id}"]
+            $.stderr_text: "echo joined-\\u200d-${run.id}"
+          excludes:
+            $.stdout_text: ["​", "‮"]
+            $.stderr_text: ["‍"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s18-unterminated-string
+    name: an escape string that never ends, such as a stray ESC ] in command output or model text, is cut at the end of its line and shown as a visible escape, so the lines after it still reach the screen and the model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''start-%s \033]0;title\n'' ${run.id}; echo after-${run.id}' }
+            - { anthropic: { text: "Done-${run.id} \e]never closed\nNext line-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Print an unterminated string for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Done-${run.id} ", '\u001b]never closed', "Next line-${run.id}."] }
+          excludes:
+            $.stdout_text: ["\e"]
+            $.stderr_text: ["\e"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["start-${run.id} ", '\u001b]0;title', "after-${run.id}"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e"] }
+
+  - id: s18-look-alike-letters
+    name: a command shows a letter from another script inside a Latin word, such as the Cyrillic о in githubusercоntent, a space other than the ASCII space, the line and paragraph separators, the braille blank, the combining grapheme joiner and the third and later of stacked combining marks as visible escapes, and keeps a word in one script as written
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo raw.githubusercоntent.com gіthub nb sp wide　sp line sep blank⠀x cg͏j é́́́ привет café ${run.id}" } } } }
+            - { anthropic: { text: "Look-alike letters shown for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-yes, args: ["Show look-alike letters for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='action_requested'].action.command":
+              - "raw.githubuserc\\u043entent.com"
+              - "g\\u0456thub"
+              - "nb\\u00a0sp"
+              - "wide\\u3000sp"
+              - "line\\u2028sep"
+              - "blank\\u2800x"
+              - "cg\\u034fj"
+              - "é́\\u0301\\u0301 "
+              - "привет café ${run.id}"
+          excludes:
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": ["о", "і", " ", "　", " ", "⠀", "͏"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

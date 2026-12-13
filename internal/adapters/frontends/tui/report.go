@@ -2,8 +2,6 @@ package tui
 
 import (
 	"strings"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -72,7 +70,7 @@ func (m *model) rowLines(row reportRow, widths []int, right int, oneLine bool) [
 	lead := []span{{reportLead, m.th.plain}, mark}
 	start := len(reportIndent)
 	for i, c := range row.cols {
-		pad := strings.Repeat(" ", widths[i]-ansi.StringWidth(c.text)+reportGap)
+		pad := strings.Repeat(" ", widths[i]-cellWidth(c.text)+reportGap)
 		lead = append(lead, span{c.text + pad, c.style})
 		start += widths[i] + reportGap
 	}
@@ -100,7 +98,7 @@ func columnWidths(groups [][]reportRow) []int {
 				if i == len(widths) {
 					widths = append(widths, 0)
 				}
-				widths[i] = max(widths[i], ansi.StringWidth(c.text))
+				widths[i] = max(widths[i], cellWidth(c.text))
 			}
 		}
 	}
@@ -120,7 +118,7 @@ func rightWidth(group []reportRow) int {
 func spansWidth(parts []span) int {
 	width := 0
 	for _, p := range parts {
-		width += ansi.StringWidth(p.text)
+		width += cellWidth(p.text)
 	}
 	return width
 }

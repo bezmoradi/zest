@@ -6,18 +6,38 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 const (
-	tabSpaces  = "    "
+	tabWidth   = 4
 	glyphWrap  = "↪"
 	glyphSpace = "·"
 )
 
 func expandTabs(s string) string {
-	return strings.ReplaceAll(s, "\t", tabSpaces)
+	if !strings.Contains(s, "\t") {
+		return s
+	}
+	var b strings.Builder
+	column := 0
+	for _, r := range s {
+		switch r {
+		case '\t':
+			pad := tabWidth - column%tabWidth
+			b.WriteString(strings.Repeat(" ", pad))
+			column += pad
+		case '\n':
+			b.WriteRune(r)
+			column = 0
+		default:
+			b.WriteRune(r)
+			column += cellWidth(string(r))
+		}
+	}
+	return b.String()
 }
 
 func wrapLines(text string, width int) []string {
@@ -30,7 +50,7 @@ func wrapLines(text string, width int) []string {
 }
 
 func wordRows(line string, width int) []string {
-	if ansi.StringWidth(line) <= width {
+	if cellWidth(line) <= width {
 		return []string{line}
 	}
 	var rows []string
@@ -44,7 +64,7 @@ func wordRows(line string, width int) []string {
 			}
 			continue
 		}
-		if ansi.StringWidth(row+gap+token) <= width {
+		if cellWidth(row+gap+token) <= width {
 			row, gap = row+gap+token, ""
 			continue
 		}
@@ -75,8 +95,8 @@ func spaceRuns(line string) []string {
 func exactRows(text string, first, rest int) []string {
 	width := max(first, 1)
 	var rows []string
-	for ansi.StringWidth(text) > width {
-		head := ansi.Truncate(text, width, "")
+	for cellWidth(text) > width {
+		head := cellTruncate(text, width, "")
 		if head == "" || !strings.HasPrefix(text, head) {
 			_, size := utf8.DecodeRuneInString(text)
 			head = text[:size]
@@ -105,10 +125,10 @@ func breakSpaces(row string, continued, broken bool, style, mark lipgloss.Style)
 
 func fit(text string, width int) string {
 	width = max(width, 1)
-	if ansi.StringWidth(text) <= width {
+	if cellWidth(text) <= width {
 		return text
 	}
-	return ansi.Truncate(text, width, ellipsis)
+	return cellTruncate(text, width, ellipsis)
 }
 
 type span struct {
@@ -158,4 +178,28 @@ func plural(n int, one, many string) string {
 		return fmt.Sprintf("%d %s", n, one)
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+var cellMethod = ansi.WcWidth
+
+func cellWidth(s string) int {
+	return cellMethod.StringWidth(s)
+}
+
+func cellTruncate(s string, length int, tail string) string {
+	return cellMethod.Truncate(s, length, tail)
+}
+
+func cellTruncateLeft(s string, length int, prefix string) string {
+	return cellMethod.TruncateLeft(s, length, prefix)
+}
+
+func measureLikeTerminal(msg tea.ModeReportMsg) {
+	if msg.Mode != ansi.ModeUnicodeCore {
+		return
+	}
+	switch msg.Value {
+	case ansi.ModeReset, ansi.ModeSet, ansi.ModePermanentlySet:
+		cellMethod = ansi.GraphemeWidth
+	}
 }

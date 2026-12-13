@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -73,7 +72,7 @@ func (m *model) promptTitle() string {
 	case a.isRead():
 		return "Read this file?"
 	case a.isSearch():
-		return "Search outside the project?"
+		return searchTitle(a.req.Action.Read.Location)
 	case a.req.Action.Background:
 		return "Run this command in the background?"
 	}
@@ -114,7 +113,7 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
 		}
 		if a.req.Action.Background {
-			add(span{"note  ", th.warning}, bgNote, th.warning)
+			add(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
 	return out
@@ -122,9 +121,9 @@ func (m *model) approvalBody() []bodyLine {
 
 func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyLine {
 	inner := m.width - 2
-	leadWidth := ansi.StringWidth(lead.text)
+	leadWidth := cellWidth(lead.text)
 	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
-	rows := exactRows(expandTabs(text), inner-leadWidth, inner-ansi.StringWidth(wrap.text))
+	rows := exactRows(expandTabs(text), inner-leadWidth, inner-cellWidth(wrap.text))
 	out := make([]bodyLine, 0, len(rows))
 	for i, row := range rows {
 		l := lead
@@ -179,7 +178,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 	}
 	where := change.Location.Describe()
 	lead := span{glyphEdit + " ", th.command.Bold(true)}
-	if ansi.StringWidth(path+separator+where) <= m.width-4 {
+	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)
@@ -299,7 +298,7 @@ func (m *model) scrollApproval(delta int) {
 
 func (m *model) mayApprove() bool {
 	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && !tooSmall
+	return m.approval.seenAll && !m.approval.repaint && !tooSmall && m.narrowWidth == 0
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -307,7 +306,7 @@ func (m *model) approvalLines(room int) []string {
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
-	title := bar + th.warning.Bold(true).Render(m.promptTitle())
+	title := bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
@@ -337,7 +336,7 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, bar+ansi.Truncate(spans(m.promptKeys()...), inner, ellipsis))
+	lines = append(lines, bar+cellTruncate(spans(m.promptKeys()...), inner, ellipsis))
 	return lines
 }
 
@@ -345,9 +344,6 @@ func (m *model) promptKeys() []span {
 	a := m.approval
 	th := m.th
 	keyStyle, textStyle := th.strong, th.muted
-	if !a.armed {
-		keyStyle, textStyle = th.faint, th.faint
-	}
 	key := func(k, what string) []span {
 		return []span{{k, keyStyle}, {" " + what, textStyle}}
 	}

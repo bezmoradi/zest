@@ -123,6 +123,21 @@ hex)
 	done
 	t send-keys -t "$pane" -H -- "$@"
 	;;
+hex-string)
+	[ $# -eq 1 ] || fail "usage: hex-string SESSION HEX"
+	case $1 in
+	'' | *[!0-9a-f]*) fail "a hex string is lowercase hex digits, not '$1'" ;;
+	esac
+	[ $((${#1} % 2)) -eq 0 ] || fail "a hex string has an even number of digits"
+	hex=$1
+	set --
+	while [ -n "$hex" ]; do
+		rest=${hex#??}
+		set -- "$@" "${hex%"$rest"}"
+		hex=$rest
+	done
+	t send-keys -t "$pane" -H -- "$@"
+	;;
 paste)
 	[ $# -eq 1 ] || fail "usage: paste SESSION TEXT"
 	t set-buffer -b zest-paste -- "$1"
@@ -155,6 +170,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

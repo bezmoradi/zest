@@ -489,3 +489,81 @@ scenarios:
             "$.entries[3].body.messages[6].content[0].content": "mixed.txt:1: todo now\nmixed.txt:2: FIXME later\n\n[2 matches in 1 file]"
             "$.entries[4].body.messages[8].content[0].content": "run.go:1: if err := runError(ctx); err != nil {\n\n[1 match in 1 file]"
             "$.entries[5].body.messages[10].content[0].content": "bad.txt:1: x \uFFFDneedle here\n\n[1 match in 1 file]"
+
+  - id: sr-09-secret-file-asks
+    name: a search whose path is a secret-looking file inside the project asks under the title Search inside the project?, and once approved it searches that file
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "sr-${run.id}-sec"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-sec/proj/.env" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "PLAIN=rd-env-value" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: PLAIN, path: .env } } } }
+            - { anthropic: { text: "Secret file searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: read-ui, args: ["sr-${run.id}-sec"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Search the env file for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Search inside the project\?.*\.env.*' }
+          excludes: { $.stdout_text: "Search outside the project?" }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": ".env:1: PLAIN=rd-env-value\n\n[1 match in 1 file]"

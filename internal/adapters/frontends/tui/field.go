@@ -52,8 +52,8 @@ func (f *lineField) view(width int, cursor lipgloss.Style) string {
 		return hiddenView(len(f.value)) + cursor.Render(" ")
 	}
 	shown := f.value
-	if room := max(width-1, 1); len(shown) > room {
-		shown = shown[len(shown)-room:]
+	for room := max(width-1, 1); len(shown) > 0 && cellWidth(string(shown)) > room; {
+		shown = shown[1:]
 	}
 	return string(shown) + cursor.Render(" ")
 }

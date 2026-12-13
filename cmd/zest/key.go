@@ -141,6 +141,7 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 	}
 	lines := make(chan keyLine, 1)
 	go func() {
+		defer restoreTerminalOnPanic()
 		text, err := bufio.NewReaderSize(tty, maxKeyLength).ReadString('\n')
 		if errors.Is(err, io.EOF) {
 			err = nil

@@ -5,7 +5,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
@@ -14,6 +13,10 @@ import (
 
 func (m *model) sanitize(text string) string {
 	return m.cfg.Sanitizer.Sanitize(text)
+}
+
+func (m *model) prose(text string) string {
+	return m.cfg.Sanitizer.Prose(text)
 }
 
 func (m *model) reveal(text string) string {
@@ -30,7 +33,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.onDelta(ev)
 	case agentdomain.EventAssistantText:
 		m.dropLive()
-		m.commitAssistant(m.sanitize(ev.Text), false)
+		m.commitAssistant(m.prose(ev.Text), false)
 	case agentdomain.EventActionRequested:
 		switch ev.Action.Kind {
 		case permission.ActionEdit:
@@ -119,7 +122,7 @@ func (m *model) onDelta(ev agentdomain.Event) {
 		return
 	}
 	if m.live == nil {
-		m.live = &liveText{stream: m.cfg.Sanitizer.NewStream()}
+		m.live = &liveText{stream: m.cfg.Sanitizer.NewProseStream()}
 	}
 	m.live.text.WriteString(m.live.stream.Write([]byte(ev.Text)))
 }
@@ -155,7 +158,7 @@ func (m *model) commitHeader() {
 }
 
 func (m *model) commitUser(text string) {
-	clean := m.sanitize(text)
+	clean := m.prose(text)
 	m.commit(func() string {
 		lines := wrapLines(clean, m.width-2)
 		return "\n" + strings.Join(gutter(span{glyphUser + " ", m.th.user}, "  ", lines, m.th.strong), "\n")
@@ -307,7 +310,7 @@ func (m *model) commitDone(lines ...[]span) {
 func (m *model) commitRefused(parts ...span) {
 	m.commit(func() string {
 		row := spans(append([]span{{glyphError + " ", m.th.danger.Bold(true)}}, parts...)...)
-		return ansi.Truncate(row, max(m.width, 1), ellipsis)
+		return cellTruncate(row, max(m.width, 1), ellipsis)
 	})
 }
 
@@ -320,7 +323,7 @@ func (m *model) commitInfo(lines ...[]span) {
 		out := make([]string, 0, len(lines))
 		for _, parts := range lines {
 			row := spans(append([]span{{"  ", m.th.plain}}, parts...)...)
-			out = append(out, ansi.Truncate(row, max(m.width, 1), ellipsis))
+			out = append(out, cellTruncate(row, max(m.width, 1), ellipsis))
 		}
 		return strings.Join(out, "\n")
 	})

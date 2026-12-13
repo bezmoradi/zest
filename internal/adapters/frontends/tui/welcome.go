@@ -112,7 +112,7 @@ func Welcome(ctx context.Context, cfg WelcomeConfig) error {
 		w.keyLine = w.keptKey()
 		w.step = stepModel
 	}
-	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}
+	opts := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithEnvironment(programEnviron())}
 	if cfg.In != nil {
 		opts = append(opts, tea.WithInput(cfg.In))
 	}
@@ -166,6 +166,8 @@ func (w *welcome) Init() tea.Cmd {
 
 func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.ModeReportMsg:
+		measureLikeTerminal(msg)
 	case tea.WindowSizeMsg:
 		w.width = max(msg.Width, 20)
 		w.haveSize = true

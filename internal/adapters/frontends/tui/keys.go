@@ -1,7 +1,10 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,6 +23,9 @@ const (
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
+	}
+	if k.Keystroke() == "ctrl+z" {
+		return m.suspend()
 	}
 	if m.approval != nil {
 		return m.approvalKey(k)
@@ -212,8 +218,7 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	id := msg.id
-	return tea.Batch(tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} }), m.notify(notifyApproval))
+	return m.notify(notifyApproval)
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
@@ -231,10 +236,9 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if !m.approval.armed && time.Since(m.approval.shown) < approvalGuard {
+	if time.Since(m.approval.shown) < approvalGuard {
 		return nil
 	}
-	m.approval.armed = true
 	if m.scrollKey(stroke) {
 		return nil
 	}
@@ -408,5 +412,23 @@ func (m *model) closeApproval() {
 	m.approval = nil
 	if !m.quitting {
 		m.input.Focus()
+	}
+}
+
+func (m *model) suspend() tea.Cmd {
+	if err := m.cfg.JobControl(); err != nil {
+		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
+		return nil
+	}
+	release, restore := m.releaseTerminal, m.restoreTerminal
+	return func() tea.Msg {
+		if err := release(); err != nil {
+			return resumedMsg{err: fmt.Errorf("giving the terminal back: %w", err)}
+		}
+		stopErr := syscall.Kill(0, syscall.SIGSTOP)
+		if err := restore(); err != nil {
+			return resumedMsg{err: errors.Join(stopErr, fmt.Errorf("taking the terminal again: %w", err))}
+		}
+		return resumedMsg{err: stopErr}
 	}
 }

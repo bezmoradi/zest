@@ -42,6 +42,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if !inOK || !outOK || !term.IsTerminal(in.Fd()) || !term.IsTerminal(out.Fd()) {
 		return agentdomain.ExitUsage, usageError{needsTerminal}
 	}
+	if problem := terminalProblem(os.Getenv); problem != "" {
+		return agentdomain.ExitUsage, usageError{"the interactive session needs " + problem + `; use zest --print "<prompt>" to run once`}
+	}
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
@@ -215,6 +218,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notices:      notices,
 		Prompt:       prompt,
 		Kill:         kills.fire,
+		JobControl:   underJobControl,
 		Allowlist:    allowlist,
 		Theme:        theme,
 		Themes:       themes,
@@ -232,7 +236,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
-	kills.onForce(ui.ForceQuit)
+	kills.onForce(ui.ForceQuit, ui.Done())
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.sink = allowlist, ui.Prompter(), ui.Sink()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
@@ -249,7 +253,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	})
 	withRelease := release.showIn(sessions, ui.Sink(), logger)
 	defer withRelease.finish()
-	code, err = ui.Run(ctx, withRelease)
+	err = withTerminalModes(func() error {
+		var runErr error
+		code, runErr = ui.Run(ctx, withRelease)
+		return runErr
+	})
 	if err != nil {
 		return code, err
 	}
@@ -629,4 +637,29 @@ func uiShellsFor(s *uiSessions, isolated bool) tui.BackgroundShells {
 		return nil
 	}
 	return uiShells{s: s}
+}
+
+func terminalProblem(getenv func(string) string) string {
+	switch kind := getenv("TERM"); kind {
+	case "":
+		return "a terminal that can move the cursor, and TERM isn't set"
+	case "dumb":
+		return "a terminal that can move the cursor, and TERM is dumb"
+	}
+	locale := firstSet(getenv, "LC_ALL", "LC_CTYPE", "LANG")
+	_, codeset, found := strings.Cut(locale, ".")
+	codeset, _, _ = strings.Cut(codeset, "@")
+	if found && strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(codeset)) != "utf8" {
+		return fmt.Sprintf("a UTF-8 terminal, and the locale %s isn't UTF-8: set LC_ALL or LANG to a UTF-8 locale such as en_US.UTF-8", locale)
+	}
+	return ""
+}
+
+func firstSet(getenv func(string) string, names ...string) string {
+	for _, name := range names {
+		if value := getenv(name); value != "" {
+			return value
+		}
+	}
+	return ""
 }

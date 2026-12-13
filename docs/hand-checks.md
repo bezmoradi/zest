@@ -8,8 +8,8 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ### HC-02: Interactive terminal UI
 
-- Steps: run an interactive session in a color terminal and in a monochrome one (`TERM=dumb`, `NO_COLOR=1`); approve a long diff.
-- Expected: every kind of line (user text, assistant text, command, output, approval, denial, timeout, error) is distinguishable without color; the approve key can't approve text that wasn't reachable.
+- Steps: run an interactive session in a color terminal and in a monochrome one (`NO_COLOR=1`, and a terminal set to 16 colors or none); approve a long diff. Then run `zest` in Emacs' `M-x shell`, which sets `TERM=dumb`.
+- Expected: every kind of line (user text, assistant text, command, output, approval, denial, timeout, error) is distinguishable without color; the approve key can't approve text that wasn't reachable; in `M-x shell`, Zest exits 2 at once, naming `TERM is dumb` and `zest --print`, with no raw escape codes in the buffer.
 
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 
@@ -219,7 +219,7 @@ When a helper Zest starts in its own session, such as an MCP stdio server, leave
 - Steps: on Linux, add `[mcp.servers.forker]` with `command = "/bin/sh"` and `args = ["-c", "(sleep 2 &) ; exec zest-mcp-fake stdio"]` (or any server that double-forks a short-lived worker), run `zest`, wait 3 seconds, ask for `true` through `bash`, then run `ps -o pid,ppid,stat,cmd --ppid <zest pid>` in another terminal. Then, as root, `mount -o remount,hidepid=invisible /proc`, run `zest --print --yes "Run exactly this command: echo ok"` as an ordinary user while another user runs `sleep 60`, and remount `/proc` without `hidepid`.
 - Expected: no `Z` (zombie) `sleep` is listed under Zest after the `true` command, and the MCP server is still connected; under `hidepid` the command prints `ok` and exits 0, with no `reading the state of process` error.
 
-### HC-171: A command whose leftover process Zest can't stop is reported as run
+### HC-237: A command whose leftover process Zest can't stop is reported as run
 
 Proctor can't make the cleanup after a command fail: that needs a leftover process Zest may not signal, such as one that changed its user.
 
@@ -560,6 +560,48 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
+
+### HC-190: Invalid UTF-8 in a path an approval or a record shows
+
+Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 byte, so no spec can make a path that holds one. macOS refuses such names, so this check runs on Linux.
+
+- Steps: on Linux, with a fresh `ZEST_HOME`, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator and a dummy key, run `mkdir "$(printf 'p\377')" "$(printf 'p\376')"`, then in each folder run `zest --print --output jsonl "hi"`
+- Expected: the `session` record's `root` ends in `p\\xff` in the first run and `p\\xfe` in the second, never in the same U+FFFD
+
+### HC-191: The terminal after a forced exit
+
+A second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably, and a slow shutdown after a forced quit needs a command or MCP server that ignores SIGTERM.
+
+- Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Return/Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
+- Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
+
+### HC-192: The line prompt in a short window
+
+The specs run the line prompt under `script(1)`, whose terminal reports no size, so the reminder for a request taller than the window never shows there.
+
+- Steps: in a terminal 24 rows high, against Proctor's simulator, have the model propose a 40-line command (no blank lines) to `zest --print "…"`
+- Expected: just above `Allow? [y]es once / [n]o:` a line says `(the request above is N lines, more than this window's 24 rows: scroll up to read all of it before you answer)`; in a window taller than the request, no such line shows
+
+### HC-193: Ctrl+Z and fg
+
+`scr-036` checks only the refusal, since Proctor's tmux panes run Zest without a job-control shell.
+
+- Steps: in bash or zsh, start `zest` against Proctor's simulator, press Ctrl+Z, run `echo hi`, paste a line, then `fg` and type a prompt; then send `kill -TSTP <pid>` from another terminal, run `echo hi` again and `fg`
+- Expected: after each stop the shell prints its prompt, `echo hi` prints `hi`, and the paste arrives as plain text with no `ESC[200~` markers and no `ESC[99;5u`-style keys; after `fg` the input box takes keys again and Ctrl+C, arrows and Return/Enter work
+
+### HC-194: Emoji widths against the renderer
+
+The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Which one a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
+
+- Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷` and a space while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
+- Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge
+
+### HC-195: Typing while a long answer streams
+
+How fast the input answers during a long, code-heavy answer, and how long a resize takes after a long session, depends on the machine; no spec times it.
+
+- Steps: against Proctor's simulator, have the model stream an answer with ten 15 KB Go code blocks in 20-byte pieces while you type into the input; then, after a session with many such answers, resize the window once
+- Expected: what you type shows at once while the answer streams, and the reprint after the resize takes well under a second
 
 ## File and platform checks
 

@@ -101,7 +101,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 	if s.final == "" {
 		return nil
 	}
-	answer := s.cfg.Sanitizer.Sanitize(s.final)
+	answer := s.cfg.Sanitizer.Prose(s.final)
 	if !strings.HasSuffix(answer, "\n") {
 		answer += "\n"
 	}

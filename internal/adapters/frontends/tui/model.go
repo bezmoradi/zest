@@ -21,6 +21,9 @@ import (
 
 const (
 	approvalGuard   = 400 * time.Millisecond
+	minWidth        = 20
+	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
+	tooNarrow       = "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
 	frameInterval   = 150 * time.Millisecond
@@ -42,10 +45,11 @@ type (
 	resizedMsg        struct{ gen int }
 	frameMsg          struct{ gen int }
 	backgroundTimeout struct{}
-	guardMsg          struct{ id uint64 }
 	repaintMsg        struct{ id uint64 }
 	hintMsg           struct{ gen int }
 	contextDoneMsg    struct{}
+	suspendMsg        struct{}
+	resumedMsg        struct{ err error }
 	graceMsg          struct{}
 )
 
@@ -75,7 +79,6 @@ type pendingApproval struct {
 	call    session.RunningCall
 	choose  chan<- session.RecoveryChoice
 	shown   time.Time
-	armed   bool
 	scroll  int
 	seenAll bool
 	always  *alwaysChoice
@@ -91,6 +94,13 @@ type alwaysChoice struct {
 type liveText struct {
 	stream contracts.SanitizerStream
 	text   strings.Builder
+	shown  liveRender
+}
+
+type liveRender struct {
+	lines []string
+	bytes int
+	width int
 }
 
 type model struct {
@@ -102,16 +112,20 @@ type model struct {
 	chosen   bool
 	home     string
 
-	width, height int
-	haveSize      bool
-	haveProfile   bool
-	haveColors    bool
-	ready         bool
-	dark          bool
-	convert       func(color.Color) color.Color
-	unstyled      bool
-	theme         Theme
-	th            theme
+	width, height   int
+	narrowWidth     int
+	stops           chan os.Signal
+	releaseTerminal func() error
+	restoreTerminal func() error
+	haveSize        bool
+	haveProfile     bool
+	haveColors      bool
+	ready           bool
+	dark            bool
+	convert         func(color.Color) color.Color
+	unstyled        bool
+	theme           Theme
+	th              theme
 
 	input textarea.Model
 
@@ -273,7 +287,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		width := max(msg.Width, 20)
+		width := max(msg.Width, minWidth)
+		m.narrowWidth = 0
+		if msg.Width < minWidth {
+			m.narrowWidth = max(msg.Width, 1)
+		}
 		var redraw tea.Cmd
 		if m.haveSize && width != m.width {
 			m.resizeGen++
@@ -302,9 +320,18 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case backgroundTimeout:
 		m.haveColors = true
 		return m.checkReady()
+	case tea.ModeReportMsg:
+		measureLikeTerminal(msg)
+		if m.live != nil {
+			m.live.shown = liveRender{}
+		}
+		return nil
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:
+		if m.approval != nil {
+			m.approval.shown = time.Now()
+		}
 		if m.approval != nil || m.quitting {
 			return nil
 		}
@@ -341,11 +368,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case choiceGoneMsg:
 		if m.approval != nil && m.approval.kind == promptRecovery && m.approval.id == msg.id {
 			m.closeApproval()
-		}
-		return nil
-	case guardMsg:
-		if m.approval != nil && m.approval.id == msg.id {
-			m.approval.armed = true
 		}
 		return nil
 	case repaintMsg:
@@ -397,6 +419,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.hint = ""
 		}
 		return nil
+	case suspendMsg:
+		return m.suspend()
+	case resumedMsg:
+		if msg.err != nil {
+			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
+		}
+		return nil
 	case contextDoneMsg:
 		return m.onContextDone()
 	case graceMsg:
@@ -416,6 +445,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 
 func (m *model) restyle() {
 	m.th = newTheme(m.theme, m.dark, m.convert)
+	if m.live != nil {
+		m.live.shown = liveRender{}
+	}
 	m.styleInput()
 	m.input.SetWidth(m.width)
 }

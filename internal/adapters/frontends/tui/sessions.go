@@ -227,8 +227,7 @@ func (m *model) onChoice(msg choiceMsg) tea.Cmd {
 	m.approval = &pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	id := msg.id
-	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+	return nil
 }
 
 var choiceText = map[session.RecoveryChoice]string{
@@ -405,10 +404,11 @@ func (m *model) pastLines(t pastText) func() []string {
 	if t.kind == pastHook {
 		return m.hookLines(t.hook)
 	}
-	text := m.sanitize(t.text)
 	if t.kind == pastNotice {
+		text := m.sanitize(t.text)
 		return func() []string { return m.noticeLines(text) }
 	}
+	text := m.prose(t.text)
 	return func() []string {
 		th := m.th
 		lead := span{glyphAssistant + " ", th.assistant}

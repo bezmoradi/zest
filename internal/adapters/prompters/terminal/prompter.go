@@ -22,6 +22,7 @@ const (
 	waitStep       = 100 * time.Millisecond
 	maxAnswerBytes = 64
 	invalidAnswer  = "\x00"
+	minBlankRun    = 3
 )
 
 var errAnswerTooLong = errors.New("answer too long")
@@ -58,6 +59,11 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	}
 	if err := l.write(intro); err != nil {
 		return domain.Answer{}, err
+	}
+	if note := l.tooTall(strings.Count(intro, "\n")); note != "" {
+		if err := l.write(note); err != nil {
+			return domain.Answer{}, err
+		}
 	}
 	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
 	switch {
@@ -177,6 +183,17 @@ type ttyLine struct {
 	ctx context.Context
 	tty *os.File
 	fd  int
+}
+
+func (l ttyLine) tooTall(lines int) string {
+	size, err := unix.IoctlGetWinsize(l.fd, unix.TIOCGWINSZ)
+	if err != nil {
+		return fmt.Sprintf("(the request above is %d lines, and the window's size can't be read: %v; scroll up to read all of it before you answer)\n", lines, err)
+	}
+	if size.Row == 0 || lines < int(size.Row)-1 {
+		return ""
+	}
+	return fmt.Sprintf("(the request above is %d lines, more than this window's %d rows: scroll up to read all of it before you answer)\n", lines, size.Row)
 }
 
 func (l ttyLine) write(text string) error {
@@ -312,12 +329,10 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 		return "\nZest needs your approval to search a folder.\n" + p.body(req)
 	}
 	if req.Action.Background {
-		return "\nZest needs your approval to run a command in the background: it " + backgroundKeeps + ".\n" + p.body(req)
+		return "\nZest needs your approval to run a command in the background: it " + domain.BackgroundLifetime + ".\n" + p.body(req)
 	}
 	return "\nZest needs your approval to run a command.\n" + p.body(req)
 }
-
-const backgroundKeeps = "keeps running after this reply, until it ends, Claude stops it with shell_stop, or the session ends"
 
 func (p *Prompter) body(req domain.ApprovalRequest) string {
 	switch req.Action.Kind {
@@ -333,10 +348,7 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
 	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.SessionRoot))
-	b.WriteString("  command:\n")
-	for cmdLine := range strings.SplitSeq(p.exact(req.Action.Command), "\n") {
-		fmt.Fprintf(&b, "    %s\n", cmdLine)
-	}
+	p.block(&b, "command", req.Action.Command)
 	if len(req.Shell.Hints) > 0 {
 		hints := make([]string, len(req.Shell.Hints))
 		for i, h := range req.Shell.Hints {
@@ -359,14 +371,11 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
 	if change.Location == domain.LocationOutside || change.Diff == "" {
-		b.WriteString("  old text:\n")
-		p.indent(&b, change.OldText)
-		b.WriteString("  new text:\n")
-		p.indent(&b, change.NewText)
+		p.block(&b, "old text", change.OldText)
+		p.block(&b, "new text", change.NewText)
 		return b.String()
 	}
-	b.WriteString("  diff:\n")
-	p.indent(&b, strings.TrimSuffix(change.Diff, "\n"))
+	p.block(&b, "diff", strings.TrimSuffix(change.Diff, "\n"))
 	return b.String()
 }
 
@@ -375,8 +384,7 @@ func (p *Prompter) describeMCP(req domain.ApprovalRequest) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "  server:  %s\n", p.exact(call.Server))
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(call.Tool))
-	b.WriteString("  arguments:\n")
-	p.indent(&b, call.Arguments)
+	p.block(&b, "arguments", call.Arguments)
 	return b.String()
 }
 
@@ -402,9 +410,25 @@ func (p *Prompter) describeSearch(a domain.Action) string {
 	return b.String()
 }
 
-func (p *Prompter) indent(b *strings.Builder, text string) {
-	for line := range strings.SplitSeq(p.exact(text), "\n") {
-		fmt.Fprintf(b, "    %s\n", line)
+func (p *Prompter) block(b *strings.Builder, label, text string) {
+	lines := strings.Split(p.exact(text), "\n")
+	if len(lines) > 1 {
+		fmt.Fprintf(b, "  %s (%d lines):\n", label, len(lines))
+	} else {
+		fmt.Fprintf(b, "  %s:\n", label)
+	}
+	for i := 0; i < len(lines); {
+		blank := i
+		for blank < len(lines) && strings.TrimSpace(lines[blank]) == "" {
+			blank++
+		}
+		if run := blank - i; run >= minBlankRun {
+			fmt.Fprintf(b, "    [%d blank lines]\n", run)
+			i = blank
+			continue
+		}
+		fmt.Fprintf(b, "    %s\n", lines[i])
+		i++
 	}
 }
 

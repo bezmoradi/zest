@@ -110,7 +110,7 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 	m.approval = &pendingApproval{kind: promptDefaults, id: id, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+	return nil
 }
 
 func (m *model) answerDefaults(add bool) {
