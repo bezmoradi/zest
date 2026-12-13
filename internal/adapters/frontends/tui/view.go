@@ -148,10 +148,16 @@ func (m *model) activityLine() string {
 
 const (
 	commandsHint = "/ for commands"
+	editsOffHint = "Shift+Tab to accept edits"
+	editsKeyHint = " (Shift+Tab to turn off)"
 	hintGap      = 2
 )
 
-func (m *model) statusLine(hint bool) string {
+type statusLeft struct {
+	commands, editsKey, editsOff bool
+}
+
+func (m *model) statusLine(empty bool) string {
 	th := m.th
 	info := m.session.Info
 	sep := span{separator, th.rule}
@@ -161,55 +167,87 @@ func (m *model) statusLine(hint bool) string {
 	}
 	cost := m.costItem()
 	root := m.reveal(m.folderLabel(info.Root))
-	flags := m.statusFlags(editsKeyHint)
-	fixed := statusFixed(name, cost, flags)
-	if m.width < fixed+ansi.StringWidth(root) {
-		flags = m.statusFlags("")
-		fixed = statusFixed(name, cost, flags)
+	fill, fillOn := m.contextFlag()
+	right := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 1
+	if fillOn {
+		right += ansi.StringWidth(separator) + ansi.StringWidth(fill.text)
 	}
-	left := span{" ", th.plain}
-	if hint && m.width >= fixed+ansi.StringWidth(root)+ansi.StringWidth(commandsHint)+hintGap {
-		left.text += commandsHint
-		left.style = th.muted
+	choices := []statusLeft{
+		{commands: empty, editsKey: true, editsOff: empty},
+		{commands: empty, editsKey: true},
+		{editsKey: true},
+		{},
 	}
+	left := m.statusLeftItems(choices[len(choices)-1])
+	for _, c := range choices {
+		items := m.statusLeftItems(c)
+		if m.width >= leftWidth(items)+right+ansi.StringWidth(root) {
+			left = items
+			break
+		}
+	}
+	fixed := leftWidth(left) + right
 	if room := m.width - fixed; ansi.StringWidth(root) > room {
 		root = ansi.TruncateLeft(root, ansi.StringWidth(root)-max(room-1, 1), ellipsis)
 	}
-	parts := append([]span{{name, th.accent}, sep, {root, th.muted}}, flags...)
-	right := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
-	pad := max(m.width-ansi.StringWidth(left.text)-ansi.StringWidth(right), 0)
-	line := spans(left, span{strings.Repeat(" ", pad), th.plain}) + right
+	leftSpans := []span{{" ", th.plain}}
+	for i, item := range left {
+		if i > 0 {
+			leftSpans = append(leftSpans, sep)
+		}
+		leftSpans = append(leftSpans, item)
+	}
+	parts := []span{{name, th.accent}, sep, {root, th.muted}}
+	if fillOn {
+		parts = append(parts, sep, fill)
+	}
+	rightText := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
+	leftText := spans(leftSpans...)
+	pad := max(m.width-ansi.StringWidth(leftText)-ansi.StringWidth(rightText), 0)
+	line := leftText + strings.Repeat(" ", pad) + rightText
 	return ansi.Truncate(line, max(m.width, 1), ellipsis)
 }
 
-const editsKeyHint = " (Shift+Tab to turn off)"
-
-func (m *model) statusFlags(editsHint string) []span {
+func (m *model) statusLeftItems(c statusLeft) []span {
 	th := m.th
-	sep := span{separator, th.rule}
-	var flags []span
+	var items []span
+	if c.commands {
+		items = append(items, span{commandsHint, th.muted})
+	}
 	if m.cfg.Yes {
-		flags = append(flags, sep, span{"--yes", th.warning})
+		items = append(items, span{"--yes", th.warning})
 	}
-	if m.editsOn {
-		flags = append(flags, sep, span{"accepting edits" + editsHint, th.warning})
+	switch {
+	case m.editsOn && c.editsKey:
+		items = append(items, span{"accepting edits" + editsKeyHint, th.warning})
+	case m.editsOn:
+		items = append(items, span{"accepting edits", th.warning})
+	case c.editsOff:
+		items = append(items, span{editsOffHint, th.muted})
 	}
-	if fill, warn := m.contextStatus(); fill != "" {
-		style := th.muted
-		if warn {
-			style = th.warning
-		}
-		flags = append(flags, sep, span{fill, style})
-	}
-	return flags
+	return items
 }
 
-func statusFixed(name, cost string, flags []span) int {
-	fixed := ansi.StringWidth(name) + 2*ansi.StringWidth(separator) + ansi.StringWidth(cost) + 2
-	for _, f := range flags {
-		fixed += ansi.StringWidth(f.text)
+func leftWidth(items []span) int {
+	if len(items) == 0 {
+		return 1
 	}
-	return fixed
+	width := 1 + hintGap + (len(items)-1)*ansi.StringWidth(separator)
+	for _, item := range items {
+		width += ansi.StringWidth(item.text)
+	}
+	return width
+}
+
+func (m *model) contextFlag() (span, bool) {
+	fill, warn := m.contextStatus()
+	if fill == "" {
+		return span{}, false
+	}
+	if warn {
+		return span{fill, m.th.warning}, true
+	}
+	return span{fill, m.th.muted}, true
 }
 
 func (m *model) costItem() string {

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `--yes` and `accepting edits (Shift+Tab to turn off)` move to the left of the line under the input, next to `/ for commands`, and stay while you type. While edits ask, the empty input shows a muted `Shift+Tab to accept edits` there instead. The right keeps the model, folder, context and cost.
 - `/hooks` lists the hooks your config file sets, by event and in the order they run, with each one's command and timeout and the config file's path; with none set, it says where to add one.
 - The status line names the folder from its git project, such as `knowledge-base/masnavi/docs`, and keeps a deep folder short, such as `knowledge-base/…/december/week-two`, instead of the whole path from your home folder.
 - `zest --help` calls Zest a minimalist coding agent for the terminal.
