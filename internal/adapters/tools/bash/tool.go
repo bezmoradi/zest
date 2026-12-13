@@ -187,6 +187,12 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		out.Content += "\n" + c.Sanitizer.Sanitize(err.Error())
 		return out, fmt.Errorf("%s: %w", what, err)
 	}
+	if errors.Is(err, execution.ErrCleanupFailed) && started {
+		out := c.outcome(res, c.Timeout)
+		out.IsError = true
+		out.Content += "\n" + c.Sanitizer.Sanitize("the command ran, but "+err.Error())
+		return out, nil
+	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{
 			Status:  domain.StatusCancelled,

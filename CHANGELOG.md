@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A command, or a hook, that ran but whose leftover processes Zest couldn't stop now reports its output and exit code with a note that the cleanup failed, instead of saying it never started, which invited the model to run it again.
 - **Breaking:** an MCP program server starts in your home folder instead of the project, so a cloned repository's `node_modules` or `.npmrc` can no longer choose what an `npx` server runs. `PWD` names the folder. A server that should work on one folder takes the new `cwd` key, an absolute path; servers an editor names under `zest acp` start in your home folder too ([MCP servers](docs/reference/mcp.md#setting-up-a-server)).
 - Under `zest acp`, each session owns its background shells: another session on the same folder can no longer read or stop them, and closing or deleting the session stops them, as the end of a session does in the terminal.
 - Background shells started before a `/reload` that changes a `shell.*` setting still show in `/shells` and stop when the session ends; before, they dropped out of `/shells` and kept running after Zest exited.

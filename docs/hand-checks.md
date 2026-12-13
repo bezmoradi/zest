@@ -212,6 +212,13 @@ On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends,
 - Steps: on Linux, in a scratch project, run `zest --print --yes "Run exactly this command: (sleep 301 &); set -m; sleep 302 & setsid sleep 303 & echo started"`, then `pgrep -a -f 'sleep 30[123]'`. Then, in a copy of the module outside the repository, write a scratch program that starts `sleep 3` with `os/exec`, runs the same command through `local.New(local.Config{Executable: "bash", SessionRoot: dir}).Run`, and then calls `Wait` on the `sleep 3`. Repeat with `KillActive` called from another goroutine while the runner runs `sleep 304 & sleep 305`, and once with a second `local.Runner` running `sleep 2; echo done` while the first runs `echo quick`.
 - Expected: Zest exits 0 and `pgrep` finds nothing, the `setsid` one included. In the scratch program, `Wait` on the `sleep 3` returns nil each time (before this fix it failed with `waitid: no child processes`, because the runner killed and reaped it), no `sleep 30x` survives, and the second runner's command exits 0 and prints `done` (before the fix the first runner killed it).
 
+### HC-171: A command whose leftover process Zest can't stop is reported as run
+
+Proctor can't make the cleanup after a command fail: that needs a leftover process Zest may not signal, such as one that changed its user.
+
+- Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project run `zest --print --yes "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply.
+- Expected: the result Claude gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
+
 ## Allowlist PATH lookup
 
 `proctor/specs/approval-hardening.yaml` covers a project folder, a relative entry and an empty entry on `PATH`. CI runs on case-sensitive file systems, so the identity comparison that catches a differently spelled or linked `PATH` folder on macOS is checked by hand.

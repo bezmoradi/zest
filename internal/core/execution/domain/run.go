@@ -5,7 +5,10 @@ import (
 	"time"
 )
 
-var ErrIsolationBroken = errors.New("isolation stopped")
+var (
+	ErrIsolationBroken = errors.New("isolation stopped")
+	ErrCleanupFailed   = errors.New("cleaning up its processes failed")
+)
 
 type RunOptions struct {
 	CallID         string
