@@ -65,4 +65,4 @@ Between the check and the read, Zest makes sure the file is still the one it che
 - **The journal** records a `read` action with its path, location, offset and limit ([The session journal](journal.md)).
 - **A `before_tool` hook** gets the same action on stdin ([Hooks](hooks.md)).
 
-`--eval-off read`, a hidden flag for evals, leaves the tool out and drops the advice from the `bash` tool's description ([Evals](../evals.md)).
+`--eval-off read`, a hidden flag for evals, leaves the tool out and drops the advice to use it from the `bash` and `explore` descriptions ([Evals](../evals.md)).

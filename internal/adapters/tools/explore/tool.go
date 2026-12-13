@@ -19,15 +19,16 @@ const (
 	maxInputBytes    = 64 << 10
 	maxQuestionRunes = 4000
 	inputSchema      = `{"type":"object","properties":{"question":{"type":"string"}},"required":["question"],"additionalProperties":false}`
-	description      = "Asks a read-only helper one question about the project, such as where something is defined or how a part works. " +
+	descriptionStart = "Asks a read-only helper one question about the project, such as where something is defined or how a part works. " +
 		"The helper starts with an empty conversation of its own, looks through the files with read and search, and returns only its answer, " +
 		"so the files it reads don't fill this conversation. It can't edit files, run commands or read outside the project, and it never asks the user. " +
-		"Use it for a question that needs several files to answer; for one known file, use read, and for one search, use search. " +
-		"Write the question so it stands on its own: the helper sees nothing of this conversation. It costs tokens like any request."
+		"Use it for a question that needs several files to answer"
+	descriptionEnd = ". Write the question so it stands on its own: the helper sees nothing of this conversation. It costs tokens like any request."
 )
 
 type Tool struct {
-	sanitizer contracts.Sanitizer
+	sanitizer   contracts.Sanitizer
+	description string
 }
 
 var _ ports.Tool = (*Tool)(nil)
@@ -36,11 +37,22 @@ type input struct {
 	Question *string `json:"question"`
 }
 
-func New(sanitizer contracts.Sanitizer) (*Tool, error) {
+func New(sanitizer contracts.Sanitizer, readTool, searchTool bool) (*Tool, error) {
 	if sanitizer == nil {
 		return nil, errors.New("explore tool: no sanitizer")
 	}
-	return &Tool{sanitizer: sanitizer}, nil
+	var instead []string
+	if readTool {
+		instead = append(instead, "for one known file, use read")
+	}
+	if searchTool {
+		instead = append(instead, "for one search, use search")
+	}
+	text := descriptionStart
+	if len(instead) > 0 {
+		text += "; " + strings.Join(instead, ", and ")
+	}
+	return &Tool{sanitizer: sanitizer, description: text + descriptionEnd}, nil
 }
 
 func (t *Tool) Name() string {
@@ -48,7 +60,7 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: description, InputSchema: []byte(inputSchema)}
+	return conversation.ToolSpec{Name: name, Description: t.description, InputSchema: []byte(inputSchema)}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {

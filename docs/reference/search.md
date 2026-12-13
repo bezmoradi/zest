@@ -50,4 +50,4 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 - **JSON Lines and the journal:** the action `kind` `search`, with `path` (the folder or file, absolute), `location`, and `pattern` and `name` when given ([JSON Lines](jsonl.md), [the journal](journal.md)).
 - **A [`before_tool` hook](hooks.md)** gets the same action.
 
-With `--eval-off search`, the request offers no `search` tool and the `bash` description drops its advice to use it.
+With `--eval-off search`, the request offers no `search` tool, the `bash` and `explore` descriptions drop their advice to use it, and `read` no longer points to it for a missing path or a long folder.
