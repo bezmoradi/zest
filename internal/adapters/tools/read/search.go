@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -125,7 +124,7 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 		return permission.SearchQuery{}, "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in searchInput
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := domain.DecodeToolInput(raw, &in); err != nil {
 		return permission.SearchQuery{}, "", err
 	}
 	var q permission.SearchQuery

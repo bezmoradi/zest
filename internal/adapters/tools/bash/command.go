@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -109,7 +108,7 @@ func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.
 		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var values map[string]*string
-	if err := toolinput.Decode(raw, &values); err != nil {
+	if err := domain.DecodeToolInput(raw, &values); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if values == nil {

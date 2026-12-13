@@ -1,4 +1,4 @@
-package toolinput
+package domain
 
 import (
 	"encoding/json/v2"
@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func Decode(raw []byte, v any) error {
+func DecodeToolInput(raw []byte, v any) error {
 	err := json.Unmarshal(raw, v, json.RejectUnknownMembers(true))
 	if err == nil {
 		return nil
@@ -20,14 +20,14 @@ func Decode(raw []byte, v any) error {
 	field := strings.TrimPrefix(string(semantic.JSONPointer), "/")
 	switch {
 	case errors.Is(err, json.ErrUnknownName):
-		return fmt.Errorf("unknown field %q; the fields are %s", field, strings.Join(Fields(v), ", "))
+		return fmt.Errorf("unknown field %q; the fields are %s", field, strings.Join(inputFields(v), ", "))
 	case field == "":
 		return errors.New("the input must be a JSON object")
 	}
-	return fmt.Errorf("%q must be %s", field, kind(semantic.GoType))
+	return fmt.Errorf("%q must be %s", field, inputKind(semantic.GoType))
 }
 
-func Fields(v any) []string {
+func inputFields(v any) []string {
 	t := reflect.TypeOf(v)
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -38,7 +38,7 @@ func Fields(v any) []string {
 	var names []string
 	for f := range t.Fields() {
 		if f.Anonymous {
-			names = append(names, Fields(reflect.New(f.Type).Interface())...)
+			names = append(names, inputFields(reflect.New(f.Type).Interface())...)
 			continue
 		}
 		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
@@ -48,7 +48,7 @@ func Fields(v any) []string {
 	return names
 }
 
-func kind(t reflect.Type) string {
+func inputKind(t reflect.Type) string {
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}

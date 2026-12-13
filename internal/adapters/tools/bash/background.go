@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -122,7 +121,7 @@ func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	if t.name == shellStopName {
 		dest = &in.stopInput
 	}
-	if err := toolinput.Decode(raw, dest); err != nil {
+	if err := domain.DecodeToolInput(raw, dest); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.ID == nil {
