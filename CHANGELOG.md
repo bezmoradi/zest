@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The `--print` line prompt gives a multi-line command's, diff's or MCP arguments' line count, such as `command (302 lines):`, shows a run of 3 or more blank lines as one `[N blank lines]` line, and, when the request is taller than the window, says so above the question, so the start of a long command can't scroll out of sight unnoticed.
 - Taking back a queued message with Up, or getting queued messages back when a run stops, brings back its `[pasted text, N lines]` chips as they were, instead of the pasted text with its tabs turned into spaces.
 - Pasted text that holds the terminal's own end-of-paste marker can no longer answer an approval: keys are ignored for 400 ms after anything is pasted while an approval is open.
 - A window narrower than 20 columns shows only `too narrow: widen the window` instead of clipped and wrapped rows; an approval title too long for the window ends in `…` instead of being clipped; and the `/settings` spending-limit field keeps wide characters, such as Chinese or Japanese ones, inside the window.

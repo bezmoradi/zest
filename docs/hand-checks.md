@@ -561,6 +561,13 @@ A second signal exits at once only in a window of a few milliseconds before the 
 - Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Return/Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
 - Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
 
+### HC-192: The line prompt in a short window
+
+The specs run the line prompt under `script(1)`, whose terminal reports no size, so the reminder for a request taller than the window never shows there.
+
+- Steps: in a terminal 24 rows high, against Proctor's simulator, have the model propose a 40-line command (no blank lines) to `zest --print "…"`
+- Expected: just above `Allow? [y]es once / [n]o:` a line says `(the request above is N lines, more than this window's 24 rows: scroll up to read all of it before you answer)`; in a window taller than the request, no such line shows
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
