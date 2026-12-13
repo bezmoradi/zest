@@ -21,6 +21,8 @@ import (
 
 const (
 	approvalGuard   = 400 * time.Millisecond
+	minWidth        = 20
+	tooNarrow       = "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
 	frameInterval   = 150 * time.Millisecond
@@ -101,6 +103,7 @@ type model struct {
 	home     string
 
 	width, height int
+	narrowWidth   int
 	haveSize      bool
 	haveProfile   bool
 	haveColors    bool
@@ -271,7 +274,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		width := max(msg.Width, 20)
+		width := max(msg.Width, minWidth)
+		m.narrowWidth = 0
+		if msg.Width < minWidth {
+			m.narrowWidth = max(msg.Width, 1)
+		}
 		var redraw tea.Cmd
 		if m.haveSize && width != m.width {
 			m.resizeGen++

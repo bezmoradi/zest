@@ -18,6 +18,10 @@ func (m *model) View() tea.View {
 	if m.quitting || !m.ready {
 		return v
 	}
+	if m.narrowWidth > 0 {
+		v.SetContent(fit(tooNarrow, m.narrowWidth))
+		return v
+	}
 	if m.approval != nil {
 		bottom := m.approvalBottom()
 		lines := append([]string{""}, m.approvalLines(m.approvalRoom())...)

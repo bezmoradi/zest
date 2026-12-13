@@ -299,7 +299,7 @@ func (m *model) scrollApproval(delta int) {
 
 func (m *model) mayApprove() bool {
 	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && !tooSmall
+	return m.approval.seenAll && !m.approval.repaint && !tooSmall && m.narrowWidth == 0
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -307,7 +307,7 @@ func (m *model) approvalLines(room int) []string {
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
-	title := bar + th.warning.Bold(true).Render(m.promptTitle())
+	title := bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
