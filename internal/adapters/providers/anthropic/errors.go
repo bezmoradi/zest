@@ -13,7 +13,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const maxErrorBody = 64 << 10
+const (
+	maxErrorBody  = 64 << 10
+	promptTooLong = "prompt is too long"
+)
 
 type apiErrorBody struct {
 	Error struct {
@@ -104,6 +107,9 @@ func statusFailure(res *http.Response, requestID string) attemptResult {
 		retry = true
 	case "false":
 		retry = false
+	}
+	if status == http.StatusBadRequest && strings.HasPrefix(strings.ToLower(body.Error.Message), promptTooLong) {
+		pe.Kind = domain.ErrorContextOverflow
 	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit

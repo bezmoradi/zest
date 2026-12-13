@@ -600,6 +600,27 @@ These need a case-insensitive file system, a file system fault or a platform tha
 - Steps: on macOS with Docker Desktop, in a scratch project, `hdiutil create -size 5m -fs HFS+ img.dmg`, `hdiutil attach -nobrowse -mountpoint "$PWD/mnt" img.dmg`, then run `zest --print --isolate hi`. Detach it (`hdiutil detach mnt`) and run it again.
 - Expected: the first run says `can't start isolated: Docker <version> on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at <project>/mnt` and runs nothing; the second starts isolated. Run on 2026-12-13 with Docker 29.9.3: as expected. Without the check, a container showed the image's files at `<project>/mnt`.
 
+### HC-161: Compacting before the images pass 16 MiB
+
+`ovf-06` checks the window rule with a token count; a run past 16 MiB of images would send Proctor's simulator requests of that size, and it keeps only 64 KiB of each body.
+
+- Steps: with a fresh `ZEST_HOME`, put six PNG screenshots of about 3 MB each in a scratch project, run `zest --trace --yes --print "read each PNG file here, one at a time, and describe it"`, then read the trace
+- Expected: after the reads whose images add up to 16 MiB, a `compaction` trace event with `image_bytes` at or above 16777216 comes before the next `request`, stderr says the conversation was compacted automatically, and the run ends without an HTTP 413
+
+### HC-162: A journal that can't be closed
+
+Proctor can't make the final sync or close of the journal fail.
+
+- Steps: on Linux, make a 1 MiB loop-mounted ext4 file system, set `ZEST_HOME` to a folder on it, fill it with `fallocate` until about 20 KiB are free, then run `zest --print --yes "print 50 KiB of text with bash"` against a simulator or a test endpoint
+- Expected: the run ends with exit code 1, stderr names the journal (`recording the session journal` or `closing the session journal`) and the reason (`no space left on device`), and the exit code is never 0
+
+### HC-163: Startup with a sessions folder Zest can't write, and a first notice that couldn't be shown
+
+Proctor can't mount a read-only file system, and Go reopens a closed stderr on /dev/null, so neither failure can be planted in a spec.
+
+- Steps: on Linux, put `ZEST_HOME` on a file system mounted read-only after creating its `sessions` folder, and run `zest` and `zest --print hi`; then, with a fresh `ZEST_HOME`, run `zest --print hi 2>/dev/full`, and after it `zest --print hi`
+- Expected: both runs on the read-only mount end with exit code 1 before anything is sent, saying the sessions folder can't be written to; the run with stderr on `/dev/full` ends with exit code 1 and leaves no `first-run-notice-shown` or `env-key-notice-shown` in `ZEST_HOME`, and the next run shows both notices
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

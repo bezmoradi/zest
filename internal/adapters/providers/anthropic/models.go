@@ -5,12 +5,13 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (

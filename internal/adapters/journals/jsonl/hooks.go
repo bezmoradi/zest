@@ -58,3 +58,20 @@ func decodeHook(w wireEntry, e *domain.Entry) error {
 	}
 	return nil
 }
+
+func encodeHookStart(w *wireEntry, e domain.Entry) {
+	w.CallID = e.CallID
+	w.HookStart = &wireHookStart{Event: e.Hook.Event, Command: e.Hook.Command}
+}
+
+func decodeHookStart(w wireEntry, e *domain.Entry) error {
+	h := w.HookStart
+	if h == nil || len(h.Command) == 0 {
+		return errors.New("a hook_started record without its hook's command")
+	}
+	if !slices.Contains(hookEvents, h.Event) {
+		return fmt.Errorf("a hook_started record with an unknown event %q", h.Event)
+	}
+	e.Hook = domain.HookRecord{Event: h.Event, Command: h.Command}
+	return nil
+}

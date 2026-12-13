@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -28,41 +27,43 @@ type attemptResult struct {
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
-	auto := !a.compactionOff.Load() && (!a.autoOff || slices.ContainsFunc(view(req.Messages), holdsCompaction))
-	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto), a.streamBetas(req, auto), onText)
+	vs := readView(req.Messages)
+	auto := !a.compactionOff.Load() && (!a.autoOff || vs.holds)
+	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
 	var pe *domain.ProviderError
-	if err != nil && auto && !carriesOnDemandBlock(req.Messages) && errors.As(err, &pe) && compactionRejected(pe, code) {
+	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
 		a.compactionOff.Store(true)
 		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint rejected compaction", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint rejected compaction; sending the request again without it", "status", pe.Status, "request_id", pe.RequestID)
-		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false), a.streamBetas(req, false), onText)
+		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false, vs.onDemand), a.streamBetas(false, vs.onDemand), onText)
 	}
 	if err != nil {
+		if errors.As(err, &pe) && pe.DoesNotFit() && a.compactionOff.Load() {
+			pe.Message += "; " + rejectedDetail
+		}
 		return domain.Response{}, err
 	}
 	if failedCompaction(resp.Message) {
-		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: resp.Stop.Detail}
+		resp.CompactionFailed = true
+		resp.Usage.Compactions = 0
 	}
 	if resp.Stop.Kind == domain.StopContextLimit && a.compactionOff.Load() {
 		resp.Stop.Detail = rejectedDetail
 	}
-	resp.CompactBeforeNext = a.compactDue(req, resp.Usage)
-	if resp.CompactBeforeNext {
-		a.trace(req.Trace, "decision", "decision", "compact before the next request", "context_tokens", contextTokens(resp.Usage), "trigger_tokens", a.compactAt)
-	}
+	resp.CompactAt = a.onDemandAt(req, vs.onDemand)
 	return resp, nil
 }
 
-func (a *Adapter) streamOptions(req domain.Request, auto bool) bodyOptions {
-	return bodyOptions{cache: a.cache, effort: a.Effort(), compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
+func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOptions {
+	return bodyOptions{cache: a.cache, effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
 }
 
-func (a *Adapter) streamBetas(req domain.Request, auto bool) string {
+func (a *Adapter) streamBetas(auto, onDemand bool) string {
 	var features []string
-	if a.streamOptions(req, auto).autoEdit {
+	if auto && !onDemand {
 		features = append(features, betaCompactAuto)
 	}
-	if carriesOnDemandBlock(req.Messages) {
+	if onDemand {
 		features = append(features, betaCompactNow)
 	}
 	return betaHeader(features...)

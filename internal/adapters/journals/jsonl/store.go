@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
@@ -58,6 +59,9 @@ func NewStore(dir string) (*Store, error) {
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve the sessions folder: %w", err)
+	}
+	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
+		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
 	}
 	return &Store{dir: dir, real: real}, nil
 }
@@ -265,7 +269,11 @@ func parseHeader(line []byte) (domain.Header, error) {
 }
 
 func parseEntry(lineNo int, line []byte, prevSeq int64, prevID string) (domain.Entry, error) {
-	e, err := decodeEntry(line)
+	return checkedEntry(lineNo, line, prevSeq, prevID, decodeEntry)
+}
+
+func checkedEntry(lineNo int, line []byte, prevSeq int64, prevID string, decode func([]byte) (domain.Entry, error)) (domain.Entry, error) {
+	e, err := decode(line)
 	if err != nil {
 		return domain.Entry{}, fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
 	}
@@ -283,10 +291,8 @@ func (s *Store) List() ([]domain.Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []domain.Summary
-	for _, id := range ids {
-		out = append(out, s.summarize(id))
-	}
+	out := make([]domain.Summary, len(ids))
+	eachInParallel(len(ids), func(i int) { out[i] = s.summarize(ids[i]) })
 	sort.Slice(out, func(i, j int) bool {
 		return newerActivity(out[i].LastActivity, out[i].ID, out[j].LastActivity, out[j].ID)
 	})
@@ -562,10 +568,13 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	read := make([]historyJournal, len(ids))
+	errs := make([]error, len(ids))
+	eachInParallel(len(ids), func(i int) { read[i], errs[i] = s.readPrompts(ids[i], root) })
 	var skipped []error
 	var journals []historyJournal
-	for _, id := range ids {
-		j, err := s.readPrompts(id, root)
+	for i, id := range ids {
+		j, err := read[i], errs[i]
 		switch {
 		case j.root != root:
 		case err != nil:
@@ -631,13 +640,16 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if !complete {
 			return j, nil
 		}
-		e, err := parseEntry(lineNo, line, prevSeq, prevID)
+		e, err := checkedEntry(lineNo, line, prevSeq, prevID, decodeEnvelope)
 		if err != nil {
 			return j, err
 		}
 		prevSeq, prevID, j.lastActivity = e.Seq, e.ID, e.Time
 		if e.Type != domain.RecordUserMessage {
 			continue
+		}
+		if e, err = parseEntry(lineNo, line, e.Seq-1, e.ParentID); err != nil {
+			return j, err
 		}
 		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
 			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
@@ -674,4 +686,23 @@ func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
 func shownPrompt(e domain.Entry) string {
 	e.Text = instructionsdomain.StripBlocks(e.Text)
 	return e.Prompt()
+}
+
+const parallelReads = 8
+
+func eachInParallel(n int, read func(int)) {
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(n, parallelReads) {
+		wg.Go(func() {
+			for i := range next {
+				read(i)
+			}
+		})
+	}
+	for i := range n {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
 }

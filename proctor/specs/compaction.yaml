@@ -77,6 +77,74 @@ scenarios:
             "$.entries[0].body.context_management.edits[0].type": compact_20260112
             "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 60000 }
 
+  - id: c19-11-haiku-trigger-below-long-price
+    name: with claude-haiku-5-5, whose input costs five times as much above 100,000 tokens, the automatic edit's trigger is 100,000 even though compact_at_tokens is the default 150,000
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Haiku trigger for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--model, claude-haiku-5-5, "Use Haiku for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Haiku trigger for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-haiku-5-5
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 100000 }
+
+  - id: c19-12-overhead-warning
+    name: when the system prompt, the tool definitions and the instruction blocks take at least half of compact_at_tokens, here through two MCP tools with large input schemas, Zest warns once before the first request, naming mcp.servers.<name>.tools
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/config.toml", 'schema_version = 1\n\n[context]\ncompact_at_tokens = 50000\n\n[mcp.servers.one]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/c12-${run.id}/one.log", "--tool", "${state}/c12-${run.id}/big.json"]\n\n[mcp.servers.two]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/c12-${run.id}/two.log", "--tool", "${state}/c12-${run.id}/big.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/big.json", '{"name":"big","description":"A tool with a large schema.","inputSchema":{"type":"object","description":"%60000s","properties":{"text":{"type":"string"}}}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool-written
+        do: files.read
+        with: { root: state, path: "c12-${run.id}/big.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: '"name":"big"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Heavy tools c12 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the heavy tools for ${run.id}"], env: { ZEST_HOME: "${state}/c12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Heavy tools c12 for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*take about [0-9,]+ tokens, at least half of the 50,000 tokens at which the conversation compacts.*mcp\.servers\.<name>\.tools.*' }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: c19-04-automatic-block-sent-back
     name: an automatic compaction block is journaled as opaque provider data, counted in usage, and sent back unchanged on the next request, starting at the block, with the edit
     steps:
@@ -135,7 +203,7 @@ scenarios:
           contains: { "$.entries[1].headers.anthropic-beta[0]": compact-2026-01-12 }
 
   - id: c19-05-automatic-compaction-failed
-    name: a reply whose automatic compaction block has content null runs none of its tool calls, is journaled as discarded with compaction_failed, and stops the run as context_limit with exit code 5, naming the failed compaction and offering a new session
+    name: a reply whose automatic compaction block has content null is kept as it came, as the API ignores such a block, so its tool call runs and the run goes on with the original messages; Zest warns that the compaction came back without a summary, doesn't say the conversation was compacted, and journals the reply as kept
     steps:
       - id: answer
         do: anthropic.respond
@@ -169,6 +237,7 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
+            - { anthropic: { text: "Carried on c05 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -176,31 +245,39 @@ scenarios:
         with: { command: jsonl-yes, args: ["Fail the compaction for ${run.id}"] }
         expect:
           equal:
-            $.exit_code: 5
-            $.stdout_json.exit_code: 5
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].type": run_end
-            "$.stdout_json.records[-1].reason": context_limit
-            "$.stdout_json.records[-1].exit_code": 5
-          contains: { "$.stdout_json.records[-1].message": ["automatic compaction failed", /new] }
-          none: { $.stdout_json.types: [action_requested, decision, action_result] }
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-2].text": "Carried on c05 for ${run.id}."
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+          contains: { $.stderr_text: "automatic compaction came back without a summary" }
+          excludes: { $.stderr_text: [conversation was compacted, compacted automatically] }
         save: { sid: "$.stdout_json.records[0].session_id" }
-      - id: no-marker
+      - id: marker
         do: files.read
         with: { root: project, path: "m19-failed-${run.id}" }
         expect:
-          equal: { $.exists: false }
-      - id: no-follow-up
+          equal: { $.exists: true }
+      - id: follow-up
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Fail the compaction for ${run.id}"
+            "$.entries[1].body.messages[1].role": assistant
+            "$.entries[1].body.messages[1].content[1].id": toolu_hand_c05
+            "$.entries[1].body.messages[2].content[0].tool_use_id": toolu_hand_c05
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true, $.type: file }
-          contains: { $.text: ['"disposition":"discarded"', '"reason":"compaction_failed"', "toolu_hand_c05"] }
+          contains: { $.text: ['"disposition":"kept"', "toolu_hand_c05"] }
+          excludes: { $.text: '"reason":"compaction_failed"' }
 
   - id: c05-context-limit-offer
     name: a context-limit stop in the UI runs no tool and offers /compact or a new session

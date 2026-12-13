@@ -54,6 +54,13 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordModelChanged:  true,
 	domain.RecordHookRun:       true,
 	domain.RecordLimitSummary:  true,
+	domain.RecordUsage:         true,
+	domain.RecordHookStarted:   true,
+}
+
+var discardReasons = map[domain.DiscardReason]bool{
+	domain.DiscardOutputLimit: true, domain.DiscardRefused: true, domain.DiscardContextLimit: true,
+	domain.DiscardUnexpectedStop: true, domain.DiscardRepeatedCallID: true, domain.DiscardCompaction: true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -282,9 +289,13 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
+	case domain.RecordHookStarted:
+		encodeHookStart(&w, e)
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		text := e.Text
 		w.Text = &text
+	case domain.RecordUsage:
+		w.Usage = encodeUsage(e.Usage)
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -394,6 +405,24 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	return a, nil
 }
 
+func encodeUsage(u conversation.Usage) *wireUsage {
+	return &wireUsage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
+	}
+}
+
+func decodeUsage(u wireUsage) conversation.Usage {
+	return conversation.Usage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
+	}
+}
+
 func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	w.Blocks = []wireBlock{}
 	for _, b := range a.Message.Blocks {
@@ -426,11 +455,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	}
 	w.Stop = &wireStop{Kind: kind, Raw: a.Stop.Raw, Detail: a.Stop.Detail}
 	u := a.Usage
-	w.Usage = &wireUsage{
-		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
-	}
+	w.Usage = encodeUsage(u)
 	w.Disposition = dispositionKept
 	if !a.Kept {
 		w.Disposition, w.Reason = dispositionDrop, string(a.Discard)
@@ -468,6 +493,33 @@ func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	}
 	w.Result = result
 	return nil
+}
+
+type wireRecordHead struct {
+	Seq      int64  `json:"seq"`
+	ID       string `json:"id"`
+	ParentID string `json:"parent_id"`
+	Time     string `json:"time"`
+	Type     string `json:"type"`
+}
+
+func decodeEnvelope(line []byte) (domain.Entry, error) {
+	var w wireRecordHead
+	if err := json.Unmarshal(line, &w); err != nil {
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+	}
+	t, err := parseTime("time", w.Time)
+	if err != nil {
+		return domain.Entry{}, err
+	}
+	e := domain.Entry{Seq: w.Seq, ID: w.ID, ParentID: w.ParentID, Time: t, Type: domain.RecordType(w.Type)}
+	if !recordTypes[e.Type] {
+		return domain.Entry{}, fmt.Errorf("unknown record type %q", w.Type)
+	}
+	if e.ID == "" {
+		return domain.Entry{}, errors.New("the record has no id")
+	}
+	return e, nil
 }
 
 func decodeEntry(line []byte) (domain.Entry, error) {
@@ -574,11 +626,20 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err := decodeHook(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
+	case domain.RecordHookStarted:
+		if err := decodeHookStart(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		if w.Text == nil || *w.Text == "" || w.CallID != "" {
 			return domain.Entry{}, fmt.Errorf("a %s record whose text is missing or empty, or that names a tool call", e.Type)
 		}
 		e.Text = *w.Text
+	case domain.RecordUsage:
+		if w.Usage == nil {
+			return domain.Entry{}, errors.New("a usage record without its usage")
+		}
+		e.Usage = decodeUsage(*w.Usage)
 	}
 	return e, nil
 }
@@ -648,15 +709,14 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		a.Kept = true
 	case dispositionDrop:
 		a.Discard = domain.DiscardReason(w.Reason)
+		if !discardReasons[a.Discard] {
+			return domain.Assistant{}, fmt.Errorf("unknown discard reason %q", w.Reason)
+		}
 	default:
 		return domain.Assistant{}, fmt.Errorf("unknown disposition %q", w.Disposition)
 	}
-	if u := w.Usage; u != nil {
-		a.Usage = conversation.Usage{
-			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-			CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
-		}
+	if w.Usage != nil {
+		a.Usage = decodeUsage(*w.Usage)
 	}
 	a.Message.Role = conversation.RoleAssistant
 	for _, wb := range w.Blocks {

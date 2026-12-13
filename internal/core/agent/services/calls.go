@@ -220,7 +220,7 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permissi
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
 		EditMode:             mode,
-		Batch:                rn.lookahead(later, mode),
+		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, mode) },
 	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {

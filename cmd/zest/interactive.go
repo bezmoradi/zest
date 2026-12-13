@@ -385,8 +385,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
 	sess, err := s.session(started, settings, false, nil)
 	if err != nil {
-		closeJournal(s.ctx, started.Journal, s.logger)
-		return tui.Session{}, err
+		return tui.Session{}, withJournalClosed(started.Journal, err)
 	}
 	return sess, nil
 }
@@ -438,8 +437,7 @@ func (s *uiSessions) Transcript(id string) (session.Loaded, error) {
 func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
 	resumed, err := s.recover(ctx, opened)
 	if err != nil {
-		closeJournal(s.ctx, opened.Journal, s.logger)
-		return tui.Session{}, err
+		return tui.Session{}, withJournalClosed(opened.Journal, err)
 	}
 	return resumed, nil
 }
@@ -458,9 +456,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 		notices = append(notices, fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
-	if note, ok := droppedNote(opened, s.sanitizer); ok {
-		notices = append(notices, note)
-	}
+	notices = append(notices, resumeNotes(opened, s.sanitizer)...)
 	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err

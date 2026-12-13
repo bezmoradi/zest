@@ -68,9 +68,6 @@ var projectCodeWords = map[string]string{
 
 func Lint(cfg Config) []string {
 	var warnings []string
-	for _, key := range cfg.User.Ignored {
-		warnings = append(warnings, fmt.Sprintf("%s has no effect: %s; remove it", key, removedKeys[key]))
-	}
 	for i, entry := range cfg.User.Allow {
 		if len(entry.Words) == 0 {
 			continue

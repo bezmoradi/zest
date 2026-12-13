@@ -1079,3 +1079,57 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n› /hooks\n  hooks are off for this run: Zest started with --clean\n" }
           excludes: { $.stdout_text: "echo hk15-${run.id}" }
+
+  - id: hk-11-crash-during-a-hook
+    name: Zest records a hook's start before running it, so when Zest is killed while a turn_end hook runs, resuming the session says that hook was running and may still be
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/hk11-${run.id}/config.toml", 'schema_version = 1\n\n[[hooks]]\nevent = "turn_end"\ncommand = ["/bin/sh", "-c", "[ -e hk11-${run.id}.killed ] || { touch hk11-${run.id}.killed; kill -KILL $PPID; }"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "kill -KILL" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Before the hook hk11 for ${run.id}." } }
+            - { anthropic: { text: "After the crash hk11 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: print-home-sh, args: ["Crash in the hook hk11 for ${run.id}"], env: { ZEST_HOME: "${state}/hk11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=137" }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "After the crash hk11 for ${run.id}"], env: { ZEST_HOME: "${state}/hk11-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          matches: { $.stderr_text: '(?s).*the turn_end hook /bin/sh -c [^\n]*hk11-${run.id}[^\n]* was running when Zest stopped; it may still be running.*' }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "hk11-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '(?s).*"type":"hook_started"[^\n]*hk11-${run.id}.*"type":"user_message"[^\n]*After the crash hk11.*"type":"hook_run".*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

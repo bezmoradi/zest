@@ -21,10 +21,12 @@ var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
 	domain.StatusNotRun:    session.ResultNotRun,
 }
 
-func newRunID() string {
+func newRunID() (string, error) {
 	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("making a run ID: %w", err)
+	}
+	return hex.EncodeToString(b[:]), nil
 }
 
 func (rn *run) record(e session.Entry) error {

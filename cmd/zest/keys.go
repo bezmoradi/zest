@@ -20,6 +20,8 @@ type keySources struct {
 	env        *env.Store
 }
 
+const envKeyStamp = "env-key-notice-shown"
+
 func newKeySources(cfg configs.Config) keySources {
 	return keySources{
 		configured: cfg.KeySource,
@@ -62,14 +64,15 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 	if sources.configured != "" || store != keyports.KeyStore(sources.env) {
 		return store, nil
 	}
-	first, err := firstTime(cfg.Paths, "env-key-notice-shown")
+	first, err := firstTime(cfg.Paths, envKeyStamp)
 	if err != nil {
 		return nil, err
 	}
-	if first {
-		if err := printNotice(notices, "using the key from "+sources.env.Describe()+"; zest key set stores it in Zest's key file"); err != nil {
-			return nil, err
-		}
+	if !first {
+		return store, nil
 	}
-	return store, nil
+	if err := printNotice(notices, "using the key from "+sources.env.Describe()+"; zest key set stores it in Zest's key file"); err != nil {
+		return nil, err
+	}
+	return store, markShown(cfg.Paths, envKeyStamp)
 }

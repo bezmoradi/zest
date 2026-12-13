@@ -367,7 +367,7 @@ scenarios:
           absent: ["$.entries[5].body.compaction"]
 
   - id: ca-03-print-below-then-at-trigger
-    name: after /compact, a reply 1 token below compact_at_tokens sends nothing extra, and the next reply that reaches it exactly is followed by an on-demand compaction request
+    name: after /compact, a reply whose next request, with the tool result added after it, stays below compact_at_tokens sends nothing extra, and the next reply that reaches it exactly by itself is followed by an on-demand compaction request
     steps:
       - id: state
         do: zest.run
@@ -398,7 +398,7 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-one-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 999 } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-one-${run.id}" } }, usage: { input_tokens: 148000, output_tokens: 999 } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "echo ca03-two-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 1000 } } }
             - headers: { Content-Type: text/event-stream }
               text: |+
@@ -789,3 +789,95 @@ scenarios:
         expect:
           equal: { $.exists: true, $.type: file }
           contains: { $.text: ['"type":"compaction"', '"reason":"compaction_failed"', "declined ca05 for ${run.id}", "Uncompacted answer ca05 for ${run.id}."] }
+
+  - id: ca-04-tool-results-count-toward-the-trigger
+    name: after /compact, a tool-use reply below compact_at_tokens whose tool result pushes the next request past it makes Zest compact on demand before that request, since the decision counts what was added after the reply
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca04 for ${run.id}" } }
+            - { anthropic: { content: [{ compaction: { content: "Summary a ca04 for ${run.id}.", encrypted_content: "enc-ca04-a-${run.id}", signature: "sig-ca04-a-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300, output_tokens: 40 }] } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 8000 /dev/zero | tr '\\0' a; echo ca04-${run.id}" } }, usage: { input_tokens: 149000, output_tokens: 20 } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary b ca04 for ${run.id}.", encrypted_content: "enc-ca04-b-${run.id}", signature: "sig-ca04-b-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 151000, output_tokens: 40 }] } } }
+            - { anthropic: { text: "Final answer ca04 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ca04 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca04 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--continue, --yes, "Run the tool ca04 for ${run.id}"], env: { ZEST_HOME: "${state}/ca04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Final answer ca04 for ${run.id}.\n" }
+          contains: { $.stderr_text: "compacted automatically" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[3].body.compaction.type": summarize
+            "$.entries[3].body.messages[3].content[0].type": tool_result
+            "$.entries[4].body.messages[0].content[0].type": compaction
+          contains: { "$.entries[3].body.messages[3].content[0].content": "ca04-${run.id}" }
+          absent: ["$.entries[4].body.compaction"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca04-${run.id}/sessions" }
+        expect:
+          equal: { $.exists: true }

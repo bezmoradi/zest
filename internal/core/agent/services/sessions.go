@@ -76,9 +76,13 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		return Session{}, err
 	}
 	started := time.Now()
+	id, err := newSessionID(started)
+	if err != nil {
+		return Session{}, err
+	}
 	header := session.Header{
 		SchemaVersion: session.SchemaVersion,
-		SessionID:     newSessionID(started),
+		SessionID:     id,
 		Created:       started,
 		Root:          root,
 		Model:         settings.Model,
@@ -196,8 +200,10 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 	}
 }
 
-func newSessionID(now time.Time) string {
+func newSessionID(now time.Time) (string, error) {
 	var b [4]byte
-	_, _ = rand.Read(b[:])
-	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("making a session ID: %w", err)
+	}
+	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:]), nil
 }

@@ -9,6 +9,7 @@ const (
 	editAppliedText    = "Applied: Zest stopped right after it wrote this edit, before it recorded the result; the file holds the edited text."
 	editChangedDetail  = "The file now holds neither the text from before the edit nor the edited text, so something else changed it; read it before you edit it again."
 	editUnreadDetail   = "Zest couldn't read the file to check whether the edit was written."
+	notRunInterrupted  = "interrupted"
 )
 
 type Verdict int
@@ -40,13 +41,13 @@ func Classify(p PendingCall) Verdict {
 
 func NeverRanResult(p PendingCall) Result {
 	if p.State == StateToolStarted && p.HasAction && p.Action.Kind == ActionEdit {
-		return Result{Status: ResultNotRun, NotRun: "interrupted", Content: editNotAppliedText, IsError: true}
+		return Result{Status: ResultNotRun, NotRun: notRunInterrupted, Content: editNotAppliedText, IsError: true}
 	}
 	return InterruptedResult()
 }
 
 func InterruptedResult() Result {
-	return Result{Status: ResultNotRun, NotRun: "interrupted", Content: InterruptedText, IsError: true}
+	return Result{Status: ResultNotRun, NotRun: notRunInterrupted, Content: InterruptedText, IsError: true}
 }
 
 func EditResult(p PendingCall, exists bool, sha256 string, readErr error) Result {
@@ -56,7 +57,7 @@ func EditResult(p PendingCall, exists bool, sha256 string, readErr error) Result
 	case exists && sha256 == p.Hashes.After:
 		return Result{Status: ResultCompleted, Content: editAppliedText}
 	case !exists && p.Hashes.Before == "", exists && p.Hashes.Before != "" && sha256 == p.Hashes.Before:
-		return Result{Status: ResultNotRun, NotRun: "interrupted", Content: editNotAppliedText, IsError: true}
+		return Result{Status: ResultNotRun, NotRun: notRunInterrupted, Content: editNotAppliedText, IsError: true}
 	}
 	return OutcomeUnknownResult(editChangedDetail)
 }

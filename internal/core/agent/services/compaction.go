@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	compactedNotice     = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
-	autoCompactedNotice = "the conversation was compacted automatically to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	compactedNotice            = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	autoCompactedNotice        = "the conversation was compacted automatically to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	autoCompactionFailedNotice = "automatic compaction came back without a summary, so the API kept the conversation as it was; the run goes on uncompacted"
 )
 
 var (
@@ -23,6 +24,7 @@ var (
 	errRunAtLimit       = errors.New("nothing to retry: the last run stopped at a limit")
 	errJustCompacted    = errors.New("nothing to retry: the conversation was just compacted")
 	errRunUnfinished    = errors.New("nothing to retry: the last run was interrupted before it ended")
+	errNoLongerFits     = errors.New("nothing to retry: the conversation no longer fits the model's context window, so sending it again would fail the same way; summarize it with /compact, or start a new session (/new)")
 	ErrNothingToCompact = errors.New("nothing to compact yet")
 	ErrCallsPending     = errors.New("a tool call is waiting for its result; /compact works once the run has ended")
 	ErrBusy             = errors.New("a run is active")
@@ -34,14 +36,6 @@ func contextLimitMessage(detail string) string {
 		msg += "; " + detail
 	}
 	return msg + ". Summarize it with /compact in an interactive session, or start a new session (/new)"
-}
-
-func autoCompactionMessage(stop conversation.StopReason) string {
-	msg := "automatic compaction failed: the summary came back empty"
-	if stop.Detail != "" {
-		msg += " (" + stop.Detail + ")"
-	}
-	return msg + ", so this conversation can't go on; no tool ran. Start a new session (/new)"
 }
 
 func onDemandFailedMessage(stop conversation.StopReason) string {
@@ -72,10 +66,11 @@ func refusedEnd(err error) domain.RunEnd {
 	return end
 }
 
-func (r *Runner) setLastEnd(reason string) {
+func (r *Runner) setLastEnd(end domain.RunEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.lastEnd = reason
+	r.lastEnd = end.Reason.String()
+	r.lastResendable = end.Resendable
 }
 
 func (r *Runner) CanRetry() error {
@@ -84,7 +79,7 @@ func (r *Runner) CanRetry() error {
 	if r.activeRun != "" {
 		return ErrBusy
 	}
-	if domain.Retryable(r.lastEnd) && len(r.messages) > 0 && r.messages[len(r.messages)-1].Role == conversation.RoleUser {
+	if (r.lastResendable || domain.Retryable(r.lastEnd)) && len(r.messages) > 0 && r.messages[len(r.messages)-1].Role == conversation.RoleUser {
 		return nil
 	}
 	return r.nothingToRetry()
@@ -101,6 +96,8 @@ func (r *Runner) nothingToRetry() error {
 		return errRunFailed
 	case domain.EndLimit.String():
 		return errRunAtLimit
+	case domain.EndContextLimit.String():
+		return errNoLongerFits
 	case "":
 		if r.resendBlocks {
 			return errJustCompacted
@@ -158,15 +155,56 @@ func (rn *run) compactionRequest() conversation.Request {
 	}
 }
 
+func (rn *run) requestCompaction(focus string) (conversation.Response, int, error) {
+	req := rn.compactionRequest()
+	resp, err := rn.deps.Provider.Compact(rn.ctx, req, focus)
+	if !doesNotFit(err) {
+		return resp, 0, err
+	}
+	cuts := compactionCuts(rn.messages)
+	for i := 1; i <= len(cuts) && rn.ctx.Err() == nil; i *= 2 {
+		end := cuts[i-1]
+		rn.trace("compaction", "reason", "the whole conversation didn't fit the context window, so only the older messages are compacted", "left_out", len(rn.messages)-end)
+		req.Messages = append([]conversation.Message(nil), rn.messages[:end]...)
+		resp, err = rn.deps.Provider.Compact(rn.ctx, req, focus)
+		if !doesNotFit(err) {
+			return resp, len(rn.messages) - end, err
+		}
+	}
+	return resp, 0, err
+}
+
+func doesNotFit(err error) bool {
+	var perr *conversation.ProviderError
+	return errors.As(err, &perr) && perr.DoesNotFit()
+}
+
+func compactionCuts(messages []conversation.Message) []int {
+	var cuts []int
+	for end := len(messages) - 1; end > 0; end-- {
+		if last := messages[end-1]; last.Role == conversation.RoleUser || len(last.ToolCalls()) == 0 {
+			cuts = append(cuts, end)
+		}
+	}
+	return cuts
+}
+
+func leftOutNotice(n int) string {
+	if n == 1 {
+		return "the compaction left out the newest message, which didn't fit the context window together with the rest: the model no longer sees it, and the journal keeps it"
+	}
+	return fmt.Sprintf("the compaction left out the newest %d messages, which didn't fit the context window together with the rest: the model no longer sees them, and the journal keeps them", n)
+}
+
 func (rn *run) compact(focus string) domain.RunEnd {
-	rn.compactDue = false
+	rn.compactAt = 0
 	rn.trace("compaction", "reason", "asked for with /compact", "focus", focus)
-	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), focus)
+	resp, leftOut, err := rn.requestCompaction(focus)
 	if err != nil {
 		var perr *conversation.ProviderError
 		if errors.As(err, &perr) && perr.Usage != (conversation.Usage{}) {
-			if err := rn.countUsage(perr.Usage); err != nil {
-				return outputError(err)
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return end
 			}
 		}
 		switch {
@@ -189,28 +227,37 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	if err := rn.record(compactionRecord(resp, "")); err != nil {
 		return journalEnd(err)
 	}
+	rn.startAt(resp.Message)
 	rn.mu.Lock()
-	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
-	rn.messages = append(rn.messages, resp.Message)
-	rn.lastEnd = ""
+	rn.contextUsed = 0
+	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
 	rn.resendBlocks = true
+	if leftOut > 0 {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
+			return outputError(err)
+		}
+	}
 	return domain.RunEnd{Reason: domain.EndFinished}
 }
 
 func (rn *run) compactIfDue() (domain.RunEnd, bool) {
-	if !rn.compactDue || rn.ctx.Err() != nil || callsPending(rn.messages) || rn.budget.BeforeRequest() != domain.LimitNone {
+	if rn.compactAt == 0 || rn.ctx.Err() != nil || callsPending(rn.messages) || rn.budget.BeforeRequest() != domain.LimitNone {
 		return domain.RunEnd{}, true
 	}
-	rn.compactDue = false
-	rn.trace("compaction", "reason", "the provider said the last reply left the context at or past its compaction trigger")
-	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), "")
+	estimate, imageBytes := rn.nextRequestSize()
+	if estimate < rn.compactAt && imageBytes < domain.CompactAtImageBytes {
+		return domain.RunEnd{}, true
+	}
+	rn.trace("compaction", "reason", "the next request would reach the size at which the provider needs Zest to compact", "estimated_tokens", estimate, "trigger_tokens", rn.compactAt, "image_bytes", imageBytes)
+	rn.compactAt = 0
+	resp, leftOut, err := rn.requestCompaction("")
 	if err != nil {
 		var perr *conversation.ProviderError
 		isProvider := errors.As(err, &perr)
 		if isProvider && perr.Usage != (conversation.Usage{}) {
-			if err := rn.countUsage(perr.Usage); err != nil {
-				return outputError(err), false
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return end, false
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
@@ -230,16 +277,25 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	if err := rn.record(compactionRecord(resp, "")); err != nil {
 		return journalEnd(err), false
 	}
+	rn.startAt(resp.Message)
 	rn.mu.Lock()
-	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
-	rn.messages = append(rn.messages, resp.Message)
+	rn.contextUsed = 0
 	rn.mu.Unlock()
 	rn.resendBlocks = true
+	if leftOut > 0 {
+		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
+			return end, false
+		}
+	}
 	return rn.autoCompactNotice(autoCompactedNotice)
 }
 
 func (rn *run) sendBlocksIfDue() error {
-	if !rn.resendBlocks || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
+	if !rn.resendBlocks || len(rn.messages) == 0 {
+		return nil
+	}
+	justCompacted := rn.compacted && len(rn.messages) == 1
+	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
 	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills); blocks != "" {

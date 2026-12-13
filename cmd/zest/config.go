@@ -84,10 +84,12 @@ func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 	return added, nil
 }
 
+const allowlistOfferStamp = "allowlist-offer-shown"
+
 func takeAllowlistOffer(paths configs.Paths) (string, bool, error) {
-	first, err := firstTime(paths, "allowlist-offer-shown")
+	first, err := firstTime(paths, allowlistOfferStamp)
 	if err != nil || !first {
 		return "", false, err
 	}
-	return allowlistOfferNotice, true, nil
+	return allowlistOfferNotice, true, markShown(paths, allowlistOfferStamp)
 }

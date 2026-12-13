@@ -94,7 +94,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return code, err
 		}
-		defer closeJournal(ctx, opened.Journal, logger)
+		defer closeJournalInto(opened.Journal, &code, &err)
 		h := opened.Loaded.Header
 		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, err
@@ -217,7 +217,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	settings := sessionSettings(cfg, opts.yes, opts.isolateOptions, off)
 	var started agentservices.Session
 	if resuming {
-		if note, ok := droppedNote(opened, sanitizer); ok {
+		for _, note := range resumeNotes(opened, sanitizer) {
 			if err := printNotice(stderr, note); err != nil {
 				return agentdomain.ExitError, err
 			}
@@ -234,7 +234,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		defer closeJournal(ctx, started.Journal, logger)
+		defer closeJournalInto(started.Journal, &code, &err)
 	}
 	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
 		return agentdomain.ExitError, err

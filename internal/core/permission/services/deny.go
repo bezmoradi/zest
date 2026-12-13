@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"slices"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -25,7 +24,7 @@ func (g DenyGate) Decide(ctx context.Context, req domain.ApprovalRequest) (domai
 	if detail, denied := g.match(list, req); denied {
 		return domain.Decision{Allowed: false, Source: domain.SourceDenyRule, Detail: detail}, nil
 	}
-	req.Batch = slices.DeleteFunc(slices.Clone(req.Batch), func(other domain.ApprovalRequest) bool {
+	req.DropLater(func(other domain.ApprovalRequest) bool {
 		_, denied := g.match(list, other)
 		return denied
 	})

@@ -23,6 +23,8 @@ const (
 	maxErrorBytes = 64 << 10
 	dataPrefix    = "data:"
 	doneMarker    = "[DONE]"
+
+	contextLengthExceeded = "context_length_exceeded"
 )
 
 type chunk struct {
@@ -352,6 +354,8 @@ func statusError(res *http.Response, requestID string) attemptResult {
 		pe.Kind = domain.ErrorNotFound
 	case status == http.StatusRequestEntityTooLarge:
 		pe.Kind = domain.ErrorTooLarge
+	case body.Error.Code == contextLengthExceeded:
+		pe.Kind = domain.ErrorContextOverflow
 	case status == http.StatusTooManyRequests && body.Error.Type == "insufficient_quota":
 		pe.Kind = domain.ErrorBilling
 	case status == http.StatusTooManyRequests:

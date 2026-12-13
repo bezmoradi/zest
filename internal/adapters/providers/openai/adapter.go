@@ -121,9 +121,12 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		return domain.Response{}, err
 	}
 	resp := r.resp
-	if tokens := resp.Usage.InputTokens + resp.Usage.CacheReadTokens + resp.Usage.OutputTokens - r.reasoning; !a.autoOff && tokens >= int64(a.compactAt) {
-		resp.CompactBeforeNext = true
-		a.trace(req.Trace, "decision", "decision", "compact before the next request", "context_tokens", tokens, "trigger_tokens", a.compactAt)
+	if !a.autoOff {
+		resp.CompactAt = int64(a.compactAt)
+		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
+			resp.CompactAt = min(resp.CompactAt, fits)
+		}
+		resp.CompactAt += r.reasoning
 	}
 	return resp, nil
 }

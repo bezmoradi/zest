@@ -34,6 +34,23 @@ type Loaded struct {
 	DroppedBytes int
 }
 
+func (l Loaded) InterruptedHook() (HookRecord, bool) {
+	var running *HookRecord
+	for _, e := range l.Entries {
+		switch e.Type {
+		case RecordHookStarted:
+			h := e.Hook
+			running = &h
+		case RecordHookRun, RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
+			running = nil
+		}
+	}
+	if running == nil {
+		return HookRecord{}, false
+	}
+	return *running, true
+}
+
 func (l Loaded) Model() string {
 	for _, e := range slices.Backward(l.Entries) {
 		if e.Type == RecordModelChanged {

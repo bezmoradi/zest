@@ -12,6 +12,7 @@ type Usage struct {
 	PriceAssumed       bool
 	Estimated          bool
 	Compactions        int64
+	ContextTokens      int64
 }
 
 func (u Usage) Add(o Usage) Usage {
@@ -34,7 +35,10 @@ func (u Usage) Tokens() int64 {
 
 func (u Usage) ContextAfter(kept bool) (int64, bool) {
 	if u.Compactions > 0 {
-		return 0, false
+		if !kept || u.ContextTokens == 0 {
+			return 0, false
+		}
+		return u.ContextTokens, true
 	}
 	if kept {
 		return u.Tokens(), true

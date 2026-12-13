@@ -358,8 +358,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 	w.Session = started
 	finished, err := h.finish(ctx, w, settings, setup, false)
 	if err != nil {
-		closeJournal(ctx, started.Journal, h.logger)
-		return acp.Session{}, err
+		return acp.Session{}, withJournalClosed(started.Journal, err)
 	}
 	return finished, nil
 }
@@ -374,8 +373,7 @@ func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.S
 	}
 	resumed, err := h.resume(ctx, opened, setup)
 	if err != nil {
-		closeJournal(ctx, opened.Journal, h.logger)
-		return acp.Session{}, err
+		return acp.Session{}, withJournalClosed(opened.Journal, err)
 	}
 	return resumed, nil
 }
@@ -399,9 +397,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 		return acp.Session{}, err
 	}
 	w.shell.reserveShellIDs(opened.Loaded.Entries)
-	if note, ok := droppedNote(opened, h.sanitizer); ok {
-		w.notices = append(w.notices, note)
-	}
+	w.notices = append(w.notices, resumeNotes(opened, h.sanitizer)...)
 	started, err := w.core.Resume(ctx, opened, nil)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)

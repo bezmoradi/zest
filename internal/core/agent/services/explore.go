@@ -32,22 +32,30 @@ func (rn *run) explore(ctx context.Context, callID, question string) domain.Expl
 		ParentCallID:          callID,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: question})
-	if sink.err != nil && end.Reason != domain.EndCancelled {
+	switch {
+	case sink.journalErr != nil:
+		end = journalEnd(sink.journalErr)
+	case sink.err != nil && end.Reason != domain.EndCancelled:
 		end = outputError(sink.err)
 	}
 	return domain.ExploreResult{Answer: sink.answer, Calls: sink.calls, End: end}
 }
 
 type exploreSink struct {
-	outer  *run
-	answer string
-	calls  []string
-	err    error
+	outer      *run
+	answer     string
+	calls      []string
+	err        error
+	journalErr error
 }
 
 func (s *exploreSink) Emit(ev domain.Event) error {
 	switch ev.Kind {
 	case domain.EventUsage:
+		if err := s.outer.recordUsage(ev.Usage); err != nil {
+			s.journalErr = err
+			return err
+		}
 		if err := s.outer.countUsage(ev.Usage); err != nil {
 			s.err = err
 			return err
