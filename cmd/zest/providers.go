@@ -26,9 +26,11 @@ const modelListTimeout = 10 * time.Second
 type providerWiring struct {
 	label   string
 	decode  configs.ProviderDecoder
-	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error)
+	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error)
 	keyEnv  string
+	keyFile string
 	baseURL string
+	efforts []string
 	models  func() []modelChoice
 	effort  func(level string) string
 	images  func() conversation.ImageLimits
@@ -43,8 +45,8 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, baseURL: anthropic.DefaultBaseURL, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
-	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, baseURL: openai.DefaultBaseURL, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
+	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: []string{"low", "medium", "high"}, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
 }
 
 func openaiModels() []modelChoice {
@@ -63,7 +65,7 @@ func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.Pro
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, Model: openai.DefaultModel}, nil
 }
 
-func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error) {
+func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, _ bool) (conversationports.Provider, error) {
 	adapter, err := openai.New(openai.Config{
 		BaseURL:   cfg.BaseURL,
 		Keys:      keys,
@@ -103,7 +105,7 @@ func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort}, nil
 }
 
-func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error) {
+func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
 	adapter, err := anthropic.New(anthropic.Config{
 		BaseURL:        cfg.BaseURL,
 		Keys:           keys,
@@ -112,6 +114,7 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 		Effort:         cfg.Effort,
 		CompactAt:      cfg.CompactAtTokens,
 		AutoCompactOff: !cfg.AutoCompaction(),
+		CacheOneHour:   personPauses,
 	})
 	if err != nil {
 		return nil, err
@@ -148,7 +151,7 @@ func providerDecoders() map[string]configs.ProviderDecoder {
 }
 
 func keyVariables(cfg configs.Config) []string {
-	vars := []string{cfg.APIKeyEnv}
+	vars := append([]string{cfg.APIKeyEnv}, cfg.OtherKeyEnvs...)
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}
@@ -156,7 +159,7 @@ func keyVariables(cfg configs.Config) []string {
 }
 
 func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
-	provider, err := buildProvider(cfg, keys, logger, tracer)
+	provider, err := buildProvider(cfg, keys, logger, tracer, false)
 	if err != nil {
 		return nil, err
 	}
@@ -168,12 +171,12 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
-	adapter, err := wiring.build(cfg, keys, logger, tracer)
+	adapter, err := wiring.build(cfg, keys, logger, tracer, personPauses)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +203,7 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 	if err != nil {
 		return notChecked("no API key: " + err.Error())
 	}
-	provider, err := buildProvider(cfg, store, nil, nil)
+	provider, err := buildProvider(cfg, store, nil, nil, false)
 	if err != nil {
 		return notChecked(err.Error())
 	}

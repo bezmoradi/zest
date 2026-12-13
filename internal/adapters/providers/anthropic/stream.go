@@ -54,7 +54,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) streamOptions(req domain.Request, auto bool) bodyOptions {
-	return bodyOptions{effort: a.Effort(), compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
+	return bodyOptions{cache: a.cache, effort: a.Effort(), compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
 }
 
 func (a *Adapter) streamBetas(req domain.Request, auto bool) string {
@@ -93,6 +93,10 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		if r.err == nil {
 			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
+		}
+		if r.retry && r.wait > maxRetryAfter {
+			r.retry = false
+			r.err.Message += fmt.Sprintf("; the API asks to wait %s before trying again", r.wait.Round(time.Second))
 		}
 		if !r.retry || attempt >= maxRetries {
 			a.trace(req.Trace, "request_failed", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "first_byte_ms", r.firstByte.Milliseconds(), "duration_ms", r.took.Milliseconds(), "error", r.err.Message)

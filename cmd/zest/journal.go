@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -89,7 +88,7 @@ func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
 	return []session.Setting{
 		{Name: "model", Value: cfg.Model},
 		{Name: "provider", Value: cfg.Provider},
-		{Name: "base_url", Value: redactURL(cfg.BaseURL)},
+		{Name: "base_url", Value: cfg.BaseURL},
 		{Name: "max_output_tokens", Value: strconv.Itoa(cfg.MaxOutputTokens)},
 		{Name: "max_turns", Value: strconv.Itoa(cfg.MaxTurns)},
 		{Name: "max_tool_calls", Value: strconv.Itoa(cfg.MaxToolCalls)},
@@ -103,21 +102,6 @@ func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
 		{Name: "effort", Value: cfg.Effort},
 		{Name: "yes", Value: strconv.FormatBool(yes)},
 	}
-}
-
-func redactURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "(not a valid URL)"
-	}
-	if u.User != nil {
-		u.User = url.User("redacted")
-	}
-	if u.RawQuery != "" {
-		u.RawQuery = "redacted"
-	}
-	u.Fragment = ""
-	return u.String()
 }
 
 func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) error {

@@ -1,4 +1,59 @@
 scenarios:
+  - id: s11-retry-after-honored
+    name: a 429 whose retry-after asks for 10 seconds is sent again only after those 10 seconds, not after a shorter cap
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 429
+              headers: { retry-after: "10" }
+              json: { type: error, error: { type: rate_limit_error, message: Number of requests has exceeded your rate limit. } }
+            - { anthropic: { text: "Answered after ten seconds for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Wait ten seconds for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after ten seconds for ${run.id}.\n" }
+          at_least: { $.duration_ms: 10000 }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 429, "$.entries[1].status": 200 }
+
+  - id: s11-retry-after-too-long
+    name: a 529 whose retry-after is longer than 60 seconds ends the run at once with exit 1 and a message saying how long the API asks to wait, and nothing is sent again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 529
+              headers: { retry-after: "120" }
+              json: { type: error, error: { type: overloaded_error, message: Overloaded } }
+            - { anthropic: { text: "Never needed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Wait too long for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "asks to wait 2m0s before trying again" }
+          at_most: { $.duration_ms: 20000 }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 529 }
+
   - id: s11-rate-limit-then-success
     name: a 429 before the stream starts is retried after its retry-after, and the second request's answer finishes the run
     steps:

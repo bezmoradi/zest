@@ -10,12 +10,12 @@ import (
 const contextWindow = 272_000
 
 type price struct {
-	input, cached, output int64
+	input, cached, written, output int64
 }
 
 var priceTable = map[string]price{
-	"gpt-6.3-astra": {input: 8_000_000, cached: 400_000, output: 40_000_000},
-	"gpt-6.2-sol":   {input: 2_000_000, cached: 100_000, output: 10_000_000},
+	"gpt-6.3-astra": {input: 8_000_000, cached: 400_000, written: 10_000_000, output: 40_000_000},
+	"gpt-6.2-sol":   {input: 2_000_000, cached: 100_000, written: 2_500_000, output: 10_000_000},
 }
 
 type ModelChoice struct {
@@ -47,7 +47,7 @@ func (a *Adapter) ContextWindow(string) int64 {
 	return contextWindow
 }
 
-func priced(model string, u domain.Usage) domain.Usage {
+func priced(model string, u domain.Usage, written int64) domain.Usage {
 	p, known := priceTable[model]
 	if !known {
 		p = highestPrice()
@@ -57,7 +57,8 @@ func priced(model string, u domain.Usage) domain.Usage {
 	u.OutputTokens = max(u.OutputTokens, 0)
 	u.CacheReadTokens = max(u.CacheReadTokens, 0)
 	var total float64
-	for _, part := range [][2]int64{{u.InputTokens, p.input}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
+	written = min(max(written, 0), u.InputTokens)
+	for _, part := range [][2]int64{{u.InputTokens - written, p.input}, {written, p.written}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
 		total += float64(part[0]) * float64(part[1]) / 1_000_000
 	}
 	u.CostMicroUSD = int64(math.Min(math.Ceil(total), math.MaxInt64/2))
@@ -67,7 +68,7 @@ func priced(model string, u domain.Usage) domain.Usage {
 func highestPrice() price {
 	var hi price
 	for _, p := range priceTable {
-		hi.input, hi.cached, hi.output = max(hi.input, p.input), max(hi.cached, p.cached), max(hi.output, p.output)
+		hi.input, hi.cached, hi.written, hi.output = max(hi.input, p.input), max(hi.cached, p.cached), max(hi.written, p.written), max(hi.output, p.output)
 	}
 	return hi
 }

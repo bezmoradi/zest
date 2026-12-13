@@ -58,17 +58,19 @@ make build
 
 ## Store the API key
 
-Zest needs an Anthropic API key. The first time you run `zest` with no key, its welcome screen asks for the key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
+Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
 
 ```sh
 zest key set
 ```
 
-`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the file `api-key` in Zest's config folder with mode 0600. Or set the variable instead:
+`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI. Or set the provider's variable instead:
 
 ```sh
 export ANTHROPIC_API_KEY=<your-key>
 ```
+
+For OpenAI the variable is `OPENAI_API_KEY`.
 
 When both exist, Zest uses the key file. Check which one it uses; it never prints the key:
 
@@ -76,7 +78,7 @@ When both exist, Zest uses the key file. Check which one it uses; it never print
 zest key status
 ```
 
-The key file is plain text: any program running as you can read it, including a command you approve. [The API key](../reference/keys.md) covers choosing one source with `key_source`, the checks Zest makes on the file, and `zest key rm`.
+The key file is plain text: any program running as you can read it, including a command you approve. A key in a variable can be read from Zest's own process the same way. [The API key](../reference/keys.md) covers choosing one source with `key_source`, the checks Zest makes on the file, and `zest key rm`.
 
 ## First run
 

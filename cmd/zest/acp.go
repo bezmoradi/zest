@@ -166,7 +166,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Logger:       logger,
 		Version:      VERSION,
 		Models:       models,
-		EffortLevels: effortLevels,
+		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)
@@ -272,7 +272,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	provider, err := buildProvider(cfg, keys, h.logger, nil)
+	provider, err := buildProvider(cfg, keys, h.logger, nil, true)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -390,8 +390,8 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if hdr.Root != setup.Root {
 		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s belongs to %s, not %s", id, h.sanitizer.Reveal(hdr.Root), h.sanitizer.Reveal(setup.Root))}
 	}
-	if hdr.Provider != h.cfg.Provider {
-		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s uses the provider %s, which this Zest isn't set up for", id, h.sanitizer.Reveal(hdr.Provider))}
+	if err := providerRefused(hdr, h.cfg.Provider, h.sanitizer); err != nil {
+		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
 	if err := evalSessionRefused(hdr, h.sanitizer); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}

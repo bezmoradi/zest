@@ -124,13 +124,12 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			return code, err
 		}
 		h := old.Loaded.Header
-		if err := evalSessionRefused(h, sanitizer); err != nil {
+		if err := errors.Join(providerRefused(h, cfg.Provider, sanitizer), evalSessionRefused(h, sanitizer)); err != nil {
 			return agentdomain.ExitUsage, errors.Join(err, old.Journal.Close())
 		}
 		sessions.first = &old
 		root, keep = h.Root, h.SessionID
 		cfg.Model = old.Loaded.Model()
-		cfg.Provider = h.Provider
 		sessions.modelFlag = opts.model
 	} else if opts.model != "" {
 		cfg.Model = opts.model
@@ -145,7 +144,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw))
+	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw), true)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -217,7 +216,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		SaveModel:    reload.saveModel,
 		Models:       uiModels(cfg),
 		Settings:     uiSettings{src: configSources(cfg.Paths.File), provider: cfg.Provider},
-		EffortLevels: effortLevels,
+		EffortLevels: providerWirings[cfg.Provider].efforts,
 		Effort:       effortSwitch(provider),
 		Update:       func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
 		Attach:       attach,
@@ -440,8 +439,8 @@ func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened) (tu
 func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
 	h := opened.Loaded.Header
 	id := s.sanitizer.Reveal(h.SessionID)
-	if h.Provider != s.cfg.Provider {
-		return tui.Session{}, fmt.Errorf("session %s uses the provider %s, which this session of Zest isn't set up for", id, s.sanitizer.Reveal(h.Provider))
+	if err := providerRefused(h, s.cfg.Provider, s.sanitizer); err != nil {
+		return tui.Session{}, err
 	}
 	if err := evalSessionRefused(h, s.sanitizer); err != nil {
 		return tui.Session{}, err

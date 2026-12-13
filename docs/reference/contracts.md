@@ -62,8 +62,10 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 
 ## Provider errors
 
-- A stream that delivers nothing for 90 seconds (PRV-11) is `ErrorTransport`, like a dropped connection, so `--print` resends it once (`ResendableAfterStreamStart`).
-- The 60-minute total cap is `ErrorTimeout`, which is not resent.
+- A stream that delivers nothing for 90 seconds (PRV-11) is `ErrorTransport`, like a dropped connection, so `--print` resends it once (`ResendableAfterStreamStart`). Both providers count a stream as started once the API answered 200, so a drop before the first token is resent too.
+- The 60-minute total cap, across every try of one request, is `ErrorTimeout`, which is not resent.
+- Before a stream starts, both providers send a 408, 409, 429 or 5xx answer again up to twice, as `x-should-retry` allows, after the answer's `retry-after` (`retry-after-ms`, seconds or an HTTP date) or a short backoff of at most 8 seconds. A `retry-after` of up to 60 seconds is waited out in full; a longer one ends the request at once, and the error's message says how long the API asks to wait.
+- The interactive UI and `zest acp` ask Anthropic to keep the prompt cache for an hour (`ttl: "1h"` on the top-level and the system prompt's `cache_control`), since a person often pauses longer than five minutes between prompts; `--print` keeps the default five minutes, which costs less to write.
 - `ProviderError.Usage` holds what a broken stream cost so far, with `Estimated` set (AGT-08).
 - A model missing from the price table is counted at the table's highest price with `Usage.PriceAssumed` set. The agent service shows one `EventNotice` saying so after the first reply in which it sees the flag.
 

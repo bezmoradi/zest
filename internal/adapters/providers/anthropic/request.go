@@ -13,9 +13,13 @@ const providerName = "anthropic"
 
 type cacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl,omitzero"`
 }
 
-var ephemeral = cacheControl{Type: "ephemeral"}
+var (
+	cacheFiveMinutes = cacheControl{Type: "ephemeral"}
+	cacheOneHour     = cacheControl{Type: "ephemeral", TTL: "1h"}
+)
 
 type systemBlock struct {
 	Type         string       `json:"type"`
@@ -88,6 +92,7 @@ type apiRequest struct {
 }
 
 type bodyOptions struct {
+	cache     cacheControl
 	effort    string
 	compactAt int
 	autoEdit  bool
@@ -145,14 +150,14 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		Model:        req.Model,
 		MaxTokens:    req.MaxOutputTokens,
 		Stream:       true,
-		CacheControl: ephemeral,
+		CacheControl: opts.cache,
 		Thinking: thinkingConfig{
 			Type:         "adaptive",
 			BlockBinding: blockBinding{PrefixMismatchBehavior: "error"},
 		},
 	}
 	if req.System != "" {
-		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: ephemeral}}
+		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: opts.cache}}
 	}
 	if opts.effort != "" {
 		body.OutputConfig = &outputConfig{Effort: opts.effort}

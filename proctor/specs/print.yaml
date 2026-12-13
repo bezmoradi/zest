@@ -43,6 +43,8 @@ scenarios:
             "$.entries[0].body.system[0].text": "Most calls need approval before they run. "
           excludes: { "$.entries[0].body.system[0].text": "Each bash and edit call needs approval" }
           absent:
+            - "$.entries[0].body.cache_control.ttl"
+            - "$.entries[0].body.system[-1].cache_control.ttl"
             - "$.entries[0].body.temperature"
             - "$.entries[0].body.top_p"
             - "$.entries[0].body.top_k"

@@ -39,6 +39,7 @@ type Config struct {
 	Model              string
 	Provider           string
 	APIKeyEnv          string
+	OtherKeyEnvs       []string
 	KeySource          string
 	BaseURL            string
 	BaseURLFrom        string
@@ -207,9 +208,11 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if name == c.Provider {
 			continue
 		}
-		if _, err := src.Providers[name](u.Providers[name], src.getenv()); err != nil {
+		other, err := src.Providers[name](u.Providers[name], src.getenv())
+		if err != nil {
 			return userError(path, "%v", err)
 		}
+		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
