@@ -65,7 +65,6 @@ type User struct {
 	Hooks              []Hook
 	MCPServers         []MCPServer
 	AllowMCPTools      []permission.MCPAllowEntry
-	Ignored            []string
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -95,8 +94,6 @@ func (e *UserConfigError) Error() string {
 func userError(path, format string, args ...any) error {
 	return &UserConfigError{Path: path, Problem: fmt.Sprintf(format, args...)}
 }
-
-var removedKeys = map[string]string{}
 
 func LoadUser(path string) (User, error) {
 	return loadUserFile(path, false)
@@ -203,11 +200,6 @@ func (d *userDecoder) err(format string, args ...any) error {
 func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...string) error {
 	for _, k := range sortedKeys(table) {
 		if slices.Contains(allowed, k) {
-			continue
-		}
-		full := join(prefix, k)
-		if _, ok := removedKeys[full]; ok {
-			d.user.Ignored = append(d.user.Ignored, full)
 			continue
 		}
 		where := ""
@@ -577,13 +569,6 @@ func show(v any) string {
 		return "an array"
 	}
 	return fmt.Sprintf("%v", v)
-}
-
-func join(prefix, key string) string {
-	if prefix == "" {
-		return key
-	}
-	return prefix + "." + key
 }
 
 func plainList(items []string) string {

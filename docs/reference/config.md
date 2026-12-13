@@ -120,7 +120,7 @@ Zest decodes the whole file before it does anything else and refuses it, with ex
 
 ## Keys a release removes
 
-When a release removes a mechanism, its keys stay accepted for the rest of that major version (CFG-07): Zest ignores them, and `zest config check` warns that they have no effect, so a config that was valid keeps working. No key has been removed so far.
+A key a release removes is an unknown key from then on: Zest refuses the config file and names the key, as for a misspelled one, so remove it.
 
 ## `zest config`
 
