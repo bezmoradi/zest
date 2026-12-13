@@ -49,7 +49,6 @@ What changed for Zest's users in each release, newest first. Each release starts
 - An image a terminal pastes as the path of its own saved clipboard file, as Rex does on Cmd+V, shows as `clipboard` in its chip, like Ctrl+V.
 - A line ending in `\` followed by Return/Enter starts a new line in every terminal. In a terminal that can't tell Shift+Return/Enter from Return/Enter, `/help` names only Ctrl+J for a new line.
 - A one-line prompt brought back with Up has the cursor at its end, so you can add to it at once.
-
 - An error under the welcome screen's key field, or under the `/settings` spending limit field, goes away as soon as the field holds a value that would pass, while you type or paste, instead of staying until the next Return/Enter.
 - The welcome screen checks the key you paste with one model-list request before storing it: `✓ API key  works, stored in the key file` when Anthropic accepts it, `✗ Anthropic refused this key` (and nothing stored) when it refuses it. When the check can't finish, such as offline or behind a gateway with no model list, the key is stored anyway with a warning naming why. The key row no longer shows the key file's path; `zest config path` does.
 - The welcome screen and `/settings` offer Claude Fable 5.2, the most capable model at twice Opus's price ($8 / $40 per million input and output tokens), first in their model lists; Claude Opus 5.5 stays the default and the preselected row. The welcome screen's model list shows each row's number, which jumps to it.
@@ -61,7 +60,6 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A journal whose `hook_run` record has `text` on a hook that didn't fail is refused as damaged, so resuming it can't send Claude a message nobody wrote.
 - The Up history leaves out a saved session it can't read and names it in Zest's log, instead of leaving it out without a trace.
 - `/reload` with only a new `model.id` no longer makes the next session check the shell again, or start a new probe of the `--isolate` container.
-
 - With `--accept-edits` or accepted edits on, an edit whose protection Zest can't check, for example because a `.git` file on the way is unreadable, is refused with the reason. Before, such a `.git` file was skipped, so an edit in the folder it names ran without asking.
 - `zest --isolate` refuses to start when it can't read a `.git` file or a repository's settings, since they name folders the container must only read. Before, an unreadable one was treated as empty and those folders stayed writable.
 - Zest reports what it couldn't clean up instead of carrying on silently: processes a command left that it couldn't stop, a container it couldn't remove (also on Ctrl+C, where the exit code becomes a failure), and a temporary copy of the API key, the MCP tokens or the config file it couldn't delete.
