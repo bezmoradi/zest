@@ -2,7 +2,6 @@ package read
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -126,23 +126,23 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 
 func decode(raw []byte) (permission.FileRead, error) {
 	if len(raw) > maxInputBytes {
-		return permission.FileRead{}, fmt.Errorf("read input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return permission.FileRead{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return permission.FileRead{}, fmt.Errorf("read input is not valid: %w", err)
+	if err := toolinput.Decode(raw, &in); err != nil {
+		return permission.FileRead{}, err
 	}
 	switch {
 	case in.Path == nil:
-		return permission.FileRead{}, errors.New(`read input is not valid: "path" is missing or null`)
+		return permission.FileRead{}, errors.New(`"path" is missing or null`)
 	case strings.TrimSpace(*in.Path) == "":
-		return permission.FileRead{}, errors.New(`read input is not valid: "path" is empty`)
+		return permission.FileRead{}, errors.New(`"path" is empty`)
 	case strings.ContainsRune(*in.Path, 0):
-		return permission.FileRead{}, errors.New(`read input is not valid: "path" contains a NUL character`)
+		return permission.FileRead{}, errors.New(`"path" contains a NUL character`)
 	case in.Offset != nil && *in.Offset < 1:
-		return permission.FileRead{}, errors.New(`read input is not valid: "offset" counts lines from 1`)
+		return permission.FileRead{}, errors.New(`"offset" counts lines from 1`)
 	case in.Limit != nil && *in.Limit < 1:
-		return permission.FileRead{}, errors.New(`read input is not valid: "limit" must be at least 1`)
+		return permission.FileRead{}, errors.New(`"limit" must be at least 1`)
 	}
 	read := permission.FileRead{Path: *in.Path}
 	if in.Offset != nil {

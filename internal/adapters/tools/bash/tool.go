@@ -3,12 +3,12 @@ package bash
 import (
 	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -126,21 +126,21 @@ func byteSize(n int) string {
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
 	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("bash input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return domain.PreparedCall{}, fmt.Errorf("bash input is not valid: %w", err)
+	if err := toolinput.Decode(raw, &in); err != nil {
+		return domain.PreparedCall{}, err
 	}
 	if in.Command == nil {
-		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" is missing or null`)
+		return domain.PreparedCall{}, errors.New(`"command" is missing or null`)
 	}
 	command := *in.Command
 	if strings.TrimSpace(command) == "" {
-		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" is empty`)
+		return domain.PreparedCall{}, errors.New(`"command" is empty`)
 	}
 	if strings.ContainsRune(command, 0) {
-		return domain.PreparedCall{}, errors.New(`bash input is not valid: "command" contains a NUL character`)
+		return domain.PreparedCall{}, errors.New(`"command" contains a NUL character`)
 	}
 	background := in.Background != nil && *in.Background
 	if background && t.cfg.Background == nil {

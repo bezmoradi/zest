@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -92,29 +93,40 @@ func (c *Command) description() string {
 		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
 }
 
+func (c *Command) unknownField(key string) error {
+	if len(c.spec.Inputs) == 0 {
+		return fmt.Errorf("unknown field %q; the tool takes no fields", key)
+	}
+	names := make([]string, 0, len(c.spec.Inputs))
+	for _, in := range c.spec.Inputs {
+		names = append(names, in.Name)
+	}
+	return fmt.Errorf("unknown field %q; the fields are %s", key, strings.Join(names, ", "))
+}
+
 func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
 	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is %d bytes, over the %d-byte limit", c.spec.Name, len(raw), maxInputBytes)
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var values map[string]*string
-	if err := json.Unmarshal(raw, &values); err != nil {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %w", c.spec.Name, err)
+	if err := toolinput.Decode(raw, &values); err != nil {
+		return domain.PreparedCall{}, err
 	}
 	if values == nil {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: it must be an object", c.spec.Name)
+		return domain.PreparedCall{}, errors.New("the input must be a JSON object")
 	}
 	for key := range values {
 		if !slices.ContainsFunc(c.spec.Inputs, func(in CommandInput) bool { return in.Name == key }) {
-			return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: unknown input %q", c.spec.Name, key)
+			return domain.PreparedCall{}, c.unknownField(key)
 		}
 	}
 	for _, in := range c.spec.Inputs {
 		v := values[in.Name]
 		if v == nil {
-			return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %q is missing or null", c.spec.Name, in.Name)
+			return domain.PreparedCall{}, fmt.Errorf("%q is missing or null", in.Name)
 		}
 		if strings.ContainsRune(*v, 0) {
-			return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %q contains a NUL character", c.spec.Name, in.Name)
+			return domain.PreparedCall{}, fmt.Errorf("%q contains a NUL character", in.Name)
 		}
 	}
 	args := make([]string, len(c.spec.Args))

@@ -2,7 +2,6 @@ package read
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -121,13 +121,12 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 }
 
 func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
-	invalid := func(text string) error { return errors.New("search input is not valid: " + text) }
 	if len(raw) > maxInputBytes {
-		return permission.SearchQuery{}, "", fmt.Errorf("search input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return permission.SearchQuery{}, "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in searchInput
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return permission.SearchQuery{}, "", fmt.Errorf("search input is not valid: %w", err)
+	if err := toolinput.Decode(raw, &in); err != nil {
+		return permission.SearchQuery{}, "", err
 	}
 	var q permission.SearchQuery
 	folder := "."
@@ -142,24 +141,24 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	}
 	switch {
 	case q.Pattern == "" && q.Name == "":
-		return q, "", invalid(`give "pattern", "name" or both`)
+		return q, "", errors.New(`give "pattern", "name" or both`)
 	case strings.ContainsRune(q.Pattern+q.Name+folder, 0):
-		return q, "", invalid("it contains a NUL character")
+		return q, "", errors.New("it contains a NUL character")
 	case strings.TrimSpace(folder) == "":
-		return q, "", invalid(`"path" is empty`)
+		return q, "", errors.New(`"path" is empty`)
 	case strings.Contains(q.Name, "/"):
-		return q, "", invalid(`"name" matches file names, not paths, so it can't hold a /; put the folder in "path"`)
+		return q, "", errors.New(`"name" matches file names, not paths, so it can't hold a /; put the folder in "path"`)
 	case strings.Contains(q.Name, "{") && strings.Contains(q.Name, ","):
-		return q, "", invalid(`"name" can't hold {a,b}: search once for each name`)
+		return q, "", errors.New(`"name" can't hold {a,b}: search once for each name`)
 	}
 	if q.Pattern != "" {
 		if err := (&searchRun{}).setPattern(q.Pattern); err != nil {
-			return q, "", invalid(fmt.Sprintf(`"pattern" is not a valid regular expression: %v; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err))
+			return q, "", fmt.Errorf(`"pattern" is not a valid regular expression: %w; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err)
 		}
 	}
 	if q.Name != "" {
 		if _, err := path.Match(q.Name, ""); err != nil {
-			return q, "", invalid(fmt.Sprintf(`"name" is not a valid file name pattern (%v): it takes *, ? and [...], and a [ needs its ]`, err))
+			return q, "", fmt.Errorf(`"name" is not a valid file name pattern (%w): it takes *, ? and [...], and a [ needs its ]`, err)
 		}
 	}
 	return q, folder, nil

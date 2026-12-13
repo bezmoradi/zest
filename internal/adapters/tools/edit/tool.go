@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 
 	udiff "github.com/aymanbagabas/go-udiff"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -120,11 +120,11 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 
 func decode(raw []byte) (string, string, string, error) {
 	if len(raw) > maxInputBytes {
-		return "", "", "", fmt.Errorf("edit input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return "", "", "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return "", "", "", fmt.Errorf("edit input is not valid: %w", err)
+	if err := toolinput.Decode(raw, &in); err != nil {
+		return "", "", "", err
 	}
 	fields := []struct {
 		name  string
@@ -132,14 +132,14 @@ func decode(raw []byte) (string, string, string, error) {
 	}{{"path", in.Path}, {"old_text", in.OldText}, {"new_text", in.NewText}}
 	for _, f := range fields {
 		if f.value == nil {
-			return "", "", "", fmt.Errorf("edit input is not valid: %q is missing or null", f.name)
+			return "", "", "", fmt.Errorf("%q is missing or null", f.name)
 		}
 		if strings.ContainsRune(*f.value, 0) {
-			return "", "", "", fmt.Errorf("edit input is not valid: %q contains a NUL character", f.name)
+			return "", "", "", fmt.Errorf("%q contains a NUL character", f.name)
 		}
 	}
 	if strings.TrimSpace(*in.Path) == "" {
-		return "", "", "", errors.New(`edit input is not valid: "path" is empty`)
+		return "", "", "", errors.New(`"path" is empty`)
 	}
 	return *in.Path, *in.OldText, *in.NewText, nil
 }

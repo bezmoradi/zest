@@ -2,13 +2,13 @@ package bash
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -115,23 +115,23 @@ func (t *ShellTool) operation() string {
 
 func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
 	if len(raw) > shellInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is %d bytes, over the %d-byte limit", t.name, len(raw), shellInputBytes)
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), shellInputBytes)
 	}
 	var in outputInput
 	var dest any = &in
 	if t.name == shellStopName {
 		dest = &in.stopInput
 	}
-	if err := json.Unmarshal(raw, dest, json.RejectUnknownMembers(true)); err != nil {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %w", t.name, err)
+	if err := toolinput.Decode(raw, dest); err != nil {
+		return domain.PreparedCall{}, err
 	}
 	if in.ID == nil {
-		return domain.PreparedCall{}, fmt.Errorf(`%s input is not valid: "id" is missing or null`, t.name)
+		return domain.PreparedCall{}, errors.New(`"id" is missing or null`)
 	}
 	var wait time.Duration
 	if in.Wait != nil {
 		if *in.Wait < 1 || *in.Wait > maxWaitSeconds {
-			return domain.PreparedCall{}, fmt.Errorf(`%s input is not valid: "wait_seconds" must be from 1 to %d`, t.name, maxWaitSeconds)
+			return domain.PreparedCall{}, fmt.Errorf(`"wait_seconds" must be from 1 to %d`, maxWaitSeconds)
 		}
 		wait = time.Duration(*in.Wait) * time.Second
 	}
