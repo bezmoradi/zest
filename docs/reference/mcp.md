@@ -25,13 +25,13 @@ start_timeout_seconds = 60
 | `mcp.servers.<name>` | none | One server. The name is 1 to 32 letters, digits and `-`; it starts the names of the server's tools, so it can't hold `_`. |
 | `command` | none | A program Zest starts and talks to over stdin and stdout: a name looked up on `PATH` or a path, 1 to 4096 bytes with no control characters. Give `command` or `url`, not both. |
 | `args` | `[]` | Its arguments, at most 256 strings of at most 4096 bytes each. No shell reads them. |
-| `url` | none | A remote server's streamable HTTP address: `https`, or `http` only on this machine (`127.0.0.1`, `[::1]` or `localhost`), with no user name, password or fragment. |
-| `client_id` | unset: dynamic client registration | For a remote server whose sign-in has no dynamic client registration, such as GitHub's or Slack's: the client ID of the OAuth app you registered with it. `zest mcp login` then asks for the client secret. |
+| `url` | none | A remote server's streamable HTTP address, 1 to 2048 printable ASCII characters: `https`, or `http` only on this machine (`127.0.0.1`, `[::1]` or `localhost`), with no user name, password or fragment. |
+| `client_id` | unset: dynamic client registration | For a remote server whose sign-in has no dynamic client registration, such as GitHub's or Slack's: the client ID of the OAuth app you registered with it, 1 to 512 printable ASCII characters. `zest mcp login` then asks for the client secret. |
 | `tools` | unset: every tool of the server | The tools Claude is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks. |
 | `start_timeout_seconds` | `30` | How long the server may take to start and list its tools, 1 to 600. A server still not ready is off for the session. |
 | `call_timeout_seconds` | `120` | How long one tool call may take, 1 to 86400. |
 
-A program server starts in the session root with your environment minus the API key variables, `ZEST_*`, `BASH_ENV` and `ENV`, in a process group of its own, so Ctrl+C in Zest doesn't stop it. Its standard error is kept only to explain a failed start. Zest closes its stdin when it exits, waits 5 seconds, then stops it.
+A program server starts in the session root with the environment a command gets: yours minus the API key variables, `ZEST_*`, `BASH_ENV` and `ENV`, plus `AGENT`, `ZEST` and the `GIT_*` variables ([the environment of the commands Zest runs](commands.md#the-environment-of-the-commands-zest-runs)), in a process group of its own, so Ctrl+C in Zest doesn't stop it. Its standard error is kept to explain a failed start and, with [`--trace`](trace.md), written line by line to the trace file, where anything the server logs, such as a token or an address, stays. Zest closes its stdin when it exits, waits 5 seconds, then stops it.
 
 Every server starts, at the same time as the others, when a session opens (in the interactive UI, when the first one opens; the servers then serve every session of that Zest). Each one is bounded by its own `start_timeout_seconds`. A server that fails to start, exits, takes too long, doesn't speak MCP or needs a sign-in is off for the session, with a notice saying why; the session goes on without it. `/reload` doesn't restart servers: a changed `mcp.servers` takes effect when Zest starts again.
 
@@ -39,7 +39,7 @@ Under `--isolate` (or `shell.runner = "container"`), MCP is off: an MCP server w
 
 ## Tools
 
-Each tool of a server, or each one its `tools` list names, reaches Claude as `<server>__<tool>`, such as `github__search_issues`, with the server's description (after a line saying which server it comes from and that each call asks first) and its input schema. A tool is left out, with a notice, when:
+Each tool of a server, or each one its `tools` list names, reaches Claude as `<server>__<tool>`, such as `github__search_issues`, with the server's description (after a line saying which server it comes from and that you set it up) and its input schema. A tool is left out, with a notice, when:
 
 - its name holds anything but letters, digits, `_` and `-`, or `<server>__<tool>` is longer than 64 characters (the API's limit for a tool name; Zest doesn't shorten or rename it, so a name Claude sees always names one tool);
 - the server lists two tools of that name;
@@ -84,7 +84,7 @@ When the fingerprint of an always-allowed tool differs from the one saved, the c
 
 ## Results
 
-Claude gets the tool's text, an image or audio as a short placeholder (Zest doesn't send media on), a resource link or an embedded resource as its address and text, and, when there is no other content, the structured content as JSON. A result the server marks as an error reaches Claude as an error. A result over `shell.max_output_bytes` keeps its head and tail with `[... N bytes omitted ...]` between, and Zest saves the whole text to a file the result names ([Saved full output](read.md#saved-full-output)). Every result is sanitized like command output. A reply over 16 MiB, one that isn't valid MCP, or a server that stops is a failed call; a call past `call_timeout_seconds` times out and tells Claude the server may still carry it out.
+Claude gets the tool's text, an image or audio as a short placeholder (Zest doesn't send media on), a resource link or an embedded resource as its address and text, and, when there is no other content, the structured content as JSON. A result the server marks as an error reaches Claude as an error. A result over `shell.max_output_bytes` keeps its head and tail with `[... N bytes omitted ...]` between, and Zest saves the whole text to a file the result names ([Saved full output](read.md#saved-full-output)). Every result is sanitized like command output. A reply over 16 MiB from a remote server, one that isn't valid MCP, or a server that stops is a failed call, and input from the model over 1 MiB is refused before Zest asks; a call past `call_timeout_seconds` times out and tells Claude the server may still carry it out.
 
 ## Remote servers and sign-in
 
@@ -96,13 +96,13 @@ signs in to a remote server with OAuth: Zest prints the sign-in address and open
 
 With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo, or reads it from stdin when stdin isn't a terminal; press Return/Enter for a client without one. The secret goes into the token file, never into the config file.
 
-The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, or readable or writable by others. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest renews it with the refresh token and saves the new one; when that fails, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
+The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, readable or writable by others, larger than 1 MiB, written with a `schema_version` this Zest doesn't read, or damaged; for a damaged one, the message says that `zest mcp logout <server>` and `zest mcp login <server>` write a new one. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest renews it with the refresh token and saves the new one; when that fails, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
 
 Any program running as you can read the token file, as it can the key file.
 
 ## `zest mcp list`
 
-Starts each server, as a session would, and prints whether it connected, its tools under the names Claude sees, each with its first description line and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. It exits 1 when a server is off, and 0 otherwise. In the interactive session, the notices at its start say the same for each server.
+Starts each server, as a session would, and prints whether it connected, its tools under the names Claude sees, each with its first description line and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. It exits 1 when a server is off, and 0 otherwise; with no server in the config file it says so, naming the file, and exits 0. In the interactive session, the notices at its start say the same for each server.
 
 ## The journal and JSON Lines
 

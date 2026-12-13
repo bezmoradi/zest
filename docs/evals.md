@@ -78,13 +78,13 @@ The probe counts the system prompt and tool descriptions with Anthropic's free `
 
 ## Switching a mechanism off (MEC-02)
 
-The mechanism re-check (MEC-03) runs the eval once with a *model* mechanism switched off and compares it with a run that has everything on. Zest has a hidden flag for this, `--eval-off <name>`, given once per mechanism. It isn't in `--help` or the user docs, because it isn't part of Zest's public contract, and Zest never reads it from the config file or the environment.
+The mechanism re-check (MEC-03) runs the eval once with a *model* mechanism switched off and compares it with a run that has everything on. Zest has a hidden flag for this, `--eval-off <name>`, given once per mechanism. It isn't in `--help`, and the user docs name it only in the journal's `eval_off` field, because it isn't part of Zest's public contract, and Zest never reads it from the config file or the environment.
 
 | Name | What it switches off | Register row |
 |---|---|---|
 | `edit` | The `edit` tool isn't registered, so the request offers the other tools only and an `edit` call is an unknown tool that runs nothing: a run without the edit tool, bash-only with `--eval-off read` too. Only the model half of the mechanism goes; there are no edits left to show as a diff. | `edit` tool (EDT), model part |
 | `agents-md` | No `AGENTS.md` file is read, so neither the first message nor the first one after a compaction holds it. | `AGENTS.md` placed in the first message, and in the first message after each compaction (AGM) |
-| `read` | The `read` tool isn't registered and the `bash` tool's description doesn't mention it, so the model reads files through `bash` as before, and a `read` call is an unknown tool that runs nothing. | `read` tool (model part) |
+| `read` | The `read` tool isn't registered and the `bash` tool's description doesn't mention it, so the model reads files through `bash` as before, and a `read` call is an unknown tool that runs nothing. The last line of a cut result then gives the path only: `The full output is saved in <path>.` | `read` tool (model part) |
 | `explore` | The `explore` tool isn't registered, so the model has no read-only helper and reads and searches in the main conversation. | `explore` tool |
 | `search` | The `search` tool isn't registered and the `bash` tool's description doesn't mention it, so the model searches through `bash` as before, and a `search` call is an unknown tool that runs nothing. | `search` tool (model part) |
 | `skills` | No skill folder is read: neither the first message nor the first one after a compaction has a skills list, and the request offers no `skill` tool. | Skills list in the first message, and in the first message after each compaction, and the read-only `skill` tool |

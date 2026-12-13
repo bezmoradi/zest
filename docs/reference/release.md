@@ -1,13 +1,13 @@
 # The release check
 
-Zest tells you when a newer release exists (OBS-02), and `zest update` installs it. Apart from the model endpoint, these are Zest's only network requests.
+Zest tells you when a newer release exists, and `zest update` installs it. Apart from the model endpoint and the remote [MCP servers](mcp.md) you set up, with their sign-in servers, these are Zest's only network requests.
 
 ## What it does
 
 - It runs every time the interactive UI starts (`zest`, `zest "prompt"`, `--resume`, `--continue`), with no once-a-day limit and no stamp file. It never runs with `--print` or `--print --output jsonl`, never for a subcommand (`zest version`, `zest sessions`, `zest key`, `zest config`), and never when stdin or stdout isn't a terminal.
 - It starts in the background when the session starts, so it never delays a run. It gives up after 3 seconds, and quitting Zest before the answer arrives cancels it.
-- It sends one `GET` to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` and `User-Agent: zest`, and nothing else: no version, no identifier, no cookie, no key. It honours `HTTPS_PROXY`, never follows a redirect, and reads at most 1 MiB of the answer.
-- It uses the answer only when it is a published release (not a draft or a prerelease) whose tag is exactly `vMAJOR.MINOR.PATCH`, so a tag can't carry terminal escape sequences or other text onto your screen. A development build (`v0.0.0-dev`) is older than any release.
+- It sends one `GET` to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` and `User-Agent: zest`, plus the `Accept-Encoding: gzip` that Go's HTTP client adds, and nothing else: no version, no identifier, no cookie, no key. It honours `HTTPS_PROXY`, never follows a redirect, and reads at most 1 MiB of the answer.
+- It uses the answer only when it is a published release (not a draft or a prerelease) whose tag is exactly `vMAJOR.MINOR.PATCH`, so a tag can't carry terminal escape sequences or other text onto your screen. A build from source reports the version in `cmd/zest/version.go`, the release it was built from or will become, and is compared as that release.
 - When the release is newer than the running Zest, the UI shows one notice line as soon as the answer arrives, below the session's startup notices or between the lines of a run that is under way:
 
   ```text
@@ -23,7 +23,7 @@ GitHub learns your IP address, that you run Zest, and how often you start it.
 
 `zest update` (or `/update` in the session) asks the same release source, with the same rules, whether a newer release exists, and if one does, installs it over the `zest` that runs. It runs no script and starts no other program.
 
-- When the latest release isn't newer, it prints `Zest v1.1.0 is up to date (the latest release is v1.1.0).` and exits 0. A development build (`v0.0.0-dev`) updates to the latest release.
+- When the latest release isn't newer, it prints `Zest v1.1.0 is up to date (the latest release is v1.1.0).` and exits 0.
 - Otherwise it finds the `zest` that runs, following symbolic links to the file itself, and first checks that it can create a file in that file's folder. When it can't, it prints the [install command](../guides/install.md) instead and exits 1, without downloading anything:
 
   ```text

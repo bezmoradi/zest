@@ -24,7 +24,7 @@ Stdout carries only protocol messages. Zest keeps a private copy of it for the p
 
 ### Zed
 
-In Zed's `settings.json`, add Zest as a custom agent server, with the same `ANTHROPIC_API_KEY` or key file that `zest` uses:
+In Zed's `settings.json`, add Zest as a custom agent server, with the same key file or key variable (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` under OpenAI) that `zest` uses:
 
 ```json
 {
@@ -43,7 +43,7 @@ Zed must speak ACP version 2; an older Zed shows the version error. Other editor
 
 `initialize` advertises two sign-in methods:
 
-- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an Anthropic API key, from the key file or the variable, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. Zest never puts the key, or any part of it, in a message.
+- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an API key for the provider in use, from the key file or the variable, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. Zest never puts the key, or any part of it, in a message.
 - `zest-setup` (type `terminal`), only for an editor that says it can run a terminal: the editor runs `zest acp setup` in a terminal, then starts a new connection.
 
 A connection starts signed in when Zest has a key. `auth/logout` signs out only that connection: `session/new`, `session/resume` and `session/prompt` then fail with `-32000` until `auth/login`, and the key stays where it is (`zest key rm` removes it). `auth/status` reports `authenticated` or `unauthenticated`, with the key's source, never the key, and `auth/status_update` reports each change.
@@ -64,7 +64,7 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 
 ## Prompts
 
-`session/prompt` answers with the user message's ID once Zest has added it to the conversation. A prompt sent while a run is active waits, and its answer waits with it, until the run ends; `session/cancel` drops such waiting prompts with `-32800`. A prompt with an `idempotencyKey` that Zest already added, or is holding, isn't added again: the retry gets the same message ID. Zest remembers keys while `zest acp` runs, not across restarts.
+`session/prompt` answers with the user message's ID once Zest has added it to the conversation. A prompt sent while a run is active waits, and its answer waits with it, until the run ends; `session/cancel` drops such waiting prompts with `-32800`. A prompt with an `idempotencyKey` that Zest already added, or is holding, isn't added again: the retry gets the same message ID. Zest remembers keys while `zest acp` runs, not across restarts. A key is 1 to 255 characters, and a prompt's text at most 1 MiB; anything longer is refused with `-32602`.
 
 | Content | What Claude gets |
 |---|---|
@@ -131,10 +131,11 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | Code | When |
 |---|---|
 | `-32700` | A line that isn't JSON. |
-| `-32600` | A batch, a request with a `null` ID, a request before `initialize`, `initialize` after another request, or a line over 16 MiB. |
+| `-32600` | A batch, a line that isn't a JSON-RPC object, a `jsonrpc` other than `"2.0"`, an ID that isn't a string or an integer, a request with a `null` ID, a message that is neither a request, a notification nor a response, a request before `initialize`, `initialize` after another request, or a line over 16 MiB. |
 | `-32601` | A method Zest doesn't implement. |
 | `-32602` | Invalid parameters, a value Zest doesn't take, a relative path, a session of another folder or runner, or one another Zest process has open. |
 | `-32000` | No API key, or the connection signed out. |
+| `-32603` | Something failed inside Zest: a session or the session list couldn't be read or written, a setting couldn't be changed or saved, a skill couldn't be started, or a run ended with an error before its prompt was taken. A run that ends with an error after that ends its turn with `stopReason` `error` and the same code in the `state_update`'s `error`. |
 | `-32002` | A session that isn't open on this connection, with its ID in `data.sessionId`. |
 | `-32022` | A protocol version below 2. |
 | `-32800` | A waiting prompt that `session/cancel`, `session/close` or `$/cancel_request` dropped. |

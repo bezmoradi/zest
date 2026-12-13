@@ -15,9 +15,10 @@ Input is decoded strictly, like the other tools': an unknown field, a duplicate 
 ## What comes back
 
 - **A text file:** numbered lines, at most 2,000 lines and 64 KiB per call, whichever comes first. A line longer than 2,000 characters is cut with `… [line cut at 2000 characters]`. A footer gives the lines shown and the file's line count, and when lines are left, the `offset` to read on from: `[lines 1-2000 of 3000, the most one call shows; to read on, call read with offset 2001]`. An offset past the end gives a note, not an error. Zest reads the file as a stream and never holds more than one call's lines; past the lines it shows, it only counts line breaks, up to 256 MiB, and says `of at least N` beyond that.
-- **A folder:** its names sorted, folders ending in `/`, at most 500, with a note of how many more there are.
+- **A folder:** its names sorted, folders ending in `/`, at most 500, with a note of how many more there are. In a folder of more than 100,000 entries, the 500 shown are sorted among the first 100,000 Zest read, and the note says so.
 - **An image** (PNG, JPEG, GIF or WebP, told apart by its content, not its name): the image itself, inside the tool result, with a line naming it. It goes through the same size checks and scaling as [an image you attach](images.md), and the session journal keeps it, so a resumed session sends it again.
-- **Refused, with a one-line reason the model sees:** a binary file (a NUL byte in its first 8 KiB), a named pipe, a socket, a device or any other special file, and a path that doesn't exist. Zest checks what a path is before it opens it and opens it without blocking, so a named pipe never hangs a run.
+- **A binary file** (a NUL byte in its first 8 KiB): a failed read, with a one-line reason the model sees; a read that asks has asked before that.
+- **Refused before anything is asked, with a one-line reason the model sees:** a named pipe, a socket, a device or any other special file, and a path that doesn't exist. Zest checks what a path is before it opens it and opens it without blocking, so a named pipe never hangs a run.
 
 What the model gets goes through the same sanitizing as command output, and like every file it is untrusted: it can't change what Zest asks you.
 
@@ -53,8 +54,6 @@ So Claude can read the part it missed, with `offset` and `limit`, instead of run
 - **When it goes:** `zest sessions rm <id>` and [retention](journal.md#retention) delete the folder with the session.
 - **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so the model got only the cut output: <reason>`. The call itself isn't affected.
 
-With `--eval-off read`, the last line gives the path only: `The full output is saved in <path>.`
-
 Between the check and the read, Zest makes sure the file is still the one it checked: it reads a file inside the project through a handle that can't leave the project folder, and refuses a path that leads somewhere else by the time it is opened.
 
 ## Where it shows
@@ -64,5 +63,3 @@ Between the check and the read, Zest makes sure the file is still the one it che
 - **JSON Lines** gives an `action_requested` record with an action of kind `read` ([JSONL output](jsonl.md)).
 - **The journal** records a `read` action with its path, location, offset and limit ([The session journal](journal.md)).
 - **A `before_tool` hook** gets the same action on stdin ([Hooks](hooks.md)).
-
-`--eval-off read`, a hidden flag for evals, leaves the tool out and drops the advice from the `bash` tool's description ([Evals](../evals.md)).

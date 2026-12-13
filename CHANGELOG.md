@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The `--model` help of `zest` and `zest acp` says the default is the config's `model.id`, instead of naming `claude-opus-5-5`, which isn't the default under OpenAI.
+- The JSON Schema for `--output jsonl` ([jsonl.schema.json](docs/reference/jsonl.schema.json)) lists `truncated` among the required fields of `action_result`, which Zest has always written, and its `$id` is an address that serves the file.
 - `zest --print "<prompt>"` with input piped on standard input, such as `git diff | zest --print "write a commit message for this diff"`, sends the prompt, a blank line and the piped input, as the getting-started guide showed; before, the piped input was dropped. Input over 1 MiB or that isn't UTF-8 text is a usage error (exit code 2). Zest now reads standard input to its end whenever it isn't a terminal, so a script that starts `zest --print` with a pipe it never closes must close it or pass `</dev/null`.
 - OpenAI as a second provider: with `provider.name = "openai"` and an OpenAI key in `OPENAI_API_KEY` or the key file, Zest uses OpenAI's Chat Completions API with `gpt-6.2-sol` (default) or `gpt-6.3-astra`, priced at OpenAI's rates; it compacts a long conversation by asking the model for a summary. `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([OpenAI](docs/reference/openai.md)).
 - Messages that named Claude where any model is meant now say "the model", such as `asking the model to continue in smaller steps`; the welcome screen, `zest key --help` and `/reload` name the provider in use.

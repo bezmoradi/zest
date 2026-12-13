@@ -1,6 +1,6 @@
 # The API key
 
-Zest needs an Anthropic API key. It reads it from one of two places (KEY-01, D-30):
+Zest needs an Anthropic API key. It reads it from one of two places:
 
 | Source | Where | Notes |
 |---|---|---|
@@ -51,6 +51,6 @@ zest key rm       delete the key file
 
 ## The key's other protections
 
-- Commands Zest runs never get `ANTHROPIC_API_KEY`, or the variable `api_key_env` names, in their environment, whichever source the key came from (KEY-03, SHL-03).
+- Commands Zest runs never get `ANTHROPIC_API_KEY`, or the variable `api_key_env` names, in their environment, whichever source the key came from.
 - The key never appears in Zest's logs, journals, errors or output.
 - Zest sends the key only to the provider's endpoint: with every model request, and with the model-list request `zest config check` makes to check `model.id` (see [config.md](config.md)).

@@ -1,8 +1,8 @@
 # Container isolation (`--isolate`)
 
-With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06), unless it matches [the deny list](config.md#the-deny-list), which refuses it first. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
+With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking**, unless it matches [the deny list](config.md#the-deny-list), which refuses it first, or repeats a call whose outcome is unknown after a crash, which asks even under `--isolate`. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
 
-**A command can still change or delete any file in the project, and Zest has no undo** (D-47). Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
+**A command can still change or delete any file in the project, and Zest has no undo**. Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
 
 ## What it needs
 
@@ -58,6 +58,7 @@ On timeout or Ctrl+C, Zest stops the container by name (`docker kill`) and remov
 When each command's container has ended, Zest lists the `.git` entries beneath the project again and compares them with the ones it found at startup:
 
 - A `.git` that wasn't there at startup is renamed on your machine to `zest-quarantined-git-<call ID>` in the same folder, so git no longer finds it, before anything else runs. That includes one you or another program made in the project during the session.
+- A `.git` found at startup that is gone, or that changed type, such as a folder replaced by a file, is a change.
 - A folder Zest can't list, when you own it or could write into it, can't be checked, so it counts as a change too.
 
 Listing the project again takes longer the more files it has. On any change, the run ends with an error that names the path and, for a moved `.git`, where it went, and every later command in that session is refused; start a new session once you have looked at it. Look inside a moved `.git` with `ls` and `cat`, not with git: its settings can run any program. Running git with `-c core.fsmonitor=false -c core.hooksPath=/dev/null` isn't enough, since `core.pager`, `diff.external`, textconv and filter drivers still run.
@@ -121,19 +122,19 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 - **Container escapes.** The container is as strong as the runtime and the kernel. A flaw in either can let a command out.
 - **macOS.** Docker Desktop and Podman run containers in a Linux virtual machine; the project folder is shared into it through the runtime's file sharing. The Linux check for filesystems mounted beneath the project doesn't apply there: anything below the project folder on macOS, a mounted volume included, is visible inside the container.
 - **Network.** There is none. The runtime itself may pull the image at startup.
-- **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules; protected paths such as `.git/` always ask (D-42).
+- **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules; protected paths such as `.git/` always ask.
 - **Resources.** Zest sets no CPU or memory limit; a command can use as much of them as the runtime allows. Only the number of processes is limited, to 1024.
 
 ## Recovery after a crash
 
-If Zest stops while an isolated command runs, the container can keep running without its client. A session records that its commands ran isolated, so resuming it without `--isolate` is refused, and recovery always looks for the container: a running container labelled with the call's process group and created within two minutes of that call's start means the call is still running. In the interactive UI, choosing to terminate it removes the container; `zest --print --resume` reports it and exits 1 without stopping it. `docker ps --filter label=zest.call` lists such containers.
+If Zest stops while an isolated command runs, the container can keep running without its client. A session records that its commands ran isolated, so resuming it without `--isolate` is refused, and recovery always looks for the container: a running container labelled with the call's process group and created between 5 seconds before and 2 minutes after that call's start means the call is still running. In the interactive UI, choosing to terminate it removes the container; `zest --print --resume` reports it and exits 1 without stopping it. `docker ps --filter label=zest.call` lists such containers.
 
 ## Start time per call
 
-Measured with the settings above and `debian:bookworm-slim` running `true`, ten calls each (ISO-07):
+Measured with the settings above and `debian:bookworm-slim` running `true`, ten calls each:
 
 | Runtime | Platform | Version | Mean per call |
 |---|---|---|---|
 | Docker Desktop | macOS 26.5, Apple silicon | Docker 29.9.3 | 0.16 s |
-| Docker | Linux | not measured yet | hand check HC-14 |
-| Podman, rootless | Linux | not measured yet | hand check HC-14 |
+| Docker | Linux | not measured yet | [hand check HC-14](../hand-checks.md) |
+| Podman, rootless | Linux | not measured yet | [hand check HC-14](../hand-checks.md) |
