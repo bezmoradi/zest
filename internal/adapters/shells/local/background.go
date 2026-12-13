@@ -81,7 +81,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err != nil {
 		return domain.BackgroundShell{}, fmt.Errorf("create launch gate pipe: %w", err)
 	}
-	s := &bgShell{command: opts.Command, ring: make([]byte, domain.BackgroundBufferBytes), done: make(chan struct{})}
+	s := &bgShell{command: opts.Command, done: make(chan struct{})}
 	cmd := exec.Command(info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
@@ -136,6 +136,7 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
 		end = s.stopped
 	}
 	s.end = end
+	s.dropReadOutput()
 	s.mu.Unlock()
 	close(s.done)
 }
@@ -143,17 +144,34 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
 func (s *bgShell) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, c := range p {
-		pos := (s.start + s.size) % len(s.ring)
-		s.ring[pos] = c
-		if s.size < len(s.ring) {
-			s.size++
-		} else {
-			s.start = (s.start + 1) % len(s.ring)
-		}
-	}
 	s.total += int64(len(p))
+	rest := p
+	if room := domain.BackgroundBufferBytes - len(s.ring); room > 0 {
+		n := min(room, len(rest))
+		s.ring = append(growRing(s.ring, n), rest[:n]...)
+		s.size = len(s.ring)
+		rest = rest[n:]
+	}
+	for _, c := range rest {
+		s.ring[s.start] = c
+		s.start = (s.start + 1) % len(s.ring)
+	}
 	return len(p), nil
+}
+
+func growRing(ring []byte, n int) []byte {
+	if cap(ring)-len(ring) >= n {
+		return ring
+	}
+	grown := make([]byte, len(ring), min(max(2*cap(ring), len(ring)+n), domain.BackgroundBufferBytes))
+	copy(grown, ring)
+	return grown
+}
+
+func (s *bgShell) dropReadOutput() {
+	if s.end != "" && s.readAt == s.total {
+		s.ring, s.start, s.size = nil, 0, 0
+	}
 }
 
 func (s *bgShell) info() domain.BackgroundShell {
@@ -172,6 +190,7 @@ func (s *bgShell) read() domain.ShellOutput {
 		out[i] = s.ring[(s.start+s.size-int(shown)+i)%len(s.ring)]
 	}
 	s.readAt = s.total
+	s.dropReadOutput()
 	s.mu.Unlock()
 	return domain.ShellOutput{Shell: s.info(), Text: string(out), Dropped: unread - shown}
 }

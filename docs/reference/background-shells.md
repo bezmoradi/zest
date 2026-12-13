@@ -11,7 +11,7 @@ A command Claude starts in the background, such as a dev server, a watcher or a 
 
 ## Limits
 
-- **Output:** each shell keeps its last 1 MiB of output. A read gives at most the last 32 KiB of what is new, and starts with `[N bytes of older output left out]` when it leaves some out.
+- **Output:** each shell keeps its last 1 MiB of output, and lets go of it once the shell has ended and its output has been read. A read gives at most the last 32 KiB of what is new, and starts with `[N bytes of older output left out]` when it leaves some out.
 - **No time limit:** a background command isn't stopped by `shell.timeout_seconds`.
 - **When the session ends**, Zest stops every background shell it started, the same way `shell_stop` does: when Zest exits, after `--print` finishes, when `/new` or `/resume` switch sessions, and when the editor closes or deletes a session under `zest acp`. A `/reload` that changes a `shell.*` setting doesn't stop them: they keep running, `/shells` still lists them, and they stop with the session. A stopped shell's output is gone with it.
 - **After a crash**, Zest isn't there to stop them: a background shell keeps running. The journal's `tool_launched` record for the `bash` call names its process group, so you can stop it yourself (`kill -TERM -<pgid>`).

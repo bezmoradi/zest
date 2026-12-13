@@ -64,7 +64,7 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 
 ## Prompts
 
-`session/prompt` answers with the user message's ID once Zest has added it to the conversation. A prompt sent while a run is active waits, and its answer waits with it, until the run ends; `session/cancel` drops such waiting prompts with `-32800`. A prompt with an `idempotencyKey` that Zest already added, or is holding, isn't added again: the retry gets the same message ID. Zest remembers keys while `zest acp` runs, not across restarts.
+`session/prompt` answers with the user message's ID once Zest has added it to the conversation. A prompt sent while a run is active waits, and its answer waits with it, until the run ends; `session/cancel` drops such waiting prompts with `-32800`. A prompt with an `idempotencyKey` that Zest already added, or is holding, isn't added again: the retry gets the same message ID. Zest remembers the last 1,024 keys of the connection while `zest acp` runs, not across restarts, and forgets a session's keys when the session is deleted.
 
 | Content | What Claude gets |
 |---|---|

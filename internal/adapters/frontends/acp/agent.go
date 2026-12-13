@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -25,6 +26,7 @@ const (
 	setupArgument  = "setup"
 	authStateOK    = "authenticated"
 	authStateNone  = "unauthenticated"
+	maxKeys        = 1024
 )
 
 type KeyState struct {
@@ -128,14 +130,15 @@ type Agent struct {
 	loggedOut bool
 	lastAuth  string
 	sessions  map[string]*sess
-	keys      map[string]map[string]string
+	keys      map[promptKey]string
+	keyOrder  []promptKey
 	handlers  map[string]handler
 }
 
 type handler func(ctx context.Context, params jsontext.Value) (any, error)
 
 func New(cfg Config) *Agent {
-	a := &Agent{cfg: cfg, sessions: map[string]*sess{}, keys: map[string]map[string]string{}}
+	a := &Agent{cfg: cfg, sessions: map[string]*sess{}, keys: map[promptKey]string{}}
 	a.conn = newConn(cfg.Out, func(err error) {
 		cfg.Logger.Error(context.Background(), "acp connection", "error", err.Error())
 	})
@@ -428,23 +431,39 @@ func (a *Agent) active(id string) *sess {
 func (a *Agent) recallKey(id, key string) (string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	messageID, ok := a.keys[id][key]
+	messageID, ok := a.keys[promptKey{session: id, key: key}]
 	return messageID, ok
 }
 
 func (a *Agent) rememberKey(id, key, messageID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.keys[id] == nil {
-		a.keys[id] = map[string]string{}
+	k := promptKey{session: id, key: key}
+	if _, known := a.keys[k]; !known {
+		a.keyOrder = append(a.keyOrder, k)
 	}
-	a.keys[id][key] = messageID
+	a.keys[k] = messageID
+	if len(a.keyOrder) > maxKeys {
+		delete(a.keys, a.keyOrder[0])
+		a.keyOrder = slices.Delete(a.keyOrder, 0, 1)
+	}
 }
 
 func (a *Agent) forgetKeys(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	delete(a.keys, id)
+	a.keyOrder = slices.DeleteFunc(a.keyOrder, func(k promptKey) bool {
+		if k.session != id {
+			return false
+		}
+		delete(a.keys, k)
+		return true
+	})
+}
+
+type promptKey struct {
+	session string
+	key     string
 }
 
 func article(word string) string {
