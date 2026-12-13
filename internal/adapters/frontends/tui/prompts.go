@@ -345,9 +345,6 @@ func (m *model) promptKeys() []span {
 	a := m.approval
 	th := m.th
 	keyStyle, textStyle := th.strong, th.muted
-	if !a.armed {
-		keyStyle, textStyle = th.faint, th.faint
-	}
 	key := func(k, what string) []span {
 		return []span{{k, keyStyle}, {" " + what, textStyle}}
 	}

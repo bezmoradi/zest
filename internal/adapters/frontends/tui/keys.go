@@ -212,8 +212,7 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	id := msg.id
-	return tea.Batch(tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} }), m.notify(notifyApproval))
+	return m.notify(notifyApproval)
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
@@ -231,10 +230,9 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if !m.approval.armed && time.Since(m.approval.shown) < approvalGuard {
+	if time.Since(m.approval.shown) < approvalGuard {
 		return nil
 	}
-	m.approval.armed = true
 	if m.scrollKey(stroke) {
 		return nil
 	}

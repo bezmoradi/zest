@@ -33,7 +33,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
 
-Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it; the key line is drawn at full strength from the start all the same. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
 
 On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On your machine, a process that leaves the group, for example by calling `setsid()`, keeps running.
 

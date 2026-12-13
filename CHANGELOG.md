@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The key line of an approval prompt, such as `y or Return/Enter run it · n don't run · Ctrl+C stop the run`, is drawn at full strength as soon as the prompt appears, instead of dim for 400 ms and then bright, which looked like a delayed blink. Keys are still ignored for those 400 ms.
 - OpenAI as a second provider: with `provider.name = "openai"` and an OpenAI key in `OPENAI_API_KEY` or the key file, Zest uses OpenAI's Chat Completions API with `gpt-6.2-sol` (default) or `gpt-6.3-astra`, priced at OpenAI's rates; it compacts a long conversation by asking the model for a summary. `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([OpenAI](docs/reference/openai.md)).
 - Messages that named Claude where any model is meant now say "the model", such as `asking the model to continue in smaller steps`; the welcome screen, `zest key --help` and `/reload` name the provider in use.
 - Background shells: Claude can start a command that keeps running, such as a dev server or a watcher, with `bash`'s `background` option, after the usual approval, and go on working; `shell_output` reads what it printed since the last read and `shell_stop` stops it. The line under the input counts the running ones, `/shells` lists them and `/shells stop <id>` stops one. Zest stops them all when the session ends ([Background shells](docs/reference/background-shells.md)).

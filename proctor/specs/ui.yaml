@@ -398,7 +398,7 @@ scenarios:
           excludes: { $.stdout_text: denied }
 
   - id: ui-013-keys-full-strength
-    name: the approval prompt's key line is drawn at full strength from its first frame, never faint, though keys are still ignored for the first 400 ms
+    name: the approval prompt's key line is drawn at full strength from its first frame, never faint, and y after it approves
     steps:
       - id: answer
         do: anthropic.respond

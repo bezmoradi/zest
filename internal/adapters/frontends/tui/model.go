@@ -42,7 +42,6 @@ type (
 	resizedMsg        struct{ gen int }
 	frameMsg          struct{ gen int }
 	backgroundTimeout struct{}
-	guardMsg          struct{ id uint64 }
 	repaintMsg        struct{ id uint64 }
 	hintMsg           struct{ gen int }
 	contextDoneMsg    struct{}
@@ -75,7 +74,6 @@ type pendingApproval struct {
 	call    session.RunningCall
 	choose  chan<- session.RecoveryChoice
 	shown   time.Time
-	armed   bool
 	scroll  int
 	seenAll bool
 	always  *alwaysChoice
@@ -341,11 +339,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case choiceGoneMsg:
 		if m.approval != nil && m.approval.kind == promptRecovery && m.approval.id == msg.id {
 			m.closeApproval()
-		}
-		return nil
-	case guardMsg:
-		if m.approval != nil && m.approval.id == msg.id {
-			m.approval.armed = true
 		}
 		return nil
 	case repaintMsg:
