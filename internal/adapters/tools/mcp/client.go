@@ -18,6 +18,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -200,7 +201,7 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 		return signIn
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("it didn't finish starting within %s", seconds(server.StartTimeout))
+		err = fmt.Errorf("it didn't finish starting within %s", domain.FormatDuration(server.StartTimeout))
 	} else {
 		err = fmt.Errorf("it failed to start: %w", err)
 	}
@@ -331,11 +332,4 @@ func (t *tail) lastLine() string {
 	defer t.mu.Unlock()
 	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
-}
-
-func seconds(d time.Duration) string {
-	if d%time.Second == 0 {
-		return fmt.Sprintf("%d s", d/time.Second)
-	}
-	return d.String()
 }

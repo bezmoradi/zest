@@ -898,6 +898,19 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        agentsmd-own-home:
+          program: /bin/sh
+          args: [-c, 'd="$PWD/$1"; shift; ZEST_HOME="$d/zest-home"; export ZEST_HOME; cd "$d" && exec zest --print "$@"', agentsmd-own-home]
+          kind: act
+          targets: [agentsmd]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         agentsmd-jsonl:
           program: /bin/sh
           args: [-c, "cd \"$2\" && exec zest-jsonl-check --schema \"$1\" -- --print --output jsonl \"$3\"", agentsmd-jsonl, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]

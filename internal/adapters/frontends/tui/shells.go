@@ -74,7 +74,7 @@ func (m *model) listShells() {
 	}
 	var rows []reportRow
 	for _, s := range shells {
-		state := fmt.Sprintf("running%s%ds", separator, int(time.Since(s.Started)/time.Second))
+		state := "running" + separator + elapsedSince(s.Started)
 		style := m.th.success
 		if !s.Running {
 			state, style = m.sanitize(s.End), m.th.muted

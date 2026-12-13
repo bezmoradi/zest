@@ -22,9 +22,9 @@ Give `pattern`, `name` or both. With `name` alone, the result lists the files wi
 
 Searching skips:
 
-- folders named `.git` in any letter case, such as `.GIT`, and links, which it doesn't follow;
+- folders named `.git` in any letter case, such as `.GIT`, and links, which it doesn't follow; a `path` that is a folder inside a `.git` folder, such as `.git/modules`, isn't walked either;
 - Zest's own config and state folders;
-- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`). The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking. A `path` that names one such file is searched once the search is approved, since it always asks.
+- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`, judged on the whole path, so a search of `~/.ssh` or `~/.aws` itself counts its keys and config), and inside the project files with more than one hard link, which read treats as outside the project. The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking. A `path` that names one such file is searched once the search is approved, since it always asks.
 
 It reads no `.gitignore` file, so a folder such as `node_modules` is searched unless `path` leaves it out. It reads several files at once, one per CPU core, and still gives results in the order of the folders' names. It stops after 500,000 files and folders and says so. Ctrl+C stops it at once.
 
@@ -39,7 +39,7 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 | a folder or file inside the project | no; recorded with the approval source `inside-project` |
 | a folder or file inside the project with a secret-looking name, such as `.env.d` | yes |
 | anything, when the session root is your home folder or holds it | yes |
-| outside the project | yes, showing the folder, where a link leads, and what it looks for; there is no *always allow* |
+| outside the project, or a file inside it with more than one hard link | yes, showing the folder, where a link leads, and what it looks for; there is no *always allow* |
 | Zest's own config and state folders | refused, even with `--yes` |
 
 `--yes` approves the searches that ask. Under `--isolate`, it searches only inside the project. A search is never part of an "allow these N" prompt.

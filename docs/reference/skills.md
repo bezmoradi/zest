@@ -63,7 +63,7 @@ The model loads a skill with the `skill` tool:
 - With a skill's `name`, it gets the instructions in `SKILL.md` without the front matter, the skill's folder, and the names of up to 50 other files in the folder, which it doesn't read.
 - With `file` as well, a path relative to the skill's folder such as `references/guide.md`, it gets that file.
 
-The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
+The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. In a project skill it also refuses a file with a secret-looking name, such as `.env`, and one in Zest's own config and state folders, by its own path or where its symbolic links lead; the model can ask for such a file with the `read` tool, which asks first. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
 
 Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
 
@@ -87,7 +87,7 @@ A skill with `disable-model-invocation: true` is a command only: Zest leaves it 
 ## Symbolic links
 
 - In `~/.agents/skills`, a skill can be a symbolic link to a folder anywhere, such as a clone of a skills repository: `ln -s ~/src/my-skills/write-docs ~/.agents/skills/write-docs`. Zest reads it where the link leads, and shows that folder.
-- In the project, a skill, or `.agents` or `.agents/skills` itself, that is a link leading outside the project is skipped with a notice. A link inside the project is followed.
+- In the project, a skill, or `.agents` or `.agents/skills` itself, that is a link leading outside the project is skipped with a notice. A link inside the project is followed, except one that leads to the project root, which would make every file in the project part of the skill: it is skipped with a notice.
 - Inside a skill's folder, the skill tool follows a link only while it stays inside that folder.
 
 ## Adding a skill

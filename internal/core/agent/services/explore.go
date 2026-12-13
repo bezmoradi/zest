@@ -30,6 +30,7 @@ func (rn *run) explore(ctx context.Context, callID, question string) domain.Expl
 		SummarizeAtLimit:      true,
 		StopRepeats:           rn.cfg.StopRepeats,
 		ParentCallID:          callID,
+		NeverAsks:             domain.ExploreNeverAsks,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: question})
 	switch {

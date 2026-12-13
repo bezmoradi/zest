@@ -62,6 +62,7 @@ type Config struct {
 	ContextUsed           int64
 	ContextFrom           int
 	ParentCallID          string
+	NeverAsks             string
 }
 
 type Runner struct {

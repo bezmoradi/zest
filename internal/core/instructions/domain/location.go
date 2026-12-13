@@ -17,6 +17,8 @@ var (
 	ErrNotFound   = errors.New("no such file")
 	ErrOutside    = errors.New("it is a symbolic link that leads outside the folder it is read from, or an absolute one")
 	ErrNotRegular = errors.New("it is not a regular file")
+	ErrSecretName = errors.New("it has a secret-looking name, or leads to a file that has one, so Zest doesn't send it to the model")
+	ErrZestFolder = errors.New("it is in Zest's own config and state folders, or leads there, so Zest doesn't send it to the model")
 )
 
 type Location struct {
@@ -31,6 +33,7 @@ func (l Location) Path() string {
 type Content struct {
 	Data      []byte
 	Truncated bool
+	Real      string
 }
 
 func Chain(projectRoot, sessionRoot string) ([]Location, error) {

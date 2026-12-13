@@ -6,6 +6,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/tools/read"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -31,7 +32,7 @@ const (
 	readIsolated   = "under --isolate the read tool reads only inside it"
 	searchIsolated = "under --isolate the search tool searches only inside it"
 	exploreInside  = "the explore helper reads only inside it"
-	exploreAsks    = "the explore helper never asks"
+	exploreAsks    = agentdomain.ExploreNeverAsks
 )
 
 type readScope struct {

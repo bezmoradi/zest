@@ -14,6 +14,7 @@ import (
 	"regexp/syntax"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -36,7 +37,9 @@ type searchRun struct {
 	show          func(string) string
 	guarded       func(string) bool
 	guardedFolder func(fs.FileInfo) bool
+	base          string
 	start         string
+	inside        bool
 	shown         []string
 	bytes         int
 	results       int
@@ -45,6 +48,7 @@ type searchRun struct {
 	binary        int
 	large         int
 	secret        int
+	linked        int
 	failed        int
 	unread        int
 	stopped       bool
@@ -105,6 +109,7 @@ const (
 	skippedLarge
 	skippedBinary
 	skippedFailed
+	skippedLinked
 )
 
 func (r *searchRun) walk(ctx context.Context) error {
@@ -145,7 +150,7 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 	if !info.IsDir() {
 		return r.visitFile(ctx, base, filepath.FromSlash(r.start), r.start, fs.FileInfoToDirEntry(info))
 	}
-	if permission.SameName(path.Base(r.start), ".git") || r.guarded(r.start) {
+	if slices.ContainsFunc(strings.Split(r.start, "/"), func(part string) bool { return permission.SameName(part, ".git") }) || r.guarded(r.start) {
 		return nil
 	}
 	if r.guardedFolder(info) {
@@ -234,7 +239,7 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		r.files++
 		return nil
 	}
-	if permission.SecretName(p) && p != r.start {
+	if (permission.SecretName(p) || permission.SecretName(filepath.Join(r.base, filepath.FromSlash(p)))) && p != r.start {
 		r.secret++
 		return nil
 	}
@@ -281,6 +286,8 @@ func (r *searchRun) merge(ctx context.Context) {
 			r.large++
 		case skippedBinary:
 			r.binary++
+		case skippedLinked:
+			r.linked++
 		}
 		if hit.matches == 0 {
 			continue
@@ -314,7 +321,7 @@ func stopped(stop <-chan struct{}) bool {
 }
 
 func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
-	data, skip := load(hit.folder.root, hit.name)
+	data, skip := load(hit.folder.root, hit.name, r.inside)
 	if skip == notSkipped && bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
 		skip = skippedBinary
 	}
@@ -442,23 +449,25 @@ func anchoredToText(tree *syntax.Regexp) bool {
 	return tree.Op == syntax.OpBeginText || tree.Op == syntax.OpEndText || slices.ContainsFunc(tree.Sub, anchoredToText)
 }
 
-func load(root *os.Root, name string) ([]byte, skipKind) {
+func load(root *os.Root, name string, inside bool) ([]byte, skipKind) {
 	f, err := root.OpenFile(name, openFlags, 0)
 	if err != nil {
 		return nil, skippedFailed
 	}
-	data, skip := readSearched(f)
+	data, skip := readSearched(f, inside)
 	if err := f.Close(); err != nil {
 		return nil, skippedFailed
 	}
 	return data, skip
 }
 
-func readSearched(f *os.File) ([]byte, skipKind) {
+func readSearched(f *os.File, inside bool) ([]byte, skipKind) {
 	info, err := f.Stat()
 	switch {
 	case err != nil || !info.Mode().IsRegular():
 		return nil, skippedFailed
+	case inside && hardLinked(info):
+		return nil, skippedLinked
 	case info.Size() > maxSearchedBytes:
 		return nil, skippedLarge
 	}

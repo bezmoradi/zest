@@ -29,6 +29,14 @@ func notRun(reason domain.NotRunReason) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusNotRun, NotRun: reason, Content: notRunText[reason], IsError: true}
 }
 
+func (rn *run) noChannelCall() domain.Outcome {
+	out := notRun(domain.NotRunNoChannel)
+	if rn.cfg.NeverAsks != "" {
+		out.Content = "Not run (no-approval-channel): this call needed approval, and " + rn.cfg.NeverAsks + ", so it never ran."
+	}
+	return out
+}
+
 func refusedByRule(detail string) domain.Outcome {
 	out := notRun(domain.NotRunDenied)
 	if detail == permission.DenyNestingDetail {
@@ -151,7 +159,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		switch decision.Source {
 		case permission.SourceNoChannel:
 			rn.noChannel++
-			return notRun(domain.NotRunNoChannel), nil
+			return rn.noChannelCall(), nil
 		case permission.SourceCancelled:
 			return cancelledCall()
 		case permission.SourceDenyRule:

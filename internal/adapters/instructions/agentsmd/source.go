@@ -77,14 +77,21 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.
 	if !st.Mode().IsRegular() {
 		return domain.Content{}, domain.ErrNotRegular
 	}
+	real, err := filepath.EvalSymlinks(loc.Path())
+	if err != nil {
+		return domain.Content{}, err
+	}
+	if now, err := os.Stat(real); err != nil || !os.SameFile(now, st) {
+		return domain.Content{}, errors.New("it changed while it was read")
+	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return domain.Content{}, err
 	}
 	if len(data) > limit {
-		return domain.Content{Data: data[:limit], Truncated: true}, nil
+		return domain.Content{Data: data[:limit], Truncated: true, Real: real}, nil
 	}
-	return domain.Content{Data: data}, nil
+	return domain.Content{Data: data, Real: real}, nil
 }
 
 func hasExactName(root *os.Root, rel string) (bool, error) {

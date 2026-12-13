@@ -281,7 +281,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	ws := withHooks(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
-	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, h.sanitizer, setup.Sink); err != nil {
+	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, h.sanitizer, setup.Sink); err != nil {
 		return acpWorkspace{}, err
 	}
 	var client *mcp.Client
@@ -304,7 +304,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     h.lifecycle,
 		Workspaces:   fixedWorkspace(ws),
-		Instructions: instructionsFor{sink: setup.Sink},
+		Instructions: instructionsFor{sink: setup.Sink, rules: newInstructionRules(cfg.Paths)},
 		Provider:     provider,
 		Sink:         setup.Sink,
 		Outputs:      h.store,
@@ -467,6 +467,9 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		entries = loaded.Entries
 	}
 	notices := slices.Clone(h.startNotices)
+	if text, ok := zestHomeNotice(h.cfg.Paths, w.Header.Root); ok {
+		notices = append(notices, text)
+	}
 	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)

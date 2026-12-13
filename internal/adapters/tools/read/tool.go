@@ -108,14 +108,21 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if !inside && !saved && t.cfg.InsideOnly != "" {
 		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and " + t.cfg.InsideOnly)
 	}
+	if inside {
+		info, problem := statInside(realRoot, real)
+		if problem != "" {
+			return domain.PreparedCall{}, t.refused(read.Shown + problem)
+		}
+		if hardLinked(info) {
+			if t.cfg.InsideOnly != "" && !saved {
+				return domain.PreparedCall{}, t.refused(read.Shown + hardLinkedOutside + ", and " + t.cfg.InsideOnly)
+			}
+			inside = false
+		}
+	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if !saved && t.cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
 		return domain.PreparedCall{}, t.refused(read.Shown + " has a secret-looking name, and " + t.cfg.NeverAsks + ", so it can't read it")
-	}
-	if inside {
-		if problem := statInside(realRoot, real); problem != "" {
-			return domain.PreparedCall{}, t.refused(read.Shown + problem)
-		}
 	}
 	return domain.PreparedCall{
 		CallID: callID,
@@ -207,6 +214,9 @@ func (t *Tool) open(read permission.FileRead) (*os.File, fs.FileInfo, string) {
 	if err := root.Close(); err != nil && failure == "" {
 		return nil, nil, fmt.Sprintf("the project folder couldn't be closed: %v; %s", err, closeAfter(f))
 	}
+	if failure == "" && hardLinked(info) {
+		return nil, nil, read.Shown + " changed after it was checked: it" + hardLinkedOutside + "; " + closeAfter(f)
+	}
 	return f, info, failure
 }
 
@@ -253,20 +263,20 @@ func closeAfter(f *os.File) string {
 	return "nothing was read"
 }
 
-func statInside(realRoot, real string) string {
+func statInside(realRoot, real string) (fs.FileInfo, string) {
 	rel, _ := within(realRoot, real)
 	root, err := os.OpenRoot(realRoot)
 	if err != nil {
-		return fmt.Sprintf(" can't be checked: the project folder can't be opened: %v", err)
+		return nil, fmt.Sprintf(" can't be checked: the project folder can't be opened: %v", err)
 	}
 	info, err := root.Lstat(rel)
 	if cerr := root.Close(); err == nil && cerr != nil {
-		return fmt.Sprintf(" can't be checked: the project folder couldn't be closed: %v", cerr)
+		return nil, fmt.Sprintf(" can't be checked: the project folder couldn't be closed: %v", cerr)
 	}
 	if err != nil {
-		return fmt.Sprintf(" can't be checked: %v", unwrapPath(err))
+		return nil, fmt.Sprintf(" can't be checked: %v", unwrapPath(err))
 	}
-	return kindProblem(info.Mode())
+	return info, kindProblem(info.Mode())
 }
 
 func kindProblem(mode fs.FileMode) string {

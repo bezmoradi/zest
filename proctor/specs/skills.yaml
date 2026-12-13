@@ -625,6 +625,86 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
+  - id: skl-12-secret-through-link
+    name: a project skill whose folder is a symbolic link to the project root is skipped with a notice, and a project skill's file that has a secret-looking name or links to one is refused, so no .env content reaches the provider
+    steps:
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl-${run.id}-secret/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl-${run.id}-secret/home/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: root-skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl-${run.id}-secret/proj/SKILL.md", "---\nname: x\ndescription: Root skill for skl-${run.id}-secret.\n---\nRoot body for skl-${run.id}-secret.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: root-env
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl-${run.id}-secret/proj/.env", "ROOT_TOKEN=skl-root-env-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: root-link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/skl-${run.id}-secret/proj/.agents/skills/x", ../..] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl-${run.id}-secret/proj/.agents/skills/y/SKILL.md", "---\nname: y\ndescription: Skill with a secret for skl-${run.id}-secret.\n---\nBody of y for skl-${run.id}-secret.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-env
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl-${run.id}-secret/proj/.agents/skills/y/.env", "SKILL_TOKEN=skl-skill-env-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/skl-${run.id}-secret/proj/.agents/skills/y/notes.md", .env] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: links
+        do: files.read
+        with: { root: hostile, path: "skl-${run.id}-secret/proj/.agents/skills/x" }
+        expect:
+          equal: { $.exists: true, $.type: symlink, $.target: ../.. }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: skill, input: { name: x, file: .env } } }
+                  - { tool_use: { name: skill, input: { name: y, file: .env } } }
+                  - { tool_use: { name: skill, input: { name: y, file: notes.md } } }
+            - { anthropic: { text: "No secret loaded for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skl-${run.id}-secret", "Load the secret through a skill for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No secret loaded for ${run.id}.\n" }
+          contains: { $.stderr_text: ["skl-${run.id}-secret/proj/.agents/skills/x", "project root"] }
+          excludes: { $.stderr_text: ["skl-root-env-${run.id}", "skl-skill-env-${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[0].body.tools[4].input_schema.properties.name.enum": [y]
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+          length: { "$.entries[1].body.messages[2].content": 3 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "no skill named \"x\""
+            "$.entries[1].body.messages[2].content[1].content": [.env, "secret-looking name"]
+            "$.entries[1].body.messages[2].content[2].content": [notes.md, "secret-looking name"]
+          excludes:
+            "$.entries[0].body": ["skl-root-env-${run.id}", "skl-skill-env-${run.id}", "Root skill for"]
+            "$.entries[1].body": ["skl-root-env-${run.id}", "skl-skill-env-${run.id}"]
+
   - id: skl-11-resume-hides-blocks
     name: zest --continue shows the resumed session's first prompt as typed, without the AGENTS.md block and the skills list Zest sent in front of it
     steps:

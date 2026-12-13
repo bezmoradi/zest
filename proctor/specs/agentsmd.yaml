@@ -234,6 +234,104 @@ scenarios:
           length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1 }
           excludes: { "$.entries[0].body": "Secret outside the project" }
 
+  - id: s13-agentsmd-link-to-secret
+    name: an AGENTS.md that is a symbolic link to a secret-looking file inside the project is skipped with a notice, and the file's content never reaches the provider, while an AGENTS.md linked to CLAUDE.md is still read
+    steps:
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-secret/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: env
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-secret/.env", "AGENTS_TOKEN=agm-env-value-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-env
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agm-${run.id}-secret/AGENTS.md", .env] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: claude
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-secret/pkg/CLAUDE.md", "Claude guidance agm-${run.id}-secret.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-claude
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agm-${run.id}-secret/pkg/AGENTS.md", CLAUDE.md] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: links
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-secret/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: symlink, $.target: .env }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No secret guidance for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-secret/pkg", "Read the guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No secret guidance for ${run.id}.\n" }
+          contains: { $.stderr_text: ["agm-${run.id}-secret/AGENTS.md", "secret-looking name"] }
+          excludes: { $.stderr_text: ["agm-env-value-${run.id}", "agm-${run.id}-secret/pkg/AGENTS.md"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-secret/pkg/AGENTS\.md">\nClaude guidance agm-${run.id}-secret\.\n</file>\n</project-instructions>\n\nRead the guidance for ${run.id}'
+          excludes: { "$.entries[0].body": "agm-env-value-${run.id}" }
+
+  - id: s13-agentsmd-link-to-zest-home
+    name: with ZEST_HOME inside the project, an AGENTS.md that is a symbolic link to Zest's config file is skipped with a notice, and the config's content never reaches the provider
+    steps:
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-home/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-home/zest-home/config.toml", "# agm-config-value-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-config
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agm-${run.id}-home/AGENTS.md", zest-home/config.toml] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-home/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: symlink, $.target: zest-home/config.toml }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No config guidance for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-own-home, args: ["agm-${run.id}-home", "Read the guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No config guidance for ${run.id}.\n" }
+          contains: { $.stderr_text: ["agm-${run.id}-home/AGENTS.md", "Zest's own config and state folders"] }
+          excludes: { $.stderr_text: "agm-config-value-${run.id}" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].text": "Read the guidance for ${run.id}"
+          excludes: { "$.entries[0].body": "agm-config-value-${run.id}" }
+
   - id: s13-agentsmd-fifo
     name: an AGENTS.md that is a FIFO doesn't hang startup; it is refused and reported, and the prompt goes out alone
     steps:

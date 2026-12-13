@@ -84,7 +84,7 @@ The model asked for an action.
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file or to fill an empty one |
-| `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file isn't read before approval, so it has none |
+| `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file, and a `protected` one with a secret-looking name or in Zest's own folders, isn't read before approval, so it has none |
 | `action.name` | string | for `skill`, the skill's name; for `mcp`, the tool's name on its server (`tool` is `<server>__<name>`) |
 | `action.file` | string, optional | for `skill`, the file to read, relative to the skill's folder; absent when the call loads the skill's `SKILL.md` |
 | `action.server` | string | for `mcp`, the server's name from the config file |

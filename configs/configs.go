@@ -71,6 +71,7 @@ type Paths struct {
 	Config string
 	State  string
 	File   string
+	Home   string
 }
 
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
@@ -273,7 +274,7 @@ func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
 		if !filepath.IsAbs(home) {
 			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
 		}
-		return Paths{Config: home, State: home}, nil
+		return Paths{Config: home, State: home, Home: home}, nil
 	}
 	userHome := getenv("HOME")
 	if userHome == "" {

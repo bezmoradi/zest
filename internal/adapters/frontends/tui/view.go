@@ -171,16 +171,10 @@ func (m *model) activityLine() string {
 	if m.run.stopping {
 		return spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})
 	}
-	label := m.run.label
-	if m.approval != nil {
-		frame = frames[0]
-		label = "waiting for your answer"
-	}
-	elapsed := int(time.Since(m.run.started) / time.Second)
 	return fit(spans(
 		span{frame + " ", th.accent},
-		span{label + " ", th.plain},
-		span{fmt.Sprintf("%ds", elapsed), th.muted},
+		span{m.run.label + " ", th.plain},
+		span{elapsedSince(m.run.started), th.muted},
 		span{separator, th.rule},
 		span{"Ctrl+C to stop", th.muted},
 	), m.width)
@@ -324,11 +318,10 @@ func (m *model) openingLine(frame string) string {
 	if o.waiting != "" {
 		label = o.waiting
 	}
-	elapsed := int(time.Since(o.started) / time.Second)
 	return fit(spans(
 		span{frame + " ", th.accent},
 		span{label + " ", th.plain},
-		span{fmt.Sprintf("%ds", elapsed), th.muted},
+		span{elapsedSince(o.started), th.muted},
 		span{separator, th.rule},
 		span{"Ctrl+C to stop", th.muted},
 	), m.width)

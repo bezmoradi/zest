@@ -34,6 +34,7 @@ type PolicyConfig struct {
 	Classifier    ports.Classifier
 	GitConfig     ports.GitConfig
 	RootHoldsHome bool
+	NeverAsks     string
 }
 
 type Policy struct {
@@ -119,6 +120,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	}
 	if d, ok := p.granted(&req); ok {
 		return d, nil
+	}
+	if p.cfg.NeverAsks != "" {
+		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(req.Notice, p.cfg.NeverAsks)}, nil
 	}
 	if !req.OutcomeUnknownRepeat {
 		if p.cfg.Yes {

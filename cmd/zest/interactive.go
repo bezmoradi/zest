@@ -184,6 +184,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
+	if text, ok := zestHomeNotice(cfg.Paths, root); ok {
+		notices = append(notices, sanitizer.Sanitize(text))
+	}
 	notices = append(notices, release.start...)
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
 		if line = strings.TrimPrefix(line, "zest: "); line != "" {
@@ -242,7 +245,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   sessions,
-		Instructions: instructionsFor{sink: ui.Sink()},
+		Instructions: instructionsFor{sink: ui.Sink(), rules: newInstructionRules(cfg.Paths)},
 		Provider:     provider,
 		Sink:         ui.Sink(),
 		Outputs:      store,
@@ -354,7 +357,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	}
 	ws := withHooks(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
 	if !s.clean {
-		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, s.sanitizer, s.sink); err != nil {
+		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, s.sanitizer, s.sink); err != nil {
 			return agentports.Workspace{}, err
 		}
 	}

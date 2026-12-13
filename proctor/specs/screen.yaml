@@ -2072,6 +2072,70 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: scr-038-elapsed-minutes
+    name: the timer on the activity line counts seconds up to a minute, then shows minutes and seconds, such as 1m 5s, instead of a bare count like 65s
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Timer-checked-${run.id}", stream: { pause: 15s } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "e-${run.id}", "100", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "e-${run.id}", "Time the answer for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "e-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seconds
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* [0-9]{1,2}s · Ctrl\+C to stop\n.*' }
+      - id: minutes
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 70s, every: 1s }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* 1m [0-9]{1,2}s · Ctrl\+C to stop\n.*' }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 30s, every: 500ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Timer-checked-${run.id}" }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
@@ -2141,4 +2205,3 @@ tables:
       - [scr-016-top, top, knowledge-base, knowledge-base]
       - [scr-016-worktree, worktree, wt/x/y/z, wt/…/y/z]
       - [scr-016-outside, outside, plain/a/b/c, …/b/c]
-

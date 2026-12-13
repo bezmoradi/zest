@@ -75,13 +75,13 @@ func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
 	return false, nil
 }
 
-func (t *Tool) guarded(loc execution.FileLocation) (bool, error) {
+func (t *Tool) inAny(loc execution.FileLocation, dirs []string) (bool, error) {
 	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
 	if err != nil {
 		return false, fmt.Errorf("resolving the session root: %w", err)
 	}
 	edited := []string{loc.Path, filepath.Join(realRoot, loc.Resolved)}
-	for _, dir := range t.cfg.Guarded {
+	for _, dir := range dirs {
 		if slices.ContainsFunc(edited, func(p string) bool { return within(p, filepath.Clean(dir)) }) {
 			return true, nil
 		}

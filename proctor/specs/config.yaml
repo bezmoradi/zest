@@ -680,6 +680,40 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "${state}/cfg/c17-${run.id}/config.toml is valid.\n" }
 
+  - id: cfg-19-zest-home-in-project
+    name: with ZEST_HOME set to a folder inside the session root, zest --print warns on stderr at startup, naming the folder and that its key file, config and sessions are in the project, and still runs; the same run with ZEST_HOME outside the project gives no such warning
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Home inside for ${run.id}." } }
+            - { anthropic: { text: "Home outside for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: inside
+        do: zest.run
+        with: { command: print-own-home, args: [home, "c19-${run.id}", "Start with the home inside ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: "Home inside for ${run.id}."
+            $.stderr_text: ["zest: ZEST_HOME is ", "/c19-${run.id}, inside the session root", "key file, config and sessions", "outside the project"]
+      - id: outside
+        do: zest.run
+        with: { command: print, args: ["Start with the home outside ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Home outside for ${run.id}." }
+          excludes: { $.stderr_text: [ZEST_HOME, inside the session root] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request

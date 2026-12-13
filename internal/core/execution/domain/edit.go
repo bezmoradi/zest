@@ -53,3 +53,7 @@ type EditPlan struct {
 	Expect   FileState
 	Content  []byte
 }
+
+func (p EditPlan) Planned() bool {
+	return p.Expect.Kind != 0
+}

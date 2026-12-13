@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/agentsmd"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/skills"
@@ -15,7 +16,7 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
-func findSkills(ctx context.Context, root string) instructions.Skills {
+func findSkills(ctx context.Context, root string, rules instructionRules) instructions.Skills {
 	var notices []string
 	project, err := agentsmd.New().ProjectRoot(ctx, root)
 	if err != nil {
@@ -26,13 +27,13 @@ func findSkills(ctx context.Context, root string) instructions.Skills {
 	if err != nil {
 		notices = append(notices, fmt.Sprintf("not looking for your own skills: %v", err))
 	}
-	found := instructions.FindSkills(ctx, skills.New(), home, project)
+	found := instructions.FindSkills(ctx, skills.New(), rules, home, project)
 	found.Notices = append(notices, found.Notices...)
 	return found
 }
 
-func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
-	found := findSkills(ctx, root)
+func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
+	found := findSkills(ctx, root, newInstructionRules(paths))
 	for _, notice := range found.Notices {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
 			return agentdomain.Skills{}, nil, fmt.Errorf("writing output: %w", err)

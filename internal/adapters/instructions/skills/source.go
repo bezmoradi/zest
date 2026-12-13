@@ -19,6 +19,8 @@ type Source struct{}
 
 var _ ports.SkillSource = Source{}
 
+var errChanged = errors.New("it changed while it was read")
+
 func New() Source {
 	return Source{}
 }
@@ -116,6 +118,12 @@ func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
 		s.out.Skipped = append(s.out.Skipped, domain.SkippedFolder{Path: found, Err: domain.ErrOutsideProject})
 		return "", false
 	}
+	if s.within != "" {
+		if root, err := os.Stat(s.within); err == nil && os.SameFile(root, info) {
+			s.out.Skipped = append(s.out.Skipped, domain.SkippedFolder{Path: found, Err: domain.ErrProjectRoot})
+			return "", false
+		}
+	}
 	return target, true
 }
 
@@ -151,14 +159,17 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.
 	if !st.Mode().IsRegular() {
 		return domain.Content{}, domain.ErrNotRegular
 	}
+	if now, err := os.Stat(target); err != nil || !os.SameFile(now, st) {
+		return domain.Content{}, errChanged
+	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return domain.Content{}, err
 	}
 	if len(data) > limit {
-		return domain.Content{Data: data[:limit], Truncated: true}, nil
+		return domain.Content{Data: data[:limit], Truncated: true, Real: target}, nil
 	}
-	return domain.Content{Data: data}, nil
+	return domain.Content{Data: data, Real: target}, nil
 }
 
 func (Source) Files(ctx context.Context, folder string) (_ domain.FileList, err error) {

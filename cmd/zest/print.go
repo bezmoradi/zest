@@ -118,6 +118,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.accept && home {
 		return agentdomain.ExitUsage, acceptEditsRefused()
 	}
+	if text, ok := zestHomeNotice(cfg.Paths, root); ok {
+		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -172,7 +177,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if off.keeps(switchSkills) && !opts.clean {
-		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -204,7 +209,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   fixedWorkspace(workspace),
-		Instructions: instructionsFor{sink: sink},
+		Instructions: instructionsFor{sink: sink, rules: newInstructionRules(cfg.Paths)},
 		Provider:     provider,
 		Sink:         sink,
 		Outputs:      store,

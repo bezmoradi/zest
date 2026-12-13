@@ -113,13 +113,14 @@ func (w fixedWorkspace) For(context.Context, string) (agentports.Workspace, erro
 }
 
 type instructionsFor struct {
-	sink agentports.EventSink
+	sink  agentports.EventSink
+	rules instructionRules
 }
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
 func (i instructionsFor) Load(ctx context.Context, root string) (string, error) {
-	return projectInstructions(ctx, root, i.sink)
+	return projectInstructions(ctx, root, i.rules, i.sink)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {

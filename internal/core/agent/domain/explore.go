@@ -9,6 +9,7 @@ const (
 	ExploreMaxReplies   = 30
 	ExploreMaxToolCalls = 60
 	exploreListed       = 4
+	ExploreNeverAsks    = "the explore helper never asks"
 )
 
 type ExploreResult struct {

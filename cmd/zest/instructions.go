@@ -11,13 +11,13 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
-func projectInstructions(ctx context.Context, root string, sink agentports.EventSink) (string, error) {
+func projectInstructions(ctx context.Context, root string, rules instructionRules, sink agentports.EventSink) (string, error) {
 	var notices []string
 	home, err := os.UserHomeDir()
 	if err != nil {
 		notices = append(notices, fmt.Sprintf("not reading your own ~/.agents/AGENTS.md: %v", err))
 	}
-	loaded := instructions.Load(ctx, agentsmd.New(), home, root)
+	loaded := instructions.Load(ctx, agentsmd.New(), rules, home, root)
 	loaded.Notices = append(notices, loaded.Notices...)
 	for _, notice := range loaded.Notices {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {

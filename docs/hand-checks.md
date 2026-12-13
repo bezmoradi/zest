@@ -663,6 +663,13 @@ Proctor can't mount a read-only file system, and Go reopens a closed stderr on /
 - Steps: on Linux, put `ZEST_HOME` on a file system mounted read-only after creating its `sessions` folder, and run `zest` and `zest --print hi`; then, with a fresh `ZEST_HOME`, run `zest --print hi 2>/dev/full`, and after it `zest --print hi`
 - Expected: both runs on the read-only mount end with exit code 1 before anything is sent, saying the sessions folder can't be written to; the run with stderr on `/dev/full` ends with exit code 1 and leaves no `first-run-notice-shown` or `env-key-notice-shown` in `ZEST_HOME`, and the next run shows both notices
 
+### HC-164: Times over an hour in the terminal UI
+
+`scr-038-elapsed-minutes` checks the step from seconds to minutes; a spec can't wait an hour.
+
+- Steps: in an interactive session, have Claude start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
+- Expected: the shell's line reads `running · 1h 0m` (or the minutes since), and a day later `running · 1d 0h` (or the hours since), never a bare count of seconds
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

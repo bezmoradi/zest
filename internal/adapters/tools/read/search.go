@@ -104,13 +104,22 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if !inside && cfg.InsideOnly != "" {
 		return domain.PreparedCall{}, s.refused(read.Shown + " is outside the project, and " + cfg.InsideOnly)
 	}
-	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	info, err := os.Lstat(real)
 	if err != nil {
 		return domain.PreparedCall{}, s.refused(fmt.Sprintf("%s can't be checked: %v", read.Shown, unwrapPath(err)))
 	}
 	if problem := kindProblem(info.Mode()); problem != "" {
 		return domain.PreparedCall{}, s.refused(read.Shown + problem)
+	}
+	if inside && hardLinked(info) {
+		if cfg.InsideOnly != "" {
+			return domain.PreparedCall{}, s.refused(read.Shown + hardLinkedOutside + ", and " + cfg.InsideOnly)
+		}
+		inside = false
+	}
+	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
+	if cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
+		return domain.PreparedCall{}, s.refused(read.Shown + " has a secret-looking name, and " + cfg.NeverAsks + ", so it can't search it")
 	}
 	return domain.PreparedCall{
 		CallID: callID,
@@ -186,7 +195,7 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 	if err != nil {
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
-	run := &searchRun{query: a.Search, root: root, show: show, start: start}
+	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside}
 	run.guarded = func(rel string) bool { return s.read.guarded(filepath.Join(base, filepath.FromSlash(rel))) }
 	folders := s.read.guardedFolders()
 	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
@@ -327,6 +336,9 @@ func (r *searchRun) skipped() string {
 	}
 	if r.secret > 0 {
 		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
+	}
+	if r.linked > 0 {
+		parts = append(parts, count(r.linked, "file", "files")+" with more than one hard link, which read asks for")
 	}
 	return strings.Join(parts, ", ")
 }

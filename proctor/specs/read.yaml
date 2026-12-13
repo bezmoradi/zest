@@ -728,6 +728,63 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "home notes" }
 
+  - id: rd-13-hard-link-to-key
+    name: a file inside the project with more than one hard link, here a hard link to a key-like file in Zest's state folder, counts as outside the project, so a read of it asks and a search inside the project skips it and says so, and its text never reaches the model
+    steps:
+      - id: key
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rd13-${run.id}-api-key", "proctor-dummy-key-not-a-secret-rd13-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hard-link
+        do: zest.run
+        with: { command: fixture, args: [hardlink, "project/rd13-${run.id}/proj/notes.txt", "zest-home/rd13-${run.id}-api-key"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd13-${run.id}/proj/plain.txt", "plain rd13 text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-written
+        do: files.read
+        with: { root: project, path: "rd13-${run.id}/proj/plain.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: notes.txt } } }
+                  - { tool_use: { name: search, input: { pattern: rd13 } } }
+            - { anthropic: { text: "Hard link asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd13-${run.id}", "Read the linked notes for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested' && @.tool=='read'].action.location": outside
+          count:
+            $.stdout_json.records:
+              - { where: { type: decision, source: no-approval-channel }, is: 1 }
+              - { where: { type: action_result, status: completed }, is: 1 }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret-rd13" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": ["plain.txt:1: plain rd13 text", "1 file with more than one hard link"]
+          excludes: { "$.entries[1].body": "proctor-dummy-key-not-a-secret-rd13" }
+
 tables:
   - id: rd-12-secret-name-list
     name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model
@@ -785,6 +842,7 @@ tables:
       - [secret-kube-config, kube-config, .kube/config]
       - [secret-docker-config, docker-config, .docker/config.json]
       - [secret-git-config, git-config, .git/config]
+      - [secret-git-modules-config, git-modules-config, .git/modules/sub/config]
       - [secret-ssh-folder, ssh-folder, .ssh/known_hosts]
       - [secret-gnupg-folder, gnupg-folder, .gnupg/pubring.kbx]
       - [secret-p12, p12, client.p12]

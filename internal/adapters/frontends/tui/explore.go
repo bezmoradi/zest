@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -38,7 +37,7 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 	}
 	delete(m.explores, callID)
 	lead := span{"  " + glyphResult + " ", m.th.muted}
-	took := fmt.Sprintf("%s%ds%s%s", separator, int(time.Since(start.at)/time.Second), separator, agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost))
+	took := separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
 		m.commitWrapped(lead, "explore "+m.sanitize(o.Summary)+took, m.th.success)

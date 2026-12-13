@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -47,7 +46,7 @@ func (m *model) hookRow(h agentdomain.Hook) reportRow {
 		cols: []span{{string(h.Event), m.th.accent}},
 		value: []span{
 			{m.reveal(h.Line()), m.th.plain},
-			{separator + fmt.Sprintf("timeout %d s", int(h.Timeout.Seconds())), m.th.muted},
+			{separator + "timeout " + agentdomain.FormatDuration(h.Timeout), m.th.muted},
 		},
 	}
 }

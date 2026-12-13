@@ -34,7 +34,8 @@ const (
 		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet, or be empty. " +
 		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, files with more than one hard link, symbolic links and anything that isn't a regular file are refused. " +
 		"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. " +
-		"The file's permissions are kept, except setuid and setgid. A file outside the session root isn't read until the edit is approved."
+		"The file's permissions are kept, except setuid and setgid. " +
+		"A file outside the session root, one with a secret-looking name such as .env, and one in Zest's own folders aren't read until the edit is approved."
 )
 
 type Config struct {
@@ -42,6 +43,7 @@ type Config struct {
 	Sanitizer   contracts.Sanitizer
 	SessionRoot string
 	Guarded     []string
+	ZestFolders []string
 }
 
 type Tool struct {
@@ -97,22 +99,32 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return call, nil
 	}
 	change.Location = permission.LocationInside
+	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
+	if err != nil {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s leads: %v", path, err))}
+	}
+	resolved := filepath.Join(realRoot, loc.Resolved)
 	protected, err := t.protected(loc)
 	if err == nil && !protected {
-		protected, err = t.guarded(loc)
+		protected, err = t.inAny(loc, t.cfg.Guarded)
+	}
+	own := false
+	if err == nil {
+		own, err = t.inAny(loc, t.cfg.ZestFolders)
 	}
 	if err != nil {
 		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check whether %s is protected: %v", path, err))}
 	}
-	if protected {
+	unread := own || permission.SecretName(loc.Path) || permission.SecretName(resolved)
+	if protected || unread {
 		change.Location = permission.LocationProtected
 	}
 	if loc.Resolved != loc.Rel {
-		realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
-		if err != nil {
-			return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s leads: %v", path, err))}
-		}
-		change.Target = filepath.Join(realRoot, loc.Resolved)
+		change.Target = resolved
+	}
+	if unread {
+		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
+		return call, nil
 	}
 	plan, failure := t.plan(loc, oldText, newText)
 	if failure != "" {
@@ -215,7 +227,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if plan.Location.Path != change.Path {
 		return domain.Outcome{}, fmt.Errorf("edit tool: call %s has no plan for %s", call.CallID, change.Path)
 	}
-	if !plan.Location.Inside {
+	if !plan.Planned() {
 		var failure string
 		if plan, failure = t.plan(plan.Location, change.OldText, change.NewText); failure != "" {
 			return t.failure(failure), nil

@@ -23,7 +23,7 @@ func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanit
 	if err := inner.Register(readTool); err != nil {
 		return ws, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside})
+	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
 	if err != nil {
 		return ws, err
 	}
@@ -42,7 +42,7 @@ func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanit
 }
 
 func exploreApprover(root string) permissionports.Approver {
-	return services.NewPolicy(services.PolicyConfig{RootHoldsHome: rootHoldsHome(root)}, nil)
+	return services.NewPolicy(services.PolicyConfig{RootHoldsHome: rootHoldsHome(root), NeverAsks: exploreAsks}, nil)
 }
 
 func withShells(ws agentports.Workspace, sh shell, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {

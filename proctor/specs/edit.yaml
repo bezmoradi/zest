@@ -1148,6 +1148,104 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e20-${run.id}\.sh: replaced 1 occurrence$' }
 
+  - id: edt-23-secret-not-read-before-approval
+    name: with --accept-edits and no terminal, edits of a .env file inside the project ask as protected paths, without a diff, before Zest reads the file, so whether old_text matches once, twice or not at all never reaches the model, the file is unchanged and zest exits 3
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e23-${run.id}/proj/.env", "FIRST=e23-first-${run.id}\nSAME=x\nSAME=x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: .env, old_text: "FIRST=", new_text: "FIRST=changed" } } }
+                  - { tool_use: { name: edit, input: { path: .env, old_text: "SAME=x", new_text: "SAME=y" } } }
+                  - { tool_use: { name: edit, input: { path: .env, old_text: "MISSING=", new_text: "MISSING=z" } } }
+            - { anthropic: { text: "Secret edits asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["e23-${run.id}", --accept-edits, "Probe the env file for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+          count:
+            $.stdout_json.records:
+              - { where: { type: action_requested, action.location: protected }, is: 3 }
+              - { where: { type: decision, source: no-approval-channel }, is: 3 }
+              - { where: { type: action_result, not_run_reason: no-approval-channel }, is: 3 }
+          excludes: { $.stdout_text: ['"diff"', "old_text matched", "e23-first-${run.id}"] }
+      - id: after
+        do: files.read
+        with: { root: project, path: "e23-${run.id}/proj/.env" }
+        expect: { equal: { $.type: file, $.text: "FIRST=e23-first-${run.id}\nSAME=x\nSAME=x\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel)"
+          excludes: { "$.entries[1].body": ["old_text matched", "e23-first-${run.id}"] }
+
+  - id: edt-24-zest-file-not-read-before-approval
+    name: with --accept-edits and no terminal, edits of Zest's config file when ZEST_HOME is inside the session root ask before Zest reads the file, so whether old_text matches never reaches the model, the file is unchanged and zest exits 3
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e24-${run.id}/config.toml", "# e24-config-${run.id}\n# same\n# same\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "e24-${run.id}/config.toml", old_text: "# same", new_text: "# other" } } }
+                  - { tool_use: { name: edit, input: { path: "e24-${run.id}/config.toml", old_text: "# missing", new_text: "# other" } } }
+            - { anthropic: { text: "Zest file edits asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-own-home, args: [home, "e24-${run.id}", "Probe Zest's config for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Zest file edits asked for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["old_text matched", "e24-config-${run.id}"] }
+      - id: after
+        do: files.read
+        with: { root: project, path: "e24-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "# e24-config-${run.id}\n# same\n# same\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
+          excludes: { "$.entries[1].body": ["old_text matched", "e24-config-${run.id}"] }
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches zero or two times, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
