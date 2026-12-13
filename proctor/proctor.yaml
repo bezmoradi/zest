@@ -973,6 +973,7 @@ drivers:
               format) mk "$p"; printf "$v" >"$p";;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
+              hardlink) mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;

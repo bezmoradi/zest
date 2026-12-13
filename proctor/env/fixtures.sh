@@ -115,6 +115,16 @@ conversation() {
 } | write f15f-completed
 
 {
+	header 2 f15g-edit "$now"
+	user 1 "$now" "Fixture prompt for f15g-edit."
+	assistant_calls 2 "$now" '{"kind":"tool_call","call_id":"toolu_f15g_1","name":"edit","input":"{\"path\":\"f15g-edit.txt\",\"old_text\":\"\",\"new_text\":\"written by f15g\"}"}'
+	entry 3 "$now" tool_requested ",\"call_id\":\"toolu_f15g_1\",\"tool\":\"edit\",\"action\":{\"kind\":\"edit\",\"path\":\"$root/f15g-edit.txt\",\"location\":\"inside\",\"create\":true,\"old_text\":\"\",\"new_text\":\"written by f15g\"}"
+	approved 4 toolu_f15g_1
+	started 5 toolu_f15g_1
+	entry 6 "$now" edit_writing ',"call_id":"toolu_f15g_1","before_sha256":"","after_sha256":"8b2a1c3f00000000000000000000000000000000000000000000000000000000"'
+} | write f15g-edit
+
+{
 	header 2 f15f-half "$now"
 	user 1 "$now" "Fixture prompt for f15f-half."
 	assistant_calls 2 "$now" "$(call_block toolu_f15f_half_1 "touch mf15f_half_one"),$(call_block toolu_f15f_half_2 "touch mf15f_half_two")"
