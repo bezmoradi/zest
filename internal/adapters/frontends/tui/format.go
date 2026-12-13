@@ -11,13 +11,32 @@ import (
 )
 
 const (
-	tabSpaces  = "    "
+	tabWidth   = 4
 	glyphWrap  = "↪"
 	glyphSpace = "·"
 )
 
 func expandTabs(s string) string {
-	return strings.ReplaceAll(s, "\t", tabSpaces)
+	if !strings.Contains(s, "\t") {
+		return s
+	}
+	var b strings.Builder
+	column := 0
+	for _, r := range s {
+		switch r {
+		case '\t':
+			pad := tabWidth - column%tabWidth
+			b.WriteString(strings.Repeat(" ", pad))
+			column += pad
+		case '\n':
+			b.WriteRune(r)
+			column = 0
+		default:
+			b.WriteRune(r)
+			column += ansi.StringWidth(string(r))
+		}
+	}
+	return b.String()
 }
 
 func wrapLines(text string, width int) []string {
