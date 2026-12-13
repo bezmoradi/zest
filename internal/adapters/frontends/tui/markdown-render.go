@@ -22,9 +22,15 @@ func renderMarkdown(text string, th theme, width int) []string {
 }
 
 func parseBlocks(lines []string) []mdBlock {
+	blocks, _ := parseBlocksAt(lines)
+	return blocks
+}
+
+func parseBlocksAt(lines []string) ([]mdBlock, []int) {
 	var blocks []mdBlock
+	var starts []int
 	var open mdBlock
-	for _, line := range lines {
+	for i, line := range lines {
 		if open != nil && open.take(line) {
 			continue
 		}
@@ -36,11 +42,12 @@ func parseBlocks(lines []string) []mdBlock {
 			if b, ok := opener(line); ok {
 				open = b
 				blocks = append(blocks, b)
+				starts = append(starts, i)
 				break
 			}
 		}
 	}
-	return blocks
+	return blocks, starts
 }
 
 func renderBlocks(blocks []mdBlock, th theme, width int, spaced bool) []string {

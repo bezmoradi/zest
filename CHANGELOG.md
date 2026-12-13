@@ -5,7 +5,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - A search whose pattern could match across lines, such as `(?s)func.*return`, `x[^#]*#` or `name:\s+acp`, no longer takes minutes or hours on a file of a few hundred KB: a 270 KB file takes milliseconds, with the same results. Ctrl+C stops a search at once even in the middle of a large file, as the docs say; before, it waited for that file to finish.
-- A long answer with many code blocks streams without slowing the input: each code block is colored once and the streaming answer is drawn again only when it grows, not on every frame.
+- A long answer streams without slowing the input or the run: the terminal UI draws the streaming answer at most every 50 ms instead of for every word, keeps the rows of the parts already finished, and colors each finished code block once. A 37 KB answer that took tens of seconds to appear now shows in about a second.
 - The terminal UI measures text the way the screen is drawn, by wcwidth unless the terminal reports grapheme-cluster widths (mode 2027), so emoji with skin tones, flags and other multi-character emoji no longer push rows out of place.
 - A tab in the terminal UI, in command output, commands, diffs and answers, moves to the next tab stop every 4 columns instead of always taking 4 spaces, so tab-aligned columns such as `ls`-style tables stay aligned.
 - Ctrl+Z suspends Zest and gives the terminal back to your shell, and `fg` brings it back; `kill -TSTP` does the same. Before, Ctrl+Z did nothing and `kill -TSTP` stopped Zest with the terminal still in its raw mode. Started without a job-control shell, Zest says it can't be suspended.

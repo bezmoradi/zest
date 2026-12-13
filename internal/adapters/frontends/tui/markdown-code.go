@@ -7,10 +7,10 @@ import (
 
 const codeIndent = "  "
 
-func codeRows(lang string, lines []string, th theme, width int) []string {
+func codeRows(lang string, lines []string, final bool, th theme, width int) []string {
 	room := max(width-len(codeIndent), 1)
 	var out []string
-	for _, line := range codeLines(lang, lines, th) {
+	for _, line := range codeLines(lang, lines, final, th) {
 		for _, row := range hardWrap(line, room) {
 			if row == "" {
 				out = append(out, "")
@@ -22,8 +22,8 @@ func codeRows(lang string, lines []string, th theme, width int) []string {
 	return out
 }
 
-func codeLines(lang string, lines []string, th theme) [][]span {
-	if highlighted, ok := highlightedLines(lang, lines, th); ok {
+func codeLines(lang string, lines []string, final bool, th theme) [][]span {
+	if highlighted, ok := highlightedLines(lang, lines, final, th); ok {
 		return highlighted
 	}
 	out := make([][]span, len(lines))

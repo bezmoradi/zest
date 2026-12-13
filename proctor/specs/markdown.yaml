@@ -723,3 +723,54 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: md-024-long-answer-keeps-up
+    name: a long streamed answer, about 37 KB of headings, lists and code blocks sent word by word, is shown to its end within seconds, because the terminal UI doesn't draw the whole answer again for every word
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: read-fixture, args: [long-answer, "md-${run.id}-long"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Finished md-${run.id}-long-end." }
+        save: { answer: $.stdout_text }
+      - id: text-file
+        do: files.read
+        with: { root: project, path: "md-${run.id}-long/answer.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "${answer}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Write a long answer for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: shown-to-the-end
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Finished md-${run.id}-long-end." }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Write a long answer for ${run.id}" }

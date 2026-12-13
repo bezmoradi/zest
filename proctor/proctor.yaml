@@ -2488,6 +2488,11 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              long-answer)
+              mkdir -p "$d"
+              awk -v end="$d" 'BEGIN { for (i = 1; i <= 70; i++) { printf "## Part %d\n\n", i; for (j = 1; j <= 60; j++) printf "word%d ", j; printf "\n\n- first point of part %d\n- second point of part %d\n\n```go\nfunc part%d() int {\n\tvalue := %d\n\treturn value\n}\n```\n\n", i, i, i, i } printf "Finished %s-end.", end }' >"$d/answer.md"
+              cat "$d/answer.md"
+              ;;
               search-fold)
               mkdir -p "$d/proj"
               printf 'te\305\277t here\n' >"$d/proj/longs.txt"

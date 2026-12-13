@@ -27,6 +27,7 @@ const (
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
 	frameInterval   = 150 * time.Millisecond
+	liveRedraw      = 50 * time.Millisecond
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
 	inputMaxContent = 10_000
@@ -98,9 +99,11 @@ type liveText struct {
 }
 
 type liveRender struct {
-	lines []string
-	bytes int
-	width int
+	lines   []string
+	bytes   int
+	width   int
+	at      time.Time
+	settled [][]string
 }
 
 type model struct {

@@ -37,7 +37,7 @@ type tokenCache struct {
 
 var tokenized = &tokenCache{results: map[tokenKey]tokenResult{}}
 
-func (c *tokenCache) get(lexer chroma.Lexer, lang, code string) ([]chroma.Token, bool) {
+func (c *tokenCache) get(lexer chroma.Lexer, lang, code string, keep bool) ([]chroma.Token, bool) {
 	key := tokenKey{lang: lang, code: code}
 	c.mu.Lock()
 	result, found := c.results[key]
@@ -46,6 +46,9 @@ func (c *tokenCache) get(lexer chroma.Lexer, lang, code string) ([]chroma.Token,
 		return result.tokens, result.ok
 	}
 	tokens, ok := tokenize(lexer, code)
+	if !keep {
+		return tokens, ok
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, found := c.results[key]; !found {
@@ -63,7 +66,7 @@ func init() {
 	chroma.MatchTimeout = highlightMatchLimit
 }
 
-func highlightedLines(lang string, lines []string, th theme) ([][]span, bool) {
+func highlightedLines(lang string, lines []string, final bool, th theme) ([][]span, bool) {
 	if lang == "" || th.noColor {
 		return nil, false
 	}
@@ -75,7 +78,7 @@ func highlightedLines(lang string, lines []string, th theme) ([][]span, bool) {
 	if lexer == nil {
 		return nil, false
 	}
-	tokens, ok := tokenized.get(lexer, lang, code)
+	tokens, ok := tokenized.get(lexer, lang, code, final)
 	if !ok {
 		return nil, false
 	}

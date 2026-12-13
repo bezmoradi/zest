@@ -60,8 +60,13 @@ func (m *model) liveLines(room int) []string {
 		return nil
 	}
 	shown := &m.live.shown
-	if shown.lines == nil || shown.bytes != m.live.text.Len() || shown.width != m.width {
-		*shown = liveRender{lines: renderMarkdown(closeOpenMarks(text), m.th, m.width-2), bytes: m.live.text.Len(), width: m.width}
+	grown := shown.bytes != m.live.text.Len()
+	if shown.lines == nil || shown.width != m.width || grown && time.Since(shown.at) >= liveRedraw {
+		if shown.width != m.width {
+			shown.settled = nil
+		}
+		shown.lines = m.renderLive(text, shown)
+		shown.bytes, shown.width, shown.at = m.live.text.Len(), m.width, time.Now()
 	}
 	lines := shown.lines
 	if len(lines) > room {
@@ -69,6 +74,32 @@ func (m *model) liveLines(room int) []string {
 		return gutter(span{"  ", m.th.plain}, "  ", lines, m.th.plain)
 	}
 	return gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", lines, m.th.plain)
+}
+
+func (m *model) renderLive(text string, shown *liveRender) []string {
+	src := strings.Split(expandTabs(closeOpenMarks(text)), "\n")
+	blocks, starts := parseBlocksAt(src)
+	width := max(m.width-2, 1)
+	if len(shown.settled) > len(blocks) {
+		shown.settled = nil
+	}
+	for i := len(shown.settled); i+1 < len(blocks) && starts[i+1] < len(src)-1; i++ {
+		shown.settled = append(shown.settled, blocks[i].render(m.th, width))
+	}
+	var lines []string
+	for i, rows := range shown.settled {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, rows...)
+	}
+	for i, b := range blocks[len(shown.settled):] {
+		if i > 0 || len(shown.settled) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, b.render(m.th, width)...)
+	}
+	return lines
 }
 
 func (m *model) approvalBottom() []string {
