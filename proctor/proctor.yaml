@@ -2229,7 +2229,7 @@ drivers:
           targets: [model]
           extra_args: 6
           dir: "${instance.dir}/run/project"
-          timeout: 90s
+          timeout: 170s
           env: [ANTHROPIC_BASE_URL]
           step_env: [ZEST_HOME, OPENAI_BASE_URL]
           fixed_env:
