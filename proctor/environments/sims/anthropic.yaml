@@ -3,6 +3,9 @@ routes:
   - id: messages
     match: { method: POST, path: /v1/messages }
     respond: { anthropic: { text: Hello from the Anthropic simulator. } }
+  - id: chat_wrong_key
+    match: { method: POST, path: /v1/chat/completions, headers: { authorization: "Bearer proctor-anthropic-file-key-not-a-secret" } }
+    respond: { status: 401, json: { error: { message: "Zest sent the Anthropic key file's key to OpenAI.", type: invalid_request_error, code: invalid_api_key } } }
   - id: chat
     match: { method: POST, path: /v1/chat/completions }
     respond: { openai: { text: Hello from the OpenAI simulator. } }
