@@ -47,6 +47,13 @@ func (a *Adapter) ContextWindow(string) int64 {
 	return contextWindow
 }
 
+func (a *Adapter) CompactionTrigger(string) int64 {
+	if a.autoOff {
+		return 0
+	}
+	return int64(a.compactAt)
+}
+
 func priced(model string, u domain.Usage) domain.Usage {
 	p, known := priceTable[model]
 	if !known {

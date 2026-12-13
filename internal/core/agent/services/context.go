@@ -17,6 +17,23 @@ func (rn *run) measure(u conversation.Usage, kept bool) {
 	rn.contextUsed = used
 }
 
+func (rn *run) warnOverhead() error {
+	if rn.overheadChecked {
+		return nil
+	}
+	rn.overheadChecked = true
+	trigger := rn.deps.Provider.CompactionTrigger(rn.cfg.Model)
+	texts := []string{rn.cfg.System, rn.cfg.Instructions, rn.cfg.Skills}
+	for _, t := range rn.tools {
+		texts = append(texts, t.Name, t.Description, string(t.InputSchema))
+	}
+	overhead := domain.EstimateTextTokens(texts...)
+	if trigger == 0 || overhead*2 < trigger {
+		return nil
+	}
+	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.OverheadNotice(overhead, trigger)})
+}
+
 func (rn *run) nextRequestSize() (int64, int64) {
 	from := min(rn.contextFrom, len(rn.messages))
 	since := min(rn.measuredLen, len(rn.messages))

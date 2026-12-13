@@ -66,6 +66,7 @@ type Runner struct {
 	tools            []conversation.ToolSpec
 	messages         []conversation.Message
 	priceNoticeShown bool
+	overheadChecked  bool
 	compactAt        int64
 	measuredLen      int
 	resendBlocks     bool
@@ -168,6 +169,9 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 }
 
 func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
+	if err := rn.warnOverhead(); err != nil {
+		return outputError(err)
+	}
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
 	}

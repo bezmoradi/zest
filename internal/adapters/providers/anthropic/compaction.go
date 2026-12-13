@@ -85,6 +85,13 @@ func (a *Adapter) trigger(model string) int {
 	return a.compactAt
 }
 
+func (a *Adapter) CompactionTrigger(model string) int64 {
+	if a.autoOff || a.compactionOff.Load() {
+		return 0
+	}
+	return int64(a.trigger(model))
+}
+
 func (a *Adapter) onDemandAt(req domain.Request) int64 {
 	if a.autoOff || a.compactionOff.Load() {
 		return 0

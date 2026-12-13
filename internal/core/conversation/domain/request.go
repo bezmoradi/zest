@@ -39,12 +39,12 @@ func (s TraceScope) Fields() []any {
 }
 
 type Response struct {
-	Message           Message
-	Stop              StopReason
-	Usage             Usage
-	RequestID         string
-	CompactAt         int64
-	CompactionFailed  bool
+	Message          Message
+	Stop             StopReason
+	Usage            Usage
+	RequestID        string
+	CompactAt        int64
+	CompactionFailed bool
 }
 
 type TextDelta struct {
