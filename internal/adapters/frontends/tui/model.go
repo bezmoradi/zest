@@ -138,6 +138,7 @@ type model struct {
 	exitCode     int
 
 	printed    []func() string
+	folder     folderLabel
 	resizeGen  int
 	focus      focusState
 	shiftEnter bool

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The status line names the folder from its git project, such as `knowledge-base/masnavi/docs`, and keeps a deep folder short, such as `knowledge-base/…/december/week-two`, instead of the whole path from your home folder.
 - `zest --help` calls Zest a minimalist coding agent for the terminal.
 - Resizing the window, quickly or slowly, no longer leaves old copies of the input box's border lines on screen or in the scrollback. Once the resizing stops, Zest clears the screen and the terminal's scrollback and prints the whole conversation again at the new width, so earlier answers are rewrapped too; what the terminal showed before Zest started is cleared with it.
 - The Notifications row of `/settings` chooses `auto`, `bell` or `off` and applies it at once, and `/reload` now applies a changed `ui.notify` at once, instead of either waiting for Zest to start again.

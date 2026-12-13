@@ -160,7 +160,7 @@ func (m *model) statusLine(hint bool) string {
 		name += " → " + m.friendlyModel(m.next)
 	}
 	cost := m.costItem()
-	root := shortPath(m.reveal(info.Root), m.home)
+	root := m.reveal(m.folderLabel(info.Root))
 	flags := m.statusFlags(editsKeyHint)
 	fixed := statusFixed(name, cost, flags)
 	if m.width < fixed+ansi.StringWidth(root) {
