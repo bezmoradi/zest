@@ -135,7 +135,7 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 	if !info.IsDir() {
 		return r.visitFile(ctx, base, filepath.FromSlash(r.start), r.start, fs.FileInfoToDirEntry(info))
 	}
-	if path.Base(r.start) == ".git" || r.guarded(r.start) {
+	if permission.SameName(path.Base(r.start), ".git") || r.guarded(r.start) {
 		return nil
 	}
 	if r.guardedFolder(info) {
@@ -196,7 +196,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 			}
 			continue
 		}
-		if entry.Name() == ".git" || r.guarded(p) {
+		if permission.SameName(entry.Name(), ".git") || r.guarded(p) {
 			continue
 		}
 		if err := r.walkFolder(ctx, dir, entry.Name(), p); err != nil {
@@ -207,7 +207,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 }
 
 func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, entry fs.DirEntry) error {
-	if !entry.Type().IsRegular() || entry.Name() == ".git" || r.guarded(p) {
+	if !entry.Type().IsRegular() || permission.SameName(entry.Name(), ".git") || r.guarded(p) {
 		return nil
 	}
 	if r.query.Name != "" {

@@ -22,7 +22,7 @@ Give `pattern`, `name` or both. With `name` alone, the result lists the files wi
 
 Searching skips:
 
-- folders named `.git`, and links, which it doesn't follow;
+- folders named `.git` in any letter case, such as `.GIT`, and links, which it doesn't follow;
 - Zest's own config and state folders;
 - for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`). The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking.
 

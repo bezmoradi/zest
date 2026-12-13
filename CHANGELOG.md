@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A project file named `agents.md` in lower case is no longer read as `AGENTS.md` on macOS, so a repository gives the same instructions on macOS and Linux, and `search` skips a `.GIT` folder as it skips `.git`.
 - On macOS, `--isolate` refuses to start while a filesystem, such as an attached disk image, is mounted beneath the project, since Docker Desktop shows it inside the container. Before, the check ran only on Linux.
 - On a Mac with Apple silicon, the install script and `zest update` take the arm64 build even from a shell or a zest that runs under Rosetta, instead of keeping the emulated amd64 build.
 - The warning that session locks may not hold now also appears on FUSE file systems (such as sshfs and rclone, and macFUSE on macOS), CephFS, Lustre and GPFS.
