@@ -195,6 +195,41 @@ scenarios:
         expect:
           equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-haiku-5-5\"\n\n[permissions]\nallow = [\n  [\"ls\"],\n  [\"pwd\", \"cs07-${run.id}\"],\n]\n" }
 
+  - id: cs-08-set-removes-leftover-copies
+    name: zest config set removes the temporary copies of the config file that an interrupted write left beside it, keeps other files, and writes the value
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs08-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs08-${run.id}/.config.toml.tmp-123456", "half-written cs08-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs08-${run.id}/notes.tmp-123456", "kept cs08-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.tree
+        with: { root: state, path: "cfg/cs08-${run.id}", depth: 1 }
+        expect: { equal: { $.count: 3 } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [updates.check, "false"], env: { ZEST_HOME: "${state}/cfg/cs08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set updates.check = false in ${state}/cfg/cs08-${run.id}/config.toml.\n" }
+      - id: after
+        do: files.tree
+        with: { root: state, path: "cfg/cs08-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 3, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock, "$.entries[2].path": notes.tmp-123456 }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was
