@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Zest is a small coding agent for the terminal, written in Go: one binary, `zest`, that sends a request to Claude and runs the model's `bash` and `edit` calls only after the user approves them. This file holds only what applies everywhere; the rest is scoped (see the index below).
+Zest is a minimalist coding agent for the terminal, written in Go: one binary, `zest`, that sends a request to Claude and runs the model's `bash` and `edit` calls only after the user approves them. This file holds only what applies everywhere; the rest is scoped (see the index below).
 
 ## Rules that apply everywhere
 

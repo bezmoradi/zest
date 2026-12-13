@@ -35,7 +35,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	var opts options
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
-		Short:         "A small coding agent for the terminal",
+		Short:         "A minimalist coding agent for the terminal",
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

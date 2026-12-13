@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest --help` calls Zest a minimalist coding agent for the terminal.
 - The Notifications row of `/settings` chooses `auto`, `bell` or `off` and applies it at once, and `/reload` now applies a changed `ui.notify` at once, instead of either waiting for Zest to start again.
 - Under `--isolate`, each command's container can start at most 1024 processes and threads at once (`--pids-limit 1024`), so a fork bomb stops there. When the runtime drops that limit, as a rootless runtime on cgroup v1 does, Zest refuses to start isolated and says so. CPU and memory stay unlimited.
 - **Breaking:** `zest setup` is gone. The first `zest` with no API key opens a welcome screen instead: the key you paste shows only as `********` and its number of characters, and you pick the default model from a list with its prices; then the session opens. `zest acp setup` opens the same screen for an editor's sign-in. The spending limit and effort are no longer asked; change them with `/settings`, or `zest config set`.

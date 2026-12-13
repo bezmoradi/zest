@@ -31,7 +31,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "A small coding agent for the terminal\n\nUsage:\n  zest [flags] [prompt]\n"
+              - "A minimalist coding agent for the terminal\n\nUsage:\n  zest [flags] [prompt]\n"
               - "  config "
               - "  key "
               - "  sessions "
