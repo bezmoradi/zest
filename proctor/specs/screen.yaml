@@ -651,6 +651,476 @@ scenarios:
         with: { root: state, path: "keys/hd-${run.id}/sessions/hd-${run.id}.jsonl" }
         expect: { equal: { $.sha256: "${damaged_sha}" } }
 
+
+  - id: scr-015-resize-redraw
+    name: dragging a window whose screen is full narrower and wider one column at a time, quickly, with an answer on screen and text in the input, leaves one input box and no stray border lines on screen or in the scrollback, and shows the conversation once, wrapped at the new width, once the resizing stops; after /clear, a resize doesn't bring the cleared conversation back
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Resize answer ¤ for ${run.id} with enough words to wrap at a narrow width." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "z-${run.id}", "90", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["z-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "z-${run.id}", "Resize question ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "z-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["z-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Resize answer ¤ for ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "z-${run.id}", "rz-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-box
+        do: zest.run
+        with: { command: tmux-screen, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› rz-${run.id}\n" }
+      - id: narrow-89
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "89", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-88
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "88", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-87
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "87", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-86
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "86", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-85
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "85", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-84
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "84", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-83
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "83", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-82
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "82", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-81
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "81", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-80
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "80", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-79
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "79", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-78
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "78", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-77
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "77", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-76
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "76", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-75
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "75", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-74
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "74", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-73
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "73", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-72
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "72", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-71
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "71", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-70
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "70", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-69
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "69", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-68
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "68", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-67
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "67", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-66
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "66", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-65
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "65", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-64
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "64", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-63
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "63", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-62
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "62", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-61
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "61", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-60
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "60", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-59
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "59", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-58
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "58", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-57
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "57", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-56
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "56", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-55
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "55", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-54
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "54", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-53
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "53", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-52
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "52", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-51
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "51", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-50
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "50", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-49
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "49", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-48
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "48", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-47
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "47", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-46
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "46", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrowed
+        do: zest.run
+        with: { command: tmux-history, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)(?:[^─¤\n][^¤\n]*\n|\n)*[^─¤\n]*¤[^¤\n]*\n(?:[^─¤\n][^¤\n]*\n|\n)*─{46}\n› rz-${run.id}\n─{46}\n [^\n]*\n\n*' }
+      - id: widen-47
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "47", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-48
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "48", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-49
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "49", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-50
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "50", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-51
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "51", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-52
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "52", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-53
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "53", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-54
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "54", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-55
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "55", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-56
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "56", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-57
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "57", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-58
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "58", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-59
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "59", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-60
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "60", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-61
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "61", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-62
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "62", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-63
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "63", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-64
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "64", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-65
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "65", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-66
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "66", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-67
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "67", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-68
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "68", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-69
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "69", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-70
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "70", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-71
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "71", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-72
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "72", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-73
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "73", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-74
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "74", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-75
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "75", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-76
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "76", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-77
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "77", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-78
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "78", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-79
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "79", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-80
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "80", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-81
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "81", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-82
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "82", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-83
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "83", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-84
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "84", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-85
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "85", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-86
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "86", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-87
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "87", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-88
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "88", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-89
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "89", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen-90
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "90", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widened
+        do: zest.run
+        with: { command: tmux-history, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)(?:[^─¤\n][^¤\n]*\n|\n)*[^─¤\n]*¤[^¤\n]*\n(?:[^─¤\n][^¤\n]*\n|\n)*─{90}\n› rz-${run.id}\n─{90}\n [^\n]*\n\n*' }
+      - id: cursor
+        do: zest.run
+        with: { command: tmux-screen, args: ["z-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› rz-${run.id}\n" }
+      - id: clear-typed
+        do: zest.run
+        with: { command: tmux, args: [keys, "z-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: input-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "z-${run.id}", /clear] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "z-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-history, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: ["¤", "zest v"] }
+      - id: after-clear-narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "z-${run.id}", "70", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: after-clear-redrawn
+        do: zest.run
+        with: { command: tmux-history, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)\n*─{70}\n› Ask Zest to do something\n─{70}\n [^\n]*\n\n*' }
+          excludes: { $.stdout_text: ["¤", "zest v"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
   - id: scr-008-esc-stops
     name: Esc stops a run like the first Ctrl+C, and Esc never quits Zest
     steps:
@@ -1155,3 +1625,4 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["◆ Got the long line for ${run.id}", "› [pasted text, 1 line]"] }
+

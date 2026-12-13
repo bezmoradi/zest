@@ -136,7 +136,11 @@ colors)
 	[ $# -eq 0 ] || fail "usage: colors SESSION"
 	t capture-pane -p -e -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
+history)
+	[ $# -eq 0 ] || fail "usage: history SESSION"
+	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
+	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac
