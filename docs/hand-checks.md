@@ -579,7 +579,7 @@ The specs run the line prompt under `script(1)`, whose terminal reports no size,
 
 The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Which one a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
 
-- Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷 ` while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
+- Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷` and a space while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
 - Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge
 
 ### HC-195: Typing while a long answer streams

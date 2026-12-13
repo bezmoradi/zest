@@ -89,7 +89,7 @@ func wordRune(text string) bool {
 	if r == utf8.RuneError && size == 1 {
 		return false
 	}
-	return unicode.In(r, unicode.L, unicode.M, unicode.Nd)
+	return unicode.In(r, unicode.L, unicode.M, unicode.Digit)
 }
 
 func mixedScripts(word string) bool {

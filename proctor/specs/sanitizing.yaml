@@ -141,7 +141,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["start-${run.id} ", '\u001b]0;title', "after-${run.id}"] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e"] }
 
-  - id: s18-look-alikes
+  - id: s18-look-alike-letters
     name: a command shows a letter from another script inside a Latin word, such as the Cyrillic о in githubusercоntent, a space other than the ASCII space, the line and paragraph separators, the braille blank, the combining grapheme joiner and the third and later of stacked combining marks as visible escapes, and keeps a word in one script as written
     steps:
       - id: answer
@@ -151,12 +151,12 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "echo raw.githubusercоntent.com gіthub nb sp wide　sp line sep blank⠀x cg͏j é́́́ привет café ${run.id}" } } } }
-            - { anthropic: { text: "Look-alikes shown for ${run.id}" } }
+            - { anthropic: { text: "Look-alike letters shown for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Show look-alikes for ${run.id}"] }
+        with: { command: jsonl-yes, args: ["Show look-alike letters for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
