@@ -55,6 +55,8 @@ specifications:
     path: specs/compaction.yaml
   - id: compaction-auto-on-demand
     path: specs/compaction-auto-on-demand.yaml
+  - id: overflow
+    path: specs/overflow.yaml
   - id: retry
     path: specs/retry.yaml
   - id: themes
