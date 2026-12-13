@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The temporary copies an interrupted write of the config file or the MCP token file leaves are removed the next time Zest writes that file, so a token copy no longer stays forever; `--isolate` removes a probe file an interrupted start left in the project. A config or token file whose folder couldn't be synced after it was replaced says it was written.
 - The edit tool fills an existing empty file from an empty `old_text`, instead of refusing it as existing; for a file with content, the refusal now says to give `old_text` from its content. In a file whose line breaks mix LF and CRLF, `old_text` with plain line breaks also matches the CRLF form.
 - The edit tool refuses a file with more than one hard link, since replacing it would leave the other names with the old text, and suggests a `bash` command instead. It keeps the file's group where the system allows it and says when it couldn't, clears setuid and setgid as a write does, and reports an edit whose folder sync failed after the file was replaced as written, with a note, instead of as `edit failed, nothing written`.
 - Resuming a session whose edit was interrupted removes the temporary file that edit left beside the target, so it can't be committed by mistake.

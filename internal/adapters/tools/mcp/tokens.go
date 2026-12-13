@@ -118,6 +118,9 @@ func (f *TokenFile) update(change func(*wireTokenFile) bool) (_ bool, err error)
 			err = errors.Join(err, uerr)
 		}
 	}()
+	if err := removeTokenLeftovers(f.path); err != nil {
+		return false, err
+	}
 	file, err := f.read()
 	if err != nil {
 		return false, err
@@ -192,9 +195,36 @@ func checkPrivate(path string, file *os.File) error {
 	return nil
 }
 
+func tokenTempPattern(path string) string {
+	return "." + filepath.Base(path) + ".tmp-*"
+}
+
+func removeTokenLeftovers(path string) error {
+	names, err := filepath.Glob(filepath.Join(filepath.Dir(path), tokenTempPattern(path)))
+	if err != nil {
+		return fmt.Errorf("looking for leftover copies of the MCP token file: %w", err)
+	}
+	for _, name := range names {
+		info, err := os.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("checking a leftover copy of the MCP token file: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := removeTokenCopy(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func writePrivate(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	tmp, err := os.CreateTemp(dir, tokenTempPattern(path))
 	if err != nil {
 		return fmt.Errorf("writing the MCP token file: %w", err)
 	}
@@ -211,11 +241,11 @@ func writePrivate(path string, data []byte) error {
 	}
 	d, err := os.Open(dir)
 	if err != nil {
-		return fmt.Errorf("syncing the folder of the MCP token file: %w", err)
+		return fmt.Errorf("the MCP token file was written, but opening its folder to sync it failed: %w", err)
 	}
 	serr := d.Sync()
 	if serr != nil {
-		serr = fmt.Errorf("syncing the folder of the MCP token file: %w", serr)
+		serr = fmt.Errorf("the MCP token file was written, but syncing its folder failed: %w", serr)
 	}
 	if cerr := d.Close(); cerr != nil {
 		serr = errors.Join(serr, fmt.Errorf("closing the folder of the MCP token file: %w", cerr))
