@@ -1221,3 +1221,35 @@ scenarios:
         with: { root: state, path: "mcp21-${run.id}/child.txt" }
         eventually: { within: 3s, every: 100ms }
         expect: { equal: { $.exists: true, $.text: "term-ended\n" } }
+
+  - id: mcp-22-damaged-token-file
+    name: a damaged MCP token file is named with the way out, deleting it and signing in again, not zest mcp logout, which can't read it either
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp22-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "https://mcp.example.com/mcp"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: damaged
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp22-${run.id}/mcp-tokens.json", "{not json"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/mcp22-${run.id}/mcp-tokens.json", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: logout
+        do: zest.run
+        with: { command: mcp-cmd, args: [logout, remote], env: { ZEST_HOME: "${state}/mcp22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: ["mcp22-${run.id}/mcp-tokens.json is damaged", "delete it, then sign in again with zest mcp login <server>"] }
+          excludes: { $.stderr_text: "zest mcp logout <server>" }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "mcp22-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.text: "{not json" } }
