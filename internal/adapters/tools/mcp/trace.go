@@ -1,0 +1,89 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json/jsontext"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
+)
+
+type tracedTransport struct {
+	inner  sdk.Transport
+	server string
+	tracer contracts.Tracer
+}
+
+func (t *tracedTransport) Connect(ctx context.Context) (sdk.Connection, error) {
+	conn, err := t.inner.Connect(ctx)
+	if err != nil {
+		t.tracer.Trace("mcp_error", "server", t.server, "error", "connecting: "+err.Error())
+		return nil, err
+	}
+	return &tracedConn{inner: conn, server: t.server, tracer: t.tracer}, nil
+}
+
+type tracedConn struct {
+	inner  sdk.Connection
+	server string
+	tracer contracts.Tracer
+}
+
+func (c *tracedConn) SessionID() string { return c.inner.SessionID() }
+
+func (c *tracedConn) Read(ctx context.Context) (jsonrpc.Message, error) {
+	msg, err := c.inner.Read(ctx)
+	c.note("receive", msg, err)
+	return msg, err
+}
+
+func (c *tracedConn) Write(ctx context.Context, msg jsonrpc.Message) error {
+	err := c.inner.Write(ctx, msg)
+	c.note("send", msg, err)
+	return err
+}
+
+func (c *tracedConn) Close() error { return c.inner.Close() }
+
+func (c *tracedConn) note(direction string, msg jsonrpc.Message, err error) {
+	if err != nil {
+		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", err.Error())
+		return
+	}
+	data, encErr := jsonrpc.EncodeMessage(msg)
+	if encErr != nil {
+		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", "encoding the message for the trace: "+encErr.Error())
+		return
+	}
+	c.tracer.Trace("mcp", "server", c.server, "direction", direction, "message", jsontext.Value(data))
+}
+
+type stderrLines struct {
+	mu      sync.Mutex
+	server  string
+	tracer  contracts.Tracer
+	partial []byte
+}
+
+func (s *stderrLines) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.partial = append(s.partial, p...)
+	for {
+		i := bytes.IndexByte(s.partial, '\n')
+		if i < 0 {
+			break
+		}
+		s.tracer.Trace("mcp_stderr", "server", s.server, "line", string(s.partial[:i]))
+		s.partial = s.partial[i+1:]
+	}
+	if len(s.partial) > stderrTailBytes {
+		s.tracer.Trace("mcp_stderr", "server", s.server, "line", string(s.partial))
+		s.partial = nil
+	}
+	return len(p), nil
+}

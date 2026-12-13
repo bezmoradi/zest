@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -55,6 +56,7 @@ type Config struct {
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
 	Version        string
+	Tracer         contracts.Tracer
 }
 
 type State struct {
@@ -133,6 +135,9 @@ func (c *Client) connect(ctx context.Context, server Server) (*sdk.ClientSession
 		state.Err = err
 		return nil, state
 	}
+	if c.cfg.Tracer != nil {
+		transport = &tracedTransport{inner: transport, server: server.Name, tracer: c.cfg.Tracer}
+	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
 	session, err := client.Connect(start, transport, nil)
 	if err == nil {
@@ -188,6 +193,9 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, error) {
 	cmd.Dir = c.cfg.Root
 	cmd.Env = append(slices.Clone(c.cfg.Env), server.Env...)
 	cmd.Stderr = stderr
+	if c.cfg.Tracer != nil {
+		cmd.Stderr = io.MultiWriter(stderr, &stderrLines{server: server.Name, tracer: c.cfg.Tracer})
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return &sdk.CommandTransport{Command: cmd}, stderr, nil
 }

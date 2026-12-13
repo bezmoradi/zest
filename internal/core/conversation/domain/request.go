@@ -22,6 +22,20 @@ type Request struct {
 	Messages        []Message
 	MaxOutputTokens int
 	NoToolUse       bool
+	Trace           TraceScope
+}
+
+type TraceScope struct {
+	RunID        string
+	ParentCallID string
+}
+
+func (s TraceScope) Fields() []any {
+	fields := []any{"run_id", s.RunID}
+	if s.ParentCallID != "" {
+		fields = append(fields, "parent_call_id", s.ParentCallID)
+	}
+	return fields
 }
 
 type Response struct {

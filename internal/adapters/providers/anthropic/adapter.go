@@ -32,6 +32,7 @@ type Config struct {
 	Logger         contracts.Logger
 	CompactAt      int
 	AutoCompactOff bool
+	Tracer         contracts.Tracer
 }
 
 type Adapter struct {
@@ -43,6 +44,7 @@ type Adapter struct {
 	compactAt     int
 	autoOff       bool
 	compactionOff atomic.Bool
+	tracer        contracts.Tracer
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -70,6 +72,7 @@ func New(cfg Config) (*Adapter, error) {
 		logger:    cfg.Logger,
 		compactAt: cfg.CompactAt,
 		autoOff:   cfg.AutoCompactOff,
+		tracer:    cfg.Tracer,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}

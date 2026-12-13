@@ -83,7 +83,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if hooks.Explore == nil {
 		return domain.Outcome{}, fmt.Errorf("explore tool: call %s has no helper to run", call.CallID)
 	}
-	result := hooks.Explore(ctx, call.Action.Question)
+	result := hooks.Explore(ctx, call.CallID, call.Action.Question)
 	summary := t.sanitizer.Sanitize(result.Summary())
 	switch result.End.Reason {
 	case domain.EndCancelled:

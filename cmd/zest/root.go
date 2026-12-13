@@ -23,6 +23,7 @@ type options struct {
 	clean  bool
 	effort string
 	images []string
+	trace  bool
 	isolateOptions
 	evalOff evalOff
 }
@@ -104,6 +105,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.cont, "continue", false, "resume this folder's latest session")
 	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.clean, "clean", false, cleanUsage)
+	flags.BoolVar(&opts.trace, "trace", false, traceUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")

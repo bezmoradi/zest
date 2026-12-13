@@ -259,7 +259,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	provider, err := buildProvider(cfg, keys, h.logger)
+	provider, err := buildProvider(cfg, keys, h.logger, nil)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -273,7 +273,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		client = connectServers(h.ctx, cfg, servers, root, h.sanitizer)
+		client = connectServers(h.ctx, cfg, servers, root, h.sanitizer, nil)
 		notices = append(notices, mcpNotices(client)...)
 		if err := registerMCP(client, registry); err != nil {
 			closeMCP(ctx, client, h.logger)

@@ -533,6 +533,13 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 - Steps: with a fresh `ZEST_HOME`, no key file and no `ANTHROPIC_API_KEY`, run `zest` and paste `sk-ant-api03-not-a-real-key`; then paste your real key; quit, remove the key file, turn the network off and paste your real key again.
 - Expected: the made-up key shows `checking…`, then `✗ Anthropic refused this key` and an empty field, and no key file exists; the real key shows `✓ API key  works, stored in the key file`; offline it shows `! API key  stored in the key file, not checked` and a reason naming the failed request, and the key file holds the key. Neither the screen nor Zest's log ever shows the key.
 
+### HC-153: --trace in the terminal UI, across /new
+
+`tr-01` to `tr-03` check the trace with `--print`; the terminal UI opens a session's trace file when the session starts, and `/new` and `/resume` switch files, which no spec follows across sessions.
+
+- Steps: with a fresh `ZEST_HOME`, run `zest --trace`, send one prompt, run `/status` and note the session ID, then `/new`, send another prompt and note the new ID, then quit
+- Expected: `logs/` holds `trace-<first-id>.jsonl` and `trace-<second-id>.jsonl`, each with mode 0600, each starting with a `session` record of its own ID, and each holding only its own session's `request` records
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

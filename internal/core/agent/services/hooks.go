@@ -8,6 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	"time"
 )
 
 var hookStatuses = map[domain.HookStatus]string{
@@ -35,7 +36,9 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, sendBack func(doma
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", hook)}
 			return nil, &halt{end: end, rest: domain.NotRunInterrupted}
 		}
+		started := time.Now()
 		res, err := rn.deps.Hooks.Run(rn.ctx, hook, in)
+		rn.trace("hook", "call_id", in.CallID, "event", string(hook.Event), "command", hook.Command, "status", hookStatuses[res.Status], "duration_ms", since(started))
 		if err != nil {
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running %s: %v", hook, err)}
 			return nil, &halt{end: end, rest: domain.NotRunInterrupted}

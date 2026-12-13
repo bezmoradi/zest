@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -118,7 +119,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	if out, h, blocked := rn.beforeTool(call, prepared, mode); blocked {
 		return out, h
 	}
+	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, mode, later)
+	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
@@ -165,7 +168,9 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		hooks.Explore = rn.explore
 	}
 	prepared.HardenGit = decision.HardenGit
+	started := time.Now()
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
+	rn.trace("tool", "call_id", call.ID, "tool", prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(started))
 	if h := rn.noteSaved(call.ID, saved, &out); h != nil {
 		return out, h
 	}

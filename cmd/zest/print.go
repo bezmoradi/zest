@@ -126,7 +126,19 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := newProvider(cfg, keys, logger, sanitizer, stderr)
+	tw, err := newTraceWriter(opts.trace, cfg.Paths)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if terr := finishTrace(tw); terr != nil {
+			err = errors.Join(err, terr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
+	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -158,7 +170,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
-		client := connectMCP(ctx, cfg, root, sanitizer)
+		client := connectMCP(ctx, cfg, root, sanitizer, tracerOf(tw))
 		defer closeMCP(ctx, client, logger)
 		if err := emitNotices(sink, mcpNotices(client)); err != nil {
 			return agentdomain.ExitError, err
@@ -178,6 +190,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Provider:     provider,
 		Sink:         sink,
 		Outputs:      store,
+		Tracer:       agentTracerOf(tw),
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
@@ -227,6 +240,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	}
+	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
+		return agentdomain.ExitError, err
 	}
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := sessions.Runner(ctx, started, settings, approver)

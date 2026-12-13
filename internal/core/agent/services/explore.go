@@ -7,7 +7,7 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-func (rn *run) explore(ctx context.Context, question string) domain.ExploreResult {
+func (rn *run) explore(ctx context.Context, callID, question string) domain.ExploreResult {
 	sink := &exploreSink{outer: rn}
 	inner := NewRunner(Deps{
 		Provider: rn.deps.Provider,
@@ -15,6 +15,7 @@ func (rn *run) explore(ctx context.Context, question string) domain.ExploreResul
 		Approver: rn.deps.ExploreApprover,
 		Sink:     sink,
 		Hooks:    rn.deps.Hooks,
+		Tracer:   rn.deps.Tracer,
 	}, Config{
 		Model:                 rn.cfg.Model,
 		System:                domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
@@ -28,6 +29,7 @@ func (rn *run) explore(ctx context.Context, question string) domain.ExploreResul
 		ContinueOutputLimit:   rn.cfg.ContinueOutputLimit,
 		SummarizeAtLimit:      true,
 		StopRepeats:           rn.cfg.StopRepeats,
+		ParentCallID:          callID,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: question})
 	if sink.err != nil && end.Reason != domain.EndCancelled {

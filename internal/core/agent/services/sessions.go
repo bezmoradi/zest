@@ -24,6 +24,7 @@ type SessionDeps struct {
 	Provider     conversationports.Provider
 	Sink         ports.EventSink
 	Outputs      sessionports.OutputStore
+	Tracer       ports.Tracer
 }
 
 type SessionConfig struct {
@@ -147,6 +148,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 
 		ExploreTools:    sess.workspace.ExploreTools,
 		ExploreApprover: settings.ExploreApprover,
+		Tracer:          s.deps.Tracer,
 	}, Config{
 		Model:                 sess.Info.Model,
 		System:                sess.Header.System,

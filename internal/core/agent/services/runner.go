@@ -29,6 +29,7 @@ type Deps struct {
 
 	ExploreTools    ports.ToolRegistry
 	ExploreApprover permissionports.Approver
+	Tracer          ports.Tracer
 }
 
 type Config struct {
@@ -56,6 +57,7 @@ type Config struct {
 	StopRepeats           bool
 	ContextUsed           int64
 	ContextFrom           int
+	ParentCallID          string
 }
 
 type Runner struct {
@@ -303,6 +305,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Messages:        append([]conversation.Message(nil), rn.messages...),
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
+			Trace:           rn.scope(),
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {
@@ -325,6 +328,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
+			rn.trace("resend", "error", err.Error(), "wait_ms", resendBackoff.Milliseconds())
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
 				return conversation.Response{}, outputError(err), false
 			}

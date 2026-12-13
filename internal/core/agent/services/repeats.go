@@ -10,6 +10,7 @@ func (rn *run) repeatStop(call conversation.ToolCall) *halt {
 		return nil
 	}
 	end := domain.RunEnd{Reason: domain.EndLimit, Limit: domain.LimitRepeats, Message: domain.DescribeRepeat(call.Name)}
+	rn.trace("repeat_stop", "call_id", call.ID, "tool", call.Name, "reason", end.Message)
 	return &halt{end: end, rest: domain.NotRunLimit}
 }
 

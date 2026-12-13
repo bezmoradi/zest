@@ -35,11 +35,11 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 	return servers
 }
 
-func connectMCP(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer) *mcp.Client {
-	return connectServers(ctx, cfg, mcpServers(cfg), root, sanitizer)
+func connectMCP(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
+	return connectServers(ctx, cfg, mcpServers(cfg), root, sanitizer, tracer)
 }
 
-func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, root string, sanitizer contracts.Sanitizer) *mcp.Client {
+func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, root string, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
 	return mcp.Connect(ctx, mcp.Config{
 		Servers:        servers,
 		Root:           root,
@@ -48,6 +48,7 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 		Sanitizer:      sanitizer,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		Version:        VERSION,
+		Tracer:         tracer,
 	})
 }
 
@@ -100,6 +101,7 @@ type uiMCP struct {
 	cfg       configs.Config
 	sanitizer contracts.Sanitizer
 	off       bool
+	tracer    contracts.Tracer
 	once      sync.Once
 	mu        sync.Mutex
 	client    *mcp.Client
@@ -111,7 +113,7 @@ func (u *uiMCP) register(ctx context.Context, root string, registry agentports.T
 	}
 	var notices []string
 	u.once.Do(func() {
-		client := connectMCP(ctx, u.cfg, root, u.sanitizer)
+		client := connectMCP(ctx, u.cfg, root, u.sanitizer, u.tracer)
 		u.mu.Lock()
 		u.client = client
 		u.mu.Unlock()

@@ -25,7 +25,7 @@ type ExecHooks struct {
 	Launched   func(execution.Launch) error
 	Writing    func(EditHashes) error
 	SaveOutput func([]byte)
-	Explore    func(ctx context.Context, question string) ExploreResult
+	Explore    func(ctx context.Context, callID, question string) ExploreResult
 }
 
 type RejectedError struct {

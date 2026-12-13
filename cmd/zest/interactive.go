@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
+	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -91,7 +92,19 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitError, err
 	}
 	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
-	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}}
+	tw, err := newTraceWriter(opts.trace, cfg.Paths)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if terr := finishTrace(tw); terr != nil {
+			err = errors.Join(err, terr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
+	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	root, keep := cwd, ""
@@ -116,13 +129,13 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, acceptEditsRefused()
 	}
 	sessions.cfg = cfg
-	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate}
+	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
 	defer sessions.mcp.close(ctx, logger)
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := buildProvider(cfg, keys, logger)
+	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw))
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -213,6 +226,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Provider:     provider,
 		Sink:         ui.Sink(),
 		Outputs:      store,
+		Tracer:       agentTracerOf(tw),
 	}, agentservices.SessionConfig{
 		ZestVersion:     VERSION,
 		AcceptEditsFlag: opts.accept,
@@ -270,6 +284,7 @@ type uiSessions struct {
 	policy      *services.Policy
 	shells      map[string]shell
 	savedOutput savedOutputFolder
+	trace       *trace.Writer
 	isolateOptions
 }
 
@@ -447,6 +462,9 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		return tui.Session{}, err
 	}
 	s.savedOutput.set(folder)
+	if err := startTrace(s.trace, started.Header.SessionID, started.Info.Model, started.Header.Provider, started.Header.Root); err != nil {
+		return tui.Session{}, err
+	}
 	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))

@@ -87,7 +87,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	client := connectMCP(ctx, cfg, root, sanitizer)
+	client := connectMCP(ctx, cfg, root, sanitizer, nil)
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {

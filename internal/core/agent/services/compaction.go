@@ -154,11 +154,13 @@ func (rn *run) compactionRequest() conversation.Request {
 		Tools:           rn.tools,
 		Messages:        append([]conversation.Message(nil), rn.messages...),
 		MaxOutputTokens: rn.maxOutputTokens,
+		Trace:           rn.scope(),
 	}
 }
 
 func (rn *run) compact(focus string) domain.RunEnd {
 	rn.compactDue = false
+	rn.trace("compaction", "reason", "asked for with /compact", "focus", focus)
 	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), focus)
 	if err != nil {
 		var perr *conversation.ProviderError
@@ -201,6 +203,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		return domain.RunEnd{}, true
 	}
 	rn.compactDue = false
+	rn.trace("compaction", "reason", "the provider said the last reply left the context at or past its compaction trigger")
 	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), "")
 	if err != nil {
 		var perr *conversation.ProviderError

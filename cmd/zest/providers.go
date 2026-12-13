@@ -24,7 +24,7 @@ const modelListTimeout = 10 * time.Second
 
 type providerWiring struct {
 	decode  configs.ProviderDecoder
-	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error)
+	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error)
 	keyEnv  string
 	baseURL string
 	models  func() []modelChoice
@@ -68,11 +68,12 @@ func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort}, nil
 }
 
-func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
+func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error) {
 	adapter, err := anthropic.New(anthropic.Config{
 		BaseURL:        cfg.BaseURL,
 		Keys:           keys,
 		Logger:         logger,
+		Tracer:         tracer,
 		Effort:         cfg.Effort,
 		CompactAt:      cfg.CompactAtTokens,
 		AutoCompactOff: !cfg.AutoCompaction(),
@@ -119,8 +120,8 @@ func keyVariables(cfg configs.Config) []string {
 	return vars
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
-	provider, err := buildProvider(cfg, keys, logger)
+func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+	provider, err := buildProvider(cfg, keys, logger, tracer)
 	if err != nil {
 		return nil, err
 	}
@@ -132,12 +133,12 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger) (conversationports.Provider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer) (conversationports.Provider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
-	adapter, err := wiring.build(cfg, keys, logger)
+	adapter, err := wiring.build(cfg, keys, logger, tracer)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +165,7 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 	if err != nil {
 		return notChecked("no API key: " + err.Error())
 	}
-	provider, err := buildProvider(cfg, store, nil)
+	provider, err := buildProvider(cfg, store, nil, nil)
 	if err != nil {
 		return notChecked(err.Error())
 	}
