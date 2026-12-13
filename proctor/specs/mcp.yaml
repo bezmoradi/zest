@@ -1372,3 +1372,81 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp25-${run.id}/.mcp-tokens.json.tmp-123456" }
         expect: { equal: { $.exists: false } }
+
+  - id: mcp-26-renewed-by-another-zest
+    name: when another Zest renewed a remote server's sign-in while this one held the old token, this one takes the renewed token from the token file instead of spending its own used-up refresh token, so its next call still works
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "15"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp26-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: remote__slow, input: { seconds: 8 } } } }
+            - { anthropic: { text: "Other Zest done for ${run.id}." } }
+            - { anthropic: { tool_use: { name: remote__echo, input: { text: "after renewal mcp26-${run.id}" } } } }
+            - { anthropic: { text: "First Zest done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to remote" }
+      - id: first
+        do: zest.start
+        as: first
+        with: { command: mcp-print-start, args: ["Hold the old token for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.started: true } }
+      - id: other
+        do: zest.run
+        wait: 5500ms
+        with: { command: mcp-print, args: [".", --yes, "Renew the sign-in for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Other Zest done for ${run.id}.\n" }
+      - id: first-done
+        do: zest.output
+        on: first
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["First Zest done for ${run.id}.", "zest-exit=0"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[3].body.messages[-1].content[0].content": "echo: after renewal mcp26-${run.id}\nsigned in with access-2"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp26-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["token access-1 by authorization_code", "token access-2 by refresh_token"] }
+          excludes: { $.text: "access-3" }
+      - id: tokens
+        do: files.read
+        with: { root: state, path: "mcp26-${run.id}/mcp-tokens.json", format: json }
+        expect:
+          equal: { $.json.servers.remote.access_token: access-2, $.json.servers.remote.refresh_token: refresh-2 }
