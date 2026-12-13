@@ -212,11 +212,11 @@ func (rn *run) turns() domain.RunEnd {
 			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
 				return rn.discard(resp, session.DiscardRepeatedCallID, domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
 			}
+			if len(resp.Message.ToolCalls()) == 0 {
+				return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model stopped for tool use but asked for no tool; its reply was discarded"})
+			}
 			if end, ok := rn.keep(resp); !ok {
 				return end
-			}
-			if len(resp.Message.ToolCalls()) == 0 {
-				return domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model stopped for tool use but asked for no tool"}
 			}
 			if end, stop := rn.runCalls(resp); stop {
 				return end
