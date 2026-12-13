@@ -28,6 +28,7 @@ type Session struct {
 	Info          agentdomain.SessionInfo
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
+	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
 	EditMode      agentports.EditModeSwitch
 	Resumed       bool
@@ -65,6 +66,7 @@ type Config struct {
 	Root         string
 	Yes          bool
 	Clean        bool
+	ConfigFile   string
 	Notices      []string
 	Prompt       string
 	Kill         func()

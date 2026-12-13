@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/hooks` lists the hooks your config file sets, by event and in the order they run, with each one's command and timeout and the config file's path; with none set, it says where to add one.
 - The status line names the folder from its git project, such as `knowledge-base/masnavi/docs`, and keeps a deep folder short, such as `knowledge-base/…/december/week-two`, instead of the whole path from your home folder.
 - `zest --help` calls Zest a minimalist coding agent for the terminal.
 - Resizing the window, quickly or slowly, no longer leaves old copies of the input box's border lines on screen or in the scrollback. Once the resizing stops, Zest clears the screen and the terminal's scrollback and prints the whole conversation again at the new width, so earlier answers are rewrapped too; what the terminal showed before Zest started is cleared with it.

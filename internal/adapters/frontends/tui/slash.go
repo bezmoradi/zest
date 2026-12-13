@@ -37,6 +37,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.contextCommand(args)
 	case "/skills":
 		m.skillsCommand(args)
+	case "/hooks":
+		m.hooksCommand(args)
 	case "/model":
 		m.modelCommand(args)
 	case "/compact":
@@ -95,6 +97,7 @@ var slashCommands = []slashCommand{
 	{"/status", "Session, model, tokens and cost", "/status"},
 	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "The skills this session found, and any problem with them", "/skills"},
+	{"/hooks", "The hooks your config file sets", "/hooks"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},

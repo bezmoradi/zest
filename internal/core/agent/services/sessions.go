@@ -53,6 +53,7 @@ type Session struct {
 	Info          domain.SessionInfo
 	Skills        domain.Skills
 	SkillCommands ports.SkillCommands
+	Hooks         []domain.Hook
 	Journal       sessionports.Journal
 	State         session.Resumed
 	Recovery      session.RecoveryReport
@@ -184,6 +185,7 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 		},
 		Skills:        ws.Skills,
 		SkillCommands: ws.SkillCommands,
+		Hooks:         ws.Hooks,
 		Journal:       journal,
 		State:         state,
 		workspace:     ws,
