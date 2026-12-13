@@ -98,8 +98,13 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 	if !session.ValidSessionID(id) {
 		return usageError{fmt.Sprintf("%q is not a valid session ID", newSanitizer().Reveal(id))}
 	}
-	store, err := sessionsStore(stderr, exitCode, load)
+	cfg, err := load()
 	if err != nil {
+		return err
+	}
+	store, err := newJournalStore(cfg.Paths, newSanitizer(), stderr)
+	if err != nil {
+		*exitCode = agentdomain.ExitError
 		return err
 	}
 	if err := store.Remove(id); err != nil {
@@ -108,6 +113,10 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 			return fmt.Errorf("%w; it wasn't deleted", err)
 		}
 		return err
+	}
+	if err := removeTrace(cfg.Paths, id); err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("deleted session %s, but %w", id, err)
 	}
 	_, err = fmt.Fprintf(stdout, "Deleted session %s.\n", id)
 	return err

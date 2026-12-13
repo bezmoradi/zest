@@ -167,7 +167,7 @@ func resolveTarget(path string) (string, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if err := EnsureDir(filepath.Dir(target)); err != nil {
+	if err := createDir(filepath.Dir(target)); err != nil {
 		return "", fmt.Errorf("creating the config folder: %w", err)
 	}
 	return target, nil

@@ -3,6 +3,7 @@ package configs
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -304,7 +305,24 @@ func xdgDir(getenv func(string) string, name string) string {
 	return filepath.Join(value, "zest")
 }
 
+const privateFolder = 0o700
+
 func EnsureDir(path string) error {
+	if err := createDir(path); err != nil {
+		return err
+	}
+	return makePrivate(path)
+}
+
+func MakePrivateIfPresent(path string) error {
+	err := makePrivate(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func createDir(path string) error {
 	if info, err := os.Stat(path); err == nil {
 		if !info.IsDir() {
 			return fmt.Errorf("%s is not a folder", path)
@@ -313,15 +331,30 @@ func EnsureDir(path string) error {
 	}
 	parent := filepath.Dir(path)
 	if parent != path {
-		if err := EnsureDir(parent); err != nil {
+		if err := createDir(parent); err != nil {
 			return err
 		}
 	}
-	if err := os.Mkdir(path, 0o700); err != nil {
+	if err := os.Mkdir(path, privateFolder); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return nil
 		}
 		return err
 	}
-	return os.Chmod(path, 0o700)
+	return os.Chmod(path, privateFolder)
+}
+
+func makePrivate(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	perm := info.Mode().Perm()
+	if perm&0o077 == 0 {
+		return nil
+	}
+	if err := os.Chmod(path, perm&^0o077); err != nil {
+		return fmt.Errorf("%s can be reached by other users (mode %04o), and making it private failed: %w", path, perm, err)
+	}
+	return nil
 }

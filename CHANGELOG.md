@@ -4,6 +4,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest sessions rm`, an editor's delete and `sessions.retention_days` delete a session's trace file with it, instead of keeping it forever. Resuming a traced session after a crash starts its new records on a line of their own.
+- Zest makes its own config, state and log folders private (mode 0700) at startup when they already exist with wider modes, doesn't follow a log file that is a symbolic link, and `zest config check` warns when other users can read the config file.
+- A config file that starts with a byte order mark, as some Windows editors save it, loads instead of failing to parse.
 - More names count as secrets, so `read` asks for them and `search` skips them inside the project: SSH keys other than `id_rsa` (`id_ed25519`, `id_ecdsa`, `id_dsa`), `.envrc`, `*.env`, `.git-credentials`, `.pgpass`, `.htpasswd`, `credentials`, `credentials.json`, `kubeconfig`, `.git/config`, `.docker/config.json`, `.kube/config`, `.aws/config`, key stores (`*.p12`, `*.pfx`, `*.jks`, `*.keystore`), Terraform state and variables, and anything in a `.ssh` or `.gnupg` folder.
 - More protected paths ask even with accepted edits: `.cargo/config`, `.claude/settings.local.json`, `.npmrc`, `.yarnrc.yml`, `justfile`, `noxfile.py`, `tox.ini`, `Rakefile`, `build.gradle`, `build.gradle.kts` and `pom.xml`, and your own `~/.agents` folder when the session root is in it or in a folder it links to.
 - An edit inside the project through a folder link that leads elsewhere in the project shows a `leads to` line in its prompt, as an edit outside the project already did.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -124,6 +125,7 @@ func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg con
 	deleted, err := sessions.Retain(keep)
 	for _, id := range deleted {
 		logger.Info(ctx, "session deleted by retention", "session", id, "retention_days", cfg.RetentionDays)
+		err = errors.Join(err, removeTrace(cfg.Paths, id))
 	}
 	if err != nil {
 		return printNotice(stderr, fmt.Sprintf("warning: retention: %v", err))

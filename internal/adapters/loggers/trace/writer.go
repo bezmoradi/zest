@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,7 +18,7 @@ import (
 
 const (
 	fileMode     = 0o600
-	openFlags    = os.O_WRONLY | os.O_CREATE | os.O_APPEND | syscall.O_NOFOLLOW
+	openFlags    = os.O_RDWR | os.O_CREATE | os.O_APPEND | syscall.O_NOFOLLOW
 	kindMessage  = "message"
 	kindRequest  = "request"
 	fieldBody    = "body"
@@ -72,13 +73,16 @@ func (w *Writer) Start(sessionID string, fields ...any) error {
 	if err := w.closeFile(); err != nil {
 		return err
 	}
-	path := filepath.Join(w.folder, "trace-"+sessionID+".jsonl")
+	path := FilePath(w.folder, sessionID)
 	f, err := os.OpenFile(path, openFlags, fileMode)
 	if err != nil {
 		return fmt.Errorf("opening the trace file %s: %w", path, err)
 	}
 	if err := f.Chmod(fileMode); err != nil {
 		return errors.Join(fmt.Errorf("making the trace file %s private: %w", path, err), f.Close())
+	}
+	if err := endLine(f); err != nil {
+		return errors.Join(fmt.Errorf("ending the last line of the trace file %s: %w", path, err), f.Close())
 	}
 	w.file, w.path, w.session, w.seen = f, path, sessionID, map[string]bool{}
 	w.write(record{at: time.Now().UTC(), kind: "session", fields: fields})
@@ -236,4 +240,35 @@ func scopeFields(fields []any) []any {
 		}
 	}
 	return scope
+}
+
+func FilePath(folder, sessionID string) string {
+	return filepath.Join(folder, "trace-"+sessionID+".jsonl")
+}
+
+func Remove(folder, sessionID string) error {
+	path := FilePath(folder, sessionID)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("deleting the trace file %s: %w", path, err)
+	}
+	return nil
+}
+
+func endLine(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() == 0 {
+		return nil
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, info.Size()-1); err != nil {
+		return err
+	}
+	if last[0] == '\n' {
+		return nil
+	}
+	_, err = f.Write([]byte{'\n'})
+	return err
 }

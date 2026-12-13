@@ -197,6 +197,16 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 	} else {
 		fmt.Fprintf(&b, "There is no config file at %s, so the built-in defaults are in use.\n", path)
 	}
+	if cfg.User.Found {
+		w, err := configModeWarning(cfg.Paths.UserConfig())
+		if err != nil {
+			*exitCode = agentdomain.ExitError
+			return err
+		}
+		if w != "" {
+			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
+		}
+	}
 	for _, w := range configs.Lint(cfg) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
@@ -205,4 +215,16 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 	}
 	_, err = io.WriteString(stdout, b.String())
 	return err
+}
+
+func configModeWarning(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("checking the mode of %s: %w", path, err)
+	}
+	perm := info.Mode().Perm()
+	if perm&0o077 == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("other users can read or change %s (mode %04o), and it can hold tokens in MCP server arguments and hooks; chmod 600 %s makes it private", path, perm, path), nil
 }
