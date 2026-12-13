@@ -21,9 +21,10 @@ const (
 )
 
 type queuedPrompt struct {
-	shown string
-	text  string
-	att   attached
+	shown  string
+	text   string
+	att    attached
+	pastes []pastedText
 }
 
 type pastedText struct {
@@ -183,7 +184,13 @@ func (m *model) onLastRow() bool {
 }
 
 func (m *model) queuePrompt(shown, text string, att attached) {
-	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att})
+	var pastes []pastedText
+	for _, p := range m.pastes {
+		if p.image == nil && strings.Contains(shown, p.label) {
+			pastes = append(pastes, p)
+		}
+	}
+	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: pastes})
 	m.input.Reset()
 	m.pastes = nil
 	m.clearHint()
@@ -192,8 +199,18 @@ func (m *model) queuePrompt(shown, text string, att attached) {
 func (m *model) takeBack() {
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
-	m.setInput(last.text)
+	m.setInput(m.restoreQueued(last, ""))
 	m.pastes = append(m.pastes, last.att.chips...)
+}
+
+func (m *model) restoreQueued(q queuedPrompt, around string) string {
+	for _, p := range q.pastes {
+		if strings.Contains(around, p.label) || m.chipTaken(p.label) {
+			return q.text
+		}
+	}
+	m.pastes = append(m.pastes, q.pastes...)
+	return q.shown
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
@@ -207,7 +224,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	}
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {
-		texts = append(texts, q.text)
+		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
 		m.pastes = append(m.pastes, q.att.chips...)
 	}
 	if rest := m.input.Value(); rest != "" {
