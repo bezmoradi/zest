@@ -118,6 +118,9 @@ func (f *TokenFile) update(change func(*wireTokenFile) bool) (_ bool, err error)
 			err = errors.Join(err, uerr)
 		}
 	}()
+	if err := f.removeCopies(); err != nil {
+		return false, err
+	}
 	file, err := f.read()
 	if err != nil {
 		return false, err
@@ -192,9 +195,25 @@ func checkPrivate(path string, file *os.File) error {
 	return nil
 }
 
+func (f *TokenFile) removeCopies() error {
+	copies, err := filepath.Glob(filepath.Join(filepath.Dir(f.path), copyPattern(f.path)))
+	if err != nil {
+		return fmt.Errorf("looking for unfinished copies of the MCP token file: %w", err)
+	}
+	var errs []error
+	for _, name := range copies {
+		errs = append(errs, removeTokenCopy(name))
+	}
+	return errors.Join(errs...)
+}
+
+func copyPattern(path string) string {
+	return "." + filepath.Base(path) + ".tmp-*"
+}
+
 func writePrivate(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	tmp, err := os.CreateTemp(dir, copyPattern(path))
 	if err != nil {
 		return fmt.Errorf("writing the MCP token file: %w", err)
 	}

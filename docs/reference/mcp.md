@@ -97,7 +97,7 @@ signs in to a remote server with OAuth: Zest prints the sign-in address and open
 
 With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo, or reads it from stdin when stdin isn't a terminal; press Return/Enter for a client without one. The secret goes into the token file, never into the config file.
 
-The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, or readable or writable by others. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest renews it with the refresh token and saves the new one; when that fails, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
+The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, or readable or writable by others. An unfinished copy (`.mcp-tokens.json.tmp-*`) that a killed Zest left beside it is removed the next time Zest changes the file. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest renews it with the refresh token and saves the new one; when that fails, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
 
 Any program running as you can read the token file, as it can the key file.
 
