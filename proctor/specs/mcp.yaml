@@ -1120,3 +1120,60 @@ scenarios:
         with: { root: state, path: "mcp19-${run.id}/mcp-tokens.json", format: json }
         expect:
           equal: { $.exists: true, $.json.servers.remote.url: "${url}" }
+
+  - id: mcp-20-ctrl-c-stops-start
+    name: in the terminal UI, Ctrl+C while the first session waits for an MCP server to start stops the wait at once, closes the server and quits with exit code 130 without sending anything
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp20-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stuck]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${state}/mcp20-${run.id}/stuck.log"]\nstart_timeout_seconds = 600\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/mcp20-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: waiting
+        do: files.read
+        with: { root: state, path: "mcp20-${run.id}/stuck.log" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.text: "started stdio hang" }
+      - id: interrupt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: quit
+        do: zest.output
+        on: zest
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stdout_text: "stopped before the session opened; nothing was sent" }
+      - id: closed
+        do: files.read
+        with: { root: state, path: "mcp20-${run.id}/stuck.log" }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.text: "stdin closed" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }

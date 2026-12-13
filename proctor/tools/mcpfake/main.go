@@ -115,6 +115,7 @@ func serveStdio(args []string) int {
 		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}
+		f.note("stdin closed")
 		return 0
 	case "garbage":
 		reader := bufio.NewReader(os.Stdin)
