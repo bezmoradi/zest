@@ -59,6 +59,9 @@ func NewStore(dir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve the sessions folder: %w", err)
 	}
+	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
+		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
+	}
 	return &Store{dir: dir, real: real}, nil
 }
 

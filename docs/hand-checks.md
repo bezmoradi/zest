@@ -561,6 +561,13 @@ Proctor can't make the final sync or close of the journal fail.
 - Steps: on Linux, make a 1 MiB loop-mounted ext4 file system, set `ZEST_HOME` to a folder on it, fill it with `fallocate` until about 20 KiB are free, then run `zest --print --yes "print 50 KiB of text with bash"` against a simulator or a test endpoint
 - Expected: the run ends with exit code 1, stderr names the journal (`recording the session journal` or `closing the session journal`) and the reason (`no space left on device`), and the exit code is never 0
 
+### HC-163: Startup with a sessions folder Zest can't write, and a first notice that couldn't be shown
+
+Proctor can't mount a read-only file system, and Go reopens a closed stderr on /dev/null, so neither failure can be planted in a spec.
+
+- Steps: on Linux, put `ZEST_HOME` on a file system mounted read-only after creating its `sessions` folder, and run `zest` and `zest --print hi`; then, with a fresh `ZEST_HOME`, run `zest --print hi 2>/dev/full`, and after it `zest --print hi`
+- Expected: both runs on the read-only mount end with exit code 1 before anything is sent, saying the sessions folder can't be written to; the run with stderr on `/dev/full` ends with exit code 1 and leaves no `first-run-notice-shown` or `env-key-notice-shown` in `ZEST_HOME`, and the next run shows both notices
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
