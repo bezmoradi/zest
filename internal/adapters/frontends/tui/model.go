@@ -310,6 +310,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:
+		if m.approval != nil {
+			m.approval.shown = time.Now()
+		}
 		if m.approval != nil || m.quitting {
 			return nil
 		}

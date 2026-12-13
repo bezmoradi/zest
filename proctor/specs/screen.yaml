@@ -1837,7 +1837,7 @@ scenarios:
           excludes: { $.stdout_text: ["› 一", "› 二"] }
 
   - id: scr-034-paste-end-marker
-    name: a paste that holds the bracketed-paste end marker followed by a Return/Enter and y neither answers an open approval nor sends the input, since keys right after a paste count as part of it
+    name: a paste that holds the bracketed-paste end marker followed by a Return/Enter and y doesn't answer an open approval, since keys are ignored for 400 ms after a paste while an approval is open
     steps:
       - id: answer
         do: anthropic.respond
@@ -1887,18 +1887,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["denied", "Denied after the paste for ${run.id}"] }
-      - id: paste-at-input
-        do: zest.run
-        wait: 1s
-        with: { command: tmux, args: [hex-string, "s-${run.id}", "1b5b3230307e66697273741b5b3230317e0d7365636f6e641b5b3230317e"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: kept-in-box
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 10s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› first\n  second" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

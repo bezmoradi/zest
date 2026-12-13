@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Pasted text that holds the terminal's own end-of-paste marker can no longer answer an approval: keys are ignored for 400 ms after anything is pasted while an approval is open.
 - A window narrower than 20 columns shows only `too narrow: widen the window` instead of clipped and wrapped rows; an approval title too long for the window ends in `…` instead of being clipped; and the `/settings` spending-limit field keeps wide characters, such as Chinese or Japanese ones, inside the window.
 - A search that asks inside the project, for a secret-looking file such as `.env` or when the session root holds your home folder, is titled `Search inside the project?` instead of `Search outside the project?`, and a search whose `path` names a secret-looking file searches it once you approve, instead of skipping it.
 - SIGQUIT, and a second or third SIGINT, SIGTERM or SIGHUP that ends Zest at once, now give the terminal back first, so your shell has its cursor, echo and normal keys again instead of needing `reset`. A third signal now exits even while the shutdown after a forced quit is still running.
