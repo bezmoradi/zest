@@ -72,9 +72,18 @@ func view(messages []domain.Message) []domain.Message {
 	return messages
 }
 
-func carriesOnDemandBlock(messages []domain.Message) bool {
-	v := view(messages)
-	return len(v) > 0 && onDemandBlock(v[0])
+type viewStart struct {
+	holds    bool
+	onDemand bool
+}
+
+func readView(messages []domain.Message) viewStart {
+	for _, m := range slices.Backward(messages) {
+		if holdsCompaction(m) {
+			return viewStart{holds: true, onDemand: onDemandBlock(m)}
+		}
+	}
+	return viewStart{}
 }
 
 func (a *Adapter) trigger(model string) int {
@@ -92,7 +101,7 @@ func (a *Adapter) CompactionTrigger(model string) int64 {
 	return int64(a.trigger(model))
 }
 
-func (a *Adapter) onDemandAt(req domain.Request) int64 {
+func (a *Adapter) onDemandAt(req domain.Request, onDemand bool) int64 {
 	if a.autoOff || a.compactionOff.Load() {
 		return 0
 	}
@@ -100,7 +109,7 @@ func (a *Adapter) onDemandAt(req domain.Request) int64 {
 	if window := a.ContextWindow(req.Model); window > 0 {
 		fits = window - int64(req.MaxOutputTokens)
 	}
-	if !carriesOnDemandBlock(req.Messages) {
+	if !onDemand {
 		return max(fits, 0)
 	}
 	at := int64(a.trigger(req.Model))
