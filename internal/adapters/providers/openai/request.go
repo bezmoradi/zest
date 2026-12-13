@@ -15,6 +15,7 @@ import (
 const (
 	summaryLead      = "Summary of the conversation so far, written when it was compacted:\n\n"
 	toolImagesLead   = "Images from the tool results above:"
+	toolImageLabel   = "From tool call %s:"
 	toolErrorLead    = "The tool reported an error:\n"
 	compactionMarker = "compaction"
 )
@@ -177,7 +178,7 @@ func userMessages(m domain.Message) ([]apiMessage, error) {
 			}
 			out = append(out, apiMessage{Role: "tool", ToolCallID: b.ToolResult.CallID, Content: content})
 			for _, img := range b.ToolResult.Images {
-				toolImages = append(toolImages, imagePart(img))
+				toolImages = append(toolImages, contentPart{Type: "text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}, imagePart(img))
 			}
 		case domain.BlockOpaque:
 		default:
