@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 var (
 	ErrNoChannel       = errors.New("no approval channel: no terminal and no --yes")
@@ -42,7 +45,18 @@ type ApprovalRequest struct {
 	Shell                Classification
 	Offer                Offer
 	Notice               string
+	Later                func() []ApprovalRequest
 	Batch                []ApprovalRequest
+}
+
+func (r *ApprovalRequest) DropLater(drop func(ApprovalRequest) bool) {
+	later := r.Later
+	if later == nil {
+		return
+	}
+	r.Later = func() []ApprovalRequest {
+		return slices.DeleteFunc(later(), drop)
+	}
 }
 
 type Choice int
