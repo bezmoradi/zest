@@ -104,6 +104,9 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
+		return nil, fmt.Errorf("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
+	}
 	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, live: map[string]struct{}{}}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)

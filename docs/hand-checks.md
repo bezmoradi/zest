@@ -581,6 +581,11 @@ These need a case-insensitive file system, a file system fault or a platform tha
 - Steps: on a Mac with Apple silicon, open a shell under Rosetta (`arch -x86_64 /bin/zsh`), check that `uname -m` prints `x86_64`, and run the install command from the README. Then install an older amd64 release by hand (`zest-<old>-darwin-amd64.tar.gz`) and run `zest update` from the same shell.
 - Expected: both leave an arm64 `zest` (`file ~/.local/bin/zest` says `arm64`); `zest update` names the `darwin-arm64` archive.
 
+### HC-236: A filesystem mounted beneath the project, on macOS (ISO-02)
+
+- Steps: on macOS with Docker Desktop, in a scratch project, `hdiutil create -size 5m -fs HFS+ img.dmg`, `hdiutil attach -nobrowse -mountpoint "$PWD/mnt" img.dmg`, then run `zest --print --isolate hi`. Detach it (`hdiutil detach mnt`) and run it again.
+- Expected: the first run says `can't start isolated: Docker <version> on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at <project>/mnt` and runs nothing; the second starts isolated. Run on 2026-12-13 with Docker 29.9.3: as expected. Without the check, a container showed the image's files at `<project>/mnt`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
