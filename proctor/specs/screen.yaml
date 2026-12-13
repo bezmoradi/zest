@@ -1075,6 +1075,7 @@ scenarios:
       - id: cursor
         do: zest.run
         with: { command: tmux-screen, args: ["z-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› rz-${run.id}\n" }
