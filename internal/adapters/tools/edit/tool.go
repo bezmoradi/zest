@@ -179,8 +179,11 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	if usesCRLF(text) {
 		oldText, newText = toCRLF(oldText), toCRLF(newText)
 	}
-	if n := countMatches(text, oldText); n != 1 {
-		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; it must match exactly once", n, path)
+	switch n := countMatches(text, oldText); {
+	case n == 0:
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
+	case n > 1:
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; add nearby lines to old_text so it matches once", n, path)
 	}
 	result := replaceOnce(text, oldText, newText)
 	if len(result) > maxFileBytes {

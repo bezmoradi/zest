@@ -11,7 +11,7 @@
 ## How it works
 
 - **A conversation of its own, in the same Zest process.** The helper starts with an empty conversation: Zest's own loop, with its own system prompt, the question as its first message, and no `AGENTS.md` or skills. It uses the session's model and provider.
-- **Only `read` and `search`.** It can't edit files or run commands, and it reads and searches only inside the project: a path outside is refused. It never asks you anything. A read that would ask, such as a secret-looking name like `.env`, isn't run, even when the session runs with `--yes`.
+- **Only `read` and `search`.** It can't edit files or run commands, and it reads and searches only inside the project: a path outside is refused. It never asks you anything. A read that would ask, such as a secret-looking name like `.env`, is refused with that reason, even when the session runs with `--yes`.
 - **Hooks:** your `before_tool` hooks run before each of its reads and searches, as for any call; `turn_end` hooks don't run for it.
 - **Its answer is the tool's result.** The main turn waits for it like any tool call. Calls in one reply run one after another.
 - **Limits:** at most 30 replies and 60 tool calls per question, and its tokens count toward the run's cost and [spending limit](config.md). At a limit it is asked for a short summary, like a main run, and the result ends with `[the explore helper stopped at <the limit> before it finished; this is what it found so far]`.

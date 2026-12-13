@@ -70,7 +70,7 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		}
 	}
 	if off.keeps(switchRead) {
-		tool, err := newReadTool(cfg, root, sanitizer, saved, isolatedOnly(sh, readIsolated))
+		tool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated), searchTool: off.keeps(switchSearch)})
 		if err != nil {
 			return nil, err
 		}
@@ -79,7 +79,7 @@ func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts
 		}
 	}
 	if off.keeps(switchSearch) {
-		tool, err := newSearchTool(cfg, root, sanitizer, saved, isolatedOnly(sh, searchIsolated))
+		tool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
 		if err != nil {
 			return nil, err
 		}

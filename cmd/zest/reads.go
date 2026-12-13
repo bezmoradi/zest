@@ -31,18 +31,25 @@ const (
 	readIsolated   = "under --isolate the read tool reads only inside it"
 	searchIsolated = "under --isolate the search tool searches only inside it"
 	exploreInside  = "the explore helper reads only inside it"
+	exploreAsks    = "the explore helper never asks"
 )
 
-func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (agentports.Tool, error) {
-	readCfg, err := readConfig(cfg, root, sanitizer, saved, insideOnly)
+type readScope struct {
+	insideOnly string
+	neverAsks  string
+	searchTool bool
+}
+
+func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
 	if err != nil {
 		return nil, err
 	}
 	return read.New(readCfg)
 }
 
-func newSearchTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (agentports.Tool, error) {
-	readCfg, err := readConfig(cfg, root, sanitizer, saved, insideOnly)
+func newSearchTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +63,7 @@ func isolatedOnly(sh shell, reason string) string {
 	return ""
 }
 
-func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, insideOnly string) (read.Config, error) {
+func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (read.Config, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return read.Config{}, fmt.Errorf("unknown provider %q", cfg.Provider)
@@ -66,7 +73,9 @@ func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, 
 		SessionRoot: root,
 		Guarded:     zestFolders(cfg.Paths),
 		SavedOutput: saved.get,
-		InsideOnly:  insideOnly,
+		InsideOnly:  scope.insideOnly,
+		NeverAsks:   scope.neverAsks,
+		SearchTool:  scope.searchTool,
 		Images:      wiring.images(),
 	}, nil
 }
