@@ -1,6 +1,9 @@
 package domain
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 const MaxShellDepth = 4
 
@@ -12,9 +15,9 @@ type Denylist struct {
 
 func (d Denylist) Match(calls [][]string) (Entry, bool) {
 	for _, words := range calls {
-		named := withProgramName(words)
+		named := withFoldedProgram(words)
 		for _, e := range d.Entries {
-			if (Entry{Words: withProgramName(e.Words), Prefix: e.Prefix}).Matches(named) {
+			if (Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}).Matches(named) {
 				return e, true
 			}
 		}
@@ -22,9 +25,13 @@ func (d Denylist) Match(calls [][]string) (Entry, bool) {
 	return Entry{}, false
 }
 
-func withProgramName(words []string) []string {
+func withFoldedProgram(words []string) []string {
 	if len(words) == 0 {
 		return words
 	}
-	return append([]string{programName(words[0])}, words[1:]...)
+	program := FoldName(programName(words[0]))
+	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
+		program = trimmed
+	}
+	return append([]string{program}, words[1:]...)
 }

@@ -19,7 +19,7 @@ func SecretName(path string) bool {
 	if path == "" {
 		return false
 	}
-	name := strings.ToLower(filepath.Base(path))
+	name := FoldName(filepath.Base(path))
 	has := func(list []string, match func(string, string) bool) bool {
 		return slices.ContainsFunc(list, func(part string) bool { return match(name, part) })
 	}

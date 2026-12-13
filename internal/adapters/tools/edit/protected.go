@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const gitFileLimit = 4 << 10
@@ -25,10 +26,10 @@ var protectedPairs = [][2]string{
 
 func protectedRel(rel string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	last := parts[len(parts)-1]
+	last := permission.FoldName(parts[len(parts)-1])
 	for i, part := range parts {
 		for _, name := range protectedNames {
-			if strings.EqualFold(part, name) {
+			if permission.SameName(part, name) {
 				return true
 			}
 		}
@@ -36,11 +37,11 @@ func protectedRel(rel string) bool {
 			continue
 		}
 		for _, pair := range protectedPairs {
-			if strings.EqualFold(part, pair[0]) && strings.EqualFold(parts[i+1], pair[1]) {
+			if permission.SameName(part, pair[0]) && permission.SameName(parts[i+1], pair[1]) {
 				return true
 			}
 		}
-		if strings.EqualFold(part, ".venv") && strings.HasSuffix(strings.ToLower(last), ".pth") {
+		if permission.SameName(part, ".venv") && strings.HasSuffix(last, ".pth") {
 			return true
 		}
 	}
