@@ -556,6 +556,16 @@ These need a case-insensitive file system, a file system fault or a platform tha
 - Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --yes --print` with a model (a `proctor-sim` route, as in the `proctor-docker` isolation specs) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
 - Expected: the first run ends with an error naming `sub/.GIT` and `sub/zest-quarantined-git-<call ID>`, and `sub/.GIT` is gone, so `git -C sub status` on the host creates no `ran` file. In the second, the write to `.GIT/config` fails with "Read-only file system".
 
+### HC-231: An edit whose folder sync fails after the file was replaced
+
+- Steps: on Linux, mount a FUSE file system whose `fsync` on a folder fails (for example a small passthrough written with `go-fuse` that returns `EIO` from `Fsync` on directories), start `zest --print --yes` there with a model that asks for an edit inserting `B` after `A` (`old_text` `A`, `new_text` `AB`), and look at the result the model gets.
+- Expected: the file holds `AB`; the result is not an error and reads `edited <path>: replaced 1 occurrence; the file was written, but syncing its folder to make it durable failed: ...`. A second identical edit isn't made by mistake, since the model is told the first was written.
+
+### HC-232: An edit keeps the file's group
+
+- Steps: on Linux and on macOS, as a user in two groups, make a file in a folder of your own with `chgrp <second group> f.txt`, and have Zest edit it. Then, on Linux, give a file a group you aren't in (`sudo chgrp <other group> f.txt` in a folder you own) and edit it.
+- Expected: in the first case `ls -l f.txt` still shows the second group. In the second, the edit is written, and the result ends with `its group is now <your group> instead of <other group>, since the system doesn't let you give a file group <other group>`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
