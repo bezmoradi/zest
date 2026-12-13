@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -156,9 +157,11 @@ func DecodeUser(path string, data []byte) (User, error) {
 	return validateUser(path, doc)
 }
 
+var byteOrderMark = []byte("\ufeff")
+
 func decodeDoc(path string, data []byte) (map[string]any, error) {
 	var doc map[string]any
-	if err := toml.Unmarshal(data, &doc); err != nil {
+	if err := toml.Unmarshal(bytes.TrimPrefix(data, byteOrderMark), &doc); err != nil {
 		if de, ok := errors.AsType[*toml.DecodeError](err); ok {
 			row, col := de.Position()
 			return nil, userError(path, "line %d, column %d: %s", row, col, de.Error())

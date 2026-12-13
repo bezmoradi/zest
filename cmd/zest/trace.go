@@ -55,3 +55,7 @@ func finishTrace(w *trace.Writer) error {
 	}
 	return nil
 }
+
+func removeTrace(paths configs.Paths, sessionID string) error {
+	return trace.Remove(paths.Logs(), sessionID)
+}

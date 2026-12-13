@@ -82,7 +82,11 @@ func updateZest(ctx context.Context, getenv func(string) string, notify func(str
 	if err != nil {
 		return tui.UpdateOutcome{}, errors.New(sanitizer.Reveal("can't find the zest that runs: " + err.Error()))
 	}
-	platform := releasedomain.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	arch, err := hostArch()
+	if err != nil {
+		return tui.UpdateOutcome{}, errors.New(sanitizer.Reveal(err.Error()))
+	}
+	platform := releasedomain.Platform{OS: runtime.GOOS, Arch: arch}
 	outcome, err := releaseservices.NewUpdater(source, assets, program, current, platform).Update(ctx)
 	switch {
 	case errors.Is(err, releasedomain.ErrNotWritable):

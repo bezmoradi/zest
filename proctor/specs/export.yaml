@@ -1,6 +1,6 @@
 scenarios:
   - id: exp-001-export
-    name: /export writes the conversation as Markdown to zest-<session-id>.md in the current folder with mode 0600, every untrusted string sanitized, and never overwrites a file; /export <file> names the file
+    name: /export writes the conversation as Markdown to exports/zest-<session-id>.md in Zest's state folder, made with mode 0700, with mode 0600 and the full path on screen, the model's text sanitized and each command exactly as it was approved, escapes shown, and never overwrites a file; /export <file> names a file in the current folder
     steps:
       - id: answer
         do: anthropic.respond
@@ -8,7 +8,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo exported-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo exported-${run.id} # \e]0;t-${run.id}\a" } } } }
             - { anthropic: { text: "Done \e[31mred-${run.id}\e[0m here" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -19,7 +19,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "120", "40", --yes] }
+        with: { command: tmux, args: [start, "s-${run.id}", "250", "40", --yes] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -62,18 +62,26 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
-        save: { id: { from: $.stdout_text, capture: 'exported the conversation to zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
-      - id: file
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+        save: { id: { from: $.stdout_text, capture: 'exported the conversation to /[^\n]*/exports/zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: folder
+        do: files.read
+        with: { root: state, path: exports }
+        expect: { equal: { $.type: folder, $.mode: "0700" } }
+      - id: not-in-project
         do: files.read
         with: { root: project, path: "zest-${id}.md" }
+        expect: { equal: { $.exists: false } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
         expect:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           contains:
             $.text:
               - "# Zest session ${id}\n"
               - "## You\n\nExport prompt ${run.id}\n"
-              - "echo exported-${run.id}"
+              - "echo exported-${run.id} # \\u001b]0;t-${run.id}\\u0007"
               - "exit 0"
               - "exported-${run.id}\n"
               - "## Claude\n\nDone red-${run.id} here\n"
@@ -96,7 +104,7 @@ scenarios:
           contains: { $.stdout_text: "zest-${id}.md already exists; /export <file> names another file" }
       - id: unchanged
         do: files.read
-        with: { root: project, path: "zest-${id}.md" }
+        with: { root: state, path: "exports/zest-${id}.md" }
         expect:
           equal: { $.exists: true, $.sha256: "${hash}" }
       - id: named

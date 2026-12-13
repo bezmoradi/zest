@@ -18,8 +18,8 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ### HC-04: Locking on a network filesystem
 
-- Steps: open a session whose state folder is on NFS or SMB.
-- Expected: Zest warns that locking may not hold.
+- Steps: open a session whose state folder is on NFS or SMB, and one whose state folder is on sshfs (FUSE on Linux, macFUSE on macOS).
+- Expected: each time, Zest warns that locking may not hold.
 
 ### HC-05: A real run against the Anthropic API
 
@@ -560,6 +560,45 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
+
+## File and platform checks
+
+These need a case-insensitive file system, a file system fault or a platform that Proctor's runs don't have.
+
+### HC-230: A `.GIT` folder an isolated command makes on macOS (ISO-02)
+
+- Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --yes --print` with a model (a `proctor-sim` route, as in the `proctor-docker` isolation specs) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
+- Expected: the first run ends with an error naming `sub/.GIT` and `sub/zest-quarantined-git-<call ID>`, and `sub/.GIT` is gone, so `git -C sub status` on the host creates no `ran` file. In the second, the write to `.GIT/config` fails with "Read-only file system".
+
+### HC-231: An edit whose folder sync fails after the file was replaced
+
+- Steps: on Linux, mount a FUSE file system whose `fsync` on a folder fails (for example a small passthrough written with `go-fuse` that returns `EIO` from `Fsync` on directories), start `zest --print --yes` there with a model that asks for an edit inserting `B` after `A` (`old_text` `A`, `new_text` `AB`), and look at the result the model gets.
+- Expected: the file holds `AB`; the result is not an error and reads `edited <path>: replaced 1 occurrence; the file was written, but syncing its folder to make it durable failed: ...`. A second identical edit isn't made by mistake, since the model is told the first was written.
+
+### HC-232: An edit keeps the file's group
+
+- Steps: on Linux and on macOS, as a user in two groups, make a file in a folder of your own with `chgrp <second group> f.txt`, and have Zest edit it. Then, on Linux, give a file a group you aren't in (`sudo chgrp <other group> f.txt` in a folder you own) and edit it.
+- Expected: in the first case `ls -l f.txt` still shows the second group. In the second, the edit is written, and the result ends with `its group is now <your group> instead of <other group>, since the system doesn't let you give a file group <other group>`.
+
+### HC-233: Zest's folders through a firmlink, and a project path in other letter case, on macOS
+
+- Steps: on macOS, point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks to `read` `/System/Volumes/Data<state folder>/sessions` (the state folder that `zest config path` prints), and to `search` `/System/Volumes/Data<home>` for `schema_version`; run `zest --print --yes` in a scratch project. Then have the model `edit` `/PRIVATE/<rest of the project's real path>/new.txt` (or the project path with any letter changed in case) with an empty `old_text`, under `zest --print --accept-edits`.
+- Expected: the read is refused with "is in Zest's own config and state folders", and the search reports no match from Zest's folders. The edit is applied without asking, as an edit inside the project, and `new.txt` appears in the project. On 2026-12-13 both were run locally on macOS as throwaway Proctor scenarios: they failed (exit 3, asked) on the commit before the fix and passed after it.
+
+### HC-234: `--isolate` with a hooks path spelled in other letter case
+
+- Steps: on macOS with Docker Desktop, in a scratch git project at `~/scratch/Proj`, run `git config core.hooksPath "$HOME/scratch/proj/hooks"` (lower-case `proj`) and `mkdir hooks`, then start `zest --isolate` there with a model that asks for `echo planted > hooks/pre-commit`.
+- Expected: the write fails with "Read-only file system", since the hooks folder is mounted read-only although its setting spells the project's path in other letter case.
+
+### HC-235: Installing and updating under Rosetta
+
+- Steps: on a Mac with Apple silicon, open a shell under Rosetta (`arch -x86_64 /bin/zsh`), check that `uname -m` prints `x86_64`, and run the install command from the README. Then install an older amd64 release by hand (`zest-<old>-darwin-amd64.tar.gz`) and run `zest update` from the same shell.
+- Expected: both leave an arm64 `zest` (`file ~/.local/bin/zest` says `arm64`); `zest update` names the `darwin-arm64` archive.
+
+### HC-236: A filesystem mounted beneath the project, on macOS (ISO-02)
+
+- Steps: on macOS with Docker Desktop, in a scratch project, `hdiutil create -size 5m -fs HFS+ img.dmg`, `hdiutil attach -nobrowse -mountpoint "$PWD/mnt" img.dmg`, then run `zest --print --isolate hi`. Detach it (`hdiutil detach mnt`) and run it again.
+- Expected: the first run says `can't start isolated: Docker <version> on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at <project>/mnt` and runs nothing; the second starts isolated. Run on 2026-12-13 with Docker 29.9.3: as expected. Without the check, a container showed the image's files at `<project>/mnt`.
 
 ## Results
 

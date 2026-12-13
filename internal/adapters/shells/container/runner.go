@@ -36,6 +36,8 @@ const (
 	probeScript  = `set -e; : > "$1"; shift; command -v bash; printf '%s\n' "$BASH_VERSION"; p=$(cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max 2>/dev/null) || p=; printf 'pids.max %s\n' "$p"; r=$(stat -c %d .); for m do d=$(stat -c %d "$m" 2>/dev/null) || d=unknown; [ "$d" = "$r" ] || printf 'visible %s\n' "$m"; done`
 )
 
+const probeFilePrefix = ".zest-isolate-probe-"
+
 type Config struct {
 	Image       string
 	SessionRoot string
@@ -101,6 +103,9 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	submounts, err := mountsBeneath(root)
 	if err != nil {
 		return nil, err
+	}
+	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
+		return nil, fmt.Errorf("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
 	}
 	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, live: map[string]struct{}{}}
 	r.fixed = fixedArgs(rt, root, parents, protected)
@@ -328,7 +333,10 @@ func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellI
 		return domain.ShellInfo{}, err
 	}
 	name := namePrefix + "probe-" + suffix
-	file := filepath.Join(r.root, ".zest-isolate-probe-"+suffix)
+	if err := removeProbeLeftovers(r.root); err != nil {
+		return domain.ShellInfo{}, err
+	}
+	file := filepath.Join(r.root, probeFilePrefix+suffix)
 	args := []string{"run", "--rm", "--pull=missing"}
 	args = append(args, r.fixed...)
 	args = append(args, "--workdir", r.root, "--entrypoint", "bash", r.cfg.Image, "-c", "--", probeScript, "zest-probe", file)
@@ -569,4 +577,27 @@ func (r *Runner) refresh(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func removeProbeLeftovers(root string) error {
+	names, err := filepath.Glob(filepath.Join(root, probeFilePrefix+"*"))
+	if err != nil {
+		return fmt.Errorf("looking for files an interrupted probe left in %s: %w", root, err)
+	}
+	for _, name := range names {
+		info, err := os.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("checking %s, which an interrupted probe may have left: %w", name, err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("removing %s, which an interrupted probe left: %w", name, err)
+		}
+	}
+	return nil
 }

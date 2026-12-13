@@ -167,7 +167,7 @@ func resolveTarget(path string) (string, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if err := EnsureDir(filepath.Dir(target)); err != nil {
+	if err := createDir(filepath.Dir(target)); err != nil {
 		return "", fmt.Errorf("creating the config folder: %w", err)
 	}
 	return target, nil
@@ -509,7 +509,11 @@ func insertLines(data []byte, key, lines string) ([]byte, error) {
 
 func writeAtomic(target string, data []byte, mode fs.FileMode) error {
 	dir := filepath.Dir(target)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(target)+".tmp-*")
+	pattern := "." + filepath.Base(target) + ".tmp-*"
+	if err := removeLeftovers(dir, pattern); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return err
 	}
@@ -524,7 +528,33 @@ func writeAtomic(target string, data []byte, mode fs.FileMode) error {
 	if err := os.Rename(name, target); err != nil {
 		return errors.Join(err, removeTemp(name))
 	}
-	return syncFolder(dir)
+	if err := syncFolder(dir); err != nil {
+		return fmt.Errorf("%s was written, but %w", target, err)
+	}
+	return nil
+}
+
+func removeLeftovers(dir, pattern string) error {
+	names, err := filepath.Glob(filepath.Join(dir, pattern))
+	if err != nil {
+		return fmt.Errorf("looking for temporary files an interrupted write left in %s: %w", dir, err)
+	}
+	for _, name := range names {
+		info, err := os.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("checking the temporary file %s: %w", name, err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := removeTemp(name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func fillTemp(tmp *os.File, data []byte, mode fs.FileMode) error {

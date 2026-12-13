@@ -82,7 +82,8 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 	case domain.VerdictUnknown:
 		return domain.Recovery{Result: domain.OutcomeUnknownResult("")}, nil, nil
 	case domain.VerdictCheckFile:
-		return domain.Recovery{Result: checkEdit(cfg, p)}, nil, nil
+		result, err := checkEdit(cfg, p)
+		return domain.Recovery{Result: result}, nil, err
 	}
 	launch := execution.Launch{PGID: p.Launch.PGID, StartTime: p.Launch.StartTime}
 	if !execution.ValidLaunch(launch) {
@@ -124,20 +125,25 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 	return rec, nil, nil
 }
 
-func checkEdit(cfg RecoveryConfig, p domain.PendingCall) domain.Result {
+func checkEdit(cfg RecoveryConfig, p domain.PendingCall) (domain.Result, error) {
 	if cfg.Files == nil {
-		return domain.EditResult(p, false, "", errors.New("no file editor configured"))
+		return domain.EditResult(p, false, "", errors.New("no file editor configured")), nil
+	}
+	if p.HasAction && p.Action.Path != "" {
+		if err := cfg.Files.RemoveLeftovers(p.Action.Path); err != nil {
+			return domain.Result{}, fmt.Errorf("recovering the edit of call %s: %w", p.Call.ID, err)
+		}
 	}
 	state, err := cfg.Files.Read(execution.FileLocation{Path: p.Action.Path}, editReadLimit)
 	switch {
 	case err != nil:
-		return domain.EditResult(p, false, "", err)
+		return domain.EditResult(p, false, "", err), nil
 	case state.Kind == execution.FileMissing:
-		return domain.EditResult(p, false, "", nil)
+		return domain.EditResult(p, false, "", nil), nil
 	case state.Kind == execution.FileRegular && !state.TooLarge:
-		return domain.EditResult(p, true, state.SHA256, nil)
+		return domain.EditResult(p, true, state.SHA256, nil), nil
 	}
-	return domain.EditResult(p, true, "", nil)
+	return domain.EditResult(p, true, "", nil), nil
 }
 
 func waitGone(ctx context.Context, cfg RecoveryConfig, launch execution.Launch) error {

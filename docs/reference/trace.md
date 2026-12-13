@@ -7,7 +7,7 @@ zest --trace
 zest --print --trace "fix the failing test"
 ```
 
-The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest keeps its files](files.md)), with mode 0600, in a folder with mode 0700. `/new` and `/resume` start the next session's file. `zest acp` has no `--trace`.
+The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest keeps its files](files.md)), with mode 0600, in a folder with mode 0700. `/new` and `/resume` start the next session's file; resuming a traced session appends to its file, starting on a new line if the last one was cut off by a crash. The file is kept as long as its session: `zest sessions rm`, an editor's delete over `zest acp` and `sessions.retention_days` delete it with the session. `zest acp` has no `--trace`.
 
 **The file holds file contents and command output, as the journal does, and the full text of every request**, so treat it like the session itself before attaching it to a bug report. It never holds the API key or any request header.
 

@@ -28,30 +28,31 @@ const (
 var errWalkStopped = errors.New("search stopped")
 
 type searchRun struct {
-	query      permission.SearchQuery
-	re         *regexp.Regexp
-	whole      *regexp.Regexp
-	prefilter  *prefilter
-	root       *os.Root
-	show       func(string) string
-	guarded    func(string) bool
-	start      string
-	shown      []string
-	bytes      int
-	results    int
-	files      int
-	walked     int
-	binary     int
-	large      int
-	secret     int
-	failed     int
-	unread     int
-	stopped    bool
-	cut        bool
-	full       atomic.Bool
-	closeFails atomic.Int64
-	jobs       chan *fileHit
-	pending    chan *fileHit
+	query         permission.SearchQuery
+	re            *regexp.Regexp
+	whole         *regexp.Regexp
+	prefilter     *prefilter
+	root          *os.Root
+	show          func(string) string
+	guarded       func(string) bool
+	guardedFolder func(fs.FileInfo) bool
+	start         string
+	shown         []string
+	bytes         int
+	results       int
+	files         int
+	walked        int
+	binary        int
+	large         int
+	secret        int
+	failed        int
+	unread        int
+	stopped       bool
+	cut           bool
+	full          atomic.Bool
+	closeFails    atomic.Int64
+	jobs          chan *fileHit
+	pending       chan *fileHit
 }
 
 type folder struct {
@@ -140,7 +141,10 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 	if !info.IsDir() {
 		return r.visitFile(ctx, base, filepath.FromSlash(r.start), r.start, fs.FileInfoToDirEntry(info))
 	}
-	if path.Base(r.start) == ".git" || r.guarded(r.start) {
+	if permission.SameName(path.Base(r.start), ".git") || r.guarded(r.start) {
+		return nil
+	}
+	if r.guardedFolder(info) {
 		return nil
 	}
 	sub, err := r.root.OpenRoot(filepath.FromSlash(r.start))
@@ -158,6 +162,15 @@ func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel st
 	sub, err := parent.root.OpenRoot(name)
 	if err != nil {
 		r.failed++
+		return nil
+	}
+	if info, err := sub.Stat("."); err != nil || r.guardedFolder(info) {
+		if err != nil {
+			r.failed++
+		}
+		if cerr := sub.Close(); cerr != nil {
+			r.closeFails.Add(1)
+		}
 		return nil
 	}
 	entries, err := fs.ReadDir(sub.FS(), ".")
@@ -189,7 +202,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 			}
 			continue
 		}
-		if entry.Name() == ".git" || r.guarded(p) {
+		if permission.SameName(entry.Name(), ".git") || r.guarded(p) {
 			continue
 		}
 		if err := r.walkFolder(ctx, dir, entry.Name(), p); err != nil {
@@ -200,7 +213,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 }
 
 func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, entry fs.DirEntry) error {
-	if !entry.Type().IsRegular() || entry.Name() == ".git" || r.guarded(p) {
+	if !entry.Type().IsRegular() || permission.SameName(entry.Name(), ".git") || r.guarded(p) {
 		return nil
 	}
 	if r.query.Name != "" {

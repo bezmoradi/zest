@@ -92,6 +92,9 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
+	}
 	logger, closeLog, err := newLogger(cfg.Paths, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -221,7 +224,10 @@ func (h *acpHost) Delete(id string) error {
 	if !session.ValidSessionID(id) {
 		return fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
 	}
-	return h.store.Remove(id)
+	if err := h.store.Remove(id); err != nil {
+		return err
+	}
+	return removeTrace(h.cfg.Paths, id)
 }
 
 func (h *acpHost) shellFor(root string) (shell, error) {

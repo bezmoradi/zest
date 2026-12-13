@@ -32,6 +32,8 @@ type FileState struct {
 	TooLarge   bool
 	Device     uint64
 	Inode      uint64
+	Links      uint64
+	Group      uint32
 	SHA256     string
 	Content    []byte
 }

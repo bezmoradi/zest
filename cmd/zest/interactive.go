@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -70,6 +71,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	opts.isolateOptions = opts.settle(cfg)
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
+	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
 	}
 	logger, closeLog, err := newLogger(cfg.Paths, stderr)
 	if err != nil {
@@ -207,6 +211,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Yes:          opts.yes,
 		Clean:        opts.clean,
 		ConfigFile:   cfg.Paths.UserConfig(),
+		ExportFolder: filepath.Join(cfg.Paths.State, "exports"),
 		Notices:      notices,
 		Prompt:       prompt,
 		Kill:         kills.fire,

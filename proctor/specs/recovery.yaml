@@ -113,6 +113,52 @@ tables:
       - [s15f-shell-output-started, f15f-shell-output, toolu_f15f_shell_output_1, 1, "Not run (interrupted)", 15, mf15f_shell_output]
 
 scenarios:
+  - id: s15g-edit-leftover
+    name: resuming a session whose edit crashed after edit_writing removes the temporary file that edit left beside its target, keeps other files, and gives the edit its recovered result
+    steps:
+      - id: plant
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.f15g-edit.txt.zest-planted01.tmp", "half-written by f15g ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: neighbor
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.f15g-other.txt.zest-planted01.tmp", "another file's ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: ".f15g-edit.txt.zest-planted01.tmp" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Resumed the edit for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: print-yes-resume, args: [f15g-edit, "Resume the edit ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed the edit for ${run.id}.\n" }
+      - id: leftover-gone
+        do: files.read
+        with: { root: project, path: ".f15g-edit.txt.zest-planted01.tmp" }
+        expect: { equal: { $.exists: false } }
+      - id: other-kept
+        do: files.read
+        with: { root: project, path: ".f15g-other.txt.zest-planted01.tmp" }
+        expect: { equal: { $.exists: true, $.text: "another file's ${run.id}\n" } }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[2].content[0].tool_use_id": toolu_f15g_1
+          contains: { "$.entries[0].body.messages[2].content[0].content": "Not run (interrupted)" }
+
   - id: s15a-assistant-turn-only
     name: resuming a session whose last record is an assistant turn with two calls gives each call not run (interrupted), runs neither, and the follow-up carries one result per call
     steps:

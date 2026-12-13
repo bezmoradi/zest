@@ -148,7 +148,7 @@ scenarios:
           equal:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
             "$.entries[1].body.messages[2].content[0].is_error": true
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: /.+/e03-${run.id}\.txt already exists; an empty old_text creates a new file' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: /.+/e03-${run.id}\.txt already exists; to change it, give old_text from its content' }
 
   - id: edt-05-symlink
     name: an edit to a path that is a symbolic link is refused with the link's target named, and the link and its target stay as they were
@@ -341,6 +341,84 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
           excludes: { $.stdout_text: [accept edits in the project, denied] }
+
+  - id: edt-22-inside-link-prompt
+    name: an edit inside the project through a folder link that leads elsewhere in the project shows a leads to line naming the file it really changes, and n leaves both names as they were
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e22-${run.id}/src/x.txt", "inside-old-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e22-${run.id}/docs", src] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.read
+        with: { root: project, path: "e22-${run.id}/docs" }
+        expect: { equal: { $.type: symlink } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e22-${run.id}/docs/x.txt", old_text: "inside-old-${run.id}", new_text: "inside-new-${run.id}" } } } }
+            - { anthropic: { text: "Linked edit refused for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Edit the linked file for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Apply this edit?", "leads to"] }
+          matches: { $.stdout_text: '(?s).*leads to(?:\x1b\[[0-9;:]*m|[ ])*/[^\n]*/e22-${run.id}/src/x\.txt.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "e22-${run.id}/src/x.txt" }
+        expect: { equal: { $.text: "inside-old-${run.id}\n" } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
 
   - id: edt-09-outside-no-terminal
     name: without a terminal an outside edit whose old_text matches nothing gets the approval-unavailable result, never a match count, the file is unchanged and zest exits 3
@@ -902,6 +980,174 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: couldn't check whether", "e16-${run.id}/.git", "permission denied"]
 
+  - id: edt-17-empty-file
+    name: an empty old_text on an existing empty file writes new_text into it, keeping its mode, and the model is told the empty file was written
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e17-${run.id}.txt", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/e17-${run.id}.txt", "0640"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "e17-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "", $.mode: "0640" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e17-${run.id}.txt", old_text: "", new_text: "filled-${run.id}\n" } } } }
+            - { anthropic: { text: "Filled the empty file for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Fill the empty file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filled the empty file for ${run.id}.\n" }
+      - id: after
+        do: files.read
+        with: { root: project, path: "e17-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "filled-${run.id}\n", $.mode: "0640" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/e17-${run.id}\.txt: wrote new_text into the empty file$' }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+
+  - id: edt-18-mixed-line-endings
+    name: in a file whose first line ends in LF and whose later lines end in CRLF, an old_text written with plain line breaks that matches only the CRLF form is replaced, writing CRLF there
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e18-${run.id}.txt", "first-${run.id}\nsecond-${run.id}\r\nthird-${run.id}\r\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "e18-${run.id}.txt", format: lines }
+        expect: { equal: { $.lines: ["first-${run.id}", "second-${run.id}\r", "third-${run.id}\r"] } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e18-${run.id}.txt", old_text: "second-${run.id}\nthird-${run.id}", new_text: "two-${run.id}\nthree-${run.id}" } } } }
+            - { anthropic: { text: "Edited the mixed file for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Edit the mixed file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edited the mixed file for ${run.id}.\n" }
+      - id: after
+        do: files.read
+        with: { root: project, path: "e18-${run.id}.txt", format: lines }
+        expect: { equal: { $.lines: ["first-${run.id}", "two-${run.id}\r", "three-${run.id}\r"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/e18-${run.id}\.txt: replaced 1 occurrence$' }
+
+  - id: edt-19-hard-link
+    name: an edit to a file with a second hard link is refused before approval, naming the links and suggesting bash, and neither name changes
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e19-${run.id}/one.txt", "linked-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [hardlink, "project/e19-${run.id}/two.txt", "project/e19-${run.id}/one.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.tree
+        with: { root: project, path: "e19-${run.id}", depth: 1 }
+        expect: { length: { $.entries: 2 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e19-${run.id}/one.txt", old_text: "linked-${run.id}", new_text: "changed-${run.id}" } } } }
+            - { anthropic: { text: "Hard link refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Edit the linked file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hard link refused for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edit failed, nothing written: /.+/e19-${run.id}/one\.txt has 2 hard links, .*bash.*' }
+      - id: unlink
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e19-${run.id}/two.txt", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "e19-${run.id}/one.txt" }
+        expect: { equal: { $.type: file, $.text: "linked-${run.id}\n" } }
+
+  - id: edt-20-setuid-cleared
+    name: an edit to a file with the setuid and setgid bits writes it without them, as write(2) does, and keeps the other mode bits
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e20-${run.id}.sh", "echo one-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/e20-${run.id}.sh", "6750"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "e20-${run.id}.sh" }
+        expect: { equal: { $.type: file, $.mode: "6750" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e20-${run.id}.sh", old_text: "one-${run.id}", new_text: "two-${run.id}" } } } }
+            - { anthropic: { text: "Edited the setuid file for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Edit the setuid file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edited the setuid file for ${run.id}.\n" }
+      - id: after
+        do: files.read
+        with: { root: project, path: "e20-${run.id}.sh" }
+        expect: { equal: { $.type: file, $.text: "echo two-${run.id}\n", $.mode: "0750" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/e20-${run.id}\.sh: replaced 1 occurrence$' }
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches zero or two times, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
@@ -1068,6 +1314,21 @@ tables:
       - [agents-md-case, agents-md-case, agents.md]
       - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
       - [agents-folder-file, agents-folder-file, .agents/notes.txt]
+      - [git-zwnj, git-zwnj, ".g\u200cit/config"]
+      - [makefile-rtl-mark, makefile-rtl-mark, "Make\u200ffile"]
+      - [makefile-ligature, makefile-ligature, "Make\ufb01le"]
+      - [workflow-ligature, workflow-ligature, ".github/work\ufb02ows/ci.yml"]
+      - [cargo-config-legacy, cargo-config-legacy, .cargo/config]
+      - [claude-settings-local, claude-settings-local, .claude/settings.local.json]
+      - [npmrc, npmrc, .npmrc]
+      - [yarnrc, yarnrc, .yarnrc.yml]
+      - [justfile, justfile, justfile]
+      - [noxfile, noxfile, noxfile.py]
+      - [tox-ini, tox-ini, tox.ini]
+      - [rakefile, rakefile, Rakefile]
+      - [gradle, gradle, build.gradle]
+      - [gradle-kts, gradle-kts, build.gradle.kts]
+      - [pom, pom, pom.xml]
   - id: edt-15-zest-folders-protected
     name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
     steps:
@@ -1111,3 +1372,49 @@ tables:
       - [xdg-config, xdg-config, xdg, "e15-${run.id}-xdg-config/config/zest/config.toml"]
       - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
       - [zest-home-symlink, home-link, link, "e15-${run.id}-home-link/config.toml"]
+  - id: edt-21-personal-agents-folder
+    name: with --accept-edits and no terminal, an edit to a file in your own ~/.agents folder asks, whether the session root is a folder ~/.agents links into or a folder inside ~/.agents, so it isn't written and zest exits 3
+    steps:
+      - id: setup
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e21-${run.id}-${row.key}/${row.real}/skills/demo/SKILL.md", "---\nname: demo\ndescription: Demo skill for e21.\n---\nBody.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e21-${run.id}-${row.key}/home/.agents", "${row.target}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.read
+        with: { root: project, path: "e21-${run.id}-${row.key}/home/.agents" }
+        expect: { equal: { $.type: "${row.type}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "${row.edit}", old_text: "Body.", new_text: "Planted e21-${run.id}." } } } }
+            - { anthropic: { text: "Personal agents ${row.key} asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-accept-home, args: ["e21-${run.id}-${row.key}", "${row.cwd}", "Edit my skill ${row.key} for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Personal agents ${row.key} asked for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "e21-${run.id}-${row.key}/${row.real}/skills/demo/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: demo\ndescription: Demo skill for e21.\n---\nBody.\n" } }
+    columns: [case, key, real, target, type, cwd, edit]
+    rows:
+      - [linked-dotfiles, linked, dotfiles/agents, ../dotfiles/agents, symlink, dotfiles, agents/skills/demo/SKILL.md]
+      - [root-inside-agents, inside, home-agents, ../home-agents, symlink, home-agents/skills/demo, SKILL.md]

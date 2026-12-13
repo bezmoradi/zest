@@ -8,7 +8,7 @@ The script:
 
 - runs on Linux and macOS, amd64 and arm64, and stops with one line on anything else. On Windows, run it inside WSL 2: there is no native Windows build;
 - needs `curl`, `tar`, and `sha256sum` or `shasum`, and stops with one line when one is missing;
-- downloads the release's archive for your platform, checks it against the SHA-256 written into the script and against the archive's own `SHA256SUMS`, and checks that its `zest version` prints the release's version;
+- downloads the release's archive for your platform (the arm64 one on a Mac with Apple silicon, also from a terminal that runs under Rosetta), checks it against the SHA-256 written into the script and against the archive's own `SHA256SUMS`, and checks that its `zest version` prints the release's version;
 - installs `zest` into `~/.local/bin` without sudo, and prints the `export PATH=...` line to add to your shell's profile if that folder isn't on your `PATH`, as on a new Mac;
 - changes nothing in the install folder when a download or check fails.
 

@@ -21,7 +21,20 @@ func newFileEditor() executionports.FileEditor {
 }
 
 func newEditTool(root string, sanitizer contracts.Sanitizer, paths configs.Paths) agentports.Tool {
-	return edit.New(edit.Config{Files: newFileEditor(), Sanitizer: sanitizer, SessionRoot: root, Guarded: zestFolders(paths)})
+	return edit.New(edit.Config{Files: newFileEditor(), Sanitizer: sanitizer, SessionRoot: root, Guarded: append(zestFolders(paths), personalAgents()...)})
+}
+
+func personalAgents() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	agents := filepath.Join(home, ".agents")
+	dirs := []string{agents}
+	if real, ok := realPath(agents); ok && real != agents {
+		dirs = append(dirs, real)
+	}
+	return dirs
 }
 
 func rootHoldsHome(root string) bool {

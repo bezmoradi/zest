@@ -61,6 +61,9 @@ main() {
 	arm64 | aarch64) arch=arm64 ;;
 	*) arch= ;;
 	esac
+	if [ "$os-$arch" = darwin-amd64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+		arch=arm64
+	fi
 	if [ -z "$os" ] || [ -z "$arch" ]; then
 		stop "this is $system on $machine, and Zest's releases are built only for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. On Windows, run this inside WSL 2."
 	fi

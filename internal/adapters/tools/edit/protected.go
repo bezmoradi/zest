@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const gitFileLimit = 4 << 10
@@ -15,20 +16,23 @@ var protectedNames = []string{
 	".git", ".envrc", ".husky", ".vscode", ".idea",
 	"Makefile", "GNUmakefile", "package.json", "pyproject.toml", "setup.py", "go.mod", ".pre-commit-config.yaml",
 	"mise.toml", ".mise.toml", "conftest.py", "build.rs", "AGENTS.md", ".agents",
+	".npmrc", ".yarnrc.yml", "justfile", "noxfile.py", "tox.ini", "Rakefile", "build.gradle", "build.gradle.kts", "pom.xml",
 }
 
 var protectedPairs = [][2]string{
 	{".github", "workflows"},
 	{".claude", "settings.json"},
+	{".claude", "settings.local.json"},
 	{".cargo", "config.toml"},
+	{".cargo", "config"},
 }
 
 func protectedRel(rel string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	last := parts[len(parts)-1]
+	last := permission.FoldName(parts[len(parts)-1])
 	for i, part := range parts {
 		for _, name := range protectedNames {
-			if strings.EqualFold(part, name) {
+			if permission.SameName(part, name) {
 				return true
 			}
 		}
@@ -36,11 +40,11 @@ func protectedRel(rel string) bool {
 			continue
 		}
 		for _, pair := range protectedPairs {
-			if strings.EqualFold(part, pair[0]) && strings.EqualFold(parts[i+1], pair[1]) {
+			if permission.SameName(part, pair[0]) && permission.SameName(parts[i+1], pair[1]) {
 				return true
 			}
 		}
-		if strings.EqualFold(part, ".venv") && strings.HasSuffix(strings.ToLower(last), ".pth") {
+		if permission.SameName(part, ".venv") && strings.HasSuffix(last, ".pth") {
 			return true
 		}
 	}
@@ -72,7 +76,15 @@ func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
 }
 
 func (t *Tool) guarded(loc execution.FileLocation) (bool, error) {
+	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
+	if err != nil {
+		return false, fmt.Errorf("resolving the session root: %w", err)
+	}
+	edited := []string{loc.Path, filepath.Join(realRoot, loc.Resolved)}
 	for _, dir := range t.cfg.Guarded {
+		if slices.ContainsFunc(edited, func(p string) bool { return within(p, filepath.Clean(dir)) }) {
+			return true, nil
+		}
 		g, err := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(dir))
 		if err != nil {
 			return false, err

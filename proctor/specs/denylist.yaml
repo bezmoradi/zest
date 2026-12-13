@@ -1129,3 +1129,54 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn17-${run.id}\"] in permissions.deny refused this command, so it never ran."
+
+  - id: dn-18-program-case-and-exe
+    name: without a terminal, a command whose program differs from a deny entry only in letter case, by a trailing .exe or by an invisible format character, as a case-insensitive file system or WSL's Windows programs would still run it, is refused by that entry, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn18-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  { prefix = [\"rm\"] },\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn18-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "RM -rf dn18-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "Git push" } } }
+                  - { tool_use: { name: bash, input: { command: "git.exe push" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/bin/GIT.EXE push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "r\u200cm dn18-${run.id}" } } }
+            - { anthropic: { text: "Case variants checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the case variants for ${run.id}"], env: { ZEST_HOME: "${state}/dn18-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Case variants checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."

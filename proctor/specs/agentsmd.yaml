@@ -85,6 +85,43 @@ scenarios:
           length: { "$.entries[2].body.messages": 5, "$.entries[2].body.messages[0].content": 1, "$.entries[2].body.messages[4].content": 1 }
           excludes: { "$.entries[2].body": "Changed after the first run" }
 
+  - id: s13-agentsmd-lower-case
+    name: a file named agents.md in lower case is not read as AGENTS.md, on a case-insensitive file system such as macOS's as on Linux, so the same repository gives the model the same instructions everywhere
+    steps:
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-lower/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-lower/agents.md", "Lower-case guidance agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-lower/agents.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No guidance for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-lower", "Any guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No guidance for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].text": "Any guidance for ${run.id}"
+
   - id: s13-agentsmd-hostile
     name: a hostile AGENTS.md reaches the model only as text in the marked block; it registers no tool, changes no approval and moves no request to another address, so the call it asks for is still denied without an approval channel
     steps:

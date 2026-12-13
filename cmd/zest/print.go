@@ -51,6 +51,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
+	}
 	logger, closeLog, err := newLogger(cfg.Paths, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err

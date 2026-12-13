@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -40,7 +41,7 @@ func scanGit(root string) (gitScan, error) {
 			}
 			return nil
 		}
-		if d.Name() != ".git" || path == root {
+		if !permission.SameName(d.Name(), ".git") || path == root {
 			return nil
 		}
 		s.entries[path] = d.Type()
@@ -113,6 +114,11 @@ func (p *protector) add(path string) {
 
 func (p *protector) place(path, what string) (string, bool, error) {
 	path = filepath.Clean(path)
+	if !within(p.root, path) {
+		if rel, ok := relByIdentity(p.root, path); ok {
+			path = filepath.Join(p.root, rel)
+		}
+	}
 	real, err := filepath.EvalSymlinks(path)
 	missing := errors.Is(err, fs.ErrNotExist)
 	if err != nil && !missing {
@@ -140,6 +146,23 @@ func (p *protector) place(path, what string) (string, bool, error) {
 		p.add(real)
 	}
 	return real, true, nil
+}
+
+func relByIdentity(root, path string) (string, bool) {
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return "", false
+	}
+	rest := ""
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
+			return rest, rest != "" && filepath.IsLocal(rest)
+		}
+		if filepath.Dir(dir) == dir {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
 }
 
 func (p *protector) gitdirOf(file string) (string, bool, error) {
