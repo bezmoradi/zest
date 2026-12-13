@@ -95,7 +95,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	}
 	lines := make([]string, 0, rows+1)
 	if m.run != nil {
-		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when Claude finishes", th.muted}), m.width))
+		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when the model finishes", th.muted}), m.width))
 	}
 	for i := m.menuTop; i < m.menuTop+rows; i++ {
 		c := items[i]

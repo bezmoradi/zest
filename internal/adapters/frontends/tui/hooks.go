@@ -10,7 +10,7 @@ import (
 const (
 	glyphHook  = "⚑"
 	hooksNone  = "No hooks set: add a [[hooks]] entry to the config file, then /reload, and the next session (/new) runs it."
-	hooksAbout = "turn_end runs when Claude finishes a reply and before_tool before each tool call, each event's hooks in this order. A change to the config file applies from the next session (/new) after /reload."
+	hooksAbout = "turn_end runs when the model finishes a reply and before_tool before each tool call, each event's hooks in this order. A config file change applies from the next session (/new) after /reload."
 )
 
 var hookEvents = []agentdomain.HookEvent{agentdomain.HookTurnEnd, agentdomain.HookBeforeTool}

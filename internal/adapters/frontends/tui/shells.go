@@ -10,9 +10,8 @@ import (
 )
 
 const (
-	shellsNone  = "No background shells: Claude starts one with bash's background option, for a command that keeps running, such as a dev server."
+	shellsNone  = "No background shells: the model starts one with bash's background option, for a command that keeps running, such as a dev server."
 	shellsAbout = "/shells stop <id> stops one; Zest stops them all when the session ends."
-	bgNote      = "keeps running after this reply, until it ends, Claude stops it with shell_stop, you stop it with /shells stop, or the session ends"
 )
 
 type BackgroundShell struct {

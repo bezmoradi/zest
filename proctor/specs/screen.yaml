@@ -1248,7 +1248,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "available when Claude finishes", "\n▸ /accept-edits ", "\n  /help ", Ctrl+C to stop] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "available when the model finishes", "\n▸ /accept-edits ", "\n  /help ", Ctrl+C to stop] }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1256,7 +1256,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["still to come", "\n▸ /accept-edits "] }
-          excludes: { $.stdout_text: [Ctrl+C to stop, available when Claude finishes, "(interrupted)"] }
+          excludes: { $.stdout_text: [Ctrl+C to stop, available when the model finishes, "(interrupted)"] }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

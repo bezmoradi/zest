@@ -114,7 +114,7 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
 		}
 		if a.req.Action.Background {
-			add(span{"note  ", th.warning}, bgNote, th.warning)
+			add(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
 	return out

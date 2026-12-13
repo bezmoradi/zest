@@ -923,7 +923,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n\n    turn_end runs when Claude finishes a reply and before_tool before each tool call, each event.s hooks in this order\. A change to the config file applies from the next session \(/new\) after /reload\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n\n    turn_end runs when the model finishes a reply and before_tool before each tool call, each event.s hooks in this order\. A config file change applies from the next session \(/new\) after /reload\.\n.*' }
       - id: type-arg
         do: zest.run
         with: { command: tmux, args: [type, "h13-${run.id}", "/hooks all"] }
