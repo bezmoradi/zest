@@ -394,6 +394,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
+        wait: 1s
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: requests

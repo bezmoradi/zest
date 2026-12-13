@@ -108,6 +108,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if protected {
 		change.Location = permission.LocationProtected
 	}
+	if loc.Resolved != loc.Rel {
+		realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
+		if err != nil {
+			return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s leads: %v", path, err))}
+		}
+		change.Target = filepath.Join(realRoot, loc.Resolved)
+	}
 	plan, failure := t.plan(loc, oldText, newText)
 	if failure != "" {
 		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(failure)}

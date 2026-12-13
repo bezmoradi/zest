@@ -9,21 +9,46 @@ import (
 
 const readSecretDescription = "inside the project, secret-looking name: always asks"
 
-var secretNames = []string{".env", ".netrc", ".npmrc", ".pypirc"}
+var secretNames = []string{
+	".env", ".envrc", ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd",
+	"credentials", "credentials.json", "kubeconfig",
+}
 
-var secretPrefixes = []string{".env.", "id_rsa"}
+var secretPrefixes = []string{".env.", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 
-var secretSuffixes = []string{".pem", ".key"}
+var secretSuffixes = []string{
+	".pem", ".key", ".env", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup", ".tfvars",
+}
+
+var secretFolders = []string{".ssh", ".gnupg"}
+
+var secretPairs = [][2]string{
+	{".git", "config"},
+	{".docker", "config.json"},
+	{".kube", "config"},
+	{".aws", "config"},
+}
 
 func SecretName(path string) bool {
 	if path == "" {
 		return false
 	}
-	name := FoldName(filepath.Base(path))
+	parts := strings.Split(filepath.ToSlash(filepath.Clean(path)), "/")
+	for i := range parts {
+		parts[i] = FoldName(parts[i])
+	}
+	name := parts[len(parts)-1]
 	has := func(list []string, match func(string, string) bool) bool {
 		return slices.ContainsFunc(list, func(part string) bool { return match(name, part) })
 	}
-	return slices.Contains(secretNames, name) || has(secretPrefixes, strings.HasPrefix) || has(secretSuffixes, strings.HasSuffix)
+	if slices.Contains(secretNames, name) || has(secretPrefixes, strings.HasPrefix) || has(secretSuffixes, strings.HasSuffix) {
+		return true
+	}
+	folders := parts[:len(parts)-1]
+	if slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(secretFolders, f) }) {
+		return true
+	}
+	return len(folders) > 0 && slices.Contains(secretPairs, [2]string{folders[len(folders)-1], name})
 }
 
 func ReadLocation(inside bool, path, real string) Location {

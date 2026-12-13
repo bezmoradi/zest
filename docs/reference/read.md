@@ -28,7 +28,7 @@ The real path, after following every link, decides where a file is: a link insid
 | What | Asks? |
 |---|---|
 | a file or folder inside the project | no; recorded with the approval source `inside-project` |
-| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `.netrc`, `.npmrc`, `.pypirc` | yes |
+| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `credentials`, `credentials.json`, `kubeconfig`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfstate.backup`, `*.tfvars`, `.git/config`, `.docker/config.json`, `.kube/config`, `.aws/config`, and anything in a folder named `.ssh` or `.gnupg`; compared without letter case or invisible format characters | yes |
 | anything, when the session root is your home folder or holds it, since then the project would hold `~/.ssh`, `~/.aws` and every other private file | yes |
 | outside the project | yes, showing the path, where a link leads, and the lines asked for; there is no *always allow* |
 | a file where this session saved the [full output of a cut result](#saved-full-output) | no, also when the session root holds your home folder and under `--isolate`; recorded with the approval source `saved-output` |

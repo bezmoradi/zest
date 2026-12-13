@@ -5,7 +5,7 @@
 | Config folder: `config.toml`, the key file `api-key`, the MCP token file `mcp-tokens.json`, `themes/` | `~/.config/zest`, or `$XDG_CONFIG_HOME/zest` | `~/Library/Application Support/zest`, or `$XDG_CONFIG_HOME/zest` |
 | State folder: `sessions/` (each session's journal, and its `<id>.output/` folder of [saved full outputs](read.md#saved-full-output)), `logs/zest.log`, and with [`--trace`](trace.md) `logs/trace-<session-id>.jsonl` | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
 
-Zest also reads [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, folders other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them.
+Zest also reads [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, folders other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them. An edit the model asks for in your own `~/.agents` always asks, even with accepted edits on.
 
 `ZEST_HOME`, when set to an absolute path, puts everything in that one folder. `zest config path` prints the exact paths on your machine.
 
