@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest help` with a topic that isn't a command, such as `zest help bogus` or `zest help config bogus`, prints `zest: unknown help topic "bogus"` (or `"config bogus"`) on stderr and exits with code 2, like other usage errors; before, it printed the help of the nearest command and exited 0.
 - A search whose pattern could match across lines, such as `(?s)func.*return`, `x[^#]*#` or `name:\s+acp`, no longer takes minutes or hours on a file of a few hundred KB: a 270 KB file takes milliseconds, with the same results. Ctrl+C stops a search at once even in the middle of a large file, as the docs say; before, it waited for that file to finish.
 - A long answer streams without slowing the input or the run: the terminal UI draws the streaming answer at most every 50 ms instead of for every word, keeps the rows of the parts already finished, and colors each finished code block once. A 37 KB answer that took tens of seconds to appear now shows in about a second.
 - The terminal UI measures text the way the screen is drawn, by wcwidth unless the terminal reports grapheme-cluster widths (mode 2027), so emoji with skin tones, flags and other multi-character emoji no longer push rows out of place.
