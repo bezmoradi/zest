@@ -275,6 +275,23 @@
                 }
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "explore"
+                },
+                "question": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "question"
+              ],
+              "additionalProperties": false
             }
           ]
         }
