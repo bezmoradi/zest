@@ -48,7 +48,7 @@ scenarios:
             "$.entries[5].body.messages[10].content[0].content": '(?s)^Stopped bg1\.\n.*'
             "$.entries[6].body.messages[12].content[0].content": '(?s)^bg1 ended: stopped by shell_stop\..*'
           contains:
-            "$.entries[0].body.tools[0].description": [background, shell_output]
+            "$.entries[0].body.tools[0].description": [background, shell_output, "Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."]
             "$.entries[7].body.messages[14].content[0].content": "no background shell bg9"
           excludes:
             "$.entries[4].body.messages[8].content[0].content": "tick-0-${run.id}"

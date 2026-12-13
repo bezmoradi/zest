@@ -12,7 +12,7 @@ zest mcp list|login|logout  list MCP servers and their tools, or sign in to a re
 zest acp                    serve an editor over the Agent Client Protocol, version 2
 zest acp setup              set up the API key and the model, as an editor's sign-in
 zest update                 replace this zest with the newest release, if there is one
-zest version                print Zest's version
+zest version                print Zest's version; zest --version does the same
 zest help [command]         print help for a command; --help or -h works on every command too
 ```
 
@@ -40,6 +40,7 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 | `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
 | `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error. |
 | `-h`, `--help` | Print help. |
+| `--version` | Print Zest's version, the same line as `zest version`. |
 
 `--yes` and `--accept-edits` are never read from the config file or the environment.
 
@@ -51,7 +52,7 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 |---|---|
 | `zest config show` | Print the effective config, every key with its value after defaults, the file and the environment, and which key source is in use. It never prints the key. |
 | `zest config path` | Print the config file and the folders Zest uses: config folder, each provider's key file, themes, state folder, sessions and logs, with the paths lined up in one column. Works even when the config file is missing or invalid. |
-| `zest config check` | Check the config file, and print a `warning:` line when other users can read it and for each allowlist entry that can run code the project controls. Exits 0 for a valid file or no file, 2 for an invalid one. |
+| `zest config check` | Check the config file and its `ui.theme` the way starting Zest does, and print a `warning:` line when other users can read the file, for each allowlist entry that can run code the project controls, and when `model.id` can't be found in the provider's model list, which it asks for with one request (`GET /v1/models`). Exits 0 for a valid file or no file, 2 for an invalid one or a theme that can't be loaded. |
 | `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, or nothing is written and it exits 2 with the problem. It refuses `schema_version`; `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add; `permissions.allow_mcp_tools`, whose entries `a` at an MCP approval prompt adds; and `permissions.deny`, `mcp.servers`, `tools` and `hooks`, which you edit by hand ([details](config.md#changing-the-file-with-zest-config-set)). |
 
 `zest config` alone prints its help.

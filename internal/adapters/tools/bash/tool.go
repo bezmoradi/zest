@@ -26,7 +26,8 @@ const (
 	foregroundSchema      = `{"type":"object","properties":{"command":{"type":"string"}},"required":["command"],"additionalProperties":false}`
 	backgroundAdvice      = " Set background to true for a command that keeps running, such as a dev server, a watcher or a long build: " +
 		"it starts after the same approval, the call returns at once with the shell's ID, and the command goes on while you work. " +
-		"Read what it printed with shell_output and stop it with shell_stop; Zest stops it when the session ends."
+		"Read what it printed with shell_output and stop it with shell_stop; Zest stops it when the session ends. " +
+		"Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."
 	backgroundRefused = "background commands don't run under --isolate: run the command without background"
 	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
 	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls."

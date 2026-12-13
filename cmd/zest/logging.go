@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/slog"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -40,4 +42,12 @@ func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() 
 		}
 		return nil
 	}, nil
+}
+
+func logRunEnd(ctx context.Context, logger contracts.Logger, what, session string, end agentdomain.RunEnd) {
+	args := []any{"session", session, "exit_code", end.ExitCode, "reason", end.Reason.String()}
+	if end.Limit != agentdomain.LimitNone {
+		args = append(args, "limit", string(end.Limit))
+	}
+	logger.Info(ctx, what, args...)
 }

@@ -448,6 +448,36 @@ scenarios:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: ["c10-${run.id}/config.toml", "agent.max_turns"] }
 
+  - id: cfg-18-check-missing-theme
+    name: zest config check refuses a ui.theme with no theme file, as starting the terminal UI does, and its help says it asks the provider for the model list
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c13-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"ghost${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/c13-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"ghost${run.id}\"" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.theme", "ghost${run.id}"] }
+      - id: help
+        do: zest.run
+        with: { command: help-for, args: [config, check] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "one request for the provider's model list" }
+
   - id: cfg-12-base-url-from-config
     name: provider.anthropic.base_url in the config sets the endpoint when ANTHROPIC_BASE_URL is unset, and the startup notice names the config file as its source
     steps:

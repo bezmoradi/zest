@@ -563,7 +563,7 @@ func (r loggedRunner) CanCompact() error {
 }
 
 func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
-	r.logger.Info(ctx, what, "session", r.session, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
+	logRunEnd(ctx, r.logger, what, r.session, end)
 	return end
 }
 

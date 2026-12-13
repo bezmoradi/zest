@@ -291,7 +291,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
 	end := runner.Run(ctx, run)
-	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
+	logRunEnd(ctx, logger, "run ended", info.ID, end)
 	return end.ExitCode, nil
 }
 

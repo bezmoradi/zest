@@ -4,6 +4,10 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest --version` prints the same line as `zest version`; before, it failed with `unknown flag: --version`.
+- `zest config check` loads `ui.theme` the way starting Zest does, so a theme with no theme file is an error with exit 2 instead of "is valid" followed by a `zest` that won't start. Its `--help` and `docs/reference/commands.md` say it asks the provider for the model list with one request.
+- `logs/zest.log` writes its times in UTC, like session file names, writes how a run ended as a word (`reason=finished`) instead of a number, and leaves out `limit` when no limit stopped the run.
+- A session journal's `config_snapshot` shows a spending limit of 0 as `off` and an unset `sessions.retention_days` as `unset`, as `zest config show` does, instead of `$0.00` and `0`.
 - `zest help` with a topic that isn't a command, such as `zest help bogus` or `zest help config bogus`, prints `zest: unknown help topic "bogus"` (or `"config bogus"`) on stderr and exits with code 2, like other usage errors; before, it printed the help of the nearest command and exited 0.
 - A search whose pattern could match across lines, such as `(?s)func.*return`, `x[^#]*#` or `name:\s+acp`, no longer takes minutes or hours on a file of a few hundred KB: a 270 KB file takes milliseconds, with the same results. Ctrl+C stops a search at once even in the middle of a large file, as the docs say; before, it waited for that file to finish.
 - A long answer streams without slowing the input or the run: the terminal UI draws the streaming answer at most every 50 ms instead of for every word, keeps the rows of the parts already finished, and colors each finished code block once. A 37 KB answer that took tens of seconds to appear now shows in about a second.

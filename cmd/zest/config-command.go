@@ -69,6 +69,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
+		Long:  "zest config check loads the config file and its theme as starting Zest does,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
 		Args:  noKeyArgs("zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
@@ -193,6 +194,10 @@ func configPaths(stdout io.Writer, exitCode *int, locate configLocator) error {
 func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := loaded(exitCode, load)
 	if err != nil {
+		return err
+	}
+	if _, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme); err != nil {
+		*exitCode = agentdomain.ExitUsage
 		return err
 	}
 	sanitizer := newSanitizer()

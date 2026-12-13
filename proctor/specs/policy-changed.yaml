@@ -747,3 +747,50 @@ scenarios:
         with: { root: state, path: "pc08-${run.id}/sessions/${plain}.jsonl", format: lines }
         expect:
           matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"yes","value":"false"\},\{"name":"accept_edits","value":"false"\}\]\}' }
+
+  - id: pc-09-config-snapshot-off-and-unset
+    name: a new session's config_snapshot shows a spending limit of 0 as off and an unset retention_days as unset, as zest config show does, not as $0.00 and 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: set-cost
+        do: zest.run
+        with: { command: config-set, args: [agent.max_run_cost_usd, "0"], env: { ZEST_HOME: "${state}/pc09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: config
+        do: files.read
+        with: { root: state, path: "pc09-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "max_run_cost_usd = 0" }
+          excludes: { $.text: retention_days }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Snapshot pc09 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--output, jsonl, "Snapshot pc09 ${run.id}"], env: { ZEST_HOME: "${state}/pc09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Snapshot pc09 for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: snapshot
+        do: files.read
+        with: { root: state, path: "pc09-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"max_run_cost_usd","value":"off"\},.*\{"name":"retention_days","value":"unset"\},.*\]\}' }

@@ -99,11 +99,11 @@ func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
 		{Name: "max_output_tokens", Value: strconv.Itoa(cfg.MaxOutputTokens)},
 		{Name: "max_turns", Value: strconv.Itoa(cfg.MaxTurns)},
 		{Name: "max_tool_calls", Value: strconv.Itoa(cfg.MaxToolCalls)},
-		{Name: "max_run_cost_usd", Value: agentdomain.FormatMicroUSD(cfg.MaxRunCostMicroUSD)},
+		{Name: "max_run_cost_usd", Value: snapshotCost(cfg.MaxRunCostMicroUSD)},
 		{Name: "shell", Value: cfg.Shell},
 		{Name: "shell_timeout", Value: cfg.ShellTimeout.String()},
 		{Name: "max_output_bytes", Value: strconv.Itoa(cfg.MaxOutputBytes)},
-		{Name: "retention_days", Value: strconv.Itoa(cfg.RetentionDays)},
+		{Name: "retention_days", Value: snapshotRetention(cfg.RetentionDays)},
 		{Name: "compaction", Value: cfg.Compaction},
 		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
 		{Name: "effort", Value: cfg.Effort},
@@ -141,4 +141,18 @@ func closeJournal(ctx context.Context, journal sessionports.Journal, logger cont
 	if err := journal.Close(); err != nil {
 		logger.Error(ctx, "closing the session journal failed", "error", err.Error())
 	}
+}
+
+func snapshotCost(microUSD int64) string {
+	if microUSD == 0 {
+		return "off"
+	}
+	return agentdomain.FormatMicroUSD(microUSD)
+}
+
+func snapshotRetention(days int) string {
+	if days == 0 {
+		return "unset"
+	}
+	return strconv.Itoa(days)
 }

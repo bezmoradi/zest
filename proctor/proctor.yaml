@@ -24,6 +24,15 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        version-flag:
+          program: zest
+          args: [--version]
+          kind: observe
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
         print:
           program: zest
           args: [--print]
@@ -591,6 +600,20 @@ drivers:
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
           fixed_env:
             HOME: "${instance.dir}/run/home"
+            KEYS_DIR: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        key-print-new-york:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest --print "$@"', key-print-new-york]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            TZ: America/New_York
             KEYS_DIR: "${instance.dir}/run/zest-home/keys"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         key-print-env:

@@ -187,6 +187,41 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.messages[0].content[0].text": "Answer without input ${run.id}"
 
+  - id: prt-06-log-run-lines
+    name: zest.log names how a run ended, leaves out an empty limit, and writes its times in UTC like the session file names
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Logged answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["p06-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: key-print-new-york, args: ["p06-${run.id}", "Log this run ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Logged answer for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Log this run ${run.id}" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/p06-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\ntime=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z level=INFO msg="run ended" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} exit_code=0 reason=finished\n.*' }
+          excludes: { $.text: ["reason=1", "limit=\"\"", "-05:00", "-04:00"] }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

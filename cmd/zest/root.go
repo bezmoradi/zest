@@ -94,6 +94,9 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.Version = VERSION
+	root.SetVersionTemplate("zest {{.Version}}\n")
+	root.Flags().Bool("version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
