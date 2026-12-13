@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -81,7 +82,7 @@ type Runner struct {
 	limits          domain.Limits
 	recordedModel   string
 	contextUsed     int64
-	contextFrom     int
+	compacted       bool
 }
 
 var (
@@ -100,8 +101,8 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		deps:            deps,
 		cfg:             cfg,
 		tools:           tools,
-		messages:        append([]conversation.Message(nil), cfg.History...),
-		measuredLen:     len(cfg.History),
+		messages:        slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
+		measuredLen:     len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
 		acceptEdits:     cfg.AcceptEdits,
 		acceptFlag:      cfg.AcceptEditsFlag,
 		lastEnd:         cfg.LastEnd,
@@ -110,7 +111,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		limits:          cfg.Limits,
 		recordedModel:   cfg.Model,
 		contextUsed:     cfg.ContextUsed,
-		contextFrom:     cfg.ContextFrom,
+		compacted:       cfg.ContextFrom > 0,
 	}
 }
 
@@ -248,8 +249,12 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
-	rn.messages = append(rn.messages, resp.Message)
-	rn.measuredLen = len(rn.messages)
+	if resp.Usage.Compactions > 0 {
+		rn.startAt(resp.Message)
+	} else {
+		rn.messages = append(rn.messages, resp.Message)
+		rn.measuredLen = len(rn.messages)
+	}
 	err := rn.emitKept(resp)
 	if err == nil {
 		return domain.RunEnd{}, true

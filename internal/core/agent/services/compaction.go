@@ -161,7 +161,7 @@ func (rn *run) requestCompaction(focus string) (conversation.Response, int, erro
 	if !doesNotFit(err) {
 		return resp, 0, err
 	}
-	cuts := compactionCuts(rn.messages, rn.contextFrom)
+	cuts := compactionCuts(rn.messages)
 	for i := 1; i <= len(cuts) && rn.ctx.Err() == nil; i *= 2 {
 		end := cuts[i-1]
 		rn.trace("compaction", "reason", "the whole conversation didn't fit the context window, so only the older messages are compacted", "left_out", len(rn.messages)-end)
@@ -179,9 +179,9 @@ func doesNotFit(err error) bool {
 	return errors.As(err, &perr) && perr.DoesNotFit()
 }
 
-func compactionCuts(messages []conversation.Message, from int) []int {
+func compactionCuts(messages []conversation.Message) []int {
 	var cuts []int
-	for end := len(messages) - 1; end > from; end-- {
+	for end := len(messages) - 1; end > 0; end-- {
 		if last := messages[end-1]; last.Role == conversation.RoleUser || len(last.ToolCalls()) == 0 {
 			cuts = append(cuts, end)
 		}
@@ -227,10 +227,9 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	if err := rn.record(compactionRecord(resp, "")); err != nil {
 		return journalEnd(err)
 	}
+	rn.startAt(resp.Message)
 	rn.mu.Lock()
-	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
-	rn.messages = append(rn.messages, resp.Message)
-	rn.measuredLen = len(rn.messages)
+	rn.contextUsed = 0
 	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
 	rn.resendBlocks = true
@@ -278,10 +277,9 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	if err := rn.record(compactionRecord(resp, "")); err != nil {
 		return journalEnd(err), false
 	}
+	rn.startAt(resp.Message)
 	rn.mu.Lock()
-	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
-	rn.messages = append(rn.messages, resp.Message)
-	rn.measuredLen = len(rn.messages)
+	rn.contextUsed = 0
 	rn.mu.Unlock()
 	rn.resendBlocks = true
 	if leftOut > 0 {
@@ -293,7 +291,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 }
 
 func (rn *run) sendBlocksIfDue() error {
-	if !rn.resendBlocks || len(rn.messages) == 0 || rn.contextFrom != len(rn.messages)-1 && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
+	if !rn.resendBlocks || len(rn.messages) == 0 || !(rn.compacted && len(rn.messages) == 1) && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
 	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills); blocks != "" {
