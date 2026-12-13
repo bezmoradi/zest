@@ -131,3 +131,80 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].type": tool_result
             "$.entries[1].body.messages[2].content[2].tool_use_id": "toolu_sim_${first}_2"
           length: { "$.entries[1].body.messages": 3, "$.entries[1].body.messages[2].content": 3 }
+
+  - id: s28-bash-texts
+    name: the bash description steers file changes to edit and folder listings to read; a command that times out is told to run in the background and be read with shell_output; a progress line redrawn with carriage returns reaches the model as its last frame only
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/s28-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "s28-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "timeout_seconds = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 5" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf '10%%\\r50%%\\rdone-${run.id}\\n'" } } } }
+            - { anthropic: { text: "Bash texts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--yes, "Check the bash texts for ${run.id}"], env: { ZEST_HOME: "${state}/s28-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].content": "exit code: 0\nstdout:\ndone-${run.id}\nstderr: empty"
+          contains:
+            "$.entries[0].body.tools[0].description": ["use the read tool instead of cat, head, tail, sed -n or ls", "use the edit tool instead of sed -i"]
+            "$.entries[1].body.messages[2].content[0].content": "timed out: the command was stopped after 1 s; run a long command with background true and read it with shell_output\n"
+
+  - id: s29-input-errors
+    name: a tool call with a field the tool doesn't have names the field and lists the tool's fields, a field of the wrong type says which type it needs, without Go type names or a second "input is not valid" prefix, and a call to a tool that doesn't exist lists the tools there are
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { file_path: "s29-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "s29-${run.id}.txt", old_string: a, new_text: b } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "s29-${run.id}.txt", offset: "3" } } } }
+            - { anthropic: { tool_use: { name: Read, input: { path: "s29-${run.id}.txt" } } } }
+            - { anthropic: { text: "Input errors for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes, args: ["Send bad input for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Input errors for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": 'invalid input for read, so nothing ran: unknown field "file_path"; the fields are path, offset, limit'
+            "$.entries[2].body.messages[4].content[0].content": 'invalid input for edit, so nothing ran: unknown field "old_string"; the fields are path, old_text, new_text'
+            "$.entries[3].body.messages[6].content[0].content": 'invalid input for read, so nothing ran: "offset" must be a whole number'
+            "$.entries[4].body.messages[8].content[0].content": 'unknown tool "Read", so nothing ran; the tools are bash, edit, read, search, explore, shell_output, shell_stop'

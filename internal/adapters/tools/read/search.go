@@ -2,14 +2,12 @@ package read
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -28,19 +26,20 @@ const (
 	maxWalked           = 500_000
 	maxShownRunes       = 300
 	shownBeforeMatch    = 100
-	shownCutMarker      = "… [line cut at 300 characters]"
+	shownCutMarker      = "…"
+	shownCutNote        = ". Lines starting or ending in … were cut to 300 characters"
 	searchSchema        = `{"type":"object","properties":{"pattern":{"type":"string"},"name":{"type":"string"},"path":{"type":"string"}},"additionalProperties":false}`
 	searchDescription   = "Searches the files under a folder, without running a command: use it instead of grep, rg or find. " +
-		"`pattern` is a regular expression (Go's RE2 syntax; start it with (?i) to ignore case) matched against each line of each text file, " +
-		"and the result gives each matching line as path:line number: text, cut to 300 characters around the first match. " +
-		"`name` is a file name pattern such as *.go, matched against the file's name only; with `name` alone the result lists the files, " +
+		"`pattern` is a regular expression in Go's RE2 syntax, with no lookaround or backreferences (start it with (?i) to ignore case), " +
+		"matched against each line of each text file; the result gives each matching line as path:line number: text, cut to 300 characters around the first match. " +
+		"`name` matches the file's name only, such as *.go, with *, ? and [...]: no /, ** or {a,b}. With `name` alone the result lists the files, " +
 		"and with both, only files with that name are searched for the pattern. Give `pattern`, `name` or both. " +
 		"`path` is the folder or file to search, relative to the session root or absolute; it defaults to the session root. " +
-		"Paths in the result are relative to the session root. At most 200 results come back, with the total. " +
+		"Paths in the result are relative to the session root, or absolute outside it, in folder-name order. " +
+		"At most 200 results or 64 KiB come back, with the total. .gitignore isn't read, so set `path` to keep out folders such as node_modules. " +
 		"Folders named .git and links are skipped, and the pattern isn't searched for in binary files, files over 1 MiB, " +
 		"or files with a secret-looking name such as .env; the result says how many it skipped. " +
-		"Searching inside the project runs without asking; a path outside the project asks first, " +
-		"and Zest's own config and state folders are never searched."
+		"Searching inside the project runs without asking."
 )
 
 type Search struct {
@@ -121,13 +120,12 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 }
 
 func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
-	invalid := func(text string) error { return errors.New("search input is not valid: " + text) }
 	if len(raw) > maxInputBytes {
-		return permission.SearchQuery{}, "", fmt.Errorf("search input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return permission.SearchQuery{}, "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in searchInput
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return permission.SearchQuery{}, "", fmt.Errorf("search input is not valid: %w", err)
+	if err := domain.DecodeToolInput(raw, &in); err != nil {
+		return permission.SearchQuery{}, "", err
 	}
 	var q permission.SearchQuery
 	folder := "."
@@ -142,22 +140,24 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	}
 	switch {
 	case q.Pattern == "" && q.Name == "":
-		return q, "", invalid(`give "pattern", "name" or both`)
+		return q, "", errors.New(`give "pattern", "name" or both`)
 	case strings.ContainsRune(q.Pattern+q.Name+folder, 0):
-		return q, "", invalid("it contains a NUL character")
+		return q, "", errors.New("it contains a NUL character")
 	case strings.TrimSpace(folder) == "":
-		return q, "", invalid(`"path" is empty`)
+		return q, "", errors.New(`"path" is empty`)
 	case strings.Contains(q.Name, "/"):
-		return q, "", invalid(`"name" matches file names, not paths, so it can't hold a /; put the folder in "path"`)
+		return q, "", errors.New(`"name" matches file names, not paths, so it can't hold a /; put the folder in "path"`)
+	case strings.Contains(q.Name, "{") && strings.Contains(q.Name, ","):
+		return q, "", errors.New(`"name" can't hold {a,b}: search once for each name`)
 	}
 	if q.Pattern != "" {
-		if _, err := regexp.Compile(q.Pattern); err != nil {
-			return q, "", invalid(fmt.Sprintf(`"pattern" is not a valid regular expression: %v`, err))
+		if err := (&searchRun{}).setPattern(q.Pattern); err != nil {
+			return q, "", fmt.Errorf(`"pattern" is not a valid regular expression: %w; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err)
 		}
 	}
 	if q.Name != "" {
 		if _, err := path.Match(q.Name, ""); err != nil {
-			return q, "", invalid(`"name" is not a valid file name pattern`)
+			return q, "", fmt.Errorf(`"name" is not a valid file name pattern (%w): it takes *, ? and [...], and a [ needs its ]`, err)
 		}
 	}
 	return q, folder, nil
@@ -236,9 +236,9 @@ func (s *Search) walkBase(read permission.FileRead) (string, string, func(string
 	return base, start, func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }, ""
 }
 
-func excerpt(text []byte, start, end int) string {
+func excerpt(text []byte, start, end int) (string, bool) {
 	if utf8.RuneCount(text) <= maxShownRunes {
-		return string(text)
+		return string(text), false
 	}
 	from, prefix := 0, ""
 	if utf8.RuneCount(text[:end]) > maxShownRunes {
@@ -251,7 +251,7 @@ func excerpt(text []byte, start, end int) string {
 	if last < len(text) {
 		shown += shownCutMarker
 	}
-	return shown
+	return shown, true
 }
 
 func runeOffset(text []byte, runes int) int {
@@ -266,14 +266,15 @@ func runeOffset(text []byte, runes int) int {
 	return end
 }
 
-func (r *searchRun) add(line string) {
+func (r *searchRun) add(line shownLine) {
 	r.results++
-	if r.full.Load() || len(r.shown) == maxResults || r.bytes+len(line)+1 > maxTextBytes {
+	if r.full.Load() || len(r.shown) == maxResults || r.bytes+len(line.text)+1 > maxTextBytes {
 		r.full.Store(true)
 		return
 	}
-	r.shown = append(r.shown, line)
-	r.bytes += len(line) + 1
+	r.shown = append(r.shown, line.text)
+	r.bytes += len(line.text) + 1
+	r.cut = r.cut || line.cut
 }
 
 func (r *searchRun) describe() (string, string) {
@@ -297,6 +298,9 @@ func (r *searchRun) describe() (string, string) {
 	}
 	if skipped := r.skipped(); skipped != "" {
 		footer += ". Not searched: " + skipped
+	}
+	if r.cut {
+		footer += shownCutNote
 	}
 	if r.stopped {
 		footer += fmt.Sprintf(". It stopped after %d files and folders, so narrow the path", maxWalked)

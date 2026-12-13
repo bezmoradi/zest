@@ -47,6 +47,7 @@ type searchRun struct {
 	failed     int
 	unread     int
 	stopped    bool
+	cut        bool
 	full       atomic.Bool
 	closeFails atomic.Int64
 	jobs       chan *fileHit
@@ -79,11 +80,16 @@ func (f *folder) release() {
 	}
 }
 
+type shownLine struct {
+	text string
+	cut  bool
+}
+
 type fileHit struct {
 	folder  *folder
 	name    string
 	path    string
-	lines   []string
+	lines   []shownLine
 	bytes   int
 	matches int
 	skip    skipKind
@@ -207,7 +213,7 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		}
 	}
 	if r.re == nil {
-		r.add(r.show(p))
+		r.add(shownLine{text: r.show(p)})
 		r.files++
 		return nil
 	}
@@ -322,8 +328,9 @@ func (r *searchRun) grepLine(hit *fileHit, shown string, line int, text []byte) 
 	if r.full.Load() || len(hit.lines) == maxResults || hit.bytes > maxTextBytes {
 		return
 	}
-	result := fmt.Sprintf("%s:%d: %s", shown, line, excerpt(text, loc[0], loc[1]))
-	hit.lines = append(hit.lines, result)
+	part, cut := excerpt(text, loc[0], loc[1])
+	result := fmt.Sprintf("%s:%d: %s", shown, line, part)
+	hit.lines = append(hit.lines, shownLine{text: result, cut: cut})
 	hit.bytes += len(result) + 1
 }
 

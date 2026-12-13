@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -35,7 +34,7 @@ const (
 		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet. " +
 		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, symbolic links and anything that isn't a regular file are refused. " +
 		"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. " +
-		"The file's permissions are kept. Each edit needs approval, and a file outside the session root isn't read until the edit is approved."
+		"The file's permissions are kept. A file outside the session root isn't read until the edit is approved."
 )
 
 type Config struct {
@@ -120,11 +119,11 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 
 func decode(raw []byte) (string, string, string, error) {
 	if len(raw) > maxInputBytes {
-		return "", "", "", fmt.Errorf("edit input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return "", "", "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return "", "", "", fmt.Errorf("edit input is not valid: %w", err)
+	if err := domain.DecodeToolInput(raw, &in); err != nil {
+		return "", "", "", err
 	}
 	fields := []struct {
 		name  string
@@ -132,14 +131,14 @@ func decode(raw []byte) (string, string, string, error) {
 	}{{"path", in.Path}, {"old_text", in.OldText}, {"new_text", in.NewText}}
 	for _, f := range fields {
 		if f.value == nil {
-			return "", "", "", fmt.Errorf("edit input is not valid: %q is missing or null", f.name)
+			return "", "", "", fmt.Errorf("%q is missing or null", f.name)
 		}
 		if strings.ContainsRune(*f.value, 0) {
-			return "", "", "", fmt.Errorf("edit input is not valid: %q contains a NUL character", f.name)
+			return "", "", "", fmt.Errorf("%q contains a NUL character", f.name)
 		}
 	}
 	if strings.TrimSpace(*in.Path) == "" {
-		return "", "", "", errors.New(`edit input is not valid: "path" is empty`)
+		return "", "", "", errors.New(`"path" is empty`)
 	}
 	return *in.Path, *in.OldText, *in.NewText, nil
 }
@@ -179,8 +178,11 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	if usesCRLF(text) {
 		oldText, newText = toCRLF(oldText), toCRLF(newText)
 	}
-	if n := countMatches(text, oldText); n != 1 {
-		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; it must match exactly once", n, path)
+	switch n := countMatches(text, oldText); {
+	case n == 0:
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
+	case n > 1:
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; add nearby lines to old_text so it matches once", n, path)
 	}
 	result := replaceOnce(text, oldText, newText)
 	if len(result) > maxFileBytes {
@@ -223,9 +225,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		}
 		return t.failure(fmt.Sprintf("%s can't be written: %v", change.Path, err)), nil
 	}
-	text := fmt.Sprintf("edited %s: replaced 1 occurrence", change.Path)
+	shown := change.Path
+	if plan.Location.Inside {
+		shown = filepath.ToSlash(plan.Location.Rel)
+	}
+	text := fmt.Sprintf("edited %s: replaced 1 occurrence", shown)
 	if plan.Expect.Kind == execution.FileMissing {
-		text = "created " + change.Path
+		text = "created " + shown
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}, nil
 }

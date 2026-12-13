@@ -124,7 +124,7 @@ scenarios:
             "$.entries[2].body.messages[1].content": "Summary of the conversation so far, written when it was compacted:\n\nSummary oa02 for ${run.id}."
           length: { "$.entries[2].body.messages": 2 }
           contains:
-            "$.entries[1].body.messages[-1].content": "Write a summary of the conversation so far"
+            "$.entries[1].body.messages[-1].content": ["Write a summary of the conversation so far", "the ID and command of each background shell still running"]
 
   - id: oa-03-explore-and-search
     name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer
@@ -839,6 +839,63 @@ scenarios:
         with: { after: "${mark}", where: { $.route: chat } }
         expect:
           equal: { $.count: 1, "$.entries[0].status": 429 }
+
+  - id: oa-19-tool-images-labelled
+    name: with OpenAI, the images of several tool results in one turn go in one later user message, and each image follows a line naming the tool call it came from, so the model can tell them apart
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa19-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "oa-${run.id}-19"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-19/proj/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: chat
+          answers:
+            - { openai: { tool_calls: [{ name: read, arguments: { path: dot.png } }, { name: read, arguments: { path: dot.png, limit: 1 } }] } }
+            - { openai: { text: "Two images for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-19/proj", "Look at the images for ${run.id}"], env: { ZEST_HOME: "${state}/oa19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: chat } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[5].role": user
+            "$.entries[1].body.messages[5].content[0].text": "Images from the tool results above:"
+            "$.entries[1].body.messages[5].content[1].type": text
+            "$.entries[1].body.messages[5].content[2].type": image_url
+            "$.entries[1].body.messages[5].content[3].type": text
+            "$.entries[1].body.messages[5].content[4].type": image_url
+          length: { "$.entries[1].body.messages[5].content": 5 }
+        save: { first: "$.entries[1].body.messages[3].tool_call_id", second: "$.entries[1].body.messages[4].tool_call_id" }
+      - id: labels
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: chat } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[5].content[1].text": "From tool call ${first}:"
+            "$.entries[1].body.messages[5].content[3].text": "From tool call ${second}:"
 
 tables:
   - id: oa-07-base-url-refused

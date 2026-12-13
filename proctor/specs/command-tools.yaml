@@ -87,7 +87,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[it's $(touch pwned.txt); a  b * \"q\" `x`]\n[fixed arg]\nstderr: empty"
           length: { "$.entries[0].body.tools": 8 }
           contains:
-            "$.entries[0].body.tools[4].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, approval]
+            "$.entries[0].body.tools[4].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, "It asks for approval as a bash call does"]
           excludes: { "$.entries[0].body": project_tool }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
       - id: input
@@ -259,6 +259,34 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["tools entry 1:", "\"read\"", "Zest's own"] }
+      - id: config-shell-output
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-shell-output/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"shell_output\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-shell-output
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-shell-output/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-shell-output
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-shell-output" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "\"shell_output\"", "Zest's own"] }
+      - id: config-explore
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-explore/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"explore\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-explore
+        do: files.read
+        with: { root: state, path: "ct03-${run.id}-explore/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-explore
+        do: zest.run
+        with: { command: ext-print, args: ["ct03-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/ct03-${run.id}-explore" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["tools entry 1:", "\"explore\"", "Zest's own"] }
       - id: config-mcp
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/ct03-${run.id}-mcp/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"files__read\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }

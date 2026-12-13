@@ -16,21 +16,21 @@ func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanit
 		return ws, nil
 	}
 	inner := tools.NewRegistry()
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, exploreInside)
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks, searchTool: true})
 	if err != nil {
 		return ws, err
 	}
 	if err := inner.Register(readTool); err != nil {
 		return ws, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, exploreInside)
+	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside})
 	if err != nil {
 		return ws, err
 	}
 	if err := inner.Register(searchTool); err != nil {
 		return ws, err
 	}
-	tool, err := explore.New(sanitizer)
+	tool, err := explore.New(sanitizer, off.keeps(switchRead), off.keeps(switchSearch))
 	if err != nil {
 		return ws, err
 	}

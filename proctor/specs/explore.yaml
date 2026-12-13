@@ -74,7 +74,7 @@ scenarios:
           excludes: { $.text: ['"tool":"search"', '"tool":"read"'] }
 
   - id: ex-02-read-only
-    name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is not run, even when the session runs with --yes; the helper still answers
+    name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is refused, even when the session runs with --yes; the helper still answers
     steps:
       - id: fixture
         do: zest.run
@@ -126,7 +126,7 @@ scenarios:
           contains:
             "$.entries[2].body.messages[2].content[0].content": unknown tool "bash"
             "$.entries[3].body.messages[4].content[0].content": "is outside the project, and the explore helper reads only inside it"
-            "$.entries[4].body.messages[6].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[4].body.messages[6].content[0].content": "read refused: .env has a secret-looking name, and the explore helper never asks, so it can't read it"
           excludes:
             "$.entries[5].body.messages[2].content[0].content": [beta-secret, outside notes]
 

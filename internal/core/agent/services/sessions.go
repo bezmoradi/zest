@@ -38,7 +38,6 @@ type SessionSettings struct {
 	Provider            string
 	MaxOutputTokens     int
 	Limits              domain.Limits
-	OutputCapBytes      int
 	Runner              string
 	EvalOff             []string
 	Snapshot            []session.Setting
@@ -90,12 +89,11 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		ZestVersion:   s.cfg.ZestVersion,
 		EvalOff:       settings.EvalOff,
 		System: domain.SystemPrompt(domain.PromptFacts{
-			OS:             ws.OS,
-			ShellPath:      ws.ShellPath,
-			ShellVersion:   ws.ShellVersion,
-			SessionRoot:    root,
-			StartedAt:      started,
-			OutputCapBytes: settings.OutputCapBytes,
+			OS:           ws.OS,
+			ShellPath:    ws.ShellPath,
+			ShellVersion: ws.ShellVersion,
+			SessionRoot:  root,
+			StartedAt:    started,
 		}),
 		Tools: ws.Tools.Specs(),
 	}

@@ -69,14 +69,14 @@ func (t *Tool) Spec() conversation.ToolSpec {
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
 	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("skill input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return domain.PreparedCall{}, fmt.Errorf("skill input is not valid: %w", err)
+	if err := domain.DecodeToolInput(raw, &in); err != nil {
+		return domain.PreparedCall{}, err
 	}
 	if in.Name == nil {
-		return domain.PreparedCall{}, errors.New(`skill input is not valid: "name" is missing or null`)
+		return domain.PreparedCall{}, errors.New(`"name" is missing or null`)
 	}
 	if !slices.Contains(t.cfg.Names, *in.Name) {
 		return domain.PreparedCall{}, fmt.Errorf("no skill named %q is installed; the skills are %s", *in.Name, strings.Join(t.cfg.Names, ", "))

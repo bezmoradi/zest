@@ -2,7 +2,6 @@ package read
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -25,16 +24,15 @@ const (
 	failedPrefix  = "read failed: "
 	openFlags     = os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW
 	inputSchema   = `{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`
-	description   = "Reads one file or folder. `path` is relative to the session root, or absolute. " +
-		"Use it instead of cat, head, tail or sed -n to look at a file. " +
-		"A text file comes back as numbered lines, at most 2000 lines and 64 KiB per call, and a line longer than 2000 characters is cut; " +
-		"`offset` is the first line to show, counting from 1, and `limit` the number of lines. " +
-		"A footer gives the lines shown, the file's line count and the offset to read on from. " +
-		"A folder gives a sorted list of its names, folders ending in /. A PNG, JPEG, GIF or WebP image comes back as an image. " +
-		"Binary files, named pipes, sockets and devices are refused. " +
-		"Reading inside the project runs without asking, except names that look like secrets, such as .env or *.pem; " +
-		"a path outside the project asks first, and Zest's own config and state folders are refused, " +
-		"except the files where this session saved the full output of a cut tool result: those are read without asking."
+	description   = "Reads one file or lists one folder. `path` is relative to the session root, or absolute. " +
+		"Use it instead of cat, head, tail, sed -n or ls. " +
+		"A text file comes back as numbered lines: each starts with its number and a tab, which aren't part of the file. " +
+		"At most 2000 lines and 64 KiB come back per call, and a line over 2000 characters is cut and ends in …. " +
+		"`offset` is the first line, counting from 1, and `limit` the number of lines; " +
+		"a footer gives the line count and, when there is more, the offset to read on from. " +
+		"A folder lists at most 500 names, sorted, folders ending in /. " +
+		"PNG, JPEG, GIF and WebP images come back as images; other binary files, named pipes, sockets and devices are refused. " +
+		"Reads inside the project run without asking, except secret-looking names such as .env."
 )
 
 type Config struct {
@@ -43,6 +41,8 @@ type Config struct {
 	Guarded     []string
 	SavedOutput func() string
 	InsideOnly  string
+	NeverAsks   string
+	SearchTool  bool
 	Images      conversation.ImageLimits
 }
 
@@ -100,7 +100,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist")
+		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + t.cfg.searchHint("; search with name finds a file by name"))
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := within(realRoot, real)
@@ -108,6 +108,9 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and " + t.cfg.InsideOnly)
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
+	if !saved && t.cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
+		return domain.PreparedCall{}, t.refused(read.Shown + " has a secret-looking name, and " + t.cfg.NeverAsks + ", so it can't read it")
+	}
 	if inside {
 		if problem := statInside(realRoot, real); problem != "" {
 			return domain.PreparedCall{}, t.refused(read.Shown + problem)
@@ -122,23 +125,23 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 
 func decode(raw []byte) (permission.FileRead, error) {
 	if len(raw) > maxInputBytes {
-		return permission.FileRead{}, fmt.Errorf("read input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return permission.FileRead{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return permission.FileRead{}, fmt.Errorf("read input is not valid: %w", err)
+	if err := domain.DecodeToolInput(raw, &in); err != nil {
+		return permission.FileRead{}, err
 	}
 	switch {
 	case in.Path == nil:
-		return permission.FileRead{}, errors.New(`read input is not valid: "path" is missing or null`)
+		return permission.FileRead{}, errors.New(`"path" is missing or null`)
 	case strings.TrimSpace(*in.Path) == "":
-		return permission.FileRead{}, errors.New(`read input is not valid: "path" is empty`)
+		return permission.FileRead{}, errors.New(`"path" is empty`)
 	case strings.ContainsRune(*in.Path, 0):
-		return permission.FileRead{}, errors.New(`read input is not valid: "path" contains a NUL character`)
+		return permission.FileRead{}, errors.New(`"path" contains a NUL character`)
 	case in.Offset != nil && *in.Offset < 1:
-		return permission.FileRead{}, errors.New(`read input is not valid: "offset" counts lines from 1`)
+		return permission.FileRead{}, errors.New(`"offset" counts lines from 1`)
 	case in.Limit != nil && *in.Limit < 1:
-		return permission.FileRead{}, errors.New(`read input is not valid: "limit" must be at least 1`)
+		return permission.FileRead{}, errors.New(`"limit" must be at least 1`)
 	}
 	read := permission.FileRead{Path: *in.Path}
 	if in.Offset != nil {
@@ -359,6 +362,13 @@ func unwrapPath(err error) error {
 		return pathErr.Err
 	}
 	return err
+}
+
+func (c Config) searchHint(hint string) string {
+	if c.SearchTool {
+		return hint
+	}
+	return ""
 }
 
 func (t *Tool) refused(text string) error {

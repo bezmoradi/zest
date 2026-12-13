@@ -60,7 +60,7 @@ scenarios:
           equal:
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'edited /.+/e01-${run.id}\.txt: replaced 1 occurrence' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e01-${run.id}\.txt: replaced 1 occurrence$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
 
   - id: edt-02-create
@@ -101,7 +101,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0" }
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'created /.+/e02-${run.id}/sub/new\.txt' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^created e02-${run.id}/sub/new\.txt$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
 
   - id: edt-03-create-exists
@@ -320,7 +320,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0" }
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'edited /.+/hostile/e08-${run.id}\.txt: replaced 1 occurrence' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/hostile/e08-${run.id}\.txt: replaced 1 occurrence$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
       - id: answer-shown
         do: zest.output
@@ -947,14 +947,14 @@ tables:
           equal:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
             "$.entries[1].body.messages[2].content[0].is_error": true
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: ", "${row.error}"] }
-    columns: [case, key, op, content, old, error]
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: ", "${row.error}", "${row.also}"] }
+    columns: [case, key, op, content, old, error, also]
     rows:
-      - [zero-matches, zero-matches, format, "only-${run.id}\\n", "absent-${run.id}", "old_text matched 0 times in "]
-      - [two-matches, two-matches, format, "dup-${run.id}\\ndup-${run.id}\\n", "dup-${run.id}", "old_text matched 2 times in "]
-      - [too-large, too-large, fill, "1048577", "aaaa", "is larger than 1 MiB"]
-      - [nul-byte, nul-byte, format, "nul-${run.id}\\000tail\\n", "nul-${run.id}", "contains NUL bytes"]
-      - [invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "bad-${run.id}", "is not valid UTF-8"]
+      - [zero-matches, zero-matches, format, "only-${run.id}\\n", "absent-${run.id}", "old_text matched nothing in ", "; read it again and copy old_text exactly, without the line numbers read adds"]
+      - [two-matches, two-matches, format, "dup-${run.id}\\ndup-${run.id}\\n", "dup-${run.id}", "old_text matched 2 times in ", "; add nearby lines to old_text so it matches once"]
+      - [too-large, too-large, fill, "1048577", "aaaa", "is larger than 1 MiB", "e04-${run.id}-too-large.txt"]
+      - [nul-byte, nul-byte, format, "nul-${run.id}\\000tail\\n", "nul-${run.id}", "contains NUL bytes", "e04-${run.id}-nul-byte.txt"]
+      - [invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "bad-${run.id}", "is not valid UTF-8", "e04-${run.id}-invalid-utf8.txt"]
 
   - id: edt-07-strict-input
     name: edit input with a duplicate key, an unknown field, a case-variant key, null, a missing field, a wrong type or trailing data is rejected, runs nothing and leaves the file unchanged

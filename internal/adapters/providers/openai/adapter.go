@@ -24,7 +24,7 @@ const (
 	minBackoff     = 500 * time.Millisecond
 	maxBackoff     = 8 * time.Second
 	maxRetryAfter  = 60 * time.Second
-	compactPrompt  = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, and the last open question word for word. Answer with the summary only."
+	compactPrompt  = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, the ID and command of each background shell still running, and the last open question word for word. Answer with the summary only."
 	focusLead      = "\n\nPay most attention to: "
 )
 

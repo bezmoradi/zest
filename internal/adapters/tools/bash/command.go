@@ -85,36 +85,47 @@ func (c *Command) Spec() conversation.ToolSpec {
 }
 
 func (c *Command) description() string {
-	return fmt.Sprintf("%s\n\nEach call needs the user's approval, as a bash call does, and runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
+	return fmt.Sprintf("%s\n\nIt asks for approval as a bash call does, and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/2), domain.FormatDuration(c.cfg.Timeout))
+		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
+}
+
+func (c *Command) unknownField(key string) error {
+	if len(c.spec.Inputs) == 0 {
+		return fmt.Errorf("unknown field %q; the tool takes no fields", key)
+	}
+	names := make([]string, 0, len(c.spec.Inputs))
+	for _, in := range c.spec.Inputs {
+		names = append(names, in.Name)
+	}
+	return fmt.Errorf("unknown field %q; the fields are %s", key, strings.Join(names, ", "))
 }
 
 func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
 	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is %d bytes, over the %d-byte limit", c.spec.Name, len(raw), maxInputBytes)
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var values map[string]*string
-	if err := json.Unmarshal(raw, &values); err != nil {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %w", c.spec.Name, err)
+	if err := domain.DecodeToolInput(raw, &values); err != nil {
+		return domain.PreparedCall{}, err
 	}
 	if values == nil {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: it must be an object", c.spec.Name)
+		return domain.PreparedCall{}, errors.New("the input must be a JSON object")
 	}
 	for key := range values {
 		if !slices.ContainsFunc(c.spec.Inputs, func(in CommandInput) bool { return in.Name == key }) {
-			return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: unknown input %q", c.spec.Name, key)
+			return domain.PreparedCall{}, c.unknownField(key)
 		}
 	}
 	for _, in := range c.spec.Inputs {
 		v := values[in.Name]
 		if v == nil {
-			return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %q is missing or null", c.spec.Name, in.Name)
+			return domain.PreparedCall{}, fmt.Errorf("%q is missing or null", in.Name)
 		}
 		if strings.ContainsRune(*v, 0) {
-			return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %q contains a NUL character", c.spec.Name, in.Name)
+			return domain.PreparedCall{}, fmt.Errorf("%q contains a NUL character", in.Name)
 		}
 	}
 	args := make([]string, len(c.spec.Args))
@@ -140,5 +151,5 @@ func (c *Command) Execute(ctx context.Context, call domain.PreparedCall, hooks d
 	if execution.CommandLine(call.Args) != call.Action.Command {
 		return domain.Outcome{}, errors.New(what + ": the arguments differ from the approved command")
 	}
-	return c.cfg.execute(ctx, what, execution.RunOptions{CallID: call.CallID, Args: call.Args}, call.HardenGit, hooks)
+	return c.cfg.execute(ctx, what, execution.RunOptions{CallID: call.CallID, Args: call.Args}, call.HardenGit, hooks, "")
 }

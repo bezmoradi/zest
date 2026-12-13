@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -84,6 +85,15 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	return domain.RunEnd{}, false
 }
 
+func (rn *run) toolNames() string {
+	specs := rn.deps.Tools.Specs()
+	names := make([]string, 0, len(specs))
+	for _, s := range specs {
+		names = append(names, s.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
 func (rn *run) call(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (domain.Outcome, *halt) {
 	if rn.ctx.Err() != nil {
 		return cancelledCall()
@@ -98,7 +108,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
 	if !ok {
-		return rejected(fmt.Sprintf("unknown tool %q: no tool with that name is available, so nothing ran", call.Name)), nil
+		return rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {

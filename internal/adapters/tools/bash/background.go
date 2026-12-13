@@ -2,11 +2,11 @@ package bash
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -17,16 +17,32 @@ import (
 )
 
 const (
-	shellOutputName  = "shell_output"
-	shellStopName    = "shell_stop"
-	shellInputSchema = `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`
-	shellInputBytes  = 4 << 10
-	shellOutputAbout = "Gives what a background shell, started with bash and background true, printed since the last read, stdout and stderr together, and whether it still runs or how it ended. A read gives at most the last 32 KiB of what is new and says how much older output it left out; the shell keeps at most its last 1 MiB. It runs without asking."
-	shellStopAbout   = "Stops a background shell started with bash and background true, with all the processes it started: SIGTERM, then SIGKILL after 2 seconds. The result gives what it printed since the last read. It runs without asking."
-	noNewOutput      = "[no new output]"
+	shellOutputName   = "shell_output"
+	shellStopName     = "shell_stop"
+	maxWaitSeconds    = 60
+	waitPoll          = 100 * time.Millisecond
+	shellStopSchema   = `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`
+	shellOutputSchema = `{"type":"object","properties":{"id":{"type":"string"},"wait_seconds":{"type":"integer","minimum":1,"maximum":60}},"required":["id"],"additionalProperties":false}`
+	shellInputBytes   = 4 << 10
+	shellStopAbout    = "Stops a background shell started with bash and background true, with all the processes it started: SIGTERM, then SIGKILL after 2 seconds. The result gives what it printed since the last read. It runs without asking."
+	noNewOutput       = "[no new output]"
 )
 
+var shellOutputAbout = fmt.Sprintf("Gives what a background shell, started with bash and background true, printed since the last read, stdout and stderr together, and whether it still runs or how it ended. "+
+	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it first waits until the shell prints something new or ends, or that many seconds pass; use it instead of sleep. "+
+	"A read gives at most the last %s of what is new and says how much older output it left out; the shell keeps at most its last %s. It runs without asking.",
+	maxWaitSeconds, byteSize(execution.BackgroundReadBytes), byteSize(execution.BackgroundBufferBytes))
+
 var shellID = regexp.MustCompile(`^bg[0-9]{1,9}$`)
+
+type stopInput struct {
+	ID *string `json:"id"`
+}
+
+type outputInput struct {
+	stopInput
+	Wait *int `json:"wait_seconds"`
+}
 
 func (c Config) startBackground(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	if c.Background == nil || c.Sanitizer == nil {
@@ -83,11 +99,10 @@ func (t *ShellTool) Name() string {
 }
 
 func (t *ShellTool) Spec() conversation.ToolSpec {
-	about := shellOutputAbout
 	if t.name == shellStopName {
-		about = shellStopAbout
+		return conversation.ToolSpec{Name: t.name, Description: shellStopAbout, InputSchema: []byte(shellStopSchema)}
 	}
-	return conversation.ToolSpec{Name: t.name, Description: about, InputSchema: []byte(shellInputSchema)}
+	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema)}
 }
 
 func (t *ShellTool) operation() string {
@@ -99,16 +114,25 @@ func (t *ShellTool) operation() string {
 
 func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
 	if len(raw) > shellInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is %d bytes, over the %d-byte limit", t.name, len(raw), shellInputBytes)
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), shellInputBytes)
 	}
-	var in struct {
-		ID *string `json:"id"`
+	var in outputInput
+	var dest any = &in
+	if t.name == shellStopName {
+		dest = &in.stopInput
 	}
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: %w", t.name, err)
+	if err := domain.DecodeToolInput(raw, dest); err != nil {
+		return domain.PreparedCall{}, err
 	}
 	if in.ID == nil {
-		return domain.PreparedCall{}, fmt.Errorf(`%s input is not valid: "id" is missing or null`, t.name)
+		return domain.PreparedCall{}, errors.New(`"id" is missing or null`)
+	}
+	var wait time.Duration
+	if in.Wait != nil {
+		if *in.Wait < 1 || *in.Wait > maxWaitSeconds {
+			return domain.PreparedCall{}, fmt.Errorf(`"wait_seconds" must be from 1 to %d`, maxWaitSeconds)
+		}
+		wait = time.Duration(*in.Wait) * time.Second
 	}
 	id := *in.ID
 	if !shellID.MatchString(id) || !t.shells.Has(id) {
@@ -117,11 +141,11 @@ func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	return domain.PreparedCall{
 		CallID: callID,
 		Tool:   t.name,
-		Action: permission.Action{Kind: permission.ActionShell, Tool: t.name, Shell: permission.ShellOp{Operation: t.operation(), ID: id}},
+		Action: permission.Action{Kind: permission.ActionShell, Tool: t.name, Shell: permission.ShellOp{Operation: t.operation(), ID: id, Wait: wait}},
 	}, nil
 }
 
-func (t *ShellTool) Execute(_ context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
 	if a.Kind != permission.ActionShell || a.Tool != t.name {
 		return domain.Outcome{}, fmt.Errorf("%s: call %s is not a %s call", t.name, call.CallID, t.name)
@@ -136,8 +160,11 @@ func (t *ShellTool) Execute(_ context.Context, call domain.PreparedCall, _ domai
 			head = a.Shell.ID + " had already ended: " + out.Shell.End + "."
 		}
 	} else {
-		out, err = t.shells.Output(a.Shell.ID)
-		head = a.Shell.ID + " is still running."
+		out, err = t.output(ctx, a.Shell)
+		if ctx.Err() != nil {
+			return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while shell_output waited", IsError: true}, nil
+		}
+		head = fmt.Sprintf("%s is still running after %d s.", a.Shell.ID, int(time.Since(out.Shell.Started)/time.Second))
 		if !out.Shell.Running {
 			head = a.Shell.ID + " ended: " + out.Shell.End + "."
 		}
@@ -145,12 +172,12 @@ func (t *ShellTool) Execute(_ context.Context, call domain.PreparedCall, _ domai
 	if err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer(t.name + " failed: " + err.Error()), IsError: true}, nil
 	}
-	body := out.Text
+	body := string(lastFrames([]byte(out.Text)))
 	if body == "" {
 		body = noNewOutput
 	}
 	if out.Dropped > 0 {
-		body = fmt.Sprintf("[%d bytes of older output left out]\n", out.Dropped) + body
+		body = fmt.Sprintf("[%d bytes of older output left out; read more often to see all of it]\n", out.Dropped) + body
 	}
 	return domain.Outcome{
 		Status:    domain.StatusCompleted,
@@ -158,6 +185,23 @@ func (t *ShellTool) Execute(_ context.Context, call domain.PreparedCall, _ domai
 		Truncated: out.Dropped > 0,
 		Summary:   t.summary(out),
 	}, nil
+}
+
+func (t *ShellTool) output(ctx context.Context, op permission.ShellOp) (execution.ShellOutput, error) {
+	deadline := time.Now().Add(op.Wait)
+	for {
+		out, err := t.shells.Output(op.ID)
+		if err != nil || out.Text != "" || out.Dropped > 0 || !out.Shell.Running || !time.Now().Before(deadline) {
+			return out, err
+		}
+		timer := time.NewTimer(min(waitPoll, time.Until(deadline)))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return out, nil
+		case <-timer.C:
+		}
+	}
 }
 
 func (t *ShellTool) summary(out execution.ShellOutput) string {
