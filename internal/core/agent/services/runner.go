@@ -17,7 +17,10 @@ import (
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-const resendBackoff = 2 * time.Second
+const (
+	resendBackoff  = 2 * time.Second
+	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
+)
 
 type Deps struct {
 	Provider conversationports.Provider
@@ -370,7 +373,11 @@ func providerEnd(err error, perr *conversation.ProviderError, resent bool) domai
 	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
 		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: err.Error()}
 	}
-	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Resendable: perr != nil && perr.Unavailable()}
+	msg := err.Error()
+	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
+		msg += keyRefusedHint
+	}
+	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}
 }
 
 func (rn *run) wait(d time.Duration) bool {
