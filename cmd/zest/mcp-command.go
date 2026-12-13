@@ -82,12 +82,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
 		return err
 	}
-	root, err := sessionRoot()
-	if err != nil {
-		*exitCode = agentdomain.ExitError
-		return err
-	}
-	client := connectMCP(ctx, cfg, root, sanitizer, nil)
+	client := connectMCP(ctx, cfg, sanitizer, nil)
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {

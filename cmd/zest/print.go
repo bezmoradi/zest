@@ -146,6 +146,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	shell = shell.withBackground(kills)
 	saved := &savedOutputFolder{}
 	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
 	if err != nil {
@@ -170,7 +171,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
-		client := connectMCP(ctx, cfg, root, sanitizer, tracerOf(tw))
+		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw))
 		defer closeMCP(ctx, client, logger)
 		if err := emitNotices(sink, mcpNotices(client)); err != nil {
 			return agentdomain.ExitError, err

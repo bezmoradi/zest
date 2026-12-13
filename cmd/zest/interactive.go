@@ -5,10 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"io"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -18,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
+	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -294,6 +295,7 @@ type uiSessions struct {
 	first       *sessionports.Opened
 	policy      *services.Policy
 	shells      map[string]shell
+	retired     []shell
 	savedOutput savedOutputFolder
 	trace       *trace.Writer
 	isolateOptions
@@ -324,6 +326,7 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 	if err != nil {
 		return shell{}, configs.Config{}, err
 	}
+	sh = sh.withBackground(s.kills)
 	s.shells[root] = sh
 	return sh, s.cfg, nil
 }
@@ -343,7 +346,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 			return agentports.Workspace{}, err
 		}
 	}
-	if err := s.mcp.register(s.ctx, root, registry, s.sink); err != nil {
+	if err := s.mcp.register(s.ctx, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{}); err != nil {
@@ -554,9 +557,20 @@ func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.Ru
 
 func (s *uiSessions) stopBackground() error {
 	s.mu.Lock()
-	shells := maps.Clone(s.shells)
+	shells := slices.AppendSeq(slices.Clone(s.retired), maps.Values(s.shells))
+	retired := s.retired
+	s.retired = nil
 	s.mu.Unlock()
-	return stopAllBackground(shells)
+	err := stopAllBackground(shells)
+	for _, sh := range retired {
+		sh.release()
+	}
+	return err
+}
+
+func (s *uiSessions) retireShells() {
+	s.retired = slices.AppendSeq(s.retired, maps.Values(s.shells))
+	s.shells = map[string]shell{}
 }
 
 const stoppedByUser = "stopped with /shells stop"
@@ -571,7 +585,7 @@ func (u uiShells) managers() []*local.Background {
 	u.s.mu.Lock()
 	defer u.s.mu.Unlock()
 	var out []*local.Background
-	for _, sh := range u.s.shells {
+	for _, sh := range slices.AppendSeq(slices.Clone(u.s.retired), maps.Values(u.s.shells)) {
 		if sh.background != nil {
 			out = append(out, sh.background)
 		}

@@ -21,7 +21,7 @@ const (
 
 type killSwitch struct {
 	mu      sync.Mutex
-	kills   []func() error
+	kills   []*killEntry
 	force   func()
 	pending []chan struct{}
 	failed  []error
@@ -44,10 +44,20 @@ func (k *killSwitch) forceQuit() bool {
 	return true
 }
 
-func (k *killSwitch) add(kill func() error) {
+type killEntry struct {
+	kill func() error
+}
+
+func (k *killSwitch) add(kill func() error) func() {
+	entry := &killEntry{kill: kill}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.kills = append(k.kills, kill)
+	k.kills = append(k.kills, entry)
+	return func() {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		k.kills = slices.DeleteFunc(k.kills, func(e *killEntry) bool { return e == entry })
+	}
 }
 
 func (k *killSwitch) fire() {
@@ -58,8 +68,8 @@ func (k *killSwitch) fire() {
 	k.mu.Unlock()
 	go func() {
 		defer close(done)
-		for _, kill := range kills {
-			if err := kill(); err != nil {
+		for _, entry := range kills {
+			if err := entry.kill(); err != nil {
 				k.mu.Lock()
 				k.failed = append(k.failed, err)
 				k.mu.Unlock()

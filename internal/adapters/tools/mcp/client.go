@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -34,6 +35,7 @@ type Server struct {
 	Name         string
 	Command      string
 	Args         []string
+	Dir          string
 	Env          []string
 	URL          string
 	Headers      []Header
@@ -50,7 +52,6 @@ type Header struct {
 
 type Config struct {
 	Servers        []Server
-	Root           string
 	Env            []string
 	Tokens         *TokenFile
 	Sanitizer      contracts.Sanitizer
@@ -189,9 +190,17 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, error) {
 			DisableStandaloneSSE: true,
 		}, stderr, nil
 	}
+	dir := server.Dir
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, stderr, fmt.Errorf("finding your home folder, which it starts in: %w", err)
+		}
+		dir = home
+	}
 	cmd := exec.Command(server.Command, server.Args...)
-	cmd.Dir = c.cfg.Root
-	cmd.Env = append(slices.Clone(c.cfg.Env), server.Env...)
+	cmd.Dir = dir
+	cmd.Env = append(append(slices.Clone(c.cfg.Env), "PWD="+dir), server.Env...)
 	cmd.Stderr = stderr
 	if c.cfg.Tracer != nil {
 		cmd.Stderr = io.MultiWriter(stderr, &stderrLines{server: server.Name, tracer: c.cfg.Tracer})

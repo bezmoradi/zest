@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ const (
 	maxMCPArgBytes         = 4096
 	maxMCPURLBytes         = 2048
 	maxMCPClientIDBytes    = 512
+	maxMCPDirBytes         = 4096
 	maxMCPStartSeconds     = 600
 	maxMCPToolNameBytes    = 128
 	maxMCPTools            = 500
@@ -40,6 +42,7 @@ type MCPServer struct {
 	Name         string
 	Command      string
 	Args         []string
+	Dir          string
 	URL          string
 	ClientID     string
 	Tools        []string
@@ -94,7 +97,7 @@ func (d *userDecoder) mcp(doc map[string]any) error {
 }
 
 func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServer, error) {
-	if err := d.keys(prefix, t, "command", "args", "url", "client_id", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
+	if err := d.keys(prefix, t, "command", "args", "cwd", "url", "client_id", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
 		return MCPServer{}, err
 	}
 	s := MCPServer{Name: name, StartTimeout: DefaultMCPStartTimeout, CallTimeout: DefaultMCPCallTimeout}
@@ -119,12 +122,17 @@ func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServe
 		if s.Args, err = d.mcpArgs(prefix, t); err != nil {
 			return MCPServer{}, err
 		}
+		if s.Dir, err = d.mcpDir(prefix, t); err != nil {
+			return MCPServer{}, err
+		}
 		if _, ok := t["client_id"]; ok {
 			return MCPServer{}, d.err("%s.client_id is for a remote server, one with url", prefix)
 		}
 	default:
-		if _, ok := t["args"]; ok {
-			return MCPServer{}, d.err("%s.args is for a program Zest starts, one with command", prefix)
+		for _, key := range []string{"args", "cwd"} {
+			if _, ok := t[key]; ok {
+				return MCPServer{}, d.err("%s.%s is for a program Zest starts, one with command", prefix, key)
+			}
 		}
 		if problem := MCPURLProblem(address); problem != "" {
 			return MCPServer{}, d.err("%s.url %s, got %s", prefix, problem, Quote(address))
@@ -177,6 +185,17 @@ func (d *userDecoder) mcpArgs(prefix string, t map[string]any) ([]string, error)
 		args = append(args, arg)
 	}
 	return args, nil
+}
+
+func (d *userDecoder) mcpDir(prefix string, t map[string]any) (string, error) {
+	dir, ok, err := d.text(t, "cwd")
+	if err != nil {
+		return "", prefixed(err, prefix+".")
+	}
+	if ok && (!filepath.IsAbs(dir) || len(dir) > maxMCPDirBytes || strings.ContainsFunc(dir, unicode.IsControl)) {
+		return "", d.err("%s.cwd must be an absolute path to the folder the server starts in, of at most %d bytes with no control characters, got %s", prefix, maxMCPDirBytes, Quote(dir))
+	}
+	return dir, nil
 }
 
 func (d *userDecoder) mcpServerTools(prefix string, t map[string]any) ([]string, error) {

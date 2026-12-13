@@ -167,7 +167,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	r.fileModel = fresh.Model
 	s.cfg = next
 	if slices.ContainsFunc(out.NextSession, func(key string) bool { return strings.HasPrefix(key, "shell.") }) {
-		s.shells = map[string]shell{}
+		s.retireShells()
 	}
 	s.mu.Unlock()
 	out.NextSession = append(out.NextSession, extensions...)
