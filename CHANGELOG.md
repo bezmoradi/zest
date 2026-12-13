@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A damaged `mcp-tokens.json` now says to delete it and sign in again with `zest mcp login`; before, it pointed to `zest mcp logout`, which can't read the file either.
 - When Zest stops an MCP program server, it also stops what the server left running in its process group, such as a child an `npx` or `uvx` launcher started, and no longer waits for such a child to close the server's output.
 - Ctrl+C while the terminal UI opens a session now stops waiting for MCP servers to start, as its hint says, and stops the servers that had started; before, it waited out `start_timeout_seconds`.
 - The browser `zest mcp login` opens no longer gets the API key variables or `ZEST_*` in its environment, as no command Zest runs does.

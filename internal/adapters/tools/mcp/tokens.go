@@ -160,7 +160,7 @@ func (f *TokenFile) read() (_ wireTokenFile, err error) {
 	}
 	var w wireTokenFile
 	if err := json.Unmarshal(data, &w, json.RejectUnknownMembers(true)); err != nil {
-		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is damaged: %w; zest mcp logout <server> and zest mcp login <server> write a new one", f.path, err)
+		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is damaged: %w; delete it, then sign in again with zest mcp login <server> for each server you use", f.path, err)
 	}
 	if w.SchemaVersion != tokenSchemaVersion {
 		return wireTokenFile{}, fmt.Errorf("the MCP token file %s has schema_version %d; this Zest reads only %d", f.path, w.SchemaVersion, tokenSchemaVersion)
