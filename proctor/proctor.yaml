@@ -1160,10 +1160,11 @@ drivers:
               set -eu;
               case $1 in '' | *[!A-Za-z0-9._-]*) echo "cfg-no-runtime: not a home name: $1" >&2; exit 64;; esac;
               d="${instance.dir}/run/no-runtime-cfg-$1";
-              rm -rf "$d"; mkdir -p "$d";
-              ln -s "$(command -v bash)" "$d/bash";
+              rm -rf "$d"; mkdir -p "$d/bin" "$d/project";
+              ln -s "$(command -v bash)" "$d/bin/bash";
               ZEST_HOME="$CFG_HOMES/$1"; export ZEST_HOME;
-              PATH=$d exec "${instance.dir}/bin/zest" --print "$2"
+              cd "$d/project";
+              PATH=$d/bin exec "${instance.dir}/bin/zest" --print "$2"
             - zest-cfg-no-runtime
           kind: act
           targets: [model]
