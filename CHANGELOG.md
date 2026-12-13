@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When Zest stops an MCP program server, it also stops what the server left running in its process group, such as a child an `npx` or `uvx` launcher started, and no longer waits for such a child to close the server's output.
 - Ctrl+C while the terminal UI opens a session now stops waiting for MCP servers to start, as its hint says, and stops the servers that had started; before, it waited out `start_timeout_seconds`.
 - The browser `zest mcp login` opens no longer gets the API key variables or `ZEST_*` in its environment, as no command Zest runs does.
 - A command, or a hook, that ran but whose leftover processes Zest couldn't stop now reports its output and exit code with a note that the cleanup failed, instead of saying it never started, which invited the model to run it again.
