@@ -38,6 +38,9 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false), a.streamBetas(req, false), onText)
 	}
 	if err != nil {
+		if errors.As(err, &pe) && pe.DoesNotFit() && a.compactionOff.Load() {
+			pe.Message += "; " + rejectedDetail
+		}
 		return domain.Response{}, err
 	}
 	if failedCompaction(resp.Message) {

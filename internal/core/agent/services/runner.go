@@ -342,6 +342,9 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 }
 
 func providerEnd(err error, perr *conversation.ProviderError, resent bool) domain.RunEnd {
+	if perr != nil && perr.DoesNotFit() {
+		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
+	}
 	reason := domain.EndError
 	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
 		reason = domain.EndResponseInterrupted

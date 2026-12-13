@@ -19,6 +19,7 @@ const (
 	ErrorInvalidRequest
 	ErrorNotFound
 	ErrorTooLarge
+	ErrorContextOverflow
 	ErrorRateLimit
 	ErrorSpendLimit
 	ErrorOverloaded
@@ -36,6 +37,7 @@ var errorKindNames = map[ErrorKind]string{
 	ErrorInvalidRequest:  "invalid request",
 	ErrorNotFound:        "not found",
 	ErrorTooLarge:        "request too large",
+	ErrorContextOverflow: "prompt too long",
 	ErrorRateLimit:       "rate limit",
 	ErrorSpendLimit:      "spend limit",
 	ErrorOverloaded:      "overloaded",
@@ -74,6 +76,10 @@ func (e *ProviderError) Error() string {
 		msg += " [request-id " + e.RequestID + "]"
 	}
 	return msg
+}
+
+func (e *ProviderError) DoesNotFit() bool {
+	return e.Kind == ErrorContextOverflow || e.Kind == ErrorTooLarge
 }
 
 func (e *ProviderError) ResendableAfterStreamStart() bool {

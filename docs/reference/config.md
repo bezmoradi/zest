@@ -265,6 +265,8 @@ A summary can leave out the `AGENTS.md` files and the [skills](skills.md) list t
 
 Both are beta features of the API. When an endpoint, such as a gateway behind `ANTHROPIC_BASE_URL`, answers HTTP 400 because it doesn't accept the compaction request, Zest sends that request once more without it, stops asking for compaction for the rest of the process, and says so when the conversation reaches the context limit.
 
+A request whose conversation is already longer than the model's context window gets an error from the API (HTTP 400 "prompt is too long", or OpenAI's `context_length_exceeded`), and one larger than the API accepts gets HTTP 413. Zest ends such a run as `context_limit` (exit code 5), with the API's message, and points at `/compact` and `/new`; `/retry` would send the same request, so it refuses and says the same. A compaction request has to fit the window too, so when the whole conversation doesn't, `/compact` (and the compaction Zest sends by itself) compacts only the older messages, from the oldest, ending where no tool call waits for its result: it leaves out first the newest message that can go, then more, doubling, until a request fits. It says how many newest messages it left out: the model no longer sees them, and the journal keeps them.
+
 ## Desktop notifications
 
 In the interactive session, Zest lets you know when it needs you: when an approval prompt appears, and when a run ends and Zest waits for your next prompt. It writes an escape code to the terminal, and the terminal shows the notification; Zest runs no program for it. The text is always `Zest needs your approval` or `Zest finished`, with no command, path or model text, since a notification can show on a locked screen. `--print` and `--output jsonl` never notify.

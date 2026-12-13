@@ -262,7 +262,7 @@ These are the values version 1 writes. Expect new ones.
 | `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks Claude for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
 | `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks Claude to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
-| `context_limit` | 5 | the conversation no longer fits the model's context window, or the provider's automatic compaction came back without a summary (the reply was discarded, none of its actions ran, and `message` says which) |
+| `context_limit` | 5 | the conversation no longer fits the model's context window: the API refused the request as too long or too large (`message` holds its error and points at `/compact`), or the reply filled the window and was discarded; or the provider's automatic compaction came back without a summary. No action of a discarded reply ran, and `message` says which |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
 | `error` | 1 | any other failure; `message` says what |

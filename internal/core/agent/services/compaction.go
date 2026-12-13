@@ -23,6 +23,7 @@ var (
 	errRunAtLimit       = errors.New("nothing to retry: the last run stopped at a limit")
 	errJustCompacted    = errors.New("nothing to retry: the conversation was just compacted")
 	errRunUnfinished    = errors.New("nothing to retry: the last run was interrupted before it ended")
+	errNoLongerFits     = errors.New("nothing to retry: the conversation no longer fits the model's context window, so sending it again would fail the same way; summarize it with /compact, or start a new session (/new)")
 	ErrNothingToCompact = errors.New("nothing to compact yet")
 	ErrCallsPending     = errors.New("a tool call is waiting for its result; /compact works once the run has ended")
 	ErrBusy             = errors.New("a run is active")
@@ -101,6 +102,8 @@ func (r *Runner) nothingToRetry() error {
 		return errRunFailed
 	case domain.EndLimit.String():
 		return errRunAtLimit
+	case domain.EndContextLimit.String():
+		return errNoLongerFits
 	case "":
 		if r.resendBlocks {
 			return errJustCompacted
@@ -158,10 +161,51 @@ func (rn *run) compactionRequest() conversation.Request {
 	}
 }
 
+func (rn *run) requestCompaction(focus string) (conversation.Response, int, error) {
+	req := rn.compactionRequest()
+	resp, err := rn.deps.Provider.Compact(rn.ctx, req, focus)
+	if !doesNotFit(err) {
+		return resp, 0, err
+	}
+	cuts := compactionCuts(rn.messages, rn.contextFrom)
+	for i := 1; i <= len(cuts) && rn.ctx.Err() == nil; i *= 2 {
+		end := cuts[i-1]
+		rn.trace("compaction", "reason", "the whole conversation didn't fit the context window, so only the older messages are compacted", "left_out", len(rn.messages)-end)
+		req.Messages = append([]conversation.Message(nil), rn.messages[:end]...)
+		resp, err = rn.deps.Provider.Compact(rn.ctx, req, focus)
+		if !doesNotFit(err) {
+			return resp, len(rn.messages) - end, err
+		}
+	}
+	return resp, 0, err
+}
+
+func doesNotFit(err error) bool {
+	var perr *conversation.ProviderError
+	return errors.As(err, &perr) && perr.DoesNotFit()
+}
+
+func compactionCuts(messages []conversation.Message, from int) []int {
+	var cuts []int
+	for end := len(messages) - 1; end > from; end-- {
+		if last := messages[end-1]; last.Role == conversation.RoleUser || len(last.ToolCalls()) == 0 {
+			cuts = append(cuts, end)
+		}
+	}
+	return cuts
+}
+
+func leftOutNotice(n int) string {
+	if n == 1 {
+		return "the compaction left out the newest message, which didn't fit the context window together with the rest: the model no longer sees it, and the journal keeps it"
+	}
+	return fmt.Sprintf("the compaction left out the newest %d messages, which didn't fit the context window together with the rest: the model no longer sees them, and the journal keeps them", n)
+}
+
 func (rn *run) compact(focus string) domain.RunEnd {
 	rn.compactDue = false
 	rn.trace("compaction", "reason", "asked for with /compact", "focus", focus)
-	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), focus)
+	resp, leftOut, err := rn.requestCompaction(focus)
 	if err != nil {
 		var perr *conversation.ProviderError
 		if errors.As(err, &perr) && perr.Usage != (conversation.Usage{}) {
@@ -195,6 +239,11 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.lastEnd = ""
 	rn.mu.Unlock()
 	rn.resendBlocks = true
+	if leftOut > 0 {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
+			return outputError(err)
+		}
+	}
 	return domain.RunEnd{Reason: domain.EndFinished}
 }
 
@@ -204,7 +253,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	}
 	rn.compactDue = false
 	rn.trace("compaction", "reason", "the provider said the last reply left the context at or past its compaction trigger")
-	resp, err := rn.deps.Provider.Compact(rn.ctx, rn.compactionRequest(), "")
+	resp, leftOut, err := rn.requestCompaction("")
 	if err != nil {
 		var perr *conversation.ProviderError
 		isProvider := errors.As(err, &perr)
@@ -235,6 +284,11 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	rn.messages = append(rn.messages, resp.Message)
 	rn.mu.Unlock()
 	rn.resendBlocks = true
+	if leftOut > 0 {
+		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
+			return end, false
+		}
+	}
 	return rn.autoCompactNotice(autoCompactedNotice)
 }
 
