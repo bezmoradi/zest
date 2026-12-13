@@ -170,6 +170,7 @@ The line under the input shows, on the left, `/ for commands` while the input is
 | Esc | Stop the run, like the first Ctrl+C; or close the command list. It never quits. |
 | Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
 | Ctrl+D | Quit when the input is empty. |
+| Ctrl+Z | Suspend Zest and give the terminal back to your shell, as any program does; `fg` brings it back. A run in progress pauses with it, while a command it started keeps running. Started without a shell that does job control, such as straight from a tmux pane, Zest says it can't be suspended and carries on. `kill -TSTP` does the same as Ctrl+Z. |
 | Shift+Tab | Turn accept edits on or off, like `/accept-edits on\|off`, also during a run; it does nothing while the command list, a picker or an approval prompt is open. |
 | Ctrl+V | Attach the image on the system clipboard as a chip ([Images](images.md)). |
 

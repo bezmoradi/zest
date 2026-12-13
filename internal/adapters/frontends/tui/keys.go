@@ -1,7 +1,10 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,6 +23,9 @@ const (
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
+	}
+	if k.Keystroke() == "ctrl+z" {
+		return m.suspend()
 	}
 	if m.approval != nil {
 		return m.approvalKey(k)
@@ -406,5 +412,23 @@ func (m *model) closeApproval() {
 	m.approval = nil
 	if !m.quitting {
 		m.input.Focus()
+	}
+}
+
+func (m *model) suspend() tea.Cmd {
+	if err := m.cfg.JobControl(); err != nil {
+		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
+		return nil
+	}
+	release, restore := m.releaseTerminal, m.restoreTerminal
+	return func() tea.Msg {
+		if err := release(); err != nil {
+			return resumedMsg{err: fmt.Errorf("giving the terminal back: %w", err)}
+		}
+		stopErr := syscall.Kill(0, syscall.SIGSTOP)
+		if err := restore(); err != nil {
+			return resumedMsg{err: errors.Join(stopErr, fmt.Errorf("taking the terminal again: %w", err))}
+		}
+		return resumedMsg{err: stopErr}
 	}
 }

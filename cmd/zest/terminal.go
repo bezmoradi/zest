@@ -80,3 +80,28 @@ func restoreTerminalOnPanic() {
 	}
 	panic(r)
 }
+
+var errNoJobControl = errors.New("it wasn't started from a shell with job control")
+
+func underJobControl() error {
+	parent := os.Getppid()
+	parentGroup, err := unix.Getpgid(parent)
+	if err != nil {
+		return fmt.Errorf("reading the process group of its parent: %w", err)
+	}
+	if parentGroup == unix.Getpgrp() {
+		return errNoJobControl
+	}
+	session, err := unix.Getsid(0)
+	if err != nil {
+		return fmt.Errorf("reading its session: %w", err)
+	}
+	parentSession, err := unix.Getsid(parent)
+	if err != nil {
+		return fmt.Errorf("reading the session of its parent: %w", err)
+	}
+	if parentSession != session {
+		return errNoJobControl
+	}
+	return nil
+}

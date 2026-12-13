@@ -134,6 +134,7 @@ func (m *model) keyRows() [][2]string {
 		{"Esc", "Stop the run, or close the command list"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
+		{"Ctrl+Z", "Suspend; fg in your shell brings Zest back"},
 		{"Shift+Tab", "Turn accept edits on or off"},
 	}
 }

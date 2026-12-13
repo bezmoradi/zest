@@ -22,6 +22,7 @@ import (
 const (
 	approvalGuard   = 400 * time.Millisecond
 	minWidth        = 20
+	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
 	tooNarrow       = "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
@@ -47,6 +48,8 @@ type (
 	repaintMsg        struct{ id uint64 }
 	hintMsg           struct{ gen int }
 	contextDoneMsg    struct{}
+	suspendMsg        struct{}
+	resumedMsg        struct{ err error }
 	graceMsg          struct{}
 )
 
@@ -102,17 +105,20 @@ type model struct {
 	chosen   bool
 	home     string
 
-	width, height int
-	narrowWidth   int
-	haveSize      bool
-	haveProfile   bool
-	haveColors    bool
-	ready         bool
-	dark          bool
-	convert       func(color.Color) color.Color
-	unstyled      bool
-	theme         Theme
-	th            theme
+	width, height   int
+	narrowWidth     int
+	stops           chan os.Signal
+	releaseTerminal func() error
+	restoreTerminal func() error
+	haveSize        bool
+	haveProfile     bool
+	haveColors      bool
+	ready           bool
+	dark            bool
+	convert         func(color.Color) color.Color
+	unstyled        bool
+	theme           Theme
+	th              theme
 
 	input textarea.Model
 
@@ -398,6 +404,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case hintMsg:
 		if msg.gen == m.hintGen {
 			m.hint = ""
+		}
+		return nil
+	case suspendMsg:
+		return m.suspend()
+	case resumedMsg:
+		if msg.err != nil {
+			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
 		}
 		return nil
 	case contextDoneMsg:

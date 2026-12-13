@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Ctrl+Z suspends Zest and gives the terminal back to your shell, and `fg` brings it back; `kill -TSTP` does the same. Before, Ctrl+Z did nothing and `kill -TSTP` stopped Zest with the terminal still in its raw mode. Started without a job-control shell, Zest says it can't be suspended.
 - The `--print` line prompt gives a multi-line command's, diff's or MCP arguments' line count, such as `command (302 lines):`, shows a run of 3 or more blank lines as one `[N blank lines]` line, and, when the request is taller than the window, says so above the question, so the start of a long command can't scroll out of sight unnoticed.
 - Taking back a queued message with Up, or getting queued messages back when a run stops, brings back its `[pasted text, N lines]` chips as they were, instead of the pasted text with its tabs turned into spaces.
 - Pasted text that holds the terminal's own end-of-paste marker can no longer answer an approval: keys are ignored for 400 ms after anything is pasted while an approval is open.
