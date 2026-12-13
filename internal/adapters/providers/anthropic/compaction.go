@@ -77,12 +77,30 @@ func carriesOnDemandBlock(messages []domain.Message) bool {
 	return len(v) > 0 && onDemandBlock(v[0])
 }
 
-func (a *Adapter) compactDue(req domain.Request, u domain.Usage) bool {
-	return !a.autoOff && carriesOnDemandBlock(req.Messages) && contextTokens(u) >= int64(a.compactAt)
+func (a *Adapter) trigger(model string) int {
+	p, _ := modelPriceFor(model)
+	if p.longOver > 0 && p.longOver < int64(a.compactAt) {
+		return int(p.longOver)
+	}
+	return a.compactAt
 }
 
-func contextTokens(u domain.Usage) int64 {
-	return u.InputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.OutputTokens
+func (a *Adapter) onDemandAt(req domain.Request) int64 {
+	if a.autoOff || a.compactionOff.Load() {
+		return 0
+	}
+	var fits int64
+	if window := a.ContextWindow(req.Model); window > 0 {
+		fits = window - int64(req.MaxOutputTokens)
+	}
+	if !carriesOnDemandBlock(req.Messages) {
+		return max(fits, 0)
+	}
+	at := int64(a.trigger(req.Model))
+	if fits > 0 {
+		at = min(at, fits)
+	}
+	return at
 }
 
 func failedCompaction(m domain.Message) bool {

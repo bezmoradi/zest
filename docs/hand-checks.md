@@ -547,6 +547,13 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
+### HC-161: Compacting before the images pass 16 MiB
+
+`ovf-06` checks the window rule with a token count; a run past 16 MiB of images would send Proctor's simulator requests of that size, and it keeps only 64 KiB of each body.
+
+- Steps: with a fresh `ZEST_HOME`, put six PNG screenshots of about 3 MB each in a scratch project, run `zest --trace --yes --print "read each PNG file here, one at a time, and describe it"`, then read the trace
+- Expected: after the reads whose images add up to 16 MiB, a `compaction` trace event with `image_bytes` at or above 16777216 comes before the next `request`, stderr says the conversation was compacted automatically, and the run ends without an HTTP 413
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

@@ -66,7 +66,8 @@ type Runner struct {
 	tools            []conversation.ToolSpec
 	messages         []conversation.Message
 	priceNoticeShown bool
-	compactDue       bool
+	compactAt        int64
+	measuredLen      int
 	resendBlocks     bool
 
 	mu              sync.Mutex
@@ -99,6 +100,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		cfg:             cfg,
 		tools:           tools,
 		messages:        append([]conversation.Message(nil), cfg.History...),
+		measuredLen:     len(cfg.History),
 		acceptEdits:     cfg.AcceptEdits,
 		acceptFlag:      cfg.AcceptEditsFlag,
 		lastEnd:         cfg.LastEnd,
@@ -169,6 +171,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
 	}
+	rn.compactAt = 0
 	sent := prompt.Text
 	if len(rn.messages) == 0 || rn.resendBlocks {
 		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt.Text)
@@ -242,6 +245,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 	}
 	rn.measure(resp.Usage, true)
 	rn.messages = append(rn.messages, resp.Message)
+	rn.measuredLen = len(rn.messages)
 	err := rn.emitKept(resp)
 	if err == nil {
 		return domain.RunEnd{}, true
@@ -274,6 +278,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
 	err := rn.record(assistantRecord(resp, reason))
 	rn.measure(resp.Usage, false)
+	rn.measuredLen = len(rn.messages)
 	rn.emitText(conversation.TextDelta{Discard: true})
 	if err != nil {
 		return journalEnd(err)
@@ -313,7 +318,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {
-			rn.compactDue = resp.CompactBeforeNext
+			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false

@@ -17,6 +17,12 @@ func (rn *run) measure(u conversation.Usage, kept bool) {
 	rn.contextUsed = used
 }
 
+func (rn *run) nextRequestSize() (int64, int64) {
+	from := min(rn.contextFrom, len(rn.messages))
+	since := min(rn.measuredLen, len(rn.messages))
+	return rn.contextUsed + domain.EstimateTokens(rn.messages[since:]), domain.ImageBytes(rn.messages[from:])
+}
+
 func (r *Runner) ContextFill() domain.ContextFill {
 	r.mu.Lock()
 	defer r.mu.Unlock()

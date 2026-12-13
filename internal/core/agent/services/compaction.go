@@ -197,7 +197,7 @@ func leftOutNotice(n int) string {
 }
 
 func (rn *run) compact(focus string) domain.RunEnd {
-	rn.compactDue = false
+	rn.compactAt = 0
 	rn.trace("compaction", "reason", "asked for with /compact", "focus", focus)
 	resp, leftOut, err := rn.requestCompaction(focus)
 	if err != nil {
@@ -230,6 +230,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.mu.Lock()
 	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
 	rn.messages = append(rn.messages, resp.Message)
+	rn.measuredLen = len(rn.messages)
 	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
 	rn.resendBlocks = true
@@ -242,11 +243,15 @@ func (rn *run) compact(focus string) domain.RunEnd {
 }
 
 func (rn *run) compactIfDue() (domain.RunEnd, bool) {
-	if !rn.compactDue || rn.ctx.Err() != nil || callsPending(rn.messages) || rn.budget.BeforeRequest() != domain.LimitNone {
+	if rn.compactAt == 0 || rn.ctx.Err() != nil || callsPending(rn.messages) || rn.budget.BeforeRequest() != domain.LimitNone {
 		return domain.RunEnd{}, true
 	}
-	rn.compactDue = false
-	rn.trace("compaction", "reason", "the provider said the last reply left the context at or past its compaction trigger")
+	estimate, imageBytes := rn.nextRequestSize()
+	if estimate < rn.compactAt && imageBytes < domain.CompactAtImageBytes {
+		return domain.RunEnd{}, true
+	}
+	rn.trace("compaction", "reason", "the next request would reach the size at which the provider needs Zest to compact", "estimated_tokens", estimate, "trigger_tokens", rn.compactAt, "image_bytes", imageBytes)
+	rn.compactAt = 0
 	resp, leftOut, err := rn.requestCompaction("")
 	if err != nil {
 		var perr *conversation.ProviderError
@@ -276,6 +281,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	rn.mu.Lock()
 	rn.contextFrom, rn.contextUsed = len(rn.messages), 0
 	rn.messages = append(rn.messages, resp.Message)
+	rn.measuredLen = len(rn.messages)
 	rn.mu.Unlock()
 	rn.resendBlocks = true
 	if leftOut > 0 {

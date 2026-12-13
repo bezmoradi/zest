@@ -50,15 +50,12 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if resp.Stop.Kind == domain.StopContextLimit && a.compactionOff.Load() {
 		resp.Stop.Detail = rejectedDetail
 	}
-	resp.CompactBeforeNext = a.compactDue(req, resp.Usage)
-	if resp.CompactBeforeNext {
-		a.trace(req.Trace, "decision", "decision", "compact before the next request", "context_tokens", contextTokens(resp.Usage), "trigger_tokens", a.compactAt)
-	}
+	resp.CompactAt = a.onDemandAt(req)
 	return resp, nil
 }
 
 func (a *Adapter) streamOptions(req domain.Request, auto bool) bodyOptions {
-	return bodyOptions{effort: a.Effort(), compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
+	return bodyOptions{effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
 }
 
 func (a *Adapter) streamBetas(req domain.Request, auto bool) string {
