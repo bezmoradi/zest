@@ -14,7 +14,7 @@ Give `pattern`, `name` or both. With `name` alone, the result lists the files wi
 
 ## What comes back
 
-- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. A line longer than 300 characters is cut with `… [line cut at 300 characters]`, and only a line's first 2,000 characters are searched.
+- **With a pattern:** one line per matching line, `path:line number: text`, such as `src/main.go:12: func main() {`. The whole line is searched, however long. A line longer than 300 characters is shown cut to 300 characters, ending with `… [line cut at 300 characters]`: from its start, or, when the first match ends past that, from about 100 characters before the match, with `…` in front, such as `app.min.js:1: …var a=1;function needle(){`.
 - **With a name only:** one path per line.
 - **The footer** gives the count, such as `[3 matches in 2 files]` or `[4 files]`, or `[no matches]`.
 - **At most 200 results and 64 KiB** come back. Past that the footer gives the total and says what to narrow: `[the first 200 of 1111 matches, in 1 file; narrow the pattern or the path to see the rest]`.

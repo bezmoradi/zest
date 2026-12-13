@@ -1,7 +1,6 @@
 package read
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json/v2"
@@ -30,11 +29,12 @@ const (
 	maxSearchedBytes    = 1 << 20
 	maxWalked           = 50_000
 	maxShownRunes       = 300
+	shownBeforeMatch    = 100
 	shownCutMarker      = "… [line cut at 300 characters]"
 	searchSchema        = `{"type":"object","properties":{"pattern":{"type":"string"},"name":{"type":"string"},"path":{"type":"string"}},"additionalProperties":false}`
 	searchDescription   = "Searches the files under a folder, without running a command: use it instead of grep, rg or find. " +
 		"`pattern` is a regular expression (Go's RE2 syntax; start it with (?i) to ignore case) matched against each line of each text file, " +
-		"and the result gives each matching line as path:line number: text, cut at 300 characters. " +
+		"and the result gives each matching line as path:line number: text, cut to 300 characters around the first match. " +
 		"`name` is a file name pattern such as *.go, matched against the file's name only; with `name` alone the result lists the files, " +
 		"and with both, only files with that name are searched for the pattern. Give `pattern`, `name` or both. " +
 		"`path` is the folder or file to search, relative to the session root or absolute; it defaults to the session root. " +
@@ -169,6 +169,7 @@ type searchRun struct {
 	query   permission.SearchQuery
 	re      *regexp.Regexp
 	fsys    fs.FS
+	root    *os.Root
 	show    func(string) string
 	guarded func(string) bool
 	shown   []string
@@ -208,7 +209,7 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 	if err != nil {
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
-	run := &searchRun{query: a.Search, fsys: root.FS(), show: show, start: start}
+	run := &searchRun{query: a.Search, fsys: root.FS(), root: root, show: show, start: start}
 	run.guarded = func(rel string) bool { return s.read.guarded(filepath.Join(base, filepath.FromSlash(rel))) }
 	if a.Search.Pattern != "" {
 		re, err := regexp.Compile(a.Search.Pattern)
@@ -311,53 +312,33 @@ func (r *searchRun) visit(ctx context.Context, p string, d fs.DirEntry, err erro
 }
 
 func (r *searchRun) grep(ctx context.Context, p string) error {
-	f, err := r.fsys.Open(p)
-	if err != nil {
-		r.failed++
-		return nil
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	defer func() {
-		if cerr := f.Close(); cerr != nil {
-			r.failed++
-		}
-	}()
-	info, err := f.Stat()
-	switch {
-	case err != nil || !info.Mode().IsRegular():
+	data, skip := r.load(p)
+	switch skip {
+	case skippedFailed:
 		r.failed++
 		return nil
-	case info.Size() > maxSearchedBytes:
+	case skippedLarge:
 		r.large++
 		return nil
 	}
-	br := bufio.NewReaderSize(io.LimitReader(f, maxSearchedBytes+1), readBuffer)
-	head, err := br.Peek(sniffBytes)
-	if err != nil && !errors.Is(err, io.EOF) {
-		r.failed++
-		return nil
-	}
-	if bytes.IndexByte(head, 0) >= 0 {
+	if bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
 		r.binary++
 		return nil
 	}
 	found := false
-	for line := 1; ; line++ {
-		text, _, err := readLine(ctx, br)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			r.failed++
-			return nil
-		}
-		if !r.re.Match(text) {
+	for line := 1; len(data) > 0; line++ {
+		text, rest, _ := bytes.Cut(data, []byte{'\n'})
+		data = rest
+		text = bytes.TrimSuffix(text, []byte{'\r'})
+		loc := r.re.FindIndex(text)
+		if loc == nil {
 			continue
 		}
 		found = true
-		r.add(fmt.Sprintf("%s:%d: %s", r.show(p), line, shortLine(text)))
+		r.add(fmt.Sprintf("%s:%d: %s", r.show(p), line, excerpt(text, loc[0], loc[1])))
 	}
 	if found {
 		r.files++
@@ -365,16 +346,73 @@ func (r *searchRun) grep(ctx context.Context, p string) error {
 	return nil
 }
 
-func shortLine(text []byte) string {
+type skipKind int
+
+const (
+	notSkipped skipKind = iota
+	skippedLarge
+	skippedFailed
+)
+
+func (r *searchRun) load(p string) ([]byte, skipKind) {
+	f, err := r.root.OpenFile(filepath.FromSlash(p), openFlags, 0)
+	if err != nil {
+		return nil, skippedFailed
+	}
+	data, skip := readSearched(f)
+	if err := f.Close(); err != nil {
+		return nil, skippedFailed
+	}
+	return data, skip
+}
+
+func readSearched(f *os.File) ([]byte, skipKind) {
+	info, err := f.Stat()
+	switch {
+	case err != nil || !info.Mode().IsRegular():
+		return nil, skippedFailed
+	case info.Size() > maxSearchedBytes:
+		return nil, skippedLarge
+	}
+	var buf bytes.Buffer
+	buf.Grow(int(info.Size()) + 1)
+	if _, err := buf.ReadFrom(io.LimitReader(f, maxSearchedBytes+1)); err != nil {
+		return nil, skippedFailed
+	}
+	if buf.Len() > maxSearchedBytes {
+		return nil, skippedLarge
+	}
+	return buf.Bytes(), notSkipped
+}
+
+func excerpt(text []byte, start, end int) string {
 	if utf8.RuneCount(text) <= maxShownRunes {
 		return string(text)
 	}
+	from, prefix := 0, ""
+	if utf8.RuneCount(text[:end]) > maxShownRunes {
+		from = max(utf8.RuneCount(text[:start])-shownBeforeMatch, 0)
+		prefix = "…"
+	}
+	first := runeOffset(text, from)
+	last := first + runeOffset(text[first:], maxShownRunes)
+	shown := prefix + string(text[first:last])
+	if last < len(text) {
+		shown += shownCutMarker
+	}
+	return shown
+}
+
+func runeOffset(text []byte, runes int) int {
 	end := 0
-	for range maxShownRunes {
+	for range runes {
+		if end >= len(text) {
+			break
+		}
 		_, width := utf8.DecodeRune(text[end:])
 		end += width
 	}
-	return string(text[:end]) + shownCutMarker
+	return end
 }
 
 func (r *searchRun) add(line string) {
