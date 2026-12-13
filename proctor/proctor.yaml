@@ -2361,6 +2361,17 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              search-fold)
+              mkdir -p "$d/proj"
+              printf 'te\305\277t here\n' >"$d/proj/longs.txt"
+              printf 'ma\342\204\252e here\n' >"$d/proj/kelvin.txt"
+              printf 'todo now\nFIXME later\n' >"$d/proj/mixed.txt"
+              printf 'nothing to see\nctx.Err() is fine\n' >"$d/proj/other.txt"
+              printf 'if err := runError(ctx); err != nil {\n' >"$d/proj/run.go"
+              printf 'x \377needle here\n' >"$d/proj/bad.txt"
+              cd "$d"
+              printf '%s' "$(pwd -P)"
+              ;;
               home-root)
               mkdir -p "$d"
               ln -s "$(cd ../home && pwd -P)" "$d/proj"
