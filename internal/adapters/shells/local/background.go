@@ -23,6 +23,7 @@ const (
 	shellIDPrefix = "bg"
 	stoppedByTool = "stopped by shell_stop"
 	stoppedAtEnd  = "stopped when the session ended"
+	notStarted    = "not started"
 )
 
 type Background struct {
@@ -108,7 +109,8 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	gateErr := release(s.pgid, launched, gateWrite, readErr)
 	go b.wait(cmd, s)
 	if gateErr != nil {
-		_, stopErr := b.stop(s, stoppedAtEnd)
+		_, stopErr := b.stop(s, notStarted)
+		b.forget(s.id)
 		return domain.BackgroundShell{}, errors.Join(gateErr, stopErr)
 	}
 	return s.info(), nil
@@ -246,6 +248,13 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
 	}
 	return s.read(), nil
+}
+
+func (b *Background) forget(id string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.shells, id)
+	b.order = slices.DeleteFunc(b.order, func(other string) bool { return other == id })
 }
 
 func (b *Background) List() []domain.BackgroundShell {
