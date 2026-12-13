@@ -60,7 +60,7 @@ scenarios:
           equal:
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'edited /.+/e01-${run.id}\.txt: replaced 1 occurrence' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e01-${run.id}\.txt: replaced 1 occurrence$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
 
   - id: edt-02-create
@@ -101,7 +101,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0" }
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'created /.+/e02-${run.id}/sub/new\.txt' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^created e02-${run.id}/sub/new\.txt$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
 
   - id: edt-03-create-exists
@@ -320,7 +320,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0" }
-          matches: { "$.entries[1].body.messages[2].content[0].content": 'edited /.+/hostile/e08-${run.id}\.txt: replaced 1 occurrence' }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^edited /.+/hostile/e08-${run.id}\.txt: replaced 1 occurrence$' }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
       - id: answer-shown
         do: zest.output
