@@ -102,6 +102,7 @@ scenarios:
               - "with its reason"
               - "files created or changed"
               - "how the user asked"
+              - "the ID and command of each background shell still running"
               - "word for word"
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
       - id: second-prompt
