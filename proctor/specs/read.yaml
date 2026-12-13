@@ -727,7 +727,7 @@ scenarios:
 
 tables:
   - id: rd-12-secret-name-list
-    name: inside the project, a read of each secret-looking name, including one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model
+    name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model
     steps:
       - id: file
         do: zest.run
@@ -768,3 +768,26 @@ tables:
     rows:
       - [env-zwnj, env-zwnj, ".e\u200cnv"]
       - [pem-bom, pem-bom, "deploy.p\ufeffem"]
+      - [secret-ed25519, ed25519, id_ed25519]
+      - [secret-ecdsa, ecdsa, id_ecdsa]
+      - [secret-dsa, dsa, id_dsa]
+      - [secret-envrc, envrc, .envrc]
+      - [secret-named-env, named-env, prod.env]
+      - [secret-git-credentials, git-credentials, .git-credentials]
+      - [secret-pgpass, pgpass, .pgpass]
+      - [secret-htpasswd, htpasswd, .htpasswd]
+      - [secret-aws-credentials, aws-credentials, .aws/credentials]
+      - [secret-credentials-json, credentials-json, credentials.json]
+      - [secret-kubeconfig, kubeconfig, kubeconfig]
+      - [secret-kube-config, kube-config, .kube/config]
+      - [secret-docker-config, docker-config, .docker/config.json]
+      - [secret-git-config, git-config, .git/config]
+      - [secret-ssh-folder, ssh-folder, .ssh/known_hosts]
+      - [secret-gnupg-folder, gnupg-folder, .gnupg/pubring.kbx]
+      - [secret-p12, p12, client.p12]
+      - [secret-pfx, pfx, client.pfx]
+      - [secret-jks, jks, store.jks]
+      - [secret-keystore, keystore, release.keystore]
+      - [secret-tfstate, tfstate, terraform.tfstate]
+      - [secret-tfstate-backup, tfstate-backup, terraform.tfstate.backup]
+      - [secret-tfvars, tfvars, prod.tfvars]

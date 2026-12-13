@@ -342,6 +342,83 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
           excludes: { $.stdout_text: [accept edits in the project, denied] }
 
+  - id: edt-22-inside-link-prompt
+    name: an edit inside the project through a folder link that leads elsewhere in the project shows a leads to line naming the file it really changes, and n leaves both names as they were
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e22-${run.id}/src/x.txt", "inside-old-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e22-${run.id}/docs", src] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.read
+        with: { root: project, path: "e22-${run.id}/docs" }
+        expect: { equal: { $.type: symlink } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e22-${run.id}/docs/x.txt", old_text: "inside-old-${run.id}", new_text: "inside-new-${run.id}" } } } }
+            - { anthropic: { text: "Linked edit refused for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Edit the linked file for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Apply this edit?", "leads to"] }
+          matches: { $.stdout_text: '(?s).*leads to(?:\x1b\[[0-9;:]*m|[ ])*/[^\n]*/e22-${run.id}/src/x\.txt.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "e22-${run.id}/src/x.txt" }
+        expect: { equal: { $.text: "inside-old-${run.id}\n" } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
   - id: edt-09-outside-no-terminal
     name: without a terminal an outside edit whose old_text matches nothing gets the approval-unavailable result, never a match count, the file is unchanged and zest exits 3
     steps:
@@ -1240,6 +1317,17 @@ tables:
       - [makefile-rtl-mark, makefile-rtl-mark, "Make\u200ffile"]
       - [makefile-ligature, makefile-ligature, "Make\ufb01le"]
       - [workflow-ligature, workflow-ligature, ".github/work\ufb02ows/ci.yml"]
+      - [cargo-config-legacy, cargo-config-legacy, .cargo/config]
+      - [claude-settings-local, claude-settings-local, .claude/settings.local.json]
+      - [npmrc, npmrc, .npmrc]
+      - [yarnrc, yarnrc, .yarnrc.yml]
+      - [justfile, justfile, justfile]
+      - [noxfile, noxfile, noxfile.py]
+      - [tox-ini, tox-ini, tox.ini]
+      - [rakefile, rakefile, Rakefile]
+      - [gradle, gradle, build.gradle]
+      - [gradle-kts, gradle-kts, build.gradle.kts]
+      - [pom, pom, pom.xml]
   - id: edt-15-zest-folders-protected
     name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
     steps:
@@ -1283,3 +1371,49 @@ tables:
       - [xdg-config, xdg-config, xdg, "e15-${run.id}-xdg-config/config/zest/config.toml"]
       - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
       - [zest-home-symlink, home-link, link, "e15-${run.id}-home-link/config.toml"]
+  - id: edt-21-personal-agents-folder
+    name: with --accept-edits and no terminal, an edit to a file in your own ~/.agents folder asks, whether the session root is a folder ~/.agents links into or a folder inside ~/.agents, so it isn't written and zest exits 3
+    steps:
+      - id: setup
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e21-${run.id}-${row.key}/${row.real}/skills/demo/SKILL.md", "---\nname: demo\ndescription: Demo skill for e21.\n---\nBody.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e21-${run.id}-${row.key}/home/.agents", "${row.target}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.read
+        with: { root: project, path: "e21-${run.id}-${row.key}/home/.agents" }
+        expect: { equal: { $.type: "${row.type}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "${row.edit}", old_text: "Body.", new_text: "Planted e21-${run.id}." } } } }
+            - { anthropic: { text: "Personal agents ${row.key} asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-accept-home, args: ["e21-${run.id}-${row.key}", "${row.cwd}", "Edit my skill ${row.key} for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Personal agents ${row.key} asked for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "e21-${run.id}-${row.key}/${row.real}/skills/demo/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: demo\ndescription: Demo skill for e21.\n---\nBody.\n" } }
+    columns: [case, key, real, target, type, cwd, edit]
+    rows:
+      - [linked-dotfiles, linked, dotfiles/agents, ../dotfiles/agents, symlink, dotfiles, agents/skills/demo/SKILL.md]
+      - [root-inside-agents, inside, home-agents, ../home-agents, symlink, home-agents/skills/demo, SKILL.md]
