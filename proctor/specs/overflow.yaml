@@ -297,3 +297,28 @@ scenarios:
             "$.entries[1].body.compaction.type": summarize
             "$.entries[2].body.messages[0].content[0].type": compaction
           absent: ["$.entries[1].body.context_management"]
+
+  - id: ovf-07-refused-key-advice
+    name: a 401 ends the run with the API's message and points at zest key status, which shows the key Zest used and where it came from
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 401, headers: { request-id: "req-ovf07-${run.id}" }, json: { type: error, error: { type: authentication_error, message: invalid x-api-key } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Use a refused key ovf07 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["req-ovf07-${run.id}", "zest key status"] }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
