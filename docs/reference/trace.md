@@ -33,6 +33,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
 | `mcp_stderr` | for each line a local MCP server writes to stderr | `server`, `line` |
 | `mcp_error` | when reading from or writing to a server fails | `server`, `direction`, `error` |
+| `trace_error` | when a request body can't be split into messages | `error`; the `request` record that follows keeps the whole body, messages included |
 
 Records written before the session's file opens, such as an MCP server starting, are kept and written just after the `session` record, up to 4 MiB of them; past that a `trace_dropped` record counts what was left out.
 

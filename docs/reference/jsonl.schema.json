@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bezmoradi/zest/docs/reference/jsonl.schema.json",
+  "$id": "https://raw.githubusercontent.com/bezmoradi/zest/main/docs/reference/jsonl.schema.json",
   "title": "Zest --output jsonl, schema version 1",
   "description": "One JSON object per line on stdout. Within version 1, Zest may add record types, optional fields and new values of string fields, so this schema accepts them; consumers must ignore what they don't know. The known values are listed in docs/reference/jsonl.md.",
   "anyOf": [
@@ -237,6 +237,7 @@
         "type",
         "action_id",
         "status",
+        "truncated",
         "output"
       ]
     },

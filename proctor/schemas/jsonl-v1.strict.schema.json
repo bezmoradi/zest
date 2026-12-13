@@ -423,6 +423,7 @@
         "type",
         "action_id",
         "status",
+        "truncated",
         "output"
       ],
       "additionalProperties": false

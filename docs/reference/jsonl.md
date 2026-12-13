@@ -12,14 +12,14 @@ Every record has `schema_version` (`1`) and `type`. Within version 1, Zest only 
 - new optional fields,
 - new values of string fields, such as a new `source` or `reason`.
 
-So a consumer must ignore record types and fields it doesn't know, and must accept string values it doesn't know. Any other change, such as removing or renaming a field or changing its type, needs `schema_version: 2`. After version 2 appears, Zest keeps writing version 1 for a whole major release, selected with `--output-version 1`.
+So a consumer must ignore record types and fields it doesn't know, and must accept string values it doesn't know. Any other change, such as removing or renaming a field or changing its type, needs `schema_version: 2`. Zest writes only version 1 today and has no flag to choose a version.
 
 ## Reading the stream
 
 - A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
-- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked Claude to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks Claude for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
+- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked the model to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks the model for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
 
 Every string is sanitized before it's written, so no record carries a terminal escape sequence:
 
@@ -143,7 +143,7 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 | `status` | string | how it ended (values below) |
 | `exit_code` | integer, optional | its exit code, when it has one |
 | `truncated` | boolean | `true` if its output was cut to the output cap |
-| `output` | string | its result as Claude gets it when it fails: exit code, stdout and stderr |
+| `output` | string | its result as the model gets it when it fails: exit code, stdout and stderr |
 
 ```json
 {"schema_version":1,"type":"hook_run","event":"turn_end","command":["make","check"],"status":"failed","exit_code":2,"truncated":false,"output":"exit code: 2\nstdout:\nFAIL ./internal/...\nstderr: empty"}
@@ -151,7 +151,7 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 
 ### `output_limit_continue`
 
-A reply hit the output token limit, so Zest discarded it (none of its actions ran) and asked Claude to continue in smaller steps. Zest does this at most twice per run; the third time, the run ends with `output_limit`. Each continue is a new request, so it counts toward the run's turn and cost limits.
+A reply hit the output token limit, so Zest discarded it (none of its actions ran) and asked the model to continue in smaller steps. Zest does this at most twice per run; the third time, the run ends with `output_limit`. Each continue is a new request, so it counts toward the run's turn and cost limits.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -177,7 +177,7 @@ Tokens and cost of one model reply.
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
-| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction, CTX-03): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
+| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
 
 Costs are Zest's estimate from list prices, not the bill.
 
@@ -197,7 +197,7 @@ How the run ended. Always the last record.
 | `message` | string, optional | a human-readable explanation, such as a provider error |
 
 ```json
-{"schema_version":1,"type":"run_end","reason":"limit","limit":"max_turns","exit_code":4,"message":"stopped after 2 turns"}
+{"schema_version":1,"type":"run_end","reason":"limit","limit":"max_turns","exit_code":4,"message":"the run stopped at its limit of model replies (max_turns = 2)"}
 ```
 
 ## Known values
@@ -259,8 +259,8 @@ These are the values version 1 writes. Expect new ones.
 | Value | Exit code | Meaning |
 |---|---|---|
 | `finished` | 0, or 3 if an action was denied because nobody could approve it | the model gave its final answer |
-| `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks Claude for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
-| `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks Claude to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
+| `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks the model for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
+| `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks the model to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
 | `context_limit` | 5 | the conversation no longer fits the model's context window, or the provider's automatic compaction came back without a summary (the reply was discarded, none of its actions ran, and `message` says which) |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
