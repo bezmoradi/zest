@@ -210,7 +210,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	settings := sessionSettings(cfg, opts.yes, opts.isolateOptions, off)
 	var started agentservices.Session
 	if resuming {
-		if note, ok := droppedNote(opened, sanitizer); ok {
+		for _, note := range resumeNotes(opened, sanitizer) {
 			if err := printNotice(stderr, note); err != nil {
 				return agentdomain.ExitError, err
 			}

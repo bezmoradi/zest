@@ -401,9 +401,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if err != nil {
 		return acp.Session{}, err
 	}
-	if note, ok := droppedNote(opened, h.sanitizer); ok {
-		notices = append(notices, note)
-	}
+	notices = append(notices, resumeNotes(opened, h.sanitizer)...)
 	started, err := core.Resume(ctx, opened, nil)
 	if err != nil {
 		closeMCP(ctx, client, h.logger)

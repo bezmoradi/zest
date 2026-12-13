@@ -3,12 +3,12 @@ package services
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
-	"time"
 )
 
 var hookStatuses = map[domain.HookStatus]string{
@@ -35,6 +35,10 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, sendBack func(doma
 		if rn.deps.Hooks == nil {
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", hook)}
 			return nil, &halt{end: end, rest: domain.NotRunInterrupted}
+		}
+		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
+		if err := rn.recordSync(start); err != nil {
+			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 		started := time.Now()
 		res, err := rn.deps.Hooks.Run(rn.ctx, hook, in)

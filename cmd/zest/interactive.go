@@ -449,9 +449,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 		notices = append(notices, fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
-	if note, ok := droppedNote(opened, s.sanitizer); ok {
-		notices = append(notices, note)
-	}
+	notices = append(notices, resumeNotes(opened, s.sanitizer)...)
 	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err

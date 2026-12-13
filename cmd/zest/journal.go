@@ -30,12 +30,18 @@ func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr 
 	return store, nil
 }
 
-func droppedNote(opened sessionports.Opened, sanitizer contracts.Sanitizer) (string, bool) {
-	if opened.Loaded.DroppedBytes <= 0 {
-		return "", false
+func resumeNotes(opened sessionports.Opened, sanitizer contracts.Sanitizer) []string {
+	var notes []string
+	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
+	if opened.Loaded.DroppedBytes > 0 {
+		notes = append(notes, fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
+			id, opened.Loaded.DroppedBytes))
 	}
-	return fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
-		sanitizer.Reveal(opened.Loaded.Header.SessionID), opened.Loaded.DroppedBytes), true
+	if hook, ok := opened.Loaded.InterruptedHook(); ok {
+		notes = append(notes, fmt.Sprintf("session %s: the %s hook %s was running when Zest stopped; it may still be running, and what it did is unknown",
+			id, hook.Event, sanitizer.Sanitize(strings.Join(hook.Command, " "))))
+	}
+	return notes
 }
 
 func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {

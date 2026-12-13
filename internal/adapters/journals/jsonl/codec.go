@@ -55,6 +55,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordHookRun:       true,
 	domain.RecordLimitSummary:  true,
 	domain.RecordUsage:         true,
+	domain.RecordHookStarted:   true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -283,6 +284,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
+	case domain.RecordHookStarted:
+		encodeHookStart(&w, e)
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		text := e.Text
 		w.Text = &text
@@ -589,6 +592,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		e.Policy = p
 	case domain.RecordHookRun:
 		if err := decodeHook(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
+	case domain.RecordHookStarted:
+		if err := decodeHookStart(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:

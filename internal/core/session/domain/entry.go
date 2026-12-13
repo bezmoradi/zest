@@ -35,6 +35,7 @@ const (
 	RecordOutputLimitContinue RecordType = "output_limit_continue"
 	RecordLimitSummary        RecordType = "limit_summary"
 	RecordUsage               RecordType = "usage"
+	RecordHookStarted         RecordType = "hook_started"
 )
 
 const (
