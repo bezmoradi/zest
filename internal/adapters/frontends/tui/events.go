@@ -16,6 +16,10 @@ func (m *model) sanitize(text string) string {
 	return m.cfg.Sanitizer.Sanitize(text)
 }
 
+func (m *model) prose(text string) string {
+	return m.cfg.Sanitizer.Prose(text)
+}
+
 func (m *model) reveal(text string) string {
 	return m.cfg.Sanitizer.Reveal(text)
 }
@@ -30,7 +34,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.onDelta(ev)
 	case agentdomain.EventAssistantText:
 		m.dropLive()
-		m.commitAssistant(m.sanitize(ev.Text), false)
+		m.commitAssistant(m.prose(ev.Text), false)
 	case agentdomain.EventActionRequested:
 		switch ev.Action.Kind {
 		case permission.ActionEdit:
@@ -119,7 +123,7 @@ func (m *model) onDelta(ev agentdomain.Event) {
 		return
 	}
 	if m.live == nil {
-		m.live = &liveText{stream: m.cfg.Sanitizer.NewStream()}
+		m.live = &liveText{stream: m.cfg.Sanitizer.NewProseStream()}
 	}
 	m.live.text.WriteString(m.live.stream.Write([]byte(ev.Text)))
 }
@@ -155,7 +159,7 @@ func (m *model) commitHeader() {
 }
 
 func (m *model) commitUser(text string) {
-	clean := m.sanitize(text)
+	clean := m.prose(text)
 	m.commit(func() string {
 		lines := wrapLines(clean, m.width-2)
 		return "\n" + strings.Join(gutter(span{glyphUser + " ", m.th.user}, "  ", lines, m.th.strong), "\n")

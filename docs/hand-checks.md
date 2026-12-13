@@ -547,6 +547,13 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
+### HC-190: Invalid UTF-8 in a path an approval or a record shows
+
+Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 byte, so no spec can make a path that holds one. macOS refuses such names, so this check runs on Linux.
+
+- Steps: on Linux, with a fresh `ZEST_HOME`, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator and a dummy key, run `mkdir "$(printf 'p\377')" "$(printf 'p\376')"`, then in each folder run `zest --print --output jsonl "hi"`
+- Expected: the `session` record's `root` ends in `p\\xff` in the first run and `p\\xfe` in the second, never in the same U+FFFD
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

@@ -15,19 +15,28 @@ import (
 const (
 	esc            = 0x1b
 	parserDataSize = 256
+	maxStringBytes = 4096
+
+	brailleBlank       = 0x2800
+	zeroWidthNonJoiner = 0x200c
+	zeroWidthJoiner    = 0x200d
+	textPresentation   = 0xfe0e
+	emojiPresentation  = 0xfe0f
 )
 
 type stream struct {
 	parser  *xansi.Parser
 	pending []byte
+	seq     []byte
 	cr      bool
+	prose   bool
 	out     strings.Builder
 }
 
 var _ contracts.SanitizerStream = (*stream)(nil)
 
-func newStream() *stream {
-	return &stream{pending: make([]byte, 0, utf8.UTFMax)}
+func newStream(prose bool) *stream {
+	return &stream{pending: make([]byte, 0, utf8.UTFMax), prose: prose}
 }
 
 func (s *stream) Write(p []byte) string {
@@ -40,6 +49,9 @@ func (s *stream) Write(p []byte) string {
 
 func (s *stream) Flush() string {
 	s.out.Reset()
+	for s.parser != nil && inString(s.parser.State()) {
+		s.abortString()
+	}
 	for len(s.pending) > 0 {
 		s.invalidPending()
 	}
@@ -50,6 +62,7 @@ func (s *stream) Flush() string {
 	if s.parser != nil {
 		s.parser.Reset()
 	}
+	s.seq = s.seq[:0]
 	return s.out.String()
 }
 
@@ -84,19 +97,43 @@ func (s *stream) startSequence() {
 		s.parser.SetDataSize(parserDataSize)
 	}
 	s.parser.Advance(esc)
+	s.seq = append(s.seq[:0], esc)
 }
 
 func (s *stream) inSequence(b byte) {
-	if b >= utf8.RuneSelf {
-		if inString(s.parser.State()) {
+	if inString(s.parser.State()) {
+		if b == '\n' || len(s.seq) >= maxStringBytes {
+			s.abortString()
+			s.feed(b)
 			return
 		}
+		s.seq = append(s.seq, b)
+		if b >= utf8.RuneSelf {
+			return
+		}
+	} else if b >= utf8.RuneSelf {
 		s.parser.Reset()
+		s.seq = s.seq[:0]
 		s.feed(b)
 		return
+	} else {
+		s.seq = append(s.seq, b)
 	}
 	if s.parser.Advance(b) == parser.ExecuteAction && b != esc {
 		s.control(b)
+	}
+	if s.parser.State() == parser.GroundState {
+		s.seq = s.seq[:0]
+	}
+}
+
+func (s *stream) abortString() {
+	swallowed := append([]byte(nil), s.seq[1:]...)
+	s.parser.Reset()
+	s.seq = s.seq[:0]
+	s.visible(esc)
+	for _, b := range swallowed {
+		s.feed(b)
 	}
 }
 
@@ -145,7 +182,7 @@ func (s *stream) control(b byte) {
 }
 
 func (s *stream) rune(r rune) {
-	if hidden(r) {
+	if hidden(r) && (!s.prose || !joiner(r)) {
 		s.visible(r)
 		return
 	}
@@ -170,10 +207,16 @@ func hidden(r rune) bool {
 		return true
 	case r >= 0x7f && r <= 0x9f:
 		return true
-	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef:
-		return true
-	case r == 0x115f, r == 0x1160, r == 0x3164, r == 0xffa0:
+	case r == brailleBlank:
 		return true
 	}
-	return unicode.Is(unicode.Cf, r)
+	return unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
+}
+
+func joiner(r rune) bool {
+	switch r {
+	case zeroWidthNonJoiner, zeroWidthJoiner, textPresentation, emojiPresentation:
+		return true
+	}
+	return false
 }

@@ -216,7 +216,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 func (m *model) queuedLines() []string {
 	lines := make([]string, 0, len(m.queued))
 	for _, q := range m.queued {
-		first, _, _ := strings.Cut(m.sanitize(q.shown), "\n")
+		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
 		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
 	}
 	return lines

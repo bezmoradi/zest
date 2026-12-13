@@ -404,10 +404,11 @@ func (m *model) pastLines(t pastText) func() []string {
 	if t.kind == pastHook {
 		return m.hookLines(t.hook)
 	}
-	text := m.sanitize(t.text)
 	if t.kind == pastNotice {
+		text := m.sanitize(t.text)
 		return func() []string { return m.noticeLines(text) }
 	}
+	text := m.prose(t.text)
 	return func() []string {
 		th := m.th
 		lead := span{glyphAssistant + " ", th.assistant}
