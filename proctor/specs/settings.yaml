@@ -731,3 +731,171 @@ scenarios:
             "$.entries[0].body.output_config.effort": high
             "$.entries[1].body.model": claude-haiku-5-5
             "$.entries[1].body.output_config.effort": high
+
+  - id: st-05-settings-notifications
+    name: /settings has a Notifications row with auto, bell and off; a choice applies now and is saved as ui.notify, and /reload applies a ui.notify that zest config set wrote now
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st5-${run.id}", "100", "40", "st05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st5-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Accept edits     off, this session only\n  Notifications    auto\n"] }
+      - id: row
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: row-chosen
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Model            Claude Opus 5.5\n", "› Notifications    auto\n"] }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "Notifications · ↑↓ to move · Return/Enter to choose · Esc to go back"
+              - "› auto   a desktop notification where the terminal shows one, else the bell\n"
+              - "  bell   always the terminal bell\n"
+              - "  off    no notification and no bell\n"
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["notifications off now, and saved for new sessions", "› Notifications    off\n"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/st05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"off\"\n" } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Enter, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["notifications off is already in use, and is saved for new sessions", "› Notifications    off\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          excludes: { $.stdout_text: "Esc to close" }
+      - id: set-bell
+        do: zest.run
+        with: { command: config-set, args: [ui.notify, bell], env: { ZEST_HOME: "${state}/keys/st05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set ui.notify = \"bell\" in " }
+      - id: bell-written
+        do: files.read
+        with: { root: state, path: "keys/st05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"bell\"\n" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "st5-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config reloaded", "applied now: notifications bell"] }
+          excludes: { $.stdout_text: ["waits for a restart", "ui.notify"] }
+      - id: reopen
+        do: zest.run
+        with: { command: tmux, args: [type, "st5-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reopen-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reopened
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Notifications    bell\n" }
+      - id: reclose
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reclosed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st5-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st5-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
