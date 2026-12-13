@@ -15,7 +15,6 @@ var frames = []string{"▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱�
 
 func (m *model) View() tea.View {
 	v := tea.View{ReportFocus: m.cfg.Notify.on()}
-	m.drawn = drawnFrame{}
 	if m.quitting || !m.ready {
 		return v
 	}
@@ -45,7 +44,6 @@ func (m *model) View() tea.View {
 	if c := m.input.Cursor(); c != nil && m.focus.shows() {
 		c.Y += above
 		v.Cursor = c
-		m.drawn = newDrawnFrame(lines, c.Y)
 	}
 	return v
 }

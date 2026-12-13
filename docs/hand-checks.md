@@ -282,16 +282,16 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 
 ## Terminal UI checks
 
-`proctor/specs/screen.yaml` checks the cursor and resizing in tmux. Other terminals rewrap text differently when the window narrows, so each needs a look by hand.
+`proctor/specs/screen.yaml` checks the cursor and resizing in tmux, the screen and the scrollback, including a fast drag one column at a time (`scr-015`). Other terminals rewrap and clear differently, so each needs a look by hand.
 
 ### HC-42: Resizing the window in other terminals
 
 - Steps: in iTerm2, Terminal.app and one Linux terminal (GNOME Terminal or Kitty), start `zest` against the simulator, run `/help`, type a few characters, then drag the window narrower and wider several times. Repeat in xterm, which cuts lines instead of rewrapping them.
-- Expected: one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. In xterm, note whether each narrowing erases a line of `/help` above the box: Zest assumes the terminal rewraps, as tmux and most current terminals do.
+- Expected: once you stop resizing, `/help` and everything above it are printed once, wrapped at the new width, one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`.
 
 ### HC-170: No stacked copies of the input box after a resize
 
-Resizing during a session has left old copies of the input box's horizontal lines, and once a whole copy of the input box and status line at the old width, above the new box, in a terminal that cut Claude's answer at the right edge instead of rewrapping it. tmux 3.8 doesn't show it: narrowing and widening between 30 and 120 columns, with the box in the middle of the screen or at its bottom and text typed in the input, leaves one box and a clean `/help` above it.
+A fast drag used to leave old copies of the input box's horizontal lines, one per width the window passed through, on screen in Terminal.app and in tmux's scrollback; slow resizing didn't. Zest now prints the conversation again once the resizing stops, and `scr-015` checks it in tmux.
 
 - Steps: in Rex, xterm, iTerm2 and Terminal.app, start `zest` against the simulator, send a prompt whose answer is wider than the narrowest width you will use, run `/help`, type a few characters, then drag the window narrower and wider several times, slowly and then quickly. Repeat while a run is in progress, and with the window out of focus.
 - Expected: one input box, one status line and no stray `─` lines on screen and in the scrollback. Note for each terminal whether it rewraps old lines when the window narrows.

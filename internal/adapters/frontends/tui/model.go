@@ -39,6 +39,7 @@ type (
 		err     error
 	}
 	printedMsg        struct{}
+	resizedMsg        struct{ gen int }
 	frameMsg          struct{ gen int }
 	backgroundTimeout struct{}
 	guardMsg          struct{ id uint64 }
@@ -136,7 +137,8 @@ type model struct {
 	quitAfterRun bool
 	exitCode     int
 
-	drawn      drawnFrame
+	printed    []func() string
+	resizeGen  int
 	focus      focusState
 	shiftEnter bool
 
@@ -264,12 +266,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		reflow := m.drawn.reflowedRows(msg.Width)
-		m.width, m.height = max(msg.Width, 20), max(msg.Height, 1)
+		width := max(msg.Width, 20)
+		var redraw tea.Cmd
+		if m.haveSize && width != m.width {
+			m.resizeGen++
+			gen := m.resizeGen
+			redraw = tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
+		}
+		m.width, m.height = width, max(msg.Height, 1)
 		m.markApprovalSeen()
 		m.haveSize = true
 		m.input.SetWidth(m.width)
-		return tea.Batch(m.checkReady(), reflow)
+		return tea.Batch(m.checkReady(), redraw)
 	case tea.ColorProfileMsg:
 		profile := msg.Profile
 		m.convert = profile.Convert
@@ -369,6 +377,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case printedMsg:
 		m.printing = false
 		return nil
+	case resizedMsg:
+		return m.reprint(msg.gen)
 	case frameMsg:
 		if msg.gen != m.frameGen || (m.run == nil && m.opening == nil) {
 			return nil
@@ -426,6 +436,7 @@ func (m *model) flush() tea.Cmd {
 	for _, render := range m.queue {
 		if b := render(); b != "" {
 			blocks = append(blocks, b)
+			m.printed = append(m.printed, render)
 		}
 	}
 	m.queue = nil

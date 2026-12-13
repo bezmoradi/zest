@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -15,6 +14,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
 	name, args := fields[0], fields[1:]
 	if name == "/clear" && len(args) == 0 {
+		m.printed = nil
 		return clearScreen()
 	}
 	m.commitUser(line)
@@ -67,7 +67,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 }
 
 func clearScreen() tea.Cmd {
-	return tea.Sequence(tea.Raw(ansi.CursorHomePosition+ansi.EraseEntireScreen+ansi.EraseEntireDisplay), tea.ClearScreen)
+	return tea.Sequence(tea.Raw(clearAll), tea.ClearScreen)
 }
 
 type slashCommand struct {
