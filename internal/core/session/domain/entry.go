@@ -34,6 +34,7 @@ const (
 const (
 	RecordOutputLimitContinue RecordType = "output_limit_continue"
 	RecordLimitSummary        RecordType = "limit_summary"
+	RecordUsage               RecordType = "usage"
 )
 
 const (
@@ -71,6 +72,7 @@ type Entry struct {
 	Config    []Setting
 	Policy    Policy
 	Hook      HookRecord
+	Usage     conversation.Usage
 
 	AcceptEdits bool
 	Model       string

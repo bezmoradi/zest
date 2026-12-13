@@ -54,6 +54,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordModelChanged:  true,
 	domain.RecordHookRun:       true,
 	domain.RecordLimitSummary:  true,
+	domain.RecordUsage:         true,
 }
 
 var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
@@ -285,6 +286,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		text := e.Text
 		w.Text = &text
+	case domain.RecordUsage:
+		w.Usage = encodeUsage(e.Usage)
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -394,6 +397,24 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	return a, nil
 }
 
+func encodeUsage(u conversation.Usage) *wireUsage {
+	return &wireUsage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
+	}
+}
+
+func decodeUsage(u wireUsage) conversation.Usage {
+	return conversation.Usage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
+	}
+}
+
 func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	w.Blocks = []wireBlock{}
 	for _, b := range a.Message.Blocks {
@@ -426,12 +447,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	}
 	w.Stop = &wireStop{Kind: kind, Raw: a.Stop.Raw, Detail: a.Stop.Detail}
 	u := a.Usage
-	w.Usage = &wireUsage{
-		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
-		ContextTokens: u.ContextTokens,
-	}
+	w.Usage = encodeUsage(u)
 	w.Disposition = dispositionKept
 	if !a.Kept {
 		w.Disposition, w.Reason = dispositionDrop, string(a.Discard)
@@ -580,6 +596,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, fmt.Errorf("a %s record whose text is missing or empty, or that names a tool call", e.Type)
 		}
 		e.Text = *w.Text
+	case domain.RecordUsage:
+		if w.Usage == nil {
+			return domain.Entry{}, errors.New("a usage record without its usage")
+		}
+		e.Usage = decodeUsage(*w.Usage)
 	}
 	return e, nil
 }
@@ -652,13 +673,8 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 	default:
 		return domain.Assistant{}, fmt.Errorf("unknown disposition %q", w.Disposition)
 	}
-	if u := w.Usage; u != nil {
-		a.Usage = conversation.Usage{
-			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-			CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
-			ContextTokens: u.ContextTokens,
-		}
+	if w.Usage != nil {
+		a.Usage = decodeUsage(*w.Usage)
 	}
 	a.Message.Role = conversation.RoleAssistant
 	for _, wb := range w.Blocks {

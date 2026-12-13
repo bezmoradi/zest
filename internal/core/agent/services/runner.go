@@ -332,8 +332,8 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		var perr *conversation.ProviderError
 		isProvider := errors.As(err, &perr)
 		if isProvider && perr.Usage != (conversation.Usage{}) {
-			if err := rn.countUsage(perr.Usage); err != nil {
-				return conversation.Response{}, outputError(err), false
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return conversation.Response{}, end, false
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
@@ -386,6 +386,20 @@ func (rn *run) countUsage(u conversation.Usage) error {
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
 	}
 	return nil
+}
+
+func (rn *run) countUnjournaled(u conversation.Usage) (domain.RunEnd, bool) {
+	if err := rn.recordUsage(u); err != nil {
+		return journalEnd(err), false
+	}
+	if err := rn.countUsage(u); err != nil {
+		return outputError(err), false
+	}
+	return domain.RunEnd{}, true
+}
+
+func (rn *run) recordUsage(u conversation.Usage) error {
+	return rn.record(session.Entry{Type: session.RecordUsage, Usage: u})
 }
 
 func (rn *run) limitEnd(kind domain.LimitKind) domain.RunEnd {

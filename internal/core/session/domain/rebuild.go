@@ -169,6 +169,8 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}
+		case RecordUsage:
+			r.Usage = r.Usage.Add(e.Usage)
 		case RecordEditModeChanged:
 			r.AcceptEdits = e.AcceptEdits
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:

@@ -203,8 +203,8 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	if err != nil {
 		var perr *conversation.ProviderError
 		if errors.As(err, &perr) && perr.Usage != (conversation.Usage{}) {
-			if err := rn.countUsage(perr.Usage); err != nil {
-				return outputError(err)
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return end
 			}
 		}
 		switch {
@@ -257,8 +257,8 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		var perr *conversation.ProviderError
 		isProvider := errors.As(err, &perr)
 		if isProvider && perr.Usage != (conversation.Usage{}) {
-			if err := rn.countUsage(perr.Usage); err != nil {
-				return outputError(err), false
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return end, false
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
