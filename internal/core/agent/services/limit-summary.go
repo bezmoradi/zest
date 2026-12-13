@@ -12,7 +12,6 @@ var summaryDiscards = map[conversation.StopKind]session.DiscardReason{
 	conversation.StopOutputLimit:      session.DiscardOutputLimit,
 	conversation.StopRefused:          session.DiscardRefused,
 	conversation.StopContextLimit:     session.DiscardContextLimit,
-	conversation.StopCompactionFailed: session.DiscardCompaction,
 }
 
 func (rn *run) summarize(end domain.RunEnd) domain.RunEnd {

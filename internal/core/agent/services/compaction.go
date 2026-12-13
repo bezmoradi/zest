@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	compactedNotice     = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
-	autoCompactedNotice = "the conversation was compacted automatically to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	compactedNotice            = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	autoCompactedNotice        = "the conversation was compacted automatically to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
+	autoCompactionFailedNotice = "automatic compaction came back without a summary, so the API kept the conversation as it was; the run goes on uncompacted"
 )
 
 var (
@@ -35,14 +36,6 @@ func contextLimitMessage(detail string) string {
 		msg += "; " + detail
 	}
 	return msg + ". Summarize it with /compact in an interactive session, or start a new session (/new)"
-}
-
-func autoCompactionMessage(stop conversation.StopReason) string {
-	msg := "automatic compaction failed: the summary came back empty"
-	if stop.Detail != "" {
-		msg += " (" + stop.Detail + ")"
-	}
-	return msg + ", so this conversation can't go on; no tool ran. Start a new session (/new)"
 }
 
 func onDemandFailedMessage(stop conversation.StopReason) string {

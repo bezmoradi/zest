@@ -44,6 +44,7 @@ type Response struct {
 	Usage             Usage
 	RequestID         string
 	CompactBeforeNext bool
+	CompactionFailed  bool
 }
 
 type TextDelta struct {

@@ -195,6 +195,11 @@ func (rn *run) turns() domain.RunEnd {
 		if !ok {
 			return end
 		}
+		if resp.CompactionFailed {
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: autoCompactionFailedNotice}); err != nil {
+				return outputError(err)
+			}
+		}
 		switch resp.Stop.Kind {
 		case conversation.StopFinished:
 			if end, ok := rn.keep(resp); !ok {
@@ -224,8 +229,6 @@ func (rn *run) turns() domain.RunEnd {
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
 			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(resp.Stop.Detail)})
-		case conversation.StopCompactionFailed:
-			return rn.discard(resp, session.DiscardCompaction, domain.RunEnd{Reason: domain.EndContextLimit, Message: autoCompactionMessage(resp.Stop)})
 		default:
 			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}

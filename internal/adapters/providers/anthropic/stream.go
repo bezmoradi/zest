@@ -44,7 +44,8 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		return domain.Response{}, err
 	}
 	if failedCompaction(resp.Message) {
-		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: resp.Stop.Detail}
+		resp.CompactionFailed = true
+		resp.Usage.Compactions = 0
 	}
 	if resp.Stop.Kind == domain.StopContextLimit && a.compactionOff.Load() {
 		resp.Stop.Detail = rejectedDetail
