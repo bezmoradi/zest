@@ -18,8 +18,8 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ### HC-04: Locking on a network filesystem
 
-- Steps: open a session whose state folder is on NFS or SMB.
-- Expected: Zest warns that locking may not hold.
+- Steps: open a session whose state folder is on NFS or SMB, and one whose state folder is on sshfs (FUSE on Linux, macFUSE on macOS).
+- Expected: each time, Zest warns that locking may not hold.
 
 ### HC-05: A real run against the Anthropic API
 
@@ -565,6 +565,16 @@ These need a case-insensitive file system, a file system fault or a platform tha
 
 - Steps: on Linux and on macOS, as a user in two groups, make a file in a folder of your own with `chgrp <second group> f.txt`, and have Zest edit it. Then, on Linux, give a file a group you aren't in (`sudo chgrp <other group> f.txt` in a folder you own) and edit it.
 - Expected: in the first case `ls -l f.txt` still shows the second group. In the second, the edit is written, and the result ends with `its group is now <your group> instead of <other group>, since the system doesn't let you give a file group <other group>`.
+
+### HC-233: Zest's folders through a firmlink, and a project path in other letter case, on macOS
+
+- Steps: on macOS, point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks to `read` `/System/Volumes/Data<state folder>/sessions` (the state folder that `zest config path` prints), and to `search` `/System/Volumes/Data<home>` for `schema_version`; run `zest --print --yes` in a scratch project. Then have the model `edit` `/PRIVATE/<rest of the project's real path>/new.txt` (or the project path with any letter changed in case) with an empty `old_text`, under `zest --print --accept-edits`.
+- Expected: the read is refused with "is in Zest's own config and state folders", and the search reports no match from Zest's folders. The edit is applied without asking, as an edit inside the project, and `new.txt` appears in the project. On 2026-12-13 both were run locally on macOS as throwaway Proctor scenarios: they failed (exit 3, asked) on the commit before the fix and passed after it.
+
+### HC-234: `--isolate` with a hooks path spelled in other letter case
+
+- Steps: on macOS with Docker Desktop, in a scratch git project at `~/scratch/Proj`, run `git config core.hooksPath "$HOME/scratch/proj/hooks"` (lower-case `proj`) and `mkdir hooks`, then start `zest --isolate` there with a model that asks for `echo planted > hooks/pre-commit`.
+- Expected: the write fails with "Read-only file system", since the hooks folder is mounted read-only although its setting spells the project's path in other letter case.
 
 ## Results
 

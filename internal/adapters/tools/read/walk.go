@@ -28,29 +28,30 @@ const (
 var errWalkStopped = errors.New("search stopped")
 
 type searchRun struct {
-	query      permission.SearchQuery
-	re         *regexp.Regexp
-	whole      *regexp.Regexp
-	prefilter  *prefilter
-	root       *os.Root
-	show       func(string) string
-	guarded    func(string) bool
-	start      string
-	shown      []string
-	bytes      int
-	results    int
-	files      int
-	walked     int
-	binary     int
-	large      int
-	secret     int
-	failed     int
-	unread     int
-	stopped    bool
-	full       atomic.Bool
-	closeFails atomic.Int64
-	jobs       chan *fileHit
-	pending    chan *fileHit
+	query         permission.SearchQuery
+	re            *regexp.Regexp
+	whole         *regexp.Regexp
+	prefilter     *prefilter
+	root          *os.Root
+	show          func(string) string
+	guarded       func(string) bool
+	guardedFolder func(fs.FileInfo) bool
+	start         string
+	shown         []string
+	bytes         int
+	results       int
+	files         int
+	walked        int
+	binary        int
+	large         int
+	secret        int
+	failed        int
+	unread        int
+	stopped       bool
+	full          atomic.Bool
+	closeFails    atomic.Int64
+	jobs          chan *fileHit
+	pending       chan *fileHit
 }
 
 type folder struct {
@@ -137,6 +138,9 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 	if path.Base(r.start) == ".git" || r.guarded(r.start) {
 		return nil
 	}
+	if r.guardedFolder(info) {
+		return nil
+	}
 	sub, err := r.root.OpenRoot(filepath.FromSlash(r.start))
 	if err != nil {
 		return err
@@ -152,6 +156,15 @@ func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel st
 	sub, err := parent.root.OpenRoot(name)
 	if err != nil {
 		r.failed++
+		return nil
+	}
+	if info, err := sub.Stat("."); err != nil || r.guardedFolder(info) {
+		if err != nil {
+			r.failed++
+		}
+		if cerr := sub.Close(); cerr != nil {
+			r.closeFails.Add(1)
+		}
 		return nil
 	}
 	entries, err := fs.ReadDir(sub.FS(), ".")

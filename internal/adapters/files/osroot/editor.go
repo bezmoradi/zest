@@ -37,7 +37,10 @@ func (e *Editor) Locate(root, path string) (_ domain.FileLocation, err error) {
 	loc := domain.FileLocation{Root: root, Path: filepath.Clean(path)}
 	rel, relErr := filepath.Rel(root, loc.Path)
 	if relErr != nil || !filepath.IsLocal(rel) {
-		return loc, nil
+		var ok bool
+		if rel, ok = relByIdentity(root, loc.Path); !ok {
+			return loc, nil
+		}
 	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
@@ -61,6 +64,23 @@ func (e *Editor) Locate(root, path string) (_ domain.FileLocation, err error) {
 		loc.Resolved = resolved
 	}
 	return loc, nil
+}
+
+func relByIdentity(root, path string) (string, bool) {
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return "", false
+	}
+	rest := ""
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
+			return rest, rest != "" && filepath.IsLocal(rest)
+		}
+		if filepath.Dir(dir) == dir {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
 }
 
 func deepestExisting(r *os.Root, dir string) (string, bool) {

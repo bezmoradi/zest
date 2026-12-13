@@ -11,6 +11,10 @@ var networkFilesystems = map[int64]string{
 	0x73757245: "coda",
 	0x564c:     "ncp",
 	0x01021997: "9p",
+	0x65735546: "fuse",
+	0x00c36400: "ceph",
+	0x0bd00bd0: "lustre",
+	0x47504653: "gpfs",
 }
 
 func networkFilesystem(path string) (string, bool) {

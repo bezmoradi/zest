@@ -188,6 +188,8 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 	}
 	run := &searchRun{query: a.Search, root: root, show: show, start: start}
 	run.guarded = func(rel string) bool { return s.read.guarded(filepath.Join(base, filepath.FromSlash(rel))) }
+	folders := s.read.guardedFolders()
+	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
 	if a.Search.Pattern != "" {
 		if err := run.setPattern(a.Search.Pattern); err != nil {
 			return s.failure(fmt.Sprintf("the pattern is not a valid regular expression: %v; %s", err, closeRoot(root))), nil

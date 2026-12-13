@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -290,7 +291,32 @@ func (t *Tool) guarded(paths ...string) bool {
 			}
 		}
 	}
+	folders := t.guardedFolders()
+	for _, p := range paths {
+		for dir := p; ; dir = filepath.Dir(dir) {
+			if info, err := os.Stat(dir); err == nil && sameAsAny(info, folders) {
+				return true
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
 	return false
+}
+
+func (t *Tool) guardedFolders() []fs.FileInfo {
+	var folders []fs.FileInfo
+	for _, dir := range t.cfg.Guarded {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			folders = append(folders, info)
+		}
+	}
+	return folders
+}
+
+func sameAsAny(info fs.FileInfo, folders []fs.FileInfo) bool {
+	return slices.ContainsFunc(folders, func(f fs.FileInfo) bool { return os.SameFile(info, f) })
 }
 
 func (t *Tool) savedOutput(real string) bool {
