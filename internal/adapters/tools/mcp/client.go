@@ -248,6 +248,7 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, erro
 }
 
 func (c *Client) listTools(ctx context.Context, server Server, session *sdk.ClientSession) ([]*Tool, []string, error) {
+	l := &link{session: session}
 	var tools []*Tool
 	var skipped []string
 	seen := map[string]bool{}
@@ -266,7 +267,7 @@ func (c *Client) listTools(ctx context.Context, server Server, session *sdk.Clie
 			if len(server.Tools) > 0 && !slices.Contains(server.Tools, t.Name) {
 				continue
 			}
-			tool, problem := c.newTool(server, session, t)
+			tool, problem := c.newTool(server, l, t)
 			if problem == "" && seen[tool.name] {
 				problem = "it has two tools of that name"
 			}

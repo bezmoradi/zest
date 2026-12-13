@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When an MCP server's connection breaks during a call, Claude is told the server may have carried the call out, and later calls to that server in the session fail at once without being sent.
 - A damaged `mcp-tokens.json` now says to delete it and sign in again with `zest mcp login`; before, it pointed to `zest mcp logout`, which can't read the file either.
 - When Zest stops an MCP program server, it also stops what the server left running in its process group, such as a child an `npx` or `uvx` launcher started, and no longer waits for such a child to close the server's output.
 - Ctrl+C while the terminal UI opens a session now stops waiting for MCP servers to start, as its hint says, and stops the servers that had started; before, it waited out `start_timeout_seconds`.
