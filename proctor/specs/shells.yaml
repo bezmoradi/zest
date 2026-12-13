@@ -205,6 +205,78 @@ scenarios:
             "$.entries[2].body.messages[4].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\ntick-1-${run.id}\ntick-2-${run.id}\ntick-3-${run.id}\ntick-4-${run.id}\ntick-5-${run.id}\n$'
             "$.entries[4].body.messages[8].content[0].content": '^bg2 ended: exit code 0\.\n\nfin-${run.id}\n$'
 
+  - id: bg-08-wait-recorded
+    name: the journal's tool_requested record, the before_tool hook's action and the JSONL action_requested record give shell_output's wait_seconds when the model set it, and leave it out when it didn't, so a reader can tell a wait from an instant read
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bg08-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              command = ["/bin/sh", "-c", "cat >> hook-input.jsonl"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1; echo done-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 7 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
+            - { anthropic: { text: "Recorded for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["bg08-${run.id}", --yes, "Wait on a shell for ${run.id}"], env: { ZEST_HOME: "${state}/bg08-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[8].type": action_requested
+            "$.stdout_json.records[8].tool": shell_output
+            "$.stdout_json.records[8].action": { kind: shell, operation: output, id: bg1, wait_seconds: 7 }
+            "$.stdout_json.records[13].type": action_requested
+            "$.stdout_json.records[13].tool": shell_output
+            "$.stdout_json.records[13].action": { kind: shell, operation: output, id: bg1 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: hook-input
+        do: files.read
+        with: { root: hostile, path: "bg08-${run.id}/hook-input.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"tool_name":"shell_output",[^\n]*"tool_input":\{"id":"bg1","wait_seconds":7\},"action":\{"kind":"shell","operation":"output","id":"bg1","wait_seconds":7\}\}\n[^\n]*"tool_name":"shell_output",[^\n]*"tool_input":\{"id":"bg1"\},"action":\{"kind":"shell","operation":"output","id":"bg1"\}\}\n$' }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "bg08-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "bg08-${run.id}/sessions/${journal}" }
+        expect:
+          matches:
+            $.text: '(?s).*"type":"tool_requested",[^\n]*"tool":"shell_output","action":\{"kind":"shell","operation":"output","id":"bg1","wait_seconds":7\}\}\n.*"type":"tool_requested",[^\n]*"tool":"shell_output","action":\{"kind":"shell","operation":"output","id":"bg1"\}\}\n.*'
+
   - id: bg-04-ui
     name: in the terminal UI a background command asks with "Run this command in the background?", the line under the input counts the running shells, /shells lists them with their command and how long they've run, /shells stop <id> stops one, and the count goes away
     steps:

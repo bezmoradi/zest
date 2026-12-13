@@ -18,6 +18,7 @@ import (
 
 	toml "github.com/pelletier/go-toml/v2"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -35,7 +36,6 @@ const (
 	MinOutputBytes     = 1024
 	MaxOutputBytes     = 1 << 20
 	MaxRetentionDays   = 100_000
-	maxModelBytes      = 256
 	maxExecutableBytes = 4096
 	maxImageBytes      = 512
 )
@@ -279,7 +279,7 @@ func (d *userDecoder) model(doc map[string]any) error {
 		return prefixed(err, "model.")
 	}
 	if ok {
-		if problem := modelProblem(id); problem != "" {
+		if problem := conversation.ModelProblem(id); problem != "" {
 			return d.err("model.id %s, got %q", problem, id)
 		}
 		d.user.Model = id
@@ -290,21 +290,6 @@ func (d *userDecoder) model(doc map[string]any) error {
 	}
 	d.user.MaxOutputTokens = n
 	return nil
-}
-
-func modelProblem(id string) string {
-	if id == "" {
-		return "must not be empty"
-	}
-	if len(id) > maxModelBytes {
-		return fmt.Sprintf("must be at most %d bytes", maxModelBytes)
-	}
-	for _, r := range id {
-		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
-			return "must have no spaces or control characters"
-		}
-	}
-	return ""
 }
 
 func (d *userDecoder) provider(doc map[string]any) error {

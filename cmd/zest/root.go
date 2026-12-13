@@ -57,6 +57,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--resume needs a session ID; zest sessions list shows them"}
 			}
+			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
+				*exitCode = agentdomain.ExitUsage
+				return err
+			}
 			if !opts.print {
 				if cmd.Flags().Changed("output") {
 					*exitCode = agentdomain.ExitUsage

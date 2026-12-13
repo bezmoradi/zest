@@ -15,10 +15,10 @@ zest acp setup
 |---|---|
 | `--config <file>` | Use this config file, as for every command. |
 | `--isolate`, `--isolate=false` | Run each session's commands in a container, or on this machine, overriding `shell.runner` ([Container isolation](isolation.md)). As with `--resume`, a session keeps the runner it started with, so resuming it with the other one fails and says which flag to use. MCP servers are off under `--isolate`, the editor's included. |
-| `--model <id>` | The model for new sessions, and for resumed ones from their next request. The editor can switch it per session. |
+| `--model <id>` | The model for new sessions, and for resumed ones from their next request. It takes what `--model` for `zest` takes ([Commands](commands.md)). The editor can switch it per session. |
 | `--effort <level>` | The effort level, as `--effort` for `zest` ([Commands](commands.md)). The editor can switch it per session. |
 
-`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--yes`, `--resume` and `--continue`: approvals and sessions come from the editor.
+`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--yes`, `--resume` and `--continue`: approvals and sessions come from the editor. A `--model` or `--effort` it can't use, an empty one included, makes it exit with code 2 at start, naming the flag on stderr, before it answers any message.
 
 Stdout carries only protocol messages. Zest keeps a private copy of it for the protocol and points file descriptor 1 at stderr before anything else runs, so nothing else can write to the protocol stream, and no command or MCP server it starts gets the protocol's descriptor. Zest logs to its log file ([Where Zest keeps its files](files.md)) and writes warnings to stderr, which editors usually show in a log panel.
 

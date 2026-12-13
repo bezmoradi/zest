@@ -66,6 +66,10 @@ type ShellOp struct {
 	Wait      time.Duration
 }
 
+func (s ShellOp) WaitSeconds() int {
+	return int(s.Wait / time.Second)
+}
+
 const (
 	ShellOutput = "output"
 	ShellStop   = "stop"

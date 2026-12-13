@@ -201,6 +201,9 @@ func decodeHeader(line []byte) (domain.Header, error) {
 	if w.SessionID == "" || w.Root == "" || w.Model == "" || w.Provider == "" {
 		return domain.Header{}, errors.New("the header lacks its session ID, root, model or provider")
 	}
+	if problem := conversation.ModelProblem(w.Model); problem != "" {
+		return domain.Header{}, fmt.Errorf("the header's model %s", problem)
+	}
 	runner := w.ShellRunner
 	if runner == "" {
 		runner = domain.RunnerLocal
@@ -327,7 +330,7 @@ func decodeImages(images []wireImage, owner string) ([]conversation.Image, error
 func encodeAction(a domain.Action) *wireAction {
 	w := &wireAction{Kind: a.Kind, Command: a.Command, Background: a.Background}
 	if a.Kind == domain.ActionShell {
-		w.Operation, w.ShellID = a.Operation, a.ShellID
+		w.Operation, w.ShellID, w.WaitSeconds = a.Operation, a.ShellID, a.WaitSeconds
 	}
 	if a.Kind == domain.ActionSkill {
 		w.Skill, w.File = a.Skill, a.File
@@ -357,7 +360,10 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 		if w.Operation == "" || w.ShellID == "" {
 			return domain.Action{}, errors.New("a shell action without its operation or id")
 		}
-		a.Operation, a.ShellID = w.Operation, w.ShellID
+		if w.WaitSeconds < 0 {
+			return domain.Action{}, fmt.Errorf("a shell action with a negative wait_seconds %d", w.WaitSeconds)
+		}
+		a.Operation, a.ShellID, a.WaitSeconds = w.Operation, w.ShellID, w.WaitSeconds
 		return a, nil
 	}
 	if w.Kind == domain.ActionSkill {
@@ -591,8 +597,8 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		}
 		e.AcceptEdits = *w.AcceptEdits
 	case domain.RecordModelChanged:
-		if w.Model == "" {
-			return domain.Entry{}, errors.New("a model_changed record without model")
+		if problem := conversation.ModelProblem(w.Model); problem != "" {
+			return domain.Entry{}, fmt.Errorf("a model_changed record's model %s", problem)
 		}
 		e.Model = w.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:

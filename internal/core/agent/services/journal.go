@@ -113,7 +113,7 @@ func actionRecord(a permission.Action) session.Action {
 	case permission.ActionCommand:
 		return session.Action{Kind: session.ActionCommand, Tool: a.Tool, Command: a.Command, Background: a.Background}
 	case permission.ActionShell:
-		return session.Action{Kind: session.ActionShell, Tool: a.Tool, Operation: a.Shell.Operation, ShellID: a.Shell.ID}
+		return session.Action{Kind: session.ActionShell, Tool: a.Tool, Operation: a.Shell.Operation, ShellID: a.Shell.ID, WaitSeconds: a.Shell.WaitSeconds()}
 	case permission.ActionEdit:
 		return session.Action{
 			Kind:     session.ActionEdit,

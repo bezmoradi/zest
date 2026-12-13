@@ -30,25 +30,26 @@ type hookInput struct {
 }
 
 type hookAction struct {
-	Kind       string  `json:"kind"`
-	Command    string  `json:"command,omitzero"`
-	Path       string  `json:"path,omitzero"`
-	Location   string  `json:"location,omitzero"`
-	Pattern    string  `json:"pattern,omitzero"`
-	Question   string  `json:"question,omitzero"`
-	Background bool    `json:"background,omitzero"`
-	Operation  string  `json:"operation,omitzero"`
-	ID         string  `json:"id,omitzero"`
-	Create     bool    `json:"create,omitzero"`
-	OldText    *string `json:"old_text,omitzero"`
-	NewText    *string `json:"new_text,omitzero"`
-	Skill      string  `json:"skill,omitzero"`
-	File       string  `json:"file,omitzero"`
-	Offset     int     `json:"offset,omitzero"`
-	Limit      int     `json:"limit,omitzero"`
-	Server     string  `json:"server,omitzero"`
-	Name       string  `json:"name,omitzero"`
-	Args       string  `json:"arguments,omitzero"`
+	Kind        string  `json:"kind"`
+	Command     string  `json:"command,omitzero"`
+	Path        string  `json:"path,omitzero"`
+	Location    string  `json:"location,omitzero"`
+	Pattern     string  `json:"pattern,omitzero"`
+	Question    string  `json:"question,omitzero"`
+	Background  bool    `json:"background,omitzero"`
+	Operation   string  `json:"operation,omitzero"`
+	ID          string  `json:"id,omitzero"`
+	WaitSeconds int     `json:"wait_seconds,omitzero"`
+	Create      bool    `json:"create,omitzero"`
+	OldText     *string `json:"old_text,omitzero"`
+	NewText     *string `json:"new_text,omitzero"`
+	Skill       string  `json:"skill,omitzero"`
+	File        string  `json:"file,omitzero"`
+	Offset      int     `json:"offset,omitzero"`
+	Limit       int     `json:"limit,omitzero"`
+	Server      string  `json:"server,omitzero"`
+	Name        string  `json:"name,omitzero"`
+	Args        string  `json:"arguments,omitzero"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -140,7 +141,7 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionCommand:
 		return &hookAction{Kind: "command", Command: a.Command, Background: a.Background}, nil
 	case permission.ActionShell:
-		return &hookAction{Kind: "shell", Operation: a.Shell.Operation, ID: a.Shell.ID}, nil
+		return &hookAction{Kind: "shell", Operation: a.Shell.Operation, ID: a.Shell.ID, WaitSeconds: a.Shell.WaitSeconds()}, nil
 	case permission.ActionEdit:
 		oldText, newText := a.Edit.OldText, a.Edit.NewText
 		return &hookAction{Kind: "edit", Path: a.Edit.Path, Location: locationNames[a.Edit.Location], Create: a.Edit.Create, OldText: &oldText, NewText: &newText}, nil

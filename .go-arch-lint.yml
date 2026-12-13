@@ -128,7 +128,7 @@ deps:
     mayDependOn: [permission-domain, permission-ports]
     canUse: [mvdan-sh]
   configs:
-    mayDependOn: [permission-domain]
+    mayDependOn: [conversation-domain, permission-domain]
     canUse: [go-toml]
   frontends:
     mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]

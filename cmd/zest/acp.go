@@ -44,6 +44,10 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.isolateSet = cmd.Flags().Changed("isolate")
+			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
+				*exitCode = agentdomain.ExitUsage
+				return err
+			}
 			code, err := runACP(cmd.Context(), opts, load, stdin, stdout, stderr, kills)
 			*exitCode = code
 			return err

@@ -122,6 +122,18 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 	return adapter, nil
 }
 
+func modelEffortFlags(changed func(name string) bool, model, effort string) error {
+	if changed("model") {
+		if problem := conversation.ModelProblem(model); problem != "" {
+			return usageError{"--model " + problem}
+		}
+	}
+	if changed("effort") && effort == "" {
+		return usageError{"--effort must not be empty"}
+	}
+	return nil
+}
+
 func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 	if level == "" {
 		return cfg, nil

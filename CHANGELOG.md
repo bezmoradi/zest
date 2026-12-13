@@ -4,6 +4,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `--model` takes only what `model.id` takes, 1 to 256 bytes with no spaces or control characters, in `zest`, `zest --print` and `zest acp`, and an empty `--model` or `--effort` is refused instead of ignored: each is a usage error with exit 2, before anything is sent or a session is touched. Before, `zest --print --model "a b"` sent the request with that model and, when resuming, recorded the switch in the session.
+- Resuming a session whose journal names a model that `model.id` would refuse, in its header or a `model_changed` record, is refused as damaged with exit code 1 and leaves the file as it was; before, Zest sent that model. Zest 0.2.0's `--resume <id> --model "a b"` could write one.
+- The journal's `tool_requested` record, a `before_tool` hook's `action` and the JSONL `action_requested` record give `shell_output`'s `wait_seconds` when the model set it, so a read that waited can be told from one that returned at once.
 - `shell_output` with `wait_seconds` waits until the shell ends or that many seconds pass and gives everything printed meanwhile; before, it returned at the first new line, so a model waiting on a busy command such as a test suite read it about once a second, each read a full request. One dogfood session spent $9 of $10.87 that way.
 - In the terminal UI, reads of the same background shell in a row share one line that counts them, such as `↳ shell_output bg1, running, 32768 bytes, read 7 times`, instead of one line per read.
 - `context.compact_at_tokens` defaults to 300,000 instead of 150,000, so a long session compacts half as often. With OpenAI the trigger is at most 271,999 whatever the setting says, instead of Zest refusing to start with a larger one.

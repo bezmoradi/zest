@@ -30,9 +30,10 @@ type action struct {
 }
 
 type shellAction struct {
-	Kind      string `json:"kind"`
-	Operation string `json:"operation"`
-	ID        string `json:"id"`
+	Kind        string `json:"kind"`
+	Operation   string `json:"operation"`
+	ID          string `json:"id"`
+	WaitSeconds int    `json:"wait_seconds,omitzero"`
 }
 
 type editAction struct {
