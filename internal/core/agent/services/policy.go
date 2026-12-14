@@ -24,8 +24,7 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		Added:        session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
 		MCPTools:     slices.Clone(change.MCPTools),
 		AddedMCPTool: change.AddedMCPTool,
-		AcceptEdits:  change.AcceptEdits,
-		Yes:          change.Yes,
+		Autopilot:    change.Autopilot,
 	}
 	if err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
 		return fmt.Errorf("recording the session journal: %w", err)

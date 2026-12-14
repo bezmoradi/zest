@@ -1,6 +1,6 @@
 scenarios:
   - id: fout-01-bash-saved
-    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result Claude gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --yes and no terminal
+    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result Claude gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --autopilot and no terminal
     steps:
       - id: fixture
         do: zest.run
@@ -21,7 +21,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-b", --yes, "Make long outputs for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-b", --autopilot, "Make long outputs for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -103,7 +103,7 @@ scenarios:
             $.text: '(?s).*"type":"approval_resolved"[^\n]*"allowed":true,"source":"saved-output".*'
 
   - id: fout-02-own-session-only
-    name: another session's saved output, another session's output folder and journal stay refused, even with --yes, and are never shown for approval
+    name: another session's saved output, another session's output folder and journal stay refused, even with --autopilot, and are never shown for approval
     steps:
       - id: fixture
         do: zest.run
@@ -125,7 +125,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: first
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-o", --yes, "Make a long output for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-o", --autopilot, "Make a long output for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -152,7 +152,7 @@ scenarios:
         save: { mark_other: $.last_seq }
       - id: second
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-o", --yes, "Read the other session's files for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-o", --autopilot, "Read the other session's files for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -193,7 +193,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-d", --yes, "Make a long output to delete for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-d", --autopilot, "Make a long output to delete for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -302,7 +302,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-jsonl, args: [--yes, "Call the huge tool for ${run.id}"], env: { ZEST_HOME: "${state}/fout04-${run.id}" } }
+        with: { command: mcp-jsonl, args: [--autopilot, "Call the huge tool for ${run.id}"], env: { ZEST_HOME: "${state}/fout04-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -358,7 +358,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-e", --yes, --eval-off, read, "Make a long output for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-e", --autopilot, --eval-off, read, "Make a long output for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -392,7 +392,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: start
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-f", --yes, "Start a session for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-f", --autopilot, "Start a session for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -402,7 +402,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-f", --yes, --continue, "Make a long output for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-f", --autopilot, --continue, "Make a long output for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -452,7 +452,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-c", --yes, "Make a very long output for ${run.id}"] }
+        with: { command: read-jsonl, args: ["fout-${run.id}-c", --autopilot, "Make a very long output for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
       - id: requests

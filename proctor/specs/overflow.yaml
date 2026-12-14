@@ -13,7 +13,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Overflow ovf01 for ${run.id}"] }
+        with: { command: print-auto, args: ["Overflow ovf01 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 5, $.stdout_text: "" }
           contains: { $.stderr_text: [context_limit, "prompt is too long", "/compact", "/new"] }
@@ -37,7 +37,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Too large ovf02 for ${run.id}"] }
+        with: { command: print-auto, args: ["Too large ovf02 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 5, $.stdout_text: "" }
           contains: { $.stderr_text: [context_limit, "/compact", "/new"] }
@@ -62,7 +62,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Overflow without compaction ovf03 for ${run.id}"] }
+        with: { command: print-auto, args: ["Overflow without compaction ovf03 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 5, $.stdout_text: "" }
           contains: { $.stderr_text: [context_limit, "rejected compaction", "/compact"] }
@@ -283,7 +283,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Fill the window ovf06 for ${run.id}"] }
+        with: { command: print-auto, args: ["Fill the window ovf06 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Final answer ovf06 for ${run.id}.\n" }
           contains: { $.stderr_text: "compacted automatically" }

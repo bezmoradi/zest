@@ -15,7 +15,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: first-run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Journal this run ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Journal this run ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save:
@@ -46,7 +46,7 @@ scenarios:
           excludes: { $.lines: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY] }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Continue the journal ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Continue the journal ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed run done for ${run.id}.\n" }
       - id: requests
@@ -88,12 +88,12 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: eval-off-zest, args: [--print, --yes, --eval-off, output-limit-continue, "Cut off for ${run.id}"] }
+        with: { command: eval-off-zest, args: [--print, --autopilot, --eval-off, output-limit-continue, "Cut off for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
       - id: resume
         do: zest.run
-        with: { command: print-yes-continue, args: ["Resume after the cut ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Resume after the cut ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "After the discard for ${run.id}.\n" }
       - id: no-marker
@@ -130,7 +130,7 @@ scenarios:
       - id: start
         do: zest.start
         as: holder
-        with: { command: print-yes-start, args: ["Hold the session ${run.id}"], close_stdin: true }
+        with: { command: print-auto-start, args: ["Hold the session ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: holding
         do: files.read
@@ -148,13 +148,13 @@ scenarios:
           sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) .*Hold the session' }
       - id: second
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Second process ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Second process ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["${sid}", "in use by another Zest process"] }
       - id: second-continue
         do: zest.run
-        with: { command: print-yes-continue, args: ["Second process again ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Second process again ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["${sid}", "in use by another Zest process"] }
@@ -198,7 +198,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Journal hostile bytes for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Journal hostile bytes for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
         save:
@@ -278,7 +278,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes-resume, args: [f31-v2, "Resume version two ${run.id}"] }
+        with: { command: print-auto-resume, args: [f31-v2, "Resume version two ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Version two resumed for ${run.id}.\n" }
       - id: requests
@@ -518,7 +518,7 @@ scenarios:
         save: { v1sum: $.sha256 }
       - id: v1-resume
         do: zest.run
-        with: { command: print-yes-resume, args: [f32-v1, "Resume version one ${run.id}"] }
+        with: { command: print-auto-resume, args: [f32-v1, "Resume version one ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1
@@ -537,7 +537,7 @@ scenarios:
         save: { v3sum: $.sha256 }
       - id: v3-resume
         do: zest.run
-        with: { command: print-yes-resume, args: [f32-v3, "Resume version three ${run.id}"] }
+        with: { command: print-auto-resume, args: [f32-v3, "Resume version three ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1

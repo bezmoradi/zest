@@ -490,7 +490,7 @@ tables:
         save: { mark: $.last_seq }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${row.home}-${run.id}", "Never sent ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${row.home}-${run.id}", "Never sent ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1

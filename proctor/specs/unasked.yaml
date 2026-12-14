@@ -1,6 +1,6 @@
 scenarios:
-  - id: una-01-allowlist-and-accept-edits
-    name: in --print, a run where an allowlisted command and an accepted edit ran without asking ends with one stderr line counting them by kind and reason
+  - id: una-01-allowlist-and-autopilot
+    name: in --print, a run where an allowlisted command and an edit under autopilot ran without asking ends with one stderr line counting them by kind and reason
     steps:
       - id: state
         do: zest.run
@@ -30,10 +30,10 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--accept-edits, "Run both for ${run.id}"], env: { ZEST_HOME: "${state}/u01-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Run both for ${run.id}"], env: { ZEST_HOME: "${state}/u01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Both ran for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: ran without asking: 1 command (allowlist), 1 edit (accept edits)\n" }
+          contains: { $.stderr_text: "zest: ran without asking: 1 command (allowlist), 1 edit (autopilot)\n" }
       - id: made
         do: files.read
         with: { root: project, path: "u01-${run.id}-made" }
@@ -48,8 +48,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: una-02-yes-counts
-    name: in --print with --yes, two commands that ran end with the line naming --yes, counted in the plural
+  - id: una-02-autopilot-counts
+    name: in --print with --autopilot, two commands that ran end with the line naming autopilot, counted in the plural
     steps:
       - id: answer
         do: anthropic.respond
@@ -66,18 +66,18 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--yes, "Run with yes for ${run.id}"] }
+        with: { command: print, args: [--autopilot, "Run under autopilot for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Yes ran for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: ran without asking: 2 commands (--yes)\n" }
+          contains: { $.stderr_text: "zest: ran without asking: 2 commands (autopilot)\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: una-05-yes-read-counts
-    name: in --print with --yes, a read outside the project that --yes approved is counted as a read, while a read inside the project, which never asks, is not
+  - id: una-05-autopilot-read-counts
+    name: in --print with --autopilot, a read outside the project that autopilot ran is counted as a read, while a read inside the project, which never asks, is not
     steps:
       - id: answer
         do: anthropic.respond
@@ -95,10 +95,10 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--yes, "Read with yes for ${run.id}"] }
+        with: { command: print, args: [--autopilot, "Read under autopilot for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Read for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: ran without asking: 1 command (--yes), 1 read (--yes)\n" }
+          contains: { $.stderr_text: "zest: ran without asking: 1 command (autopilot), 1 read (autopilot)\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

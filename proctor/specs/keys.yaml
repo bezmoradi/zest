@@ -134,7 +134,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "env > k03-${run.id}.env && echo out-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "env > k03-${run.id}.out && echo out-${run.id}" } } } }
             - { anthropic: { text: "Child env checked for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -145,13 +145,13 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: run
         do: zest.run
-        with: { command: key-print-yes-env, args: ["k03-${run.id}", "Dump the environment ${run.id}"] }
+        with: { command: key-print-auto-env, args: ["k03-${run.id}", "Dump the environment ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Child env checked for ${run.id}.\n" }
           excludes: { $.stderr_text: [proctor-file-key-not-a-secret, proctor-dummy-key-not-a-secret] }
       - id: child-env
         do: files.read
-        with: { root: project, path: "k03-${run.id}.env" }
+        with: { root: project, path: "k03-${run.id}.out" }
         expect:
           equal: { $.exists: true, $.type: file }
           contains: { $.text: "GIT_TERMINAL_PROMPT=0" }

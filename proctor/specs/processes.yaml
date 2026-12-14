@@ -14,7 +14,7 @@ tables:
       - id: start
         do: zest.start
         as: zest
-        with: { command: print-yes-start, args: ["Start a slow command for ${row.marker} ${run.id}"], close_stdin: true }
+        with: { command: print-auto-start, args: ["Start a slow command for ${row.marker} ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: command-running
         do: files.read
@@ -65,7 +65,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes-slow, args: ["Run past the timeout for ${run.id}"] }
+        with: { command: print-auto-slow, args: ["Run past the timeout for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Timed out for ${run.id}.\n" }
           at_least: { $.duration_ms: 120000 }
@@ -106,7 +106,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Leave stdout open for ${run.id}"] }
+        with: { command: print-auto, args: ["Leave stdout open for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Held output returned for ${run.id}.\n" }
           at_most: { $.duration_ms: 11000 }
@@ -148,7 +148,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Write to the terminal for ${run.id}"] }
+        with: { command: print-auto, args: ["Write to the terminal for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No terminal for ${run.id}.\n" }
           excludes: { $.stderr_text: ["\e", "\a"] }

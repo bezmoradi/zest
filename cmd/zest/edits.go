@@ -7,14 +7,13 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/files/osroot"
 	"github.com/bezmoradi/zest/internal/adapters/tools/edit"
-	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const acceptEditsUsage = "apply edits without asking (protected paths still ask)"
+const autopilotUsage = "run commands and edits without asking (risky ones ask)"
 
 func newFileEditor() executionports.FileEditor {
 	return osroot.New()
@@ -66,8 +65,8 @@ func rootHoldsHome(root string) bool {
 	return false
 }
 
-func acceptEditsRefused() error {
-	return usageError{"--accept-edits can't be used here: " + permission.HomeRootReason}
+func autopilotRefused() error {
+	return usageError{"--autopilot can't be used here: " + permission.HomeRootReason}
 }
 
 func zestFolders(paths configs.Paths) []string {
@@ -98,11 +97,4 @@ func realPath(path string) (string, bool) {
 		rest = filepath.Join(filepath.Base(current), rest)
 		current = parent
 	}
-}
-
-func announceEditMode(sink agentports.EventSink, accepting bool) error {
-	if !accepting {
-		return nil
-	}
-	return sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: agentdomain.AcceptEditsResumedNotice})
 }

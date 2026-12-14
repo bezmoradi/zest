@@ -21,7 +21,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Spend past the budget lsum04 ${row.marker} for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Spend past the budget lsum04 ${row.marker} for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
@@ -85,7 +85,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-home, args: [--yes, "Stop after one reply lsum01 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum01-${run.id}" } }
+        with: { command: jsonl-home, args: [--autopilot, "Stop after one reply lsum01 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum01-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4
@@ -149,7 +149,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--yes, "Make two files lsum02 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum02-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Make two files lsum02 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum02-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4
@@ -202,7 +202,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Spend past the budget lsum03 for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Spend past the budget lsum03 for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
@@ -245,7 +245,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Spend past the budget lsum05 for ${run.id}"] }
+        with: { command: print-auto, args: ["Spend past the budget lsum05 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 4, $.stdout_text: "" }
           matches:
@@ -324,7 +324,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Start lsum07 for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Start lsum07 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": limit }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -336,7 +336,7 @@ scenarios:
           matches: { $.text: '(?s).*\n\{"seq":[0-9]+,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"limit_summary","run_id":"[0-9a-f]{16}","text":"[^"]*reached a limit[^"]*short summary[^"]*"\}\n\{[^\n]*"type":"assistant_message",[^\n]*"Summary lsum07 for ${run.id}\."[^\n]*"disposition":"kept"\}\n\{[^\n]*"type":"run_completed",[^\n]*"reason":"limit","limit":"max_run_cost_usd",[^\n]*\}\n$' }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Resume lsum07 for ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Resume lsum07 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed answer lsum07 for ${run.id}.\n" }
       - id: requests

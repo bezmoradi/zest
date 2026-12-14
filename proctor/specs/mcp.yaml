@@ -286,7 +286,7 @@ scenarios:
           excludes: { $.text: "call fail" }
 
   - id: mcp-05-results
-    name: under --yes, JSON Lines records an MCP call as kind mcp with the server, the tool and the exact arguments, approved by yes-flag; a tool error reaches Claude as an error, an invalid reply is a failed call, and a huge reply is cut to its head and tail within shell.max_output_bytes
+    name: under --autopilot, JSON Lines records an MCP call as kind mcp with the server, the tool and the exact arguments, approved by autopilot; a tool error reaches Claude as an error, an invalid reply is a failed call, and a huge reply is cut to its head and tail within shell.max_output_bytes
     steps:
       - id: state
         do: zest.run
@@ -314,7 +314,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-jsonl, args: [--yes, "Call them all for ${run.id}"], env: { ZEST_HOME: "${state}/mcp05-${run.id}" } }
+        with: { command: mcp-jsonl, args: [--autopilot, "Call them all for ${run.id}"], env: { ZEST_HOME: "${state}/mcp05-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -325,7 +325,7 @@ scenarios:
             "$.stdout_json.records[?@.tool=='fake__echo'].action": { kind: mcp, server: fake, name: echo, arguments: '{"text":"yes mcp05-${run.id}"}' }
             "$.stdout_json.records[?@.tool=='fake__huge'].action": { kind: mcp, server: fake, name: huge, arguments: '{"bytes":300000}' }
           count:
-            $.stdout_json.records: { where: { type: decision, allowed: true, source: yes-flag }, is: 4 }
+            $.stdout_json.records: { where: { type: decision, allowed: true, source: autopilot }, is: 4 }
           any:
             $.stdout_json.records: { type: action_result, status: completed, truncated: true }
       - id: requests
@@ -474,7 +474,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-print, args: [".", --yes, "Call the slow tool for ${run.id}"], env: { ZEST_HOME: "${state}/mcp09-${run.id}" } }
+        with: { command: mcp-print, args: [".", --autopilot, "Call the slow tool for ${run.id}"], env: { ZEST_HOME: "${state}/mcp09-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Gave up on the slow call for ${run.id}.\n" }
           contains: { $.stderr_text: "timed out" }
@@ -558,7 +558,7 @@ scenarios:
       - id: session
         do: zest.run
         wait: 6s
-        with: { command: mcp-print, args: [".", --yes, "Use the remote tool for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        with: { command: mcp-print, args: [".", --autopilot, "Use the remote tool for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Remote echoed for ${run.id}.\n" }
           contains: { $.stderr_text: "MCP server remote: connected, 5 tools" }
@@ -641,7 +641,7 @@ scenarios:
           equal: { $.exists: false }
 
   - id: mcp-12-interrupted-call
-    name: Zest killed while an MCP call runs leaves it outcome unknown on resume, since the server may have acted on it, and the same call afterwards asks even under --yes
+    name: Zest killed while an MCP call runs leaves it outcome unknown on resume, since the server may have acted on it, and the same call afterwards asks even under --autopilot
     steps:
       - id: state
         do: zest.run
@@ -676,7 +676,7 @@ scenarios:
           contains: { $.text: 'call slow {"seconds":40}' }
       - id: kill
         do: zest.run
-        with: { command: kill-zest, args: ["^zest --print --yes Start the slow call ${run.id}"] }
+        with: { command: kill-zest, args: ["^zest --print --autopilot Start the slow call ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: killed
@@ -687,7 +687,7 @@ scenarios:
           contains: { $.stdout_text: "zest-exit=137" }
       - id: resume
         do: zest.run
-        with: { command: mcp-print, args: [".", --yes, --continue, "Resume the MCP call ${run.id}"], env: { ZEST_HOME: "${state}/mcp12-${run.id}" } }
+        with: { command: mcp-print, args: [".", --autopilot, --continue, "Resume the MCP call ${run.id}"], env: { ZEST_HOME: "${state}/mcp12-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Recovered the MCP call for ${run.id}.\n" }
       - id: requests
@@ -888,7 +888,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-print, args: [".", --yes, "Use the listed tools for ${run.id}"], env: { ZEST_HOME: "${state}/mcp16-${run.id}" } }
+        with: { command: mcp-print, args: [".", --autopilot, "Use the listed tools for ${run.id}"], env: { ZEST_HOME: "${state}/mcp16-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Only the listed tools for ${run.id}.\n" }
           contains: { $.stderr_text: ["MCP server fake: connected, 2 tools", "no-such-tool"] }
@@ -1279,7 +1279,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-print, args: [".", --yes, "Call the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp23-${run.id}" } }
+        with: { command: mcp-print, args: [".", --autopilot, "Call the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp23-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Server gone for ${run.id}.\n" }
       - id: requests
@@ -1429,7 +1429,7 @@ scenarios:
       - id: other
         do: zest.run
         wait: 19s
-        with: { command: mcp-print, args: [".", --yes, "Renew the sign-in for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        with: { command: mcp-print, args: [".", --autopilot, "Renew the sign-in for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Other Zest done for ${run.id}.\n" }
       - id: first-done

@@ -274,18 +274,18 @@ scenarios:
         with:
           route: chat
           answers:
-            - { openai: { tool_calls: [{ name: bash, arguments: { command: "env > oa06-${run.id}.env && echo dumped-${run.id}" } }] } }
+            - { openai: { tool_calls: [{ name: bash, arguments: { command: "env > oa06-${run.id}.out && echo dumped-${run.id}" } }] } }
             - { openai: { text: "Dumped the environment for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: openai-home, args: [zest, --print, --yes, "Dump the environment for ${run.id}"], env: { ZEST_HOME: "${state}/oa06-${run.id}" } }
+        with: { command: openai-home, args: [zest, --print, --autopilot, "Dump the environment for ${run.id}"], env: { ZEST_HOME: "${state}/oa06-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Dumped the environment for ${run.id}.\n" }
       - id: child-env
         do: files.read
-        with: { root: project, path: "oa06-${run.id}.env" }
+        with: { root: project, path: "oa06-${run.id}.out" }
         expect:
           equal: { $.exists: true }
           contains: { $.text: "AGENT=zest" }

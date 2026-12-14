@@ -37,6 +37,7 @@ func (c Config) Settings() []Setting {
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
 		{Key: allowKey, Value: entriesValue(c.User.Allow)},
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
+		{Key: askKey, Value: entriesValue(c.User.Ask)},
 		{Key: allowMCPKey, Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},

@@ -33,7 +33,7 @@ type Session struct {
 	SkillCommands agentports.SkillCommands
 	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
-	EditMode      agentports.EditModeSwitch
+	Autopilot     agentports.AutopilotSwitch
 	Resumed       bool
 	History       []conversation.Message
 	Typed         map[int]string
@@ -67,7 +67,6 @@ type Config struct {
 	Version      string
 	Model        string
 	Root         string
-	Yes          bool
 	Clean        bool
 	ConfigFile   string
 	ExportFolder string

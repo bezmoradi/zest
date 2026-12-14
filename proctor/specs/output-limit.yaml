@@ -18,7 +18,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Write a long answer for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Write a long answer for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -78,7 +78,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Stop with maxtokens for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Stop with maxtokens for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1
@@ -127,7 +127,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: eval-off-zest, args: [--print, --yes, --eval-off, output-limit-continue, "Cut off without continuing for ${run.id}"] }
+        with: { command: eval-off-zest, args: [--print, --autopilot, --eval-off, output-limit-continue, "Cut off without continuing for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["eval switches off for this session: output-limit-continue", "zest: run ended: output_limit: output limit reached; no tool ran"] }
@@ -159,7 +159,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Answer at length for ${run.id}"] }
+        with: { command: print-auto, args: ["Answer at length for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Short answer for ${run.id}.\n" }
           matches:
@@ -261,7 +261,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Start ol05 for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Start ol05 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -273,7 +273,7 @@ scenarios:
           matches: { $.text: '(?s).*\n\{"seq":[0-9]+,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"output_limit_continue","run_id":"[0-9a-f]{16}","text":"Your last reply hit the output token limit[^"]*smaller steps[^"]*"\}\n.*' }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Resume ol05 for ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Resume ol05 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed answer ol05 for ${run.id}.\n" }
       - id: no-marker
@@ -371,7 +371,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Spend past the budget ol07 for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Spend past the budget ol07 for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4

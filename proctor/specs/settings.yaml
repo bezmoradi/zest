@@ -1,6 +1,6 @@
 scenarios:
   - id: st-01-settings-panel
-    name: /settings lists the model, effort, spending limit, theme and accept edits; Enter on a row offers its choices or a field, a change applies to this session and is saved in config.toml, except accept edits, which is for this session only; a bad spending limit is refused and nothing is written, and the refusal goes away as soon as the field holds a limit that would pass; Esc closes the panel
+    name: /settings lists the model, effort, spending limit, theme and autopilot; Enter on a row offers its choices or a field, a change applies to this session and is saved in config.toml, except autopilot, which is for this session only; a bad spending limit is refused and nothing is written, and the refusal goes away as soon as the field holds a limit that would pass; Esc closes the panel
     steps:
       - id: answer
         do: anthropic.respond
@@ -48,7 +48,7 @@ scenarios:
               - "  Effort           the model's default\n"
               - "  Spending limit   $20 per run\n"
               - "  Theme            default\n"
-              - "  Accept edits     off, this session only\n"
+              - "  Autopilot        off, this session only\n"
               - "↑↓ to move · Return/Enter to change · Esc to close"
       - id: model-open
         do: zest.run
@@ -169,7 +169,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Accept edits · ↑↓ to move · Return/Enter to choose · Esc to go back", "› off", "  on"] }
+          contains: { $.stdout_text: ["Autopilot · ↑↓ to move · Return/Enter to choose · Esc to go back", "› off", "  on"] }
       - id: edits-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }
@@ -180,7 +180,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Accept edits     on, this session only\n", "accepting edits"] }
+          contains: { $.stdout_text: ["› Autopilot        on, this session only\n", "autopilot on"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Escape] }
@@ -219,7 +219,7 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[agent]\nmax_run_cost_usd = 5\n", "[provider.anthropic]\neffort = \"low\"\n"] }
-          excludes: { $.text: [accept, abc] }
+          excludes: { $.text: [autopilot, abc] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", C-d] }
@@ -310,7 +310,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: st-03-command-pickers
-    name: /model, /effort, /theme and /accept-edits with no argument, typed or chosen in the / list, open the same picker as their /settings row; Esc closes it and changes nothing; a choice applies like /settings and closes the picker, saved in config.toml except accept edits, which is for this session only
+    name: /model, /effort, /theme and /autopilot with no argument, typed or chosen in the / list, open the same picker as their /settings row; Esc closes it and changes nothing; a choice applies like /settings and closes the picker, saved in config.toml except autopilot, which is for this session only
     steps:
       - id: theme-file
         do: zest.run
@@ -432,7 +432,7 @@ scenarios:
           contains: { $.stdout_text: ["✓ theme st03 now, and saved for new sessions\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: edits-type
         do: zest.run
-        with: { command: tmux, args: [type, "st3-${run.id}", /accept-edits] }
+        with: { command: tmux, args: [type, "st3-${run.id}", /autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edits-enter
         do: zest.run
@@ -444,7 +444,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Accept edits · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› off\n", "  on\n"] }
+          contains: { $.stdout_text: ["Autopilot · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› off\n", "  on\n"] }
       - id: edits-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter] }
@@ -455,7 +455,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["accept edits: on. Edits inside the project now apply without asking", "\n / for commands · accepting edits (Shift+Tab to turn off)  ", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["autopilot: on. Commands and edits now run without asking", "\n / for commands · autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Ask Zest to do something\n"] }
       - id: model-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /model] }
@@ -508,7 +508,7 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[provider.anthropic]\neffort = \"low\"\n", "[ui]\ntheme = \"st03\"\n"] }
-          excludes: { $.text: accept }
+          excludes: { $.text: autopilot }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", C-d] }
@@ -770,7 +770,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Accept edits     off, this session only\n  Notifications    auto\n"] }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Notifications    auto\n"] }
       - id: row
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Up] }

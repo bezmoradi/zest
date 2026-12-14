@@ -153,6 +153,8 @@ specifications:
     path: specs/mcp-fingerprint.yaml
   - id: denylist
     path: specs/denylist.yaml
+  - id: autopilot
+    path: specs/autopilot.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start

@@ -91,7 +91,7 @@ func recoveredStatus(r session.Result) string {
 	return string(r.Status)
 }
 
-func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
+func snapshotSettings(cfg configs.Config, autopilot bool) []session.Setting {
 	return []session.Setting{
 		{Name: "model", Value: cfg.Model},
 		{Name: "provider", Value: cfg.Provider},
@@ -107,7 +107,7 @@ func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
 		{Name: "compaction", Value: cfg.Compaction},
 		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
 		{Name: "effort", Value: cfg.Effort},
-		{Name: "yes", Value: strconv.FormatBool(yes)},
+		{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
 	}
 }
 

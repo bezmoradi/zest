@@ -43,6 +43,7 @@ const (
 type User struct {
 	Allow              []permission.Entry
 	Deny               []permission.Entry
+	Ask                []permission.Entry
 	CompactAtTokens    int
 	Theme              string
 	Notify             string
@@ -74,6 +75,10 @@ func (u User) Allowlist() permission.Allowlist {
 
 func (u User) Denylist() permission.Denylist {
 	return permission.Denylist{Entries: append([]permission.Entry(nil), u.Deny...)}
+}
+
+func (u User) Asklist() permission.Asklist {
+	return permission.Asklist{Entries: append([]permission.Entry(nil), u.Ask...)}
 }
 
 func (p Paths) UserConfig() string {
@@ -446,7 +451,7 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "allow", "deny", "allow_mcp_tools")
+	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools")
 	if err != nil || t == nil {
 		return err
 	}
@@ -456,7 +461,10 @@ func (d *userDecoder) permissions(doc map[string]any) error {
 	if d.user.Allow, err = d.permissionEntries(t, "allow"); err != nil {
 		return err
 	}
-	d.user.Deny, err = d.permissionEntries(t, "deny")
+	if d.user.Deny, err = d.permissionEntries(t, "deny"); err != nil {
+		return err
+	}
+	d.user.Ask, err = d.permissionEntries(t, "ask")
 	return err
 }
 

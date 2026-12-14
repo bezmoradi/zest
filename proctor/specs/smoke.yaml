@@ -67,7 +67,7 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
   - id: smk-003-first-run-text
-    name: the first run in a new state folder prints CLI-06's security text, naming the allowlist and --yes as skipping review, and the second run doesn't print it again
+    name: the first run in a new state folder prints CLI-06's security text, naming the allowlist and --autopilot as skipping review, and the second run doesn't print it again
     steps:
       - id: state
         do: zest.run
@@ -92,7 +92,7 @@ scenarios:
           contains:
             $.stderr_text:
               - "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox."
-              - "Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
+              - "Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
       - id: stamp
         do: files.read
         with: { root: state, path: "s03-${run.id}/first-run-notice-shown" }

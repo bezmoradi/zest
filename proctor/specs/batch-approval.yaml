@@ -779,7 +779,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba08-${run.id}/a.txt", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
+          matches: { $.stdout_text: '(?s).*ba08-${run.id}/a\.txt.*answer b to see all 2 and allow or deny them together.*Allow\? \[y\]es once / \[n\]o: .*' }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -886,7 +886,8 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["it changed after you allowed it together with the others, so it asks again on its own", "     more", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
+          contains: { $.stdout_text: ["it changed after you allowed it together with the others, so it asks again on its own", "     more"] }
+          matches: { $.stdout_text: '(?s).*so it asks again on its own.*Allow\? \[y\]es once / \[n\]o: .*' }
       - id: not-edited-yet
         do: files.read
         with: { root: project, path: "ba09-${run.id}.txt" }

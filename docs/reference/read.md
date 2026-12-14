@@ -34,9 +34,9 @@ The real path, after following every link, decides where a file is: a link insid
 | outside the project | yes, showing the path, where a link leads, and the lines asked for; there is no *always allow* |
 | a file inside the project with more than one hard link, which may be a file outside it under another name | yes, as outside the project |
 | a file where this session saved the [full output of a cut result](#saved-full-output) | no, also when the session root holds your home folder and under `--isolate`; recorded with the approval source `saved-output` |
-| Zest's own config and state folders, which hold the key file, the config and the sessions ([Where Zest keeps its files](files.md)), other sessions' saved outputs included | refused, even with `--yes` |
+| Zest's own config and state folders, which hold the key file, the config and the sessions ([Where Zest keeps its files](files.md)), other sessions' saved outputs included | refused, even under autopilot |
 
-`--yes` approves the reads that ask, as it does every other call. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
+Under [autopilot](commands.md#autopilot), a read outside the project runs without asking; one of a secret-looking name still asks. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
 
 ## Saved full output
 

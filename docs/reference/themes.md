@@ -81,9 +81,9 @@ A theme is one JSON object with exactly these keys:
 | `user` | The `›` before your prompts, function, class and other names in code in Claude's answers |
 | `assistant` | The `◆` before the model's replies |
 | `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in Claude's answers |
-| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `Shift+Tab to accept edits`; in Claude's answers, list markers, the `│` of block quotes, link addresses and comments in code |
+| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in Claude's answers, list markers, the `│` of block quotes, link addresses and comments in code |
 | `success` | A command that exited 0, lines an edit adds, strings and added lines in code in Claude's answers |
-| `warning` | Notices (`!`), stops, `--yes`, `accepting edits` and a context window 80% full or more in the status line, numbers in code in Claude's answers |
+| `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in Claude's answers |
 | `error` | Denials, errors and failed results (`✗`), removed lines in code in Claude's answers |
 | `rule` | Horizontal rules and separators, horizontal rules in Claude's answers |
 

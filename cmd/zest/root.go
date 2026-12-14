@@ -18,12 +18,11 @@ import (
 type options struct {
 	config string
 	print  bool
-	yes    bool
+	auto   bool
 	output string
 	model  string
 	resume string
 	cont   bool
-	accept bool
 	clean  bool
 	effort string
 	images []string
@@ -109,12 +108,11 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
-	flags.BoolVar(&opts.yes, "yes", false, "approve every call; the model can run any command as you")
+	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
 	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
 	flags.StringVar(&opts.model, "model", "", "model to use (default: the config's model.id)")
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")
 	flags.BoolVar(&opts.cont, "continue", false, "resume this folder's latest session")
-	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.clean, "clean", false, cleanUsage)
 	flags.BoolVar(&opts.trace, "trace", false, traceUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)

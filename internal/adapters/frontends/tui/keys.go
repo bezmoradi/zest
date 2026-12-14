@@ -67,7 +67,7 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.readClipboard()
 	case "shift+tab":
 		if m.opening == nil && m.ready && len(m.menuItems()) == 0 {
-			m.toggleAcceptEdits()
+			m.toggleAutopilot()
 		}
 		return nil
 	case "up":
@@ -296,10 +296,6 @@ func (m *model) editKey(stroke string) tea.Cmd {
 	case "y", "shift+y", "enter":
 		if approvable {
 			m.answer(permission.ChoiceAllowOnce)
-		}
-	case "e", "shift+e":
-		if approvable && m.offersAcceptEdits() {
-			m.answer(permission.ChoiceAcceptEdits)
 		}
 	case "b", "shift+b":
 		return m.openBatch()

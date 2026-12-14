@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"slices"
-	"strconv"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -30,7 +28,7 @@ type SessionDeps struct {
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
-	AcceptEditsFlag       bool
+	Autopilot             bool
 }
 
 type SessionSettings struct {
@@ -101,8 +99,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		}),
 		Tools: ws.Tools.Specs(),
 	}
-	snapshot := append(slices.Clone(settings.Snapshot), session.Setting{Name: "accept_edits", Value: strconv.FormatBool(s.cfg.AcceptEditsFlag)})
-	journal, err := s.deps.Sessions.Create(header, snapshot)
+	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
 	if err != nil {
 		return Session{}, err
 	}
@@ -170,8 +167,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Instructions:          instructions,
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
-		AcceptEdits:           sess.State.AcceptEdits,
-		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
+		Autopilot:             s.cfg.Autopilot,
 		LastEnd:               sess.State.LastEnd,
 		StopRepeats:           settings.StopRepeats,
 		ContextUsed:           sess.State.Context,

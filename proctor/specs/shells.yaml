@@ -20,7 +20,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Run in the background for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Run in the background for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -71,7 +71,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Leave it running for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Leave it running for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
       - id: started
@@ -118,7 +118,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Make a lot of output for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Make a lot of output for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
       - id: requests
@@ -152,7 +152,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Wait on a quiet shell for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Wait on a quiet shell for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
           at_most: { $.duration_ms: 18000 }
@@ -190,7 +190,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Wait on a busy shell for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Wait on a busy shell for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
           at_most: { $.duration_ms: 20000 }
@@ -241,7 +241,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-jsonl, args: ["bg08-${run.id}", --yes, "Wait on a shell for ${run.id}"], env: { ZEST_HOME: "${state}/bg08-${run.id}" } }
+        with: { command: ext-jsonl, args: ["bg08-${run.id}", --autopilot, "Wait on a shell for ${run.id}"], env: { ZEST_HOME: "${state}/bg08-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -470,7 +470,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-home, args: [--yes], env: { ZEST_HOME: "${state}/bg05-${run.id}" } }
+        with: { command: ui-home, args: [--autopilot], env: { ZEST_HOME: "${state}/bg05-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: zest.output
@@ -563,13 +563,13 @@ scenarios:
         save: { mark: $.last_seq }
       - id: first
         do: zest.run
-        with: { command: jsonl-yes, args: ["Start the first shell for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Start the first shell for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: resumed
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Start the second shell for ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Start the second shell for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Started the second for ${run.id}.\n" }
       - id: requests

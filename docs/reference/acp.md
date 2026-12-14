@@ -18,7 +18,7 @@ zest acp setup
 | `--model <id>` | The model for new sessions, and for resumed ones from their next request. It takes what `--model` for `zest` takes ([Commands](commands.md)). The editor can switch it per session. |
 | `--effort <level>` | The effort level, as `--effort` for `zest` ([Commands](commands.md)). The editor can switch it per session. |
 
-`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--yes`, `--resume` and `--continue`: approvals and sessions come from the editor. A `--model` or `--effort` it can't use, an empty one included, makes it exit with code 2 at start, naming the flag on stderr, before it answers any message.
+`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--autopilot`, `--resume` and `--continue`: approvals and sessions come from the editor. A `--model` or `--effort` it can't use, an empty one included, makes it exit with code 2 at start, naming the flag on stderr, before it answers any message.
 
 Stdout carries only protocol messages. Zest keeps a private copy of it for the protocol and points file descriptor 1 at stderr before anything else runs, so nothing else can write to the protocol stream, and no command or MCP server it starts gets the protocol's descriptor. Zest logs to its log file ([Where Zest keeps its files](files.md)) and writes warnings to stderr, which editors usually show in a log panel.
 
@@ -54,7 +54,7 @@ A session is a Zest session: its ID is the one `zest sessions list` shows, its j
 
 | Method | What Zest does |
 |---|---|
-| `session/new` | Starts a session in `cwd`, which must be an absolute path to an existing folder, with the same rules as starting `zest` there: the home-folder guard refuses accepted edits when the folder is your home folder or holds it. A session that is never prompted isn't saved. |
+| `session/new` | Starts a session in `cwd`, which must be an absolute path to an existing folder, with the same rules as starting `zest` there: the home-folder guard refuses autopilot when the folder is your home folder or holds it. A session that is never prompted isn't saved. |
 | `session/resume` | Opens a saved session for the folder it belongs to, recovering an interrupted call as `--resume` does, and refuses one whose command may still be running. With `replayFrom: {"type": "start"}` it first replays the conversation: each user message under the ID its prompt returned (not the `AGENTS.md` files and skills list Zest sends again after a compaction), Claude's answers, and each tool call with its final status and output, then `replay_complete`. It then reports the session idle and answers. |
 | `session/list` | Lists saved sessions, the most recent first, 100 a page, only those of `cwd` when it is given, each with its first prompt as the title. |
 | `session/close` | Cancels the session's work, closes its journal and its MCP servers. Closing a session that isn't open succeeds. |
@@ -92,12 +92,12 @@ A prompt whose first text starts with `/compact` or `/retry` runs that command, 
 
 ## Approvals
 
-Every action that asks in the terminal UI asks the editor with `session/request_permission`, and the rules that let an action run without asking (the allowlist, accepted edits, `--isolate`, protected paths, the git checks) are the same. The options are:
+Every action that asks in the terminal UI asks the editor with `session/request_permission`, and the rules that let an action run without asking (the allowlist, autopilot, `--isolate`, protected paths, the git checks) are the same. The options are:
 
 | Option | Offered for | Effect |
 |---|---|---|
 | Allow once | every request | Runs this call. |
-| Always allow | a simple command not yet on the allowlist; an MCP tool; an edit inside the project | Adds the exact command to the allowlist in your config, the same list the terminal UI uses; adds the MCP tool to `permissions.allow_mcp_tools`; or turns on accepted edits for the session. The option's name says which. |
+| Always allow | a simple command not yet on the allowlist; an MCP tool | Adds the exact command to the allowlist in your config, the same list the terminal UI uses, or adds the MCP tool to `permissions.allow_mcp_tools`. The option's name says which. |
 | Reject | every request | Doesn't run it; Claude gets *not run (denied)*. |
 
 A dismissed request, an answer Zest doesn't recognize and a failed request all count as a rejection. `session/cancel` withdraws the pending request with `$/cancel_request`.
@@ -110,7 +110,7 @@ A dismissed request, an answer Zest doesn't recognize and a failed request all c
 |---|---|---|
 | `model` | `model` | The models Zest knows, and the session's model if it isn't one of them. |
 | `effort` | `thought_level` | `default` (the model's own, until another level is chosen), `low`, `medium`, `high`, and the configured level if it is another. |
-| `mode` | `mode` | `ask`, or `accept_edits`, which the home-folder guard refuses. |
+| `mode` | `mode` | `ask`, or `autopilot` ([autopilot](commands.md#autopilot)), which the home-folder guard refuses. |
 
 A model or effort chosen during a run applies when the run ends. They also return the commands `compact`, with an optional focus, and `retry`, and each skill that can be started as a command, with its description.
 

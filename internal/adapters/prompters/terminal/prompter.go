@@ -71,8 +71,6 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o: ", "Please answer y, a or n.\n"
 	case req.Offer.AlwaysAllow:
 		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
-	case req.Offer.AcceptEdits:
-		question, retry = "Allow? [y]es once / accept [e]dits in the project / [n]o: ", "Please answer y, e or n.\n"
 	}
 	if len(req.Batch) > 0 {
 		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
@@ -100,10 +98,6 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 					return domain.Answer{Choice: domain.ChoiceAlwaysAllow, Entry: entry}, nil
 				}
 				continue
-			}
-		case "e":
-			if req.Offer.AcceptEdits {
-				return domain.Answer{Choice: domain.ChoiceAcceptEdits}, nil
 			}
 		case "b":
 			if len(req.Batch) > 0 {

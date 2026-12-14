@@ -14,7 +14,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Carry the edit for ${run.id}"] }
+        with: { command: print-auto, args: ["Carry the edit for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Edit answer for ${run.id}.\n" }
       - id: requests
@@ -297,7 +297,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Fail the compaction for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Fail the compaction for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -689,7 +689,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Use a gateway without compaction for ${run.id}"] }
+        with: { command: print-auto, args: ["Use a gateway without compaction for ${run.id}"] }
         expect:
           equal: { $.exit_code: 5, $.stdout_text: "" }
           contains: { $.stderr_text: [context_limit, "rejected compaction"] }

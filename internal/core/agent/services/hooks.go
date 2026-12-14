@@ -96,7 +96,7 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 	return domain.RunEnd{}, true
 }
 
-func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall, mode permission.EditMode) (domain.Outcome, *halt, bool) {
+func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, bool) {
 	in := rn.hookInput(domain.HookBeforeTool)
 	in.CallID, in.Tool, in.ToolInput, in.Action = call.ID, prepared.Tool, call.Input, prepared.Action
 	failed, h := rn.runHooks(in, true, func(domain.HookRun) string { return "" })
@@ -110,7 +110,7 @@ func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCa
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
 		CallID:   call.ID,
-		Approval: session.Approval{Allowed: false, Source: domain.JournalSource(decision, mode), Detail: decision.Detail},
+		Approval: session.Approval{Allowed: false, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}, true

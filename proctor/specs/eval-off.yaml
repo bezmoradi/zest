@@ -269,5 +269,5 @@ scenarios:
         with: { command: help }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["--accept-edits", "--resume", "--continue"] }
+          contains: { $.stdout_text: ["--autopilot", "--resume", "--continue"] }
           excludes: { $.stdout_text: eval, $.stderr_text: eval }

@@ -102,4 +102,4 @@ There is no command for it: put the skill's folder in one of the two places, and
 
 ## Trust
 
-A project's skills are untrusted content, like its `AGENTS.md`: the model reads them as guidance, and they can steer it, but they can't change what Zest asks you, add to the allowlist or turn on accepted edits. Read a project's `.agents/skills/` before you work in a repository you don't trust, as you would its scripts. Skill files go to the model provider like any file the model reads. See [The security model](../security.md).
+A project's skills are untrusted content, like its `AGENTS.md`: the model reads them as guidance, and they can steer it, but they can't change what Zest asks you, add to the allowlist or turn on autopilot. Read a project's `.agents/skills/` before you work in a repository you don't trust, as you would its scripts. Skill files go to the model provider like any file the model reads. See [The security model](../security.md).

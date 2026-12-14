@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	ErrNoChannel       = errors.New("no approval channel: no terminal and no --yes")
+	ErrNoChannel       = errors.New("no approval channel: no terminal and no --autopilot")
 	ErrPromptCancelled = errors.New("approval prompt cancelled")
 )
 
@@ -15,8 +15,7 @@ type Source string
 const (
 	SourceUser        Source = "user"
 	SourceAllowlist   Source = "allowlist"
-	SourceAcceptEdits Source = "accept-edits"
-	SourceYesFlag     Source = "yes-flag"
+	SourceAutopilot   Source = "autopilot"
 	SourceNoChannel   Source = "no-approval-channel"
 	SourceCancelled   Source = "cancelled"
 	SourceIsolated    Source = "isolated"
@@ -41,7 +40,7 @@ type ApprovalRequest struct {
 	SessionRoot          string
 	SavedOutput          string
 	OutcomeUnknownRepeat bool
-	EditMode             EditMode
+	Autopilot            bool
 	Shell                Classification
 	Offer                Offer
 	Notice               string
@@ -65,7 +64,6 @@ const (
 	ChoiceAllowOnce Choice = iota + 1
 	ChoiceDeny
 	ChoiceAlwaysAllow
-	ChoiceAcceptEdits
 	ChoiceAllowBatch
 	ChoiceDenyBatch
 )

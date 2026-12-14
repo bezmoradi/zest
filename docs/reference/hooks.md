@@ -2,7 +2,7 @@
 
 A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has two moments, or events: `turn_end`, when Claude finishes a reply without asking for a tool, and `before_tool`, when a tool call is prepared and before its approval is decided. A hook can send Claude back to work or block a tool call; it can never allow anything without asking.
 
-Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook fires and without asking. With accepted edits on, the model can change those scripts and tests before the hook runs them; only `Makefile` itself and the other [protected paths](../guides/getting-started.md#accepted-edits) ask. Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)).
+Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook fires and without asking. With autopilot on, the model can change those scripts and tests before the hook runs them; only `Makefile` itself and the other [protected paths](../guides/getting-started.md#autopilot) ask. Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)).
 
 ## Setting a hook
 
@@ -54,7 +54,7 @@ A hook that **ran** either passed (exit code 0) or failed (any other exit code).
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|
 | `turn_end` | The next hook runs; after the last, the run ends as usual | Zest sends Claude back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: Claude can't fix a missing or hung script, so it isn't sent back |
-| `before_tool` | The next hook runs; after the last, the call goes on to the normal approval: the allowlist, `--yes`, `--isolate` or a prompt | The call is blocked without asking, even under `--yes`: the decision's source is `hook`, and Claude gets `Not run (denied)` with the hook's result as the call's result | The same as failed: the call is blocked (fail closed), and the decision says why |
+| `before_tool` | The next hook runs; after the last, the call goes on to the normal approval: the allowlist, autopilot, `--isolate` or a prompt | The call is blocked without asking, even under autopilot: the decision's source is `hook`, and Claude gets `Not run (denied)` with the hook's result as the call's result | The same as failed: the call is blocked (fail closed), and the decision says why |
 
 Unlike Claude Code, where only exit code 2 blocks, every non-zero exit code counts as a failure here.
 

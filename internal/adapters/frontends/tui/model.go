@@ -168,7 +168,7 @@ type model struct {
 	searches    map[string]permission.Action
 	explores    map[string]exploreStart
 	shellCalls  map[string]permission.Action
-	editsOn     bool
+	autopilotOn bool
 	localPrompt uint64
 
 	menuFor    string

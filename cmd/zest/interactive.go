@@ -32,8 +32,8 @@ import (
 )
 
 const (
-	needsTerminal = `the interactive session needs a terminal; use zest --print "<prompt>" to run once`
-	yesNotice     = "--yes is on: every tool call runs without asking, so the model can run any command with your permissions."
+	needsTerminal   = `the interactive session needs a terminal; use zest --print "<prompt>" to run once`
+	autopilotNotice = "--autopilot is on: commands and edits run without asking, except the few autopilot still asks for, so the model can change files and run most commands with your permissions."
 )
 
 func runInteractive(ctx context.Context, opts options, prompt string, release releaseNotices, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
@@ -114,7 +114,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			}
 		}
 	}()
-	sessions := &uiSessions{ctx: ctx, yes: opts.yes, accept: opts.accept, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
+	sessions := &uiSessions{ctx: ctx, auto: opts.auto, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
@@ -142,8 +142,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
-	if opts.accept && rootHoldsHome(root) {
-		return agentdomain.ExitUsage, acceptEditsRefused()
+	if opts.auto && rootHoldsHome(root) {
+		return agentdomain.ExitUsage, autopilotRefused()
 	}
 	sessions.cfg = cfg
 	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
@@ -171,8 +171,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if ok {
 		notices = append(notices, firstRun)
 	}
-	if opts.yes {
-		notices = append(notices, yesNotice)
+	if opts.auto {
+		notices = append(notices, autopilotNotice)
 	}
 	if opts.clean {
 		notices = append(notices, cleanNotice)
@@ -214,7 +214,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Version:      VERSION,
 		Model:        cfg.Model,
 		Root:         root,
-		Yes:          opts.yes,
 		Clean:        opts.clean,
 		ConfigFile:   cfg.Paths.UserConfig(),
 		ExportFolder: filepath.Join(cfg.Paths.State, "exports"),
@@ -251,8 +250,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Outputs:      store,
 		Tracer:       agentTracerOf(tw),
 	}, agentservices.SessionConfig{
-		ZestVersion:     VERSION,
-		AcceptEditsFlag: opts.accept,
+		ZestVersion: VERSION,
+		Autopilot:   opts.auto,
 	})
 	withRelease := release.showIn(sessions, ui.Sink(), logger)
 	defer withRelease.finish()
@@ -289,8 +288,7 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 type uiSessions struct {
 	ctx       context.Context
 	cfg       configs.Config
-	yes       bool
-	accept    bool
+	auto      bool
 	clean     bool
 	cwd       string
 	store     *jsonl.Store
@@ -388,7 +386,7 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error) {
 	cfg := s.cfg
 	cfg.Model = model
-	settings := sessionSettings(cfg, s.yes, s.isolateOptions, evalOff{})
+	settings := sessionSettings(cfg, s.auto, s.isolateOptions, evalOff{})
 	started, err := s.core.Create(ctx, s.cwd, settings)
 	if err != nil {
 		return tui.Session{}, err
@@ -481,11 +479,8 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
-	if started.State.AcceptEdits && !rootHoldsHome(h.Root) {
-		notices = append(notices, agentdomain.AcceptEditsResumedNotice)
-	}
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.yes, s.isolateOptions, evalOff{}), true, notices)
+	return s.session(started, sessionSettings(s.cfg, s.auto, s.isolateOptions, evalOff{}), true, notices)
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
@@ -500,13 +495,13 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	if err := startTrace(s.trace, started.Header.SessionID, started.Info.Model, started.Header.Provider, started.Header.Root); err != nil {
 		return tui.Session{}, err
 	}
-	policy := services.NewPolicy(policyConfig(s.yes, s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
+	policy := services.NewPolicy(policyConfig(s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))
 	if err != nil {
 		return tui.Session{}, err
 	}
-	policy.UseEditMode(runner)
+	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resumed {
 		if err := policy.Record(s.ctx, permission.TriggerResume); err != nil {
@@ -522,7 +517,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
-		EditMode:      policy,
+		Autopilot:     policy,
 		Limits:        runner,
 		Model:         runner,
 		Context:       runner,

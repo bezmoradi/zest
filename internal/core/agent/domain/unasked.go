@@ -18,8 +18,7 @@ var unaskedReasons = []struct {
 	label  string
 }{
 	{permission.SourceAllowlist, "allowlist"},
-	{permission.SourceAcceptEdits, "accept edits"},
-	{permission.SourceYesFlag, "--yes"},
+	{permission.SourceAutopilot, "autopilot"},
 	{permission.SourceIsolated, "--isolate"},
 }
 

@@ -17,7 +17,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Print hostile bytes for ${run.id}"] }
+        with: { command: print-auto, args: ["Print hostile bytes for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Clean-${run.id} ", red, '\u009bc1', '\u202ebidi end.'] }
@@ -57,7 +57,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Print hostile bytes as JSONL for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Print hostile bytes as JSONL for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -93,7 +93,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Answer with joiners for ${run.id}"] }
+        with: { command: print-auto, args: ["Answer with joiners for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains:
@@ -126,7 +126,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Print an unterminated string for ${run.id}"] }
+        with: { command: print-auto, args: ["Print an unterminated string for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Done-${run.id} ", '\u001b]never closed', "Next line-${run.id}."] }
@@ -156,7 +156,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Show look-alike letters for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Show look-alike letters for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0

@@ -356,8 +356,7 @@
           "enum": [
             "user",
             "allowlist",
-            "accept-edits",
-            "yes-flag",
+            "autopilot",
             "no-approval-channel",
             "cancelled",
             "isolated",

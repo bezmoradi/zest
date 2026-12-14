@@ -221,7 +221,7 @@ scenarios:
             "$.entries[8].body.messages[16].content[0].content": 'invalid input for search, so nothing ran: "name" is not a valid file name pattern (syntax error in pattern): it takes *, ? and [...], and a [ needs its ]'
 
   - id: sr-03-outside
-    name: a search outside the project asks first, so with no approval channel it is not run; --yes approves it, and its results show absolute paths
+    name: a search outside the project asks first, so with no approval channel it is not run; --autopilot approves it, and its results show absolute paths
     steps:
       - id: fixture
         do: zest.run
@@ -257,15 +257,15 @@ scenarios:
             "$.stdout_json.records[?@.type=='decision'].allowed": false
             "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
-      - id: outside-yes
+      - id: outside-autopilot
         do: zest.run
-        with: { command: read-jsonl, args: ["sr-${run.id}-out", --yes, "Search outside with yes for ${run.id}"] }
+        with: { command: read-jsonl, args: ["sr-${run.id}-out", --autopilot, "Search outside under autopilot for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='decision'].allowed": true
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
             "$.stdout_json.records[?@.type=='action_result'].status": completed
             "$.stdout_json.records[?@.type=='action_result'].output": "${base}/out/notes.txt:1: beta outside\n\n[1 match in 1 file]"
       - id: requests
@@ -320,7 +320,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["sr12-${run.id}", --yes, "Search the secret folders for ${run.id}"] }
+        with: { command: read-jsonl, args: ["sr12-${run.id}", --autopilot, "Search the secret folders for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
           excludes: { $.stdout_text: ["beta-ssh-${run.id}", "beta-aws-${run.id}"] }
@@ -729,7 +729,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: print-yes-start, args: ["Search a slow file for ${run.id}"], close_stdin: true }
+        with: { command: print-auto-start, args: ["Search a slow file for ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: searching
         do: zest.output

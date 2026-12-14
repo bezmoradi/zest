@@ -29,10 +29,12 @@ func notRun(reason domain.NotRunReason) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusNotRun, NotRun: reason, Content: notRunText[reason], IsError: true}
 }
 
-func (rn *run) noChannelCall() domain.Outcome {
+func (rn *run) noChannelCall(detail string) domain.Outcome {
 	out := notRun(domain.NotRunNoChannel)
 	if rn.cfg.NeverAsks != "" {
 		out.Content = "Not run (no-approval-channel): this call needed approval, and " + rn.cfg.NeverAsks + ", so it never ran."
+	} else if hold, ok := permission.AutopilotHold(detail); ok {
+		out.Content = "Not run (no-approval-channel): " + hold + ", and nobody could approve it in this non-interactive run, so it never ran."
 	}
 	return out
 }
@@ -133,12 +135,12 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
-	mode := rn.editMode()
-	if out, h, blocked := rn.beforeTool(call, prepared, mode); blocked {
+	autopilot := rn.Autopilot()
+	if out, h, blocked := rn.beforeTool(call, prepared); blocked {
 		return out, h
 	}
 	asked := time.Now()
-	decision, err := rn.decide(call.ID, prepared, mode, later)
+	decision, err := rn.decide(call.ID, prepared, autopilot, later)
 	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
@@ -147,7 +149,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
 		CallID:   call.ID,
-		Approval: session.Approval{Allowed: decision.Allowed, Source: domain.JournalSource(decision, mode), Detail: decision.Detail},
+		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -159,7 +161,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		switch decision.Source {
 		case permission.SourceNoChannel:
 			rn.noChannel++
-			return rn.noChannelCall(), nil
+			return rn.noChannelCall(decision.Detail), nil
 		case permission.SourceCancelled:
 			return cancelledCall()
 		case permission.SourceDenyRule:
@@ -220,15 +222,15 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 	return nil
 }
 
-func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode, later []conversation.ToolCall) (permission.Decision, error) {
+func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot bool, later []conversation.ToolCall) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
-		EditMode:             mode,
-		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, mode) },
+		Autopilot:            autopilot,
+		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, autopilot) },
 	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {

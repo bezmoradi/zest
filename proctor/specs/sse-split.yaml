@@ -18,7 +18,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: split-print-yes, args: ["split-${run.id}.json", "Split the stream for ${run.id}"] }
+        with: { command: split-print-auto, args: ["split-${run.id}.json", "Split the stream for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -74,7 +74,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: split-print-yes, args: ["cut-${run.id}.json", "Cut the stream for ${run.id}"] }
+        with: { command: split-print-auto, args: ["cut-${run.id}.json", "Cut the stream for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
       - id: no-marker

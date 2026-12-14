@@ -122,7 +122,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.searches = map[string]permission.Action{}
 	m.explores = map[string]exploreStart{}
 	m.shellCalls = map[string]permission.Action{}
-	m.editsOn = msg.session.EditMode != nil && msg.session.EditMode.AcceptingEdits()
+	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
 	if o.purpose != openFirst {
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))

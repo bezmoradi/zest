@@ -169,7 +169,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: print-yes-start, args: ["Answer without input ${run.id}"] }
+        with: { command: print-auto-start, args: ["Answer without input ${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: exited
         do: zest.output

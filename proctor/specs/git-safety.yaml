@@ -481,7 +481,7 @@ scenarios:
         do: zest.run
         with:
           command: git-at
-          args: ["gs07-${run.id}", --print, --yes, "Commit without a message for ${run.id}"]
+          args: ["gs07-${run.id}", --print, --autopilot, "Commit without a message for ${run.id}"]
           env: { ZEST_HOME: "${state}/gs07-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Commit without a message tried for ${run.id}.\n" }
@@ -544,7 +544,7 @@ scenarios:
         do: zest.run
         with:
           command: git-at
-          args: ["gs08-${run.id}", --print, --yes, "Rebase interactively for ${run.id}"]
+          args: ["gs08-${run.id}", --print, --autopilot, "Rebase interactively for ${run.id}"]
           env: { ZEST_HOME: "${state}/gs08-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Interactive rebase tried for ${run.id}.\n" }

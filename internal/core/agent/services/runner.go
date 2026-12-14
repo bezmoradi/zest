@@ -55,8 +55,7 @@ type Config struct {
 	Instructions          string
 	Skills                string
 	ResendBlocks          bool
-	AcceptEdits           bool
-	AcceptEditsFlag       bool
+	Autopilot             bool
 	LastEnd               string
 	StopRepeats           bool
 	ContextUsed           int64
@@ -77,8 +76,7 @@ type Runner struct {
 	resendBlocks     bool
 
 	mu              sync.Mutex
-	acceptEdits     bool
-	acceptFlag      bool
+	autopilot       bool
 	activeRun       string
 	lastEnd         string
 	lastResendable  bool
@@ -90,10 +88,10 @@ type Runner struct {
 }
 
 var (
-	_ ports.Runner         = (*Runner)(nil)
-	_ ports.EditModeSwitch = (*Runner)(nil)
-	_ ports.LimitsSwitch   = (*Runner)(nil)
-	_ ports.ContextView    = (*Runner)(nil)
+	_ ports.Runner          = (*Runner)(nil)
+	_ ports.AutopilotSwitch = (*Runner)(nil)
+	_ ports.LimitsSwitch    = (*Runner)(nil)
+	_ ports.ContextView     = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -107,8 +105,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		tools:           tools,
 		messages:        slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
 		measuredLen:     len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
-		acceptEdits:     cfg.AcceptEdits,
-		acceptFlag:      cfg.AcceptEditsFlag,
+		autopilot:       cfg.Autopilot,
 		lastEnd:         cfg.LastEnd,
 		resendBlocks:    cfg.ResendBlocks,
 		maxOutputTokens: cfg.MaxOutputTokens,

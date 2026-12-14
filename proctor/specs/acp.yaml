@@ -389,7 +389,7 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[2].currentValue": ask
           any:
             $.stdout_json.got.new.result.availableCommands: [{ type: command, name: compact }, { type: command, name: retry }]
-            "$.stdout_json.got.new.result.configOptions[2].options": [{ value: ask }, { value: accept_edits }]
+            "$.stdout_json.got.new.result.configOptions[2].options": [{ value: ask }, { value: autopilot }]
             $.stdout_json.messages:
               - { params.update.sessionUpdate: usage_update, params.update.cost.currency: USD }
               - { params.update.sessionUpdate: session_info_update, params.update.title: "Say hello for ${run.id}" }
@@ -630,7 +630,7 @@ scenarios:
             "$.entries[2].body.messages[4].content[0].content": "always-${run.id}"
 
   - id: acp-08-edit-approval
-    name: an edit is reported as an edit tool call with its location and a diff whose changes add the absolute path and whose git patch adds the text, the permission request offers accepting edits for the session, and allowing it writes the file
+    name: an edit is reported as an edit tool call with its location and a diff whose changes add the absolute path and whose git patch adds the text, the permission request offers allowing it once or rejecting it, and allowing it writes the file
     steps:
       - id: state
         do: zest.run
@@ -688,10 +688,11 @@ scenarios:
             "$.stdout_json.got.pending.params.update.content[0].changes": [{ operation: add, path: "${proj}/note-${run.id}.txt" }]
             "$.stdout_json.got.pending.params.update.content[0].patch.format": git_patch
             $.stdout_json.got.idle.params.update.stopReason: end_turn
+            "$.stdout_json.got.perm.params.options[0].kind": allow_once
+            "$.stdout_json.got.perm.params.options[1].kind": reject_once
           contains:
             "$.stdout_json.got.pending.params.update.content[0].patch.text": ["diff --git ${proj}/note-${run.id}.txt ${proj}/note-${run.id}.txt", "--- /dev/null", "+++ ${proj}/note-${run.id}.txt", "+hello ${run.id}"]
-            "$.stdout_json.got.perm.params.options[?@.kind=='allow_always'].name": accept
-          length: { $.stdout_json.unparsed: 0 }
+          length: { $.stdout_json.unparsed: 0, $.stdout_json.got.perm.params.options: 2 }
           absent: [$.stdout_json.error]
       - id: written
         do: files.read
@@ -1201,7 +1202,7 @@ scenarios:
         expect: { equal: { $.exists: true }, contains: { $.text: "Folder a for ${run.id}" } }
 
   - id: acp-15-config-options
-    name: session/set_config_option switches the model, the effort and the edit mode and answers with the complete list, reports each change in a config_option_update, refuses an unknown option, an unknown value and a value of the wrong type with -32602, and the next requests use the new model and effort while accepted edits apply without a permission request, with a notice at the run's end saying what ran without asking
+    name: session/set_config_option switches the model, the effort and autopilot and answers with the complete list, reports each change in a config_option_update, refuses an unknown option, an unknown value and a value of the wrong type with -32602, and the next requests use the new model and effort while autopilot applies edits without a permission request, with a notice at the run's end saying what ran without asking
     steps:
       - id: state
         do: zest.run
@@ -1219,7 +1220,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: edit, input: { path: "accepted-${run.id}.txt", old_text: "", new_text: "accepted ${run.id}\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "auto-${run.id}.txt", old_text: "", new_text: "auto ${run.id}\n" } } } }
             - { anthropic: { text: "Edited for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1240,7 +1241,7 @@ scenarios:
               {"wait": {"id": 3}, "as": "model"},
               {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
               {"wait": {"id": 4}, "as": "effort"},
-              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "mode", "type": "id", "value": "accept_edits"}}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "mode", "type": "id", "value": "autopilot"}}},
               {"wait": {"id": 5}, "as": "mode"},
               {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "model", "type": "id", "value": "no-such-model-${run.id}"}}},
               {"wait": {"id": 6}, "as": "badvalue"},
@@ -1248,7 +1249,7 @@ scenarios:
               {"wait": {"id": 7}, "as": "badid"},
               {"send": {"jsonrpc": "2.0", "id": 8, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "mode", "type": "boolean", "value": true}}},
               {"wait": {"id": 8}, "as": "badtype"},
-              {"send": {"jsonrpc": "2.0", "id": 9, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Edit with accepted edits for ${run.id}"}]}}},
+              {"send": {"jsonrpc": "2.0", "id": 9, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Edit under autopilot for ${run.id}"}]}}},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
               ]}
         expect: { equal: { $.exit_code: 0 } }
@@ -1265,18 +1266,18 @@ scenarios:
             $.stdout_json.exit_code: 0
             "$.stdout_json.got.model.result.configOptions[0].currentValue": claude-sonnet-5-5
             "$.stdout_json.got.effort.result.configOptions[1].currentValue": high
-            "$.stdout_json.got.mode.result.configOptions[2].currentValue": accept_edits
+            "$.stdout_json.got.mode.result.configOptions[2].currentValue": autopilot
             $.stdout_json.got.badvalue.error.code: -32602
             $.stdout_json.got.badid.error.code: -32602
             $.stdout_json.got.badtype.error.code: -32602
             $.stdout_json.got.idle.params.update.stopReason: end_turn
           length: { $.stdout_json.unparsed: 0, $.stdout_json.got.model.result.configOptions: 3, "$.stdout_json.got.effort.result.configOptions[1].options": 5 }
           any:
-            $.stdout_json.messages: { params.update.sessionUpdate: config_option_update, "params.update.configOptions[2].currentValue": accept_edits }
+            $.stdout_json.messages: { params.update.sessionUpdate: config_option_update, "params.update.configOptions[2].currentValue": autopilot }
           none:
             $.stdout_json.messages: { method: session/request_permission }
           contains:
-            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "ran without asking: 1 edit (accept edits)" }
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "ran without asking: 1 edit (autopilot)" }
           absent: [$.stdout_json.error]
       - id: requests
         do: anthropic.received
@@ -1288,8 +1289,8 @@ scenarios:
             "$.entries[0].body.output_config.effort": high
       - id: written
         do: files.read
-        with: { root: project, path: "a15-${run.id}/accepted-${run.id}.txt" }
-        expect: { equal: { $.exists: true, $.text: "accepted ${run.id}\n" } }
+        with: { root: project, path: "a15-${run.id}/auto-${run.id}.txt" }
+        expect: { equal: { $.exists: true, $.text: "auto ${run.id}\n" } }
 
   - id: acp-16-slash-commands
     name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry right after it ends idle with an error stop reason that says the conversation was just compacted, and an unadvertised /name passes through to Claude as an ordinary prompt
@@ -2325,13 +2326,13 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
-            $.stdout_json.got.first_run.params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
+            $.stdout_json.got.first_run.params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
             $.stdout_json.got.idle.params.update.stopReason: end_turn
           matches:
             $.stdout_json.got.endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
             $.stdout_json.got.other_endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
           count:
-            $.stdout_json.messages: { where: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }, is: 1 }
+            $.stdout_json.messages: { where: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }, is: 1 }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
         save: { sid: $.stdout_json.vars.sid }
@@ -2365,7 +2366,7 @@ scenarios:
           matches:
             $.stdout_json.got.endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
           none:
-            $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }
+            $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }
           present: [$.stdout_json.got.resumed.result.configOptions]
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]

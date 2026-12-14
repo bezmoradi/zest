@@ -1,6 +1,6 @@
 scenarios:
   - id: s20-round-trip
-    name: with --output jsonl every stdout line is a record the strict version 1 schema accepts, from session to one run_end, for a tool round trip under --yes
+    name: with --output jsonl every stdout line is a record the strict version 1 schema accepts, from session to one run_end, for a tool round trip under --autopilot
     steps:
       - id: answer
         do: anthropic.respond
@@ -14,7 +14,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Round trip as JSONL for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Round trip as JSONL for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -29,7 +29,7 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_requested'].action.kind": command
             "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch m20-${run.id} && echo out-${run.id}"
             "$.stdout_json.records[?@.type=='decision'].allowed": true
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
             "$.stdout_json.records[?@.type=='action_result'].status": completed
             "$.stdout_json.records[?@.type=='action_result'].exit_code": 0
             "$.stdout_json.records[?@.type=='assistant_text'].text": "JSONL round trip done for ${run.id}."
@@ -52,7 +52,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: s20-no-approval-channel
-    name: without a terminal and without --yes the JSONL records show the denial with source no-approval-channel, the call not run, and run_end with exit code 3
+    name: without a terminal and without --autopilot the JSONL records show the denial with source no-approval-channel, the call not run, and run_end with exit code 3
     steps:
       - id: answer
         do: anthropic.respond

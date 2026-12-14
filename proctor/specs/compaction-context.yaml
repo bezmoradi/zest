@@ -285,7 +285,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: skills-print, args: ["cc-${run.id}-tool", --yes, "Run the tool cc02 for ${run.id}"] }
+        with: { command: skills-print, args: ["cc-${run.id}-tool", --autopilot, "Run the tool cc02 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Tool answer cc02 for ${run.id}.\n" }
       - id: requests
@@ -712,7 +712,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
       - id: run
         do: zest.run
-        with: { command: skills-print, args: ["cc-${run.id}-mid", --yes, --continue, "Run the tool cc03 for ${run.id}"] }
+        with: { command: skills-print, args: ["cc-${run.id}-mid", --autopilot, --continue, "Run the tool cc03 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Final answer cc03 for ${run.id}.\n" }
           contains: { $.stderr_text: "compacted automatically" }

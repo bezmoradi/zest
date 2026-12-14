@@ -16,7 +16,7 @@ const (
 	configMode   = "mode"
 	effortNone   = "default"
 	modeAsk      = "ask"
-	modeAccept   = "accept_edits"
+	modeAuto     = "autopilot"
 )
 
 func effortValue(choice string) string {
@@ -37,8 +37,8 @@ func (s *sess) configOptions() []configOption {
 	}
 	s.mu.Unlock()
 	mode := modeAsk
-	if s.host.EditMode.AcceptingEdits() {
-		mode = modeAccept
+	if s.host.Autopilot.Autopilot() {
+		mode = modeAuto
 	}
 	return []configOption{s.modelOption(model), s.effortOption(effort), modeOption(mode)}
 }
@@ -88,14 +88,14 @@ func (s *sess) effortOption(current string) configOption {
 func modeOption(current string) configOption {
 	return configOption{
 		ConfigID:     configMode,
-		Name:         "Edits",
+		Name:         "Autopilot",
 		Category:     "mode",
 		Type:         "select",
 		CurrentValue: current,
-		Description:  "Whether edits inside the project ask first.",
+		Description:  "Whether commands and edits ask first.",
 		Options: []configChoice{
-			{Value: modeAsk, Name: "Ask", Description: "Every edit asks for permission."},
-			{Value: modeAccept, Name: "Accept edits", Description: "Edits inside the project apply without asking, except protected paths; they can't be undone, so commit or stash first."},
+			{Value: modeAsk, Name: "Ask", Description: "Every command and edit asks for permission."},
+			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, except the few autopilot still asks for; they can't be undone, so commit first."},
 		},
 	}
 }
@@ -139,12 +139,12 @@ func (s *sess) setConfig(ctx context.Context, id, value string) error {
 	case configEffort:
 		return s.switchEffort(value)
 	}
-	err := s.host.EditMode.SetEditMode(ctx, value == modeAccept)
+	err := s.host.Autopilot.SetAutopilot(ctx, value == modeAuto)
 	switch {
-	case errors.Is(err, permission.ErrAcceptEditsAtHome):
+	case errors.Is(err, permission.ErrAutopilotAtHome):
 		return invalidParams("Invalid params: %s", err.Error())
 	case err != nil:
-		return newError(codeInternal, "Internal error: changing the edit mode: %s", err.Error())
+		return newError(codeInternal, "Internal error: switching autopilot: %s", err.Error())
 	}
 	return nil
 }

@@ -412,9 +412,6 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 		return acp.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, h.sanitizer.Reveal(b.CallID), b.Launch.PGID, id)
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
-	if started.State.AcceptEdits && !rootHoldsHome(hdr.Root) {
-		w.notices = append(w.notices, agentdomain.AcceptEditsResumedNotice)
-	}
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
 	settings := sessionSettings(cfg, false, h.iso, evalOff{})
 	w.Session = started
@@ -428,14 +425,14 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		return acp.Session{}, err
 	}
 	w.saved.set(folder)
-	policy := services.NewPolicy(policyConfig(false, h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
+	policy := services.NewPolicy(policyConfig(h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
 	settings.ExploreApprover = exploreApprover(w.Header.Root)
 	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	policy.UseEditMode(runner)
+	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resumed {
 		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
@@ -485,7 +482,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
 		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
-		EditMode:      policy,
+		Autopilot:     policy,
 		Model:         runner,
 		Effort:        effort,
 		Entries:       entries,

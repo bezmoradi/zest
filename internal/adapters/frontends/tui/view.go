@@ -181,14 +181,16 @@ func (m *model) activityLine() string {
 }
 
 const (
-	commandsHint = "/ for commands"
-	editsOffHint = "Shift+Tab to accept edits"
-	editsKeyHint = " (Shift+Tab to turn off)"
-	hintGap      = 2
+	commandsHint     = "/ for commands"
+	autopilotOnText  = "autopilot on"
+	autopilotOffText = "autopilot off"
+	autopilotOffKey  = " (Shift+Tab to turn off)"
+	autopilotOnKey   = " (Shift+Tab to turn on)"
+	hintGap          = 2
 )
 
 type statusLeft struct {
-	commands, editsKey, editsOff bool
+	commands, autopilot, key bool
 }
 
 func (m *model) statusLine(empty bool) string {
@@ -211,10 +213,10 @@ func (m *model) statusLine(empty bool) string {
 		right += cellWidth(separator) + cellWidth(shells)
 	}
 	choices := []statusLeft{
-		{commands: empty, editsKey: true, editsOff: empty},
-		{commands: empty, editsKey: true},
-		{editsKey: true},
-		{},
+		{commands: empty, autopilot: true, key: true},
+		{commands: empty, autopilot: true},
+		{autopilot: true},
+		{autopilot: m.autopilotOn},
 	}
 	left := m.statusLeftItems(choices[len(choices)-1])
 	for _, c := range choices {
@@ -235,7 +237,7 @@ func (m *model) statusLine(empty bool) string {
 		}
 		leftSpans = append(leftSpans, item)
 	}
-	parts := []span{{name, th.accent}, sep, {root, th.muted}}
+	parts := []span{{name, th.model}, sep, {root, th.muted}}
 	if fillOn {
 		parts = append(parts, sep, fill)
 	}
@@ -255,18 +257,17 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	if c.commands {
 		items = append(items, span{commandsHint, th.muted})
 	}
-	if m.cfg.Yes {
-		items = append(items, span{"--yes", th.warning})
+	if !c.autopilot {
+		return items
 	}
-	switch {
-	case m.editsOn && c.editsKey:
-		items = append(items, span{"accepting edits" + editsKeyHint, th.warning})
-	case m.editsOn:
-		items = append(items, span{"accepting edits", th.warning})
-	case c.editsOff:
-		items = append(items, span{editsOffHint, th.muted})
+	text, key, style := autopilotOffText, autopilotOnKey, th.muted
+	if m.autopilotOn {
+		text, key, style = autopilotOnText, autopilotOffKey, th.warning
 	}
-	return items
+	if c.key {
+		text += key
+	}
+	return append(items, span{text, style})
 }
 
 func leftWidth(items []span) int {

@@ -142,7 +142,7 @@ scenarios:
       - id: resume
         do: zest.start
         as: resumed
-        with: { command: ui-home, args: [--continue, --yes], env: { ZEST_HOME: "${state}/sd02-${run.id}" } }
+        with: { command: ui-home, args: [--continue, --autopilot], env: { ZEST_HOME: "${state}/sd02-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: resumed-shown
         do: zest.output

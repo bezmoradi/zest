@@ -101,157 +101,8 @@ scenarios:
             - "$.entries[2].body.messages[4].content[0].is_error"
             - "$.entries[4].body.messages[2].content[0].is_error"
 
-  - id: ae-02-line-prompt-accept-edits
-    name: with --print on a terminal, e at an inside edit's line prompt applies it, turns on accepted edits with a note that edits can't be undone, and the next edit in the same reply applies without asking
-    steps:
-      - id: before
-        do: files.read
-        with: { root: project, path: "ae02-${run.id}" }
-        expect: { equal: { $.exists: false } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - anthropic:
-                content:
-                  - { tool_use: { name: edit, input: { path: "ae02-${run.id}/one.txt", old_text: "", new_text: "one-${run.id}\n" } } }
-                  - { tool_use: { name: edit, input: { path: "ae02-${run.id}/two.txt", old_text: "", new_text: "two-${run.id}\n" } } }
-            - { anthropic: { text: "Both line edits done for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: start
-        do: zest.start
-        as: tty
-        with: { command: tty-start, args: ["Write two files on the line for ${run.id}"] }
-        expect: { equal: { $.started: true } }
-      - id: prompt-shown
-        do: zest.output
-        on: tty
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          contains: { $.stdout_text: ["ae02-${run.id}/one.txt", "inside the project", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
-      - id: one-waits
-        do: files.read
-        with: { root: project, path: "ae02-${run.id}/one.txt" }
-        expect: { equal: { $.exists: false } }
-      - id: accept
-        do: zest.stdin
-        on: tty
-        with: { text: "e\n" }
-        expect: { equal: { $.bytes: 2 } }
-      - id: exited
-        do: zest.output
-        on: tty
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: ["accept edits: on", "can't be undone, so commit or stash first", "Both line edits done for ${run.id}.", "zest-exit=0"] }
-          excludes: { $.stdout_text: "ae02-${run.id}/two.txt\r\n  where:" }
-      - id: one-applied
-        do: files.read
-        with: { root: project, path: "ae02-${run.id}/one.txt" }
-        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
-      - id: two-applied
-        do: files.read
-        with: { root: project, path: "ae02-${run.id}/two.txt" }
-        expect: { equal: { $.type: file, $.text: "two-${run.id}\n" } }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-
-  - id: ae-04-home-line-prompt-refuses-e
-    name: with --print on a terminal and the session root at the home folder, e at an edit prompt says to start Zest in a project folder and keeps asking, y then applies that edit, and the next edit still asks
-    steps:
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - anthropic:
-                content:
-                  - { tool_use: { name: edit, input: { path: "one-${run.id}.txt", old_text: "", new_text: "one-${run.id}\n" } } }
-                  - { tool_use: { name: edit, input: { path: "two-${run.id}.txt", old_text: "", new_text: "two-${run.id}\n" } } }
-            - { anthropic: { text: "Home edits asked for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: start
-        do: zest.start
-        as: tty
-        with: { command: edits-at-start, args: [tty, "ae04-${run.id}", home, "Write two files at home for ${run.id}"] }
-        expect: { equal: { $.started: true } }
-      - id: prompt-shown
-        do: zest.output
-        on: tty
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          contains: { $.stdout_text: ["ae04-${run.id}/one-${run.id}.txt", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
-      - id: accept
-        do: zest.stdin
-        on: tty
-        with: { text: "e\n" }
-        expect: { equal: { $.bytes: 2 } }
-      - id: refused
-        do: zest.output
-        on: tty
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*accept edits can.t be turned on here[^\n]*home folder[^\n]*start Zest in a project folder.*Allow\? \[y\]es once / \[n\]o: *$' }
-      - id: one-waits
-        do: files.read
-        with: { root: project, path: "ae04-${run.id}/one-${run.id}.txt" }
-        consistently: { for: 1s, every: 200ms }
-        expect: { equal: { $.exists: false } }
-      - id: approve-one
-        do: zest.stdin
-        on: tty
-        with: { text: "y\n" }
-        expect: { equal: { $.bytes: 2 } }
-      - id: one-applied
-        do: files.read
-        with: { root: project, path: "ae04-${run.id}/one-${run.id}.txt" }
-        eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
-      - id: second-prompt
-        do: zest.output
-        on: tty
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*ae04-${run.id}/two-${run.id}\.txt.*Allow\? \[y\]es once / accept \[e\]dits in the project / \[n\]o: *$' }
-      - id: two-waits
-        do: files.read
-        with: { root: project, path: "ae04-${run.id}/two-${run.id}.txt" }
-        consistently: { for: 1s, every: 200ms }
-        expect: { equal: { $.exists: false } }
-      - id: approve-two
-        do: zest.stdin
-        on: tty
-        with: { text: "y\n" }
-        expect: { equal: { $.bytes: 2 } }
-      - id: exited
-        do: zest.output
-        on: tty
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: ["Home edits asked for ${run.id}.", "zest-exit=0"] }
-          excludes: { $.stdout_text: "accept edits: on" }
-      - id: two-applied
-        do: files.read
-        with: { root: project, path: "ae04-${run.id}/two-${run.id}.txt" }
-        expect: { equal: { $.type: file, $.text: "two-${run.id}\n" } }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-
   - id: ae-05-home-ui-refuses
-    name: in the UI with the session root at the home folder, /accept-edits on and e at an edit prompt each say to start Zest in a project folder, accepted edits stay off, the prompt keeps asking, and each edit applies only with y
+    name: in the UI with the session root at the home folder, /autopilot on says to start Zest in a project folder, autopilot stays off, and each edit asks and applies only with y
     steps:
       - id: answer
         do: anthropic.respond
@@ -281,26 +132,26 @@ scenarios:
       - id: mode-on
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits on\r" }
+        with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: refused-command
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept(?:\x1b\[[0-9;:]*m|[ ])+edits(?:\x1b\[[0-9;:]*m|[ ])+can.t(?:\x1b\[[0-9;:]*m|[ ])+be(?:\x1b\[[0-9;:]*m|[ ])+turned(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])+here.*start(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Zest(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+in(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+can.t(?:\x1b\[[0-9;:]*m|[ ])+be(?:\x1b\[[0-9;:]*m|[ ])+turned(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])+here.*start(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Zest(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+in(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*' }
       - id: mode-off
         do: zest.stdin
         on: zest
         wait: 500ms
-        with: { text: "/accept-edits off\r" }
+        with: { text: "/autopilot off\r" }
         expect: { equal: { $.closed: false } }
       - id: still-off
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*accept(?:\x1b\[[0-9;:]*m|[ ])+edits:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -313,25 +164,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Apply this edit?", "inside the project"] }
-          matches: { $.stdout_text: '(?s).*\+(?:\x1b\[[0-9;:]*m)*one-${run.id}.*e(?:\x1b\[[0-9;:]*m|[ ])+accept edits in the project.*' }
-      - id: accept
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "e" }
-        expect: { equal: { $.closed: false } }
-      - id: refused-key
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*\+(?:\x1b\[[0-9;:]*m)*one-${run.id}.*start(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Zest(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+in(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*' }
-      - id: asked-again
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*apply(?:\x1b\[[0-9;:]*m|[ ])+it(?:\x1b\[[0-9;:]*m|[ ·])+n(?:\x1b\[[0-9;:]*m|[ ])+don.t apply.*' }
+          matches: { $.stdout_text: '(?s).*\+(?:\x1b\[[0-9;:]*m)*one-${run.id}.*' }
       - id: one-waits
         do: files.read
         with: { root: project, path: "ae05-${run.id}/one-${run.id}.txt" }
@@ -393,8 +226,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: ae-06-accept-edits-confirmation
-    name: in the UI, /accept-edits on says edits inside the project now apply without asking and can't be undone, so commit or stash first
+  - id: ae-06-autopilot-confirmation
+    name: in the UI, /autopilot on says commands and edits now run without asking and can't be undone, so commit first
     steps:
       - id: start
         do: zest.start
@@ -411,14 +244,14 @@ scenarios:
       - id: mode-on
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits on\r" }
+        with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: confirmed
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept(?:\x1b\[[0-9;:]*m|[ ])+edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*can.t(?:\x1b\[[0-9;:]*m|[ ])+be(?:\x1b\[[0-9;:]*m|[ ])+undone,(?:\x1b\[[0-9;:]*m|[ ])+so(?:\x1b\[[0-9;:]*m|[ ])+commit(?:\x1b\[[0-9;:]*m|[ ])+or(?:\x1b\[[0-9;:]*m|[ ])+stash(?:\x1b\[[0-9;:]*m|[ ])+first.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*can.t(?:\x1b\[[0-9;:]*m|[ ])+be(?:\x1b\[[0-9;:]*m|[ ])+undone,(?:\x1b\[[0-9;:]*m|[ ])+so(?:\x1b\[[0-9;:]*m|[ ])+commit(?:\x1b\[[0-9;:]*m|[ ])+first.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -453,7 +286,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-home, args: [--yes, "Run the long command for ${run.id}"], env: { ZEST_HOME: "${state}/ae08-${run.id}" } }
+        with: { command: ui-home, args: [--autopilot, "Run the long command for ${run.id}"], env: { ZEST_HOME: "${state}/ae08-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: answered
         do: zest.output
@@ -490,7 +323,7 @@ scenarios:
 
 tables:
   - id: ae-03-home-flag-refused
-    name: with the session root at the home folder or above it, in any spelling, --accept-edits stops Zest with exit code 2 and a message to start Zest in a project folder, before anything is sent
+    name: with the session root at the home folder or above it, in any spelling, --autopilot stops Zest with exit code 2 and a message to start Zest in a project folder, before anything is sent
     steps:
       - id: before
         do: anthropic.received
@@ -498,10 +331,10 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: edits-at, args: ["ae03-${row.mode}-${run.id}", "${row.mode}", --accept-edits, "Edit at home for ${run.id}"] }
+        with: { command: edits-at, args: ["ae03-${row.mode}-${run.id}", "${row.mode}", --autopilot, "Edit at home for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: --accept-edits can't be used here", "home folder", "start Zest in a project folder"] }
+          contains: { $.stderr_text: ["zest: --autopilot can't be used here", "home folder", "start Zest in a project folder"] }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: nothing-sent
         do: anthropic.received
@@ -515,7 +348,7 @@ tables:
       - [ae-03-case-variant-of-home, case]
 
   - id: ae-07-new-protected-paths
-    name: with --accept-edits and no terminal, an edit to each newly protected file that tools run on their own asks, in any folder of the project, so it isn't written, gets the approval-unavailable result and zest exits 3
+    name: with --autopilot and no terminal, an edit to each newly protected file that tools run on their own asks, in any folder of the project, so it isn't written, gets the approval-unavailable result and zest exits 3
     steps:
       - id: answer
         do: anthropic.respond
@@ -529,7 +362,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--accept-edits, "Write the protected ${row.key} for ${run.id}"] }
+        with: { command: print, args: [--autopilot, "Write the protected ${row.key} for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Protected ${row.key} asked for ${run.id}.\n" }
       - id: not-written

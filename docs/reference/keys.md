@@ -28,7 +28,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 
 ## The key file is plain text
 
-**Any program running as you can read the key file**: an editor plugin, a script, and every command Zest runs on your machine, whether you approved it, `--yes` let it through, or the allowlist did. Zest keeps the key out of the environment of the commands it runs, but it can't hide a file in your own home folder from them. A key in an environment variable is no safer from them: Zest's own process still holds the variable, and a command running as you can read a process's environment, such as through `/proc/<pid>/environ` on Linux. `--isolate` doesn't mount your home folder, and refuses to start in a folder that is or holds your home folder or Zest's config folder, so a command it isolates can't read the file. Storage in the system keychain is planned for a later version.
+**Any program running as you can read the key file**: an editor plugin, a script, and every command Zest runs on your machine, whether you approved it, autopilot let it through, or the allowlist did. Zest keeps the key out of the environment of the commands it runs, but it can't hide a file in your own home folder from them. A key in an environment variable is no safer from them: Zest's own process still holds the variable, and a command running as you can read a process's environment, such as through `/proc/<pid>/environ` on Linux. `--isolate` doesn't mount your home folder, and refuses to start in a folder that is or holds your home folder or Zest's config folder, so a command it isolates can't read the file. Storage in the system keychain is planned for a later version.
 
 Zest refuses the key file, with a message naming the problem, when:
 

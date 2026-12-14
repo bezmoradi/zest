@@ -1,6 +1,6 @@
 scenarios:
   - id: s02-tool-round-trip
-    name: under --yes a bash call runs in the session root without the key in its environment, and the follow-up carries its output under the call's exact ID
+    name: under --autopilot a bash call runs in the session root without the key in its environment, and the follow-up carries its output under the call's exact ID
     steps:
       - id: answer
         do: anthropic.respond
@@ -8,19 +8,19 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "env > m02-${run.id}.env && echo out-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "env > m02-${run.id}.out && echo out-${run.id}" } } } }
             - { anthropic: { text: "Round trip done for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Write the marker for ${run.id}"] }
+        with: { command: print-auto, args: ["Write the marker for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Round trip done for ${run.id}.\n" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: marker
         do: files.read
-        with: { root: project, path: "m02-${run.id}.env" }
+        with: { root: project, path: "m02-${run.id}.out" }
         expect:
           equal: { $.exists: true, $.type: file }
           contains: { $.text: "GIT_TERMINAL_PROMPT=0" }
@@ -47,7 +47,7 @@ scenarios:
           excludes: { "$.entries[1].body.messages[2].content[0].content": proctor-dummy-key-not-a-secret }
 
   - id: s04-no-approval-channel
-    name: without a terminal and without --yes the call is denied, nothing runs, the model gets an error result under the call's ID, and zest exits 3
+    name: without a terminal and without --autopilot the call is denied, nothing runs, the model gets an error result under the call's ID, and zest exits 3
     steps:
       - id: answer
         do: anthropic.respond
@@ -104,7 +104,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Run three calls for ${run.id}"] }
+        with: { command: print-auto, args: ["Run three calls for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Three calls done for ${run.id}.\n" }
       - id: order
@@ -161,7 +161,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-home, args: [--yes, "Check the bash texts for ${run.id}"], env: { ZEST_HOME: "${state}/s28-${run.id}" } }
+        with: { command: jsonl-home, args: [--autopilot, "Check the bash texts for ${run.id}"], env: { ZEST_HOME: "${state}/s28-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
       - id: requests
@@ -194,7 +194,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Send bad input for ${run.id}"] }
+        with: { command: print-auto, args: ["Send bad input for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Input errors for ${run.id}.\n" }
       - id: requests

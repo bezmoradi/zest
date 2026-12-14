@@ -39,18 +39,18 @@ const (
 	settingEffort
 	settingLimit
 	settingTheme
-	settingEdits
+	settingAutopilot
 	settingNotify
 	settingSession
 )
 
 var settingLabels = map[settingKind]string{
-	settingModel:  "Model",
-	settingEffort: "Effort",
-	settingLimit:  "Spending limit",
-	settingTheme:  "Theme",
-	settingEdits:  "Accept edits",
-	settingNotify: "Notifications",
+	settingModel:     "Model",
+	settingEffort:    "Effort",
+	settingLimit:     "Spending limit",
+	settingTheme:     "Theme",
+	settingAutopilot: "Autopilot",
+	settingNotify:    "Notifications",
 }
 
 type settingRow struct {
@@ -130,11 +130,11 @@ func (m *model) settingRows() []settingRow {
 	if m.cfg.Themes != nil {
 		rows = append(rows, settingRow{kind: settingTheme, value: m.reveal(m.theme.Name())})
 	}
-	edits := "off"
-	if m.editsOn {
-		edits = "on"
+	autopilot := "off"
+	if m.autopilotOn {
+		autopilot = "on"
 	}
-	rows = append(rows, settingRow{kind: settingEdits, value: edits + thisSession})
+	rows = append(rows, settingRow{kind: settingAutopilot, value: autopilot + thisSession})
 	if m.cfg.Notifier != nil {
 		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
 	}
@@ -211,9 +211,9 @@ func (m *model) openSetting(kind settingKind) {
 		}
 		p.choices, p.pick = choices, pickOf(choices, m.theme.Name())
 		p.note = "theme files go in " + shortPath(m.reveal(m.cfg.Themes.Folder()), m.home)
-	case settingEdits:
+	case settingAutopilot:
 		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
-		if m.editsOn {
+		if m.autopilotOn {
 			p.pick = 1
 		}
 	case settingNotify:
@@ -335,9 +335,9 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		err = m.applyTheme(value)
 	case settingNotify:
 		err = m.applyNotify(value)
-	case settingEdits:
+	case settingAutopilot:
 		m.panelDone()
-		m.acceptEditsCommand([]string{value})
+		m.autopilotCommand([]string{value})
 		return nil
 	case settingSession:
 		m.panelDone()

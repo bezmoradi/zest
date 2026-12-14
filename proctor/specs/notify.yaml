@@ -513,7 +513,7 @@ scenarios:
         as: zest
         with:
           command: ui-notify
-          args: [--yes, "Slow-n07-${run.id}"]
+          args: [--autopilot, "Slow-n07-${run.id}"]
           env: { ZEST_HOME: "${home}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
         expect: { equal: { $.started: true } }
       - id: streaming

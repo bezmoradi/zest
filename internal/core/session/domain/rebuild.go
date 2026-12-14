@@ -20,7 +20,6 @@ type Resumed struct {
 	History                      []conversation.Message
 	Pending                      []PendingCall
 	Unknown                      []Action
-	AcceptEdits                  bool
 	LastEnd                      string
 	Usage                        conversation.Usage
 	NoUserMessageSinceCompaction bool
@@ -171,8 +170,6 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordUsage:
 			r.Usage = r.Usage.Add(e.Usage)
-		case RecordEditModeChanged:
-			r.AcceptEdits = e.AcceptEdits
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
 				continue

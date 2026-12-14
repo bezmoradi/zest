@@ -32,7 +32,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: trace-jsonl, args: [--yes, --trace, "Trace this for ${run.id}"], env: { ZEST_HOME: "${state}/tr01-${run.id}" } }
+        with: { command: trace-jsonl, args: [--autopilot, --trace, "Trace this for ${run.id}"], env: { ZEST_HOME: "${state}/tr01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -52,7 +52,7 @@ scenarios:
               - '"first_byte_ms":'
               - '"duration_ms":'
               - '"kind":"approval"'
-              - '"source":"yes-flag"'
+              - '"source":"autopilot"'
               - '"source":"deny-rule"'
               - '"kind":"tool"'
               - '"tool":"bash"'
@@ -69,7 +69,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
       - id: untraced
         do: zest.run
-        with: { command: trace-jsonl, args: [--yes, "Do not trace this for ${run.id}"], env: { ZEST_HOME: "${state}/tr01-${run.id}" } }
+        with: { command: trace-jsonl, args: [--autopilot, "Do not trace this for ${run.id}"], env: { ZEST_HOME: "${state}/tr01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
         save: { untraced_sid: "$.stdout_json.records[0].session_id" }

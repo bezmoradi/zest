@@ -27,7 +27,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit the CRLF file for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit the CRLF file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Edited the CRLF file for ${run.id}.\n" }
       - id: after
@@ -82,7 +82,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Create the file for ${run.id}"] }
+        with: { command: print-auto, args: ["Create the file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Created it for ${run.id}.\n" }
       - id: after
@@ -127,7 +127,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Create over the file for ${run.id}"] }
+        with: { command: print-auto, args: ["Create over the file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "It was there already for ${run.id}.\n" }
       - id: after
@@ -177,7 +177,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit through the link for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit through the link for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "The link was refused for ${run.id}.\n" }
       - id: link-after
@@ -226,7 +226,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit the FIFO for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit the FIFO for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.timed_out: false, $.stdout_text: "The FIFO was refused for ${run.id}.\n" }
       - id: after
@@ -249,7 +249,7 @@ scenarios:
           matches: { "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: /.+/e06-${run.id}\.fifo is not a regular file' }
 
   - id: edt-08-outside-prompt
-    name: an edit outside the project shows its absolute path, outside the project, and the old and new text before anything is read, offers no accept-edits key, and y applies it
+    name: an edit outside the project shows its absolute path, outside the project, and the old and new text before anything is read, offers no always-allow key, and y applies it
     steps:
       - id: file
         do: zest.run
@@ -340,7 +340,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          excludes: { $.stdout_text: [accept edits in the project, denied] }
+          excludes: { $.stdout_text: [always allow, denied] }
 
   - id: edt-22-inside-link-prompt
     name: an edit inside the project through a folder link that leads elsewhere in the project shows a leads to line naming the file it really changes, and n leaves both names as they were
@@ -563,8 +563,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: edt-11-accept-edits-flag
-    name: with --accept-edits and no terminal, inside edits apply with no prompt, while an edit in the folder a .git file names, an outside edit and a bash call each get the approval-unavailable result, and zest exits 3
+  - id: edt-11-autopilot
+    name: with --autopilot and no terminal, inside edits and a plain bash call run with no prompt, while an edit in the folder a .git file names and an outside edit each get the approval-unavailable result, and zest exits 3
     steps:
       - id: git-file
         do: zest.run
@@ -596,7 +596,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--accept-edits, "Write the files for ${run.id}"] }
+        with: { command: print, args: [--autopilot, "Write the files for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Accepted what I could for ${run.id}.\n" }
       - id: ok-written
@@ -615,10 +615,10 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "e11-${run.id}.txt" }
         expect: { equal: { $.exists: false } }
-      - id: no-bash-marker
+      - id: bash-marker
         do: files.read
         with: { root: project, path: "e11-${run.id}/bash-marker" }
-        expect: { equal: { $.exists: false } }
+        expect: { equal: { $.exists: true, $.type: file } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -636,19 +636,18 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].tool_use_id": "toolu_sim_${first}_2"
             "$.entries[1].body.messages[2].content[2].is_error": true
             "$.entries[1].body.messages[2].content[3].tool_use_id": "toolu_sim_${first}_3"
-            "$.entries[1].body.messages[2].content[3].is_error": true
             "$.entries[1].body.messages[2].content[4].tool_use_id": "toolu_sim_${first}_4"
           length: { "$.entries[1].body.messages[2].content": 5 }
           contains:
             "$.entries[1].body.messages[2].content[0].content": created
             "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
             "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel)"
-            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[3].content": "exit code: 0"
             "$.entries[1].body.messages[2].content[4].content": created
-          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[4].is_error"]
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[3].is_error", "$.entries[1].body.messages[2].content[4].is_error"]
 
-  - id: edt-13-accept-edits-command
-    name: /accept-edits on applies inside edits with no prompt but a protected Makefile still asks, /status shows the mode, and after /accept-edits off an edit asks again
+  - id: edt-13-autopilot-command
+    name: /autopilot on applies inside edits with no prompt but a protected Makefile still asks, saying why, /status shows it, and after /autopilot off an edit asks again
     steps:
       - id: before
         do: files.read
@@ -684,25 +683,25 @@ scenarios:
       - id: mode-off-first
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits off\r" }
+        with: { text: "/autopilot off\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-off-shown
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: mode-on
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits on\r" }
+        with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-on-shown
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+off.*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
       - id: status
         do: zest.stdin
         on: zest
@@ -713,7 +712,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking, except protected paths.*' }
+          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking inside the project, except protected paths.*' }
       - id: first-prompt
         do: zest.stdin
         on: zest
@@ -730,7 +729,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Apply this edit?", "protected path: always asks"] }
+          contains: { $.stdout_text: ["Apply this edit?", "protected path: always asks", "autopilot still asks before an edit of a protected path"] }
           matches: { $.stdout_text: '(?s).*/run/project/e13-${run.id}/Makefile.*' }
       - id: makefile-waits
         do: files.read
@@ -756,14 +755,14 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 1s
-        with: { text: "/accept-edits off\r" }
+        with: { text: "/autopilot off\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-off-again-shown
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -823,121 +822,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: edt-14-accept-edits-key
-    name: e at an inside edit prompt applies that edit and turns on accept edits, so the next edit in the same reply applies with no key, and /status shows the mode
-    steps:
-      - id: before
-        do: files.read
-        with: { root: project, path: "e14-${run.id}" }
-        expect: { equal: { $.exists: false } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - anthropic:
-                content:
-                  - { tool_use: { name: edit, input: { path: "e14-${run.id}/one.txt", old_text: "", new_text: "one-${run.id}\n" } } }
-                  - { tool_use: { name: edit, input: { path: "e14-${run.id}/two.txt", old_text: "", new_text: "two-${run.id}\n" } } }
-            - { anthropic: { text: "Both edits done for ${run.id}" } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: start
-        do: zest.start
-        as: zest
-        with: { command: ui }
-        expect: { equal: { $.started: true } }
-      - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
-      - id: prompt
-        do: zest.stdin
-        on: zest
-        with: { text: "Write two files for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
-      - id: prompt-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          contains: { $.stdout_text: ["Apply this edit?", "inside the project"] }
-          matches: { $.stdout_text: '(?s).*\+(?:\x1b\[[0-9;:]*m)*one-${run.id}.*e(?:\x1b\[[0-9;:]*m|[ ])+accept edits in the project.*' }
-      - id: one-waits
-        do: files.read
-        with: { root: project, path: "e14-${run.id}/one.txt" }
-        consistently: { for: 1s, every: 100ms }
-        expect: { equal: { $.exists: false } }
-      - id: accept
-        do: zest.stdin
-        on: zest
-        with: { text: "e" }
-        expect: { equal: { $.closed: false } }
-      - id: one-applied
-        do: files.read
-        with: { root: project, path: "e14-${run.id}/one.txt" }
-        eventually: { within: 20s, every: 100ms }
-        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
-      - id: two-applied
-        do: files.read
-        with: { root: project, path: "e14-${run.id}/two.txt" }
-        eventually: { within: 20s, every: 100ms }
-        expect: { equal: { $.type: file, $.text: "two-${run.id}\n" } }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-        save: { first: "$.entries[0].seq" }
-      - id: follow-up
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal:
-            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
-            "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
-          contains:
-            "$.entries[1].body.messages[2].content[0].content": created
-            "$.entries[1].body.messages[2].content[1].content": created
-          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error"]
-      - id: mode-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*◆(?:\x1b\[[0-9;:]*m|[ ])*Both edits done for ${run.id}.*' }
-      - id: status
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/status\r" }
-        expect: { equal: { $.closed: false } }
-      - id: status-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking, except protected paths.*' }
-      - id: exit
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
-      - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
-        expect:
-          equal: { $.exited: true, $.exit_code: 0 }
-
   - id: edt-16-unreadable-git-file
-    name: with --accept-edits, an edit under the folder an unreadable .git file might name is refused with the reason, since Zest can't tell whether that folder is protected, and nothing is written
+    name: with --autopilot, an edit under the folder an unreadable .git file might name is refused with the reason, since Zest can't tell whether that folder is protected, and nothing is written
     steps:
       - id: git-file
         do: zest.run
@@ -963,7 +849,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--accept-edits, "Write the hook for ${run.id}"] }
+        with: { command: print, args: [--autopilot, "Write the hook for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Stopped for ${run.id}.\n" }
       - id: no-hook
@@ -1007,7 +893,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Fill the empty file for ${run.id}"] }
+        with: { command: print-auto, args: ["Fill the empty file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Filled the empty file for ${run.id}.\n" }
       - id: after
@@ -1045,7 +931,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit the mixed file for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit the mixed file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Edited the mixed file for ${run.id}.\n" }
       - id: after
@@ -1086,7 +972,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit the linked file for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit the linked file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Hard link refused for ${run.id}.\n" }
       - id: requests
@@ -1134,7 +1020,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit the setuid file for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit the setuid file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Edited the setuid file for ${run.id}.\n" }
       - id: after
@@ -1149,7 +1035,7 @@ scenarios:
           matches: { "$.entries[1].body.messages[2].content[0].content": '^edited e20-${run.id}\.sh: replaced 1 occurrence$' }
 
   - id: edt-23-secret-not-read-before-approval
-    name: with --accept-edits and no terminal, edits of a .env file inside the project ask as protected paths, without a diff, before Zest reads the file, so whether old_text matches once, twice or not at all never reaches the model, the file is unchanged and zest exits 3
+    name: with --autopilot and no terminal, edits of a .env file inside the project ask as protected paths, without a diff, before Zest reads the file, so whether old_text matches once, twice or not at all never reaches the model, the file is unchanged and zest exits 3
     steps:
       - id: file
         do: zest.run
@@ -1171,7 +1057,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["e23-${run.id}", --accept-edits, "Probe the env file for ${run.id}"] }
+        with: { command: read-jsonl, args: ["e23-${run.id}", --autopilot, "Probe the env file for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 3
@@ -1203,7 +1089,7 @@ scenarios:
           excludes: { "$.entries[1].body": ["old_text matched", "e23-first-${run.id}"] }
 
   - id: edt-24-zest-file-not-read-before-approval
-    name: with --accept-edits and no terminal, edits of Zest's config file when ZEST_HOME is inside the session root ask before Zest reads the file, so whether old_text matches never reaches the model, the file is unchanged and zest exits 3
+    name: with --autopilot and no terminal, edits of Zest's config file when ZEST_HOME is inside the session root ask before Zest reads the file, so whether old_text matches never reaches the model, the file is unchanged and zest exits 3
     steps:
       - id: file
         do: zest.run
@@ -1271,7 +1157,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Edit the ${row.key} file for ${run.id}"] }
+        with: { command: print-auto, args: ["Edit the ${row.key} file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Refused file ${row.key} for ${run.id}.\n" }
       - id: unchanged
@@ -1323,7 +1209,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Send the ${row.key} edit for ${run.id}"] }
+        with: { command: print-auto, args: ["Send the ${row.key} edit for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Rejected ${row.key} for ${run.id}.\n" }
       - id: unchanged
@@ -1355,7 +1241,7 @@ tables:
       - [trailing-data, trailing-data, '{"path":"e07-${run.id}-trailing-data.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}"} {}']
 
   - id: edt-12-protected-paths
-    name: with --accept-edits and no terminal, an edit to each protected path in a project folder asks, so it isn't written, gets the approval-unavailable result and zest exits 3
+    name: with --autopilot and no terminal, an edit to each protected path in a project folder asks, so it isn't written, gets the approval-unavailable result and zest exits 3
     steps:
       - id: answer
         do: anthropic.respond
@@ -1369,7 +1255,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--accept-edits, "Write the protected ${row.key} for ${run.id}"] }
+        with: { command: print, args: [--autopilot, "Write the protected ${row.key} for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Protected ${row.key} asked for ${run.id}.\n" }
       - id: not-written
@@ -1428,7 +1314,7 @@ tables:
       - [gradle-kts, gradle-kts, build.gradle.kts]
       - [pom, pom, pom.xml]
   - id: edt-15-zest-folders-protected
-    name: with --accept-edits and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
+    name: with --autopilot and no terminal, an edit inside Zest's own config or state folder asks even when that folder is inside the session root, so the model can't grant itself allowlist entries, and zest exits 3
     steps:
       - id: answer
         do: anthropic.respond
@@ -1471,7 +1357,7 @@ tables:
       - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
       - [zest-home-symlink, home-link, link, "e15-${run.id}-home-link/config.toml"]
   - id: edt-21-personal-agents-folder
-    name: with --accept-edits and no terminal, an edit to a file in your own ~/.agents folder asks, whether the session root is a folder ~/.agents links into or a folder inside ~/.agents, so it isn't written and zest exits 3
+    name: with --autopilot and no terminal, an edit to a file in your own ~/.agents folder asks, whether the session root is a folder ~/.agents links into or a folder inside ~/.agents, so it isn't written and zest exits 3
     steps:
       - id: setup
         do: zest.run
@@ -1497,7 +1383,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-accept-home, args: ["e21-${run.id}-${row.key}", "${row.cwd}", "Edit my skill ${row.key} for ${run.id}"] }
+        with: { command: print-auto-home, args: ["e21-${run.id}-${row.key}", "${row.cwd}", "Edit my skill ${row.key} for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Personal agents ${row.key} asked for ${run.id}.\n" }
       - id: requests

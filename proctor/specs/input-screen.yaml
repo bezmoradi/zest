@@ -1,6 +1,6 @@
 scenarios:
   - id: ins-01-placeholder-and-hint
-    name: the empty input says "Ask Zest to do something", and the line under it shows muted "/ for commands · Shift+Tab to accept edits" hints on the left only while the input is empty, with the status items on the right; on a narrow window the hints give way first
+    name: the empty input says "Ask Zest to do something", and the line under it shows muted "/ for commands" while the input is empty and "autopilot off (Shift+Tab to turn on)" always, with the status items on the right; on a narrow window the part in brackets goes first, then "/ for commands", then "autopilot off"
     steps:
       - id: server
         do: zest.start
@@ -9,7 +9,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        with: { command: tmux, args: [start-under-home, "s-${run.id}", "200", "40", "ins01"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -18,7 +18,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · Shift\+Tab to accept edits {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · ~/ins01 · \$0\.00\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "x"] }
@@ -30,8 +30,8 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› x\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n {20,}Opus 5\.5 · [^\n]+\n.*' }
-          excludes: { $.stdout_text: ["/ for commands", "accept edits"] }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · ~/ins01 · \$0\.00\n.*' }
+          excludes: { $.stdout_text: "/ for commands" }
       - id: erase
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
@@ -42,10 +42,10 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · Shift\+Tab to accept edits {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · ~/ins01 · \$0\.00\n.*' }
       - id: middle
         do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "55", "40"] }
+        with: { command: tmux, args: [resize, "s-${run.id}", "70", "40"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: middled
         do: zest.run
@@ -53,8 +53,20 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{55}\n / for commands {2,}Opus 5\.5 · [^\n]+ · \$0\.00\n.*' }
-          excludes: { $.stdout_text: "accept edits" }
+          matches: { $.stdout_text: '(?s).*\n─{70}\n / for commands · autopilot off {2,}Opus 5\.5 · ~/ins01 · \$0\.00\n.*' }
+          excludes: { $.stdout_text: "Shift+Tab" }
+      - id: narrower
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "50", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrowered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{50}\n autopilot off {2,}Opus 5\.5 · ~/ins01 · \$0\.00\n.*' }
+          excludes: { $.stdout_text: "for commands" }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "40", "40"] }
@@ -65,8 +77,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{40}\n +Opus 5\.5 · [^\n]+ · \$0\.00\n.*' }
-          excludes: { $.stdout_text: ["for commands", "accept edits"] }
+          matches: { $.stdout_text: '(?s).*\n─{40}\n +Opus 5\.5 · ~/ins01 · \$0\.00\n.*' }
+          excludes: { $.stdout_text: ["for commands", "autopilot off"] }
 
   - id: ins-02-status-items
     name: the status line shows the model's friendly name, the folder and the session's cost, with no ask, edits or token labels; a model Zest has no name for shows its ID
@@ -115,8 +127,8 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$0\.00\n.*' }
 
-  - id: ins-03-yes-and-accepting-edits
-    name: --yes and accepting edits appear on the left of the status line while they are on, also while typing, after "/ for commands" while the input is empty; when edits are off the left shows the muted Shift+Tab hint instead; on a narrower window the hints go first, then "(Shift+Tab to turn off)", while --yes and accepting edits stay
+  - id: ins-03-autopilot-on
+    name: under --autopilot the status line shows "autopilot on (Shift+Tab to turn off)", also while typing, after "/ for commands" while the input is empty; on a narrower window the part in brackets goes first, then "/ for commands", while "autopilot on" stays; /autopilot off turns it back to the muted off line
     steps:
       - id: server
         do: zest.start
@@ -125,7 +137,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "40", --yes, --accept-edits] }
+        with: { command: tmux, args: [start-under-home, "s-${run.id}", "200", "40", "ins03", --autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -133,7 +145,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · --yes · accepting edits \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · ~/ins03 · \$0\.00\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "x"] }
@@ -145,27 +157,14 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› x\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n --yes · accepting edits \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · ~/ins03 · \$0\.00\n.*' }
       - id: erase
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
         expect: { equal: { $.exit_code: 0 } }
       - id: narrower
         do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "90", "40"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: hints-gone
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 5s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-          matches: { $.stdout_text: '(?s).*\n─{90}\n --yes · accepting edits \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
-          excludes: { $.stdout_text: "for commands" }
-      - id: narrowest
-        do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "60", "40"] }
+        with: { command: tmux, args: [resize, "s-${run.id}", "65", "40"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-gone
         do: zest.run
@@ -173,8 +172,19 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{60}\n --yes · accepting edits {2,}Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
-          excludes: { $.stdout_text: ["for commands", "Shift+Tab"] }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          matches: { $.stdout_text: '(?s).*\n─{65}\n / for commands · autopilot on {2,}Opus 5\.5 · ~/ins03 · \$0\.00\n.*' }
+      - id: narrowest
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "50", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hints-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{50}\n autopilot on {2,}Opus 5\.5 · ~/ins03 · \$0\.00\n.*' }
       - id: wide
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "200", "40"] }
@@ -185,26 +195,26 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · --yes · accepting edits \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · ~/ins03 · \$0\.00\n.*' }
       - id: off
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits off"] }
+        with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: off-enter
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: edits-gone
+      - id: off-shown
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · --yes · Shift\+Tab to accept edits {2,}Opus 5\.5 · [^\n·]+ · \$0\.00\n.*' }
-          excludes: { $.stdout_text: "accepting edits" }
+          contains: { $.stdout_text: "\n✓ autopilot: off\n" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · ~/ins03 · \$0\.00\n.*' }
 
   - id: ins-04-warning-colors
-    name: --yes, accepting edits and a context fill of 80% or more are drawn in the theme's warning color
+    name: autopilot on and a context fill of 80% or more are drawn in the theme's warning color
     steps:
       - id: state
         do: zest.run
@@ -235,7 +245,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-home-truecolor, args: [--yes, --accept-edits, "Fill the context for ${run.id}"], env: { ZEST_HOME: "${state}/ins04-${run.id}" } }
+        with: { command: ui-home-truecolor, args: [--autopilot, "Fill the context for ${run.id}"], env: { ZEST_HOME: "${state}/ins04-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: answered
         do: zest.output
@@ -250,7 +260,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           matches:
-            $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;218;165;32m--yes.*\x1b\[[0-9;]*38;2;218;165;32maccepting edits.*\x1b\[[0-9;]*38;2;218;165;32m85% context.*'
+            $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;218;165;32mautopilot on.*\x1b\[[0-9;]*38;2;218;165;32m85% context.*'
       - id: exit
         do: zest.stdin
         on: zest
@@ -646,7 +656,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /clear {18}Clear the screen; the session goes on, and /new starts a new one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /clear {15}Clear the screen; the session goes on, and /new starts a new one\n.*' }
       - id: before
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Before clear ${run.id}"] }
@@ -937,7 +947,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n▸ /accept-edits "] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n▸ /allowlist-defaults "] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -1067,7 +1077,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n▸ /accept-edits " }
+          contains: { $.stdout_text: "\n› /\n▸ /allowlist-defaults " }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -1101,7 +1111,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n▸ /accept-edits " }
+          contains: { $.stdout_text: "\n› /\n▸ /allowlist-defaults " }
   - id: ins-16-path-first-is-a-prompt
     name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to Claude as typed instead of being refused as an unknown command, while a / and a name alone is still a command
     steps:
@@ -1368,8 +1378,8 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
-  - id: ins-19-shift-tab-accept-edits
-    name: Shift+Tab turns accept edits on and off as /accept-edits does, the status line names the key while it is on, /status agrees, and /help lists the key
+  - id: ins-19-shift-tab-autopilot
+    name: Shift+Tab turns autopilot on and off as /autopilot does, with a warning when it turns on, the status line follows, /status agrees, and /help lists the key
     steps:
       - id: server
         do: zest.start
@@ -1386,8 +1396,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-          excludes: { $.stdout_text: "accepting edits" }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "autopilot off (Shift+Tab to turn on)"] }
+          excludes: { $.stdout_text: "autopilot on" }
       - id: on
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
@@ -1398,7 +1408,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["accept edits: on. Edits inside the project now apply without asking", "\n / for commands · accepting edits (Shift+Tab to turn off)  "] }
+          contains: { $.stdout_text: ["autopilot: on. Commands and edits now run without asking, except the few autopilot still asks for", "\n / for commands · autopilot on (Shift+Tab to turn off)  "] }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /status] }
@@ -1413,7 +1423,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Edits +apply without asking, except protec.*' }
+          matches: { $.stdout_text: '(?s).*\n    Commands +run without asking, except the few autopilot still asks for\n    Edits +apply without asking inside the project, except protected paths\n.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
@@ -1424,8 +1434,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n✓ accept edits: off\n" }
-          excludes: { $.stdout_text: "accepting edits (" }
+          contains: { $.stdout_text: ["\n✓ autopilot: off\n", "\n / for commands · autopilot off (Shift+Tab to turn on)  "] }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /help] }
@@ -1440,7 +1449,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Shift\+Tab +Turn accept edits on or off.*' }
+          matches: { $.stdout_text: '(?s).*\n    Shift\+Tab +Turn autopilot on or off.*' }
   - id: ins-20-same-choice-unchanged
     name: choosing the model, effort or theme the session already uses says it is already in use instead of claiming a switch from the next request, and still saves it for new sessions
     steps:
@@ -1605,7 +1614,7 @@ scenarios:
           contains: { $.stdout_text: "\n✗ unknown command /nosuch; /help lists commands\n" }
       - id: edits-on
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits on"] }
+        with: { command: tmux, args: [type, "s-${run.id}", "/autopilot on"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edits-on-enter
         do: zest.run
@@ -1617,10 +1626,10 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n! accept edits: on. Edits inside the project now apply without asking" }
+          contains: { $.stdout_text: "\n! autopilot: on. Commands and edits now run without asking" }
       - id: edits-off
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/accept-edits off"] }
+        with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edits-off-enter
         do: zest.run
@@ -1632,7 +1641,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n✓ accept edits: off\n" }
+          contains: { $.stdout_text: "\n✓ autopilot: off\n" }
       - id: effort
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/effort low"] }
@@ -1766,14 +1775,14 @@ scenarios:
       - id: done
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits off\r" }
+        with: { text: "/autopilot off\r" }
         expect: { equal: { $.closed: false } }
       - id: done-green
         do: zest.output
         on: zest
         eventually: { within: 5s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;46;139;87[0-9;]*m✓ .*accept edits: off.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;46;139;87[0-9;]*m✓ .*autopilot: off.*' }
       - id: exit
         do: zest.stdin
         on: zest

@@ -61,7 +61,7 @@ Every MCP call asks first, outside `--isolate`. The prompt shows the server, the
 | `a` | Always allow this tool: Zest saves `<server>__<tool>` with the tool's [fingerprint](#fingerprints) in `permissions.allow_mcp_tools` in your config file and calls it. Later calls of that tool, in this session and later ones, run without asking while the server offers the tool unchanged. Other tools of the server still ask. |
 | `n` | Don't call it; Claude gets *not run (denied)*. |
 
-`--yes` approves MCP calls as it approves commands, changed tools included. With no terminal and no `--yes`, a call that isn't always allowed is denied as `no-approval-channel`. MCP calls are never part of an *allow these N* answer: each asks on its own. The rule lives in Zest's core approval policy, so every front end follows it.
+Autopilot runs MCP calls without asking, changed tools included. With no terminal and no `--autopilot`, a call that isn't always allowed is denied as `no-approval-channel`. MCP calls are never part of an *allow these N* answer: each asks on its own. The rule lives in Zest's core approval policy, so every front end follows it.
 
 Always-allowed tools are a list in your config file, each a tool name as Claude sees it with its fingerprint:
 
@@ -107,4 +107,4 @@ Starts each server, as a session would, and prints whether it connected, its too
 
 ## The journal and JSON Lines
 
-An MCP call is an action of kind `mcp` with `server`, `name` (the tool's own name) and `arguments` (the exact JSON text Claude sent), in the [journal](journal.md) and in [JSON Lines](jsonl.md) output. When Zest stops while a call runs, resume gives it *outcome unknown*, since the server may have carried it out, and the same call later asks even under `--yes`.
+An MCP call is an action of kind `mcp` with `server`, `name` (the tool's own name) and `arguments` (the exact JSON text Claude sent), in the [journal](journal.md) and in [JSON Lines](jsonl.md) output. When Zest stops while a call runs, resume gives it *outcome unknown*, since the server may have carried it out, and the same call later asks even under autopilot.

@@ -3,13 +3,13 @@
 Guides say how to do a task; reference pages list every option for lookup.
 
 - [README](../README.md): what Zest is, supported platforms, the install command, and a quick start.
-- [The security model](security.md): what Zest can do with your permissions, what `--yes` and the allowlist skip, what counts as a security bug, and which network requests Zest makes.
+- [The security model](security.md): what Zest can do with your permissions, what autopilot and the allowlist skip, what counts as a security bug, and which network requests Zest makes.
 - [Changelog](../CHANGELOG.md): what changed for users in each release, breaking changes marked.
 
 ## Guides
 
 - [Installation](guides/install.md): install a release or build from source, check a release's attestation, store the API key, the first run, updates and the release check, and uninstalling.
-- [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, accepted edits, sessions and resuming, `--print`, and isolated commands.
+- [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, autopilot, sessions and resuming, `--print`, and isolated commands.
 
 ## Reference
 

@@ -45,12 +45,6 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	switch effect.Kind {
 	case permission.EffectAllowlistFailed:
 		m.commitWarning(text)
-	case permission.EffectAcceptEditsOn:
-		m.editsOn = true
-		m.commitWarning(text)
-	case permission.EffectAcceptEditsFailed:
-		m.editsOn = m.session.EditMode != nil && m.session.EditMode.AcceptingEdits()
-		m.commitWarning(text)
 	case permission.EffectAllowlistHad:
 		m.commitInfo([]span{{text, m.th.muted}})
 	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated:
@@ -59,40 +53,40 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	return nil
 }
 
-func (m *model) toggleAcceptEdits() {
+func (m *model) toggleAutopilot() {
 	state := "on"
-	if m.editsOn {
+	if m.autopilotOn {
 		state = "off"
 	}
-	m.acceptEditsCommand([]string{state})
+	m.autopilotCommand([]string{state})
 }
 
-func (m *model) acceptEditsCommand(args []string) {
-	switcher := m.session.EditMode
+func (m *model) autopilotCommand(args []string) {
+	switcher := m.session.Autopilot
 	if len(args) == 0 {
-		m.openPicker(settingEdits)
+		m.openPicker(settingAutopilot)
 		return
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-		m.commitUsage("usage: /accept-edits [on|off]")
+		m.commitUsage("usage: /autopilot [on|off]")
 		return
 	}
 	on := args[0] == "on"
 	if switcher == nil {
-		m.commitError("accept edits can't be switched in this session")
+		m.commitError("autopilot can't be switched in this session")
 		return
 	}
-	err := switcher.SetEditMode(m.parent, on)
-	m.editsOn = switcher.AcceptingEdits()
+	err := switcher.SetAutopilot(m.parent, on)
+	m.autopilotOn = switcher.Autopilot()
 	switch {
-	case errors.Is(err, permission.ErrAcceptEditsAtHome):
+	case errors.Is(err, permission.ErrAutopilotAtHome):
 		m.commitWarning(m.sanitize(err.Error()))
 	case err != nil:
-		m.commitError("couldn't switch accept edits: " + m.sanitize(err.Error()))
+		m.commitError("couldn't switch autopilot: " + m.sanitize(err.Error()))
 	case on:
-		m.commitWarning(permission.AcceptEditsOnNotice)
+		m.commitWarning(permission.AutopilotOnNotice)
 	default:
-		m.commitDone([]span{{"accept edits: off", m.th.plain}})
+		m.commitDone([]span{{"autopilot: off", m.th.plain}})
 	}
 }
 

@@ -40,9 +40,9 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 | a folder or file inside the project with a secret-looking name, such as `.env.d` | yes |
 | anything, when the session root is your home folder or holds it | yes |
 | outside the project, or a file inside it with more than one hard link | yes, showing the folder, where a link leads, and what it looks for; there is no *always allow* |
-| Zest's own config and state folders | refused, even with `--yes` |
+| Zest's own config and state folders | refused, even under autopilot |
 
-`--yes` approves the searches that ask. Under `--isolate`, it searches only inside the project. A search is never part of an "allow these N" prompt.
+Under [autopilot](commands.md#autopilot), a search outside the project runs without asking; one whose path has a secret-looking name still asks. Under `--isolate`, it searches only inside the project. A search is never part of an "allow these N" prompt.
 
 ## Where it shows
 

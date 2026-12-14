@@ -231,7 +231,7 @@ scenarios:
             "$.entries[3].body.messages[6].content[0].text": ["(3 of 3)", still failing]
 
   - id: hk-04-before-tool-blocks
-    name: a before_tool hook gets on stdin the fields Claude Code's hooks use (hook_event_name, session_id, cwd, tool_name, tool_use_id and tool_input) plus the action as the journal records it, and its non-zero exit blocks the call even under --yes, without asking, with decision source hook, while Claude gets the hook's output as the call's result and the journal records the hook run and the denial
+    name: a before_tool hook gets on stdin the fields Claude Code's hooks use (hook_event_name, session_id, cwd, tool_name, tool_use_id and tool_input) plus the action as the journal records it, and its non-zero exit blocks the call even under --autopilot, without asking, with decision source hook, while Claude gets the hook's output as the call's result and the journal records the hook run and the denial
     steps:
       - id: state
         do: zest.run
@@ -264,7 +264,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-jsonl, args: ["hk04-${run.id}", --yes, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk04-${run.id}" } }
+        with: { command: ext-jsonl, args: ["hk04-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk04-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -323,7 +323,7 @@ scenarios:
             $.text: '(?s).*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"${call}".*"type":"hook_run","run_id":"[0-9a-f]+","call_id":"${call}","hook":\{"event":"before_tool",[^\n]*"status":"failed","exit_code":3,[^\n]*\}\}\n[^\n]*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"${call}","allowed":false,"source":"hook","detail":"[^"]*before_tool hook[^\n]*\n[^\n]*"type":"not_run","run_id":"[0-9a-f]+","call_id":"${call}".*'
 
   - id: hk-05-before-tool-pass-still-asks
-    name: a before_tool hook that exits 0 lets the call go on to the normal approval, so without --yes or a terminal the call still isn't run (no-approval-channel) and the run exits 3; a hook never allows anything by itself
+    name: a before_tool hook that exits 0 lets the call go on to the normal approval, so without --autopilot or a terminal the call still isn't run (no-approval-channel) and the run exits 3; a hook never allows anything by itself
     steps:
       - id: state
         do: zest.run
@@ -420,7 +420,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-jsonl, args: ["hk06-${run.id}", --yes, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk06-${run.id}" } }
+        with: { command: ext-jsonl, args: ["hk06-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk06-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -483,7 +483,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-jsonl, args: ["hk07-${run.id}", --yes, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk07-${run.id}" } }
+        with: { command: ext-jsonl, args: ["hk07-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk07-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -822,7 +822,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].text": "lint failed for hk11" }
 
   - id: hk-12-before-tool-mcp
-    name: a before_tool hook runs before an MCP call too and gets the action as the journal records it, kind mcp with the server, the tool's name on its server and the exact arguments; a hook that exits 0 lets the call go on, so under --yes the server answers
+    name: a before_tool hook runs before an MCP call too and gets the action as the journal records it, kind mcp with the server, the tool's name on its server and the exact arguments; a hook that exits 0 lets the call go on, so under --autopilot the server answers
     steps:
       - id: state
         do: zest.run
@@ -845,7 +845,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-jsonl, args: [--yes, "Echo through the hook for ${run.id}"], env: { ZEST_HOME: "${state}/hk12-${run.id}" } }
+        with: { command: mcp-jsonl, args: [--autopilot, "Echo through the hook for ${run.id}"], env: { ZEST_HOME: "${state}/hk12-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -953,7 +953,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /skills {17}[^\n]+\n    /hooks {18}The hooks your config file sets\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /skills {14}[^\n]+\n    /hooks {15}The hooks your config file sets\n.*' }
 
   - id: hk-14-ui-hooks-none
     name: /hooks with no hook set names the config file and says to add a [[hooks]] entry there; after /reload, the next session's /hooks lists the hook added

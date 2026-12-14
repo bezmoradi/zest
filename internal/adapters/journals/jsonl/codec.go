@@ -49,7 +49,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
-	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
+	domain.RecordEditWriting: true, domain.RecordAutopilotChanged: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
 	domain.RecordHookRun:       true,
@@ -63,7 +63,7 @@ var discardReasons = map[domain.DiscardReason]bool{
 	domain.DiscardUnexpectedStop: true, domain.DiscardRepeatedCallID: true, domain.DiscardCompaction: true,
 }
 
-var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
+var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "autopilot": true}
 
 var callStates = map[domain.CallState]bool{
 	domain.StateNone: true, domain.StateToolRequested: true, domain.StateApprovalResolved: true,
@@ -266,9 +266,9 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordEditWriting:
 		before := e.Hashes.Before
 		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
-	case domain.RecordEditModeChanged:
-		on := e.AcceptEdits
-		w.AcceptEdits = &on
+	case domain.RecordAutopilotChanged:
+		on := e.Autopilot
+		w.Autopilot = &on
 	case domain.RecordModelChanged:
 		w.Model = e.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
@@ -591,11 +591,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("an edit_writing record without its before_sha256 or after_sha256")
 		}
 		e.Hashes = domain.EditHashes{Before: *w.Before, After: w.After}
-	case domain.RecordEditModeChanged:
-		if w.AcceptEdits == nil {
-			return domain.Entry{}, errors.New("an edit_mode_changed record without accept_edits")
+	case domain.RecordAutopilotChanged:
+		if w.Autopilot == nil {
+			return domain.Entry{}, errors.New("an autopilot_changed record without autopilot")
 		}
-		e.AcceptEdits = *w.AcceptEdits
+		e.Autopilot = *w.Autopilot
 	case domain.RecordModelChanged:
 		if problem := conversation.ModelProblem(w.Model); problem != "" {
 			return domain.Entry{}, fmt.Errorf("a model_changed record's model %s", problem)
@@ -655,8 +655,8 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 	for _, a := range p.Allowlist {
 		allow = append(allow, wireAllow{Words: a.Words, Prefix: a.Prefix})
 	}
-	accept, yes := p.AcceptEdits, p.Yes
-	w.Trigger, w.Allow, w.AcceptEdits, w.Yes = p.Trigger, &allow, &accept, &yes
+	autopilot := p.Autopilot
+	w.Trigger, w.Allow, w.Autopilot = p.Trigger, &allow, &autopilot
 	if len(p.Added.Words) > 0 {
 		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
 	}
@@ -667,8 +667,8 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if !policyTriggers[w.Trigger] {
 		return domain.Policy{}, fmt.Errorf("a policy_changed record with an unknown trigger %q", w.Trigger)
 	}
-	if w.Allow == nil || w.AcceptEdits == nil || w.Yes == nil {
-		return domain.Policy{}, errors.New("a policy_changed record without allow, accept_edits or yes")
+	if w.Allow == nil || w.Autopilot == nil {
+		return domain.Policy{}, errors.New("a policy_changed record without allow or autopilot")
 	}
 	if (w.Added != nil || w.AddedMCP != "") != (w.Trigger == "always_allow") || (w.Added != nil && w.AddedMCP != "") {
 		return domain.Policy{}, errors.New("a policy_changed record has one of added and added_mcp_tool only when its trigger is always_allow, and always then")
@@ -676,7 +676,7 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.AddedMCP != "" && !slices.Contains(w.MCPTools, w.AddedMCP) {
 		return domain.Policy{}, errors.New("a policy_changed record whose added_mcp_tool isn't in its allow_mcp_tools")
 	}
-	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
+	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")

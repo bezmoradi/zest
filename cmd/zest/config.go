@@ -17,6 +17,7 @@ type userConfig struct {
 	mu       sync.Mutex
 	list     permission.Allowlist
 	deny     permission.Denylist
+	ask      permission.Asklist
 	mcpTools []permission.MCPAllowEntry
 }
 
@@ -24,16 +25,33 @@ var (
 	_ permissionports.AllowlistStore    = (*userConfig)(nil)
 	_ permissionports.MCPAllowlistStore = (*userConfig)(nil)
 	_ permissionports.DenylistStore     = (*userConfig)(nil)
+	_ permissionports.AsklistStore      = (*userConfig)(nil)
 )
 
 func newUserConfig(cfg configs.Config) *userConfig {
-	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), deny: cfg.User.Denylist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
+	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), deny: cfg.User.Denylist(), ask: cfg.User.Asklist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
 }
 
 func (u *userConfig) Denylist() permission.Denylist {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return permission.Denylist{Entries: slices.Clone(u.deny.Entries)}
+}
+
+func (u *userConfig) Asklist() permission.Asklist {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return permission.Asklist{Entries: slices.Clone(u.ask.Entries)}
+}
+
+func (u *userConfig) replaceAsklist(ask permission.Asklist) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if reflect.DeepEqual(u.ask, ask) {
+		return false
+	}
+	u.ask = ask
+	return true
 }
 
 func (u *userConfig) replaceDenylist(deny permission.Denylist) bool {

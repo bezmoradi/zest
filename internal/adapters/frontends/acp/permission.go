@@ -58,8 +58,6 @@ func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
 		return permission.Answer{Choice: permission.ChoiceAllowOnce}
 	case optionAllowAlways:
 		switch {
-		case req.Action.Kind == permission.ActionEdit && req.Offer.AcceptEdits:
-			return permission.Answer{Choice: permission.ChoiceAcceptEdits}
 		case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: permission.ExactEntry(req.Shell.Words...)}
 		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
@@ -83,12 +81,6 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 		opts = append(opts, permissionOption{
 			OptionID: optionAllowAlways,
 			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), mcpAllowKey, reveal(req.Offer.AllowlistPath)),
-			Kind:     "allow_always",
-		})
-	case req.Action.Kind == permission.ActionEdit && req.Offer.AcceptEdits:
-		opts = append(opts, permissionOption{
-			OptionID: optionAllowAlways,
-			Name:     "Always allow: accept edits inside the project for the rest of this session, except protected paths",
 			Kind:     "allow_always",
 		})
 	}
@@ -197,7 +189,7 @@ func (s *sess) Report(_ context.Context, effect permission.Effect) error {
 		return nil
 	}
 	severity := "info"
-	if effect.Kind == permission.EffectAllowlistFailed || effect.Kind == permission.EffectAcceptEditsFailed {
+	if effect.Kind == permission.EffectAllowlistFailed {
 		severity = "warning"
 	}
 	s.notice(severity, text)

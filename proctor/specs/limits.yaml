@@ -16,7 +16,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Spend past the budget for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Spend past the budget for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
@@ -162,7 +162,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Make more calls than the limit for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Make more calls than the limit for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4

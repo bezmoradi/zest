@@ -25,9 +25,9 @@ func New() Classifier {
 func (Classifier) Classify(command, sessionRoot string) domain.Classification {
 	file, err := parse(command)
 	if err != nil {
-		return domain.Classification{}
+		return domain.Classification{Unreadable: true}
 	}
-	c := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
+	c := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file), DeletesOutside: deletesOutside(file, sessionRoot), Paths: paths(file, sessionRoot, os.Getenv("HOME"))}
 	if words, ok := simpleWords(command, file); ok {
 		c.Simple = true
 		c.Words = words
@@ -186,13 +186,18 @@ var (
 	devicesAllowed = []string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
 )
 
-func callHints(words []string, root string) []domain.Hint {
+func unwrapped(words []string) []string {
 	for len(words) > 0 && slices.Contains(wrappers, filepath.Base(words[0])) {
 		words = words[1:]
 		for len(words) > 0 && (strings.HasPrefix(words[0], "-") || strings.Contains(words[0], "=")) {
 			words = words[1:]
 		}
 	}
+	return words
+}
+
+func callHints(words []string, root string) []domain.Hint {
+	words = unwrapped(words)
 	if len(words) == 0 || words[0] == "" {
 		return nil
 	}
@@ -220,6 +225,64 @@ func callHints(words []string, root string) []domain.Hint {
 		out = append(out, domain.HintProjectCode)
 	}
 	return out
+}
+
+func deletesOutside(file *syntax.File, root string) bool {
+	found := false
+	syntax.Walk(file, func(node syntax.Node) bool {
+		call, ok := node.(*syntax.CallExpr)
+		if !ok || found {
+			return !found
+		}
+		words := unwrapped(wordTexts(call.Args))
+		if len(words) == 0 || !deletes(filepath.Base(words[0]), words) {
+			return true
+		}
+		for _, w := range words[1:] {
+			if w == "" || (!strings.HasPrefix(w, "-") && outside(w, root)) {
+				found = true
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func paths(file *syntax.File, root, home string) []string {
+	var out []string
+	add := func(w string) {
+		if w == "" || strings.HasPrefix(w, "-") {
+			return
+		}
+		out = append(out, resolve(w, root, home))
+	}
+	syntax.Walk(file, func(node syntax.Node) bool {
+		switch n := node.(type) {
+		case *syntax.CallExpr:
+			for _, w := range wordTexts(n.Args) {
+				add(w)
+			}
+		case *syntax.Redirect:
+			if w, ok := wordText(n.Word); ok {
+				add(w)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func resolve(word, root, home string) string {
+	switch {
+	case word == "~":
+		return filepath.Clean(home)
+	case strings.HasPrefix(word, "~/"):
+		return filepath.Join(home, word[2:])
+	case filepath.IsAbs(word):
+		return filepath.Clean(word)
+	}
+	return filepath.Join(root, word)
 }
 
 func deletes(first string, words []string) bool {

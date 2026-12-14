@@ -47,8 +47,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.compactCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/retry":
 		return m.retryCommand(args)
-	case "/accept-edits":
-		m.acceptEditsCommand(args)
+	case "/autopilot":
+		m.autopilotCommand(args)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
 	case "/theme":
@@ -104,7 +104,7 @@ var slashCommands = []slashCommand{
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
-	{"/accept-edits [on|off]", "Apply edits inside the project without asking, or ask again", "/accept-edits"},
+	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
 	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
@@ -135,7 +135,7 @@ func (m *model) keyRows() [][2]string {
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
 		{"Ctrl+Z", "Suspend; fg in your shell brings Zest back"},
-		{"Shift+Tab", "Turn accept edits on or off"},
+		{"Shift+Tab", "Turn autopilot on or off"},
 	}
 }
 
@@ -189,11 +189,8 @@ func (m *model) commitStatus() {
 		row("Tokens", plain(tokens)),
 	}
 	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
-	switch {
-	case m.cfg.Yes:
-		commands, edits = span{"run without asking", m.th.warning}, span{"apply without asking", m.th.warning}
-	case m.editsOn:
-		edits = span{"apply without asking, except protected paths", m.th.warning}
+	if m.autopilotOn {
+		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking inside the project, except protected paths", m.th.warning}
 	}
 	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
 	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})

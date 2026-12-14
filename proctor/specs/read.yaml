@@ -156,7 +156,7 @@ scenarios:
           absent: ["$.entries[3].body.messages[6].content[0].is_error"]
 
   - id: rd-03-outside
-    name: a read outside the project asks first, so with no approval channel it is not run; a link inside the project that leads outside counts as outside; --yes approves it, and the result holds the linked file
+    name: a read outside the project asks first, so with no approval channel it is not run; a link inside the project that leads outside counts as outside; --autopilot approves it, and the result holds the linked file
     steps:
       - id: fixture
         do: zest.run
@@ -207,16 +207,16 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
           matches:
             "$.stdout_json.records[?@.type=='action_requested'].action.path": '^/.*/rd-${run.id}-out/proj/out-link\.txt$'
-      - id: link-yes
+      - id: link-autopilot
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-out", --yes, "Read the link with yes for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-out", --autopilot, "Read the link under autopilot for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='action_requested'].action.location": outside
             "$.stdout_json.records[?@.type=='decision'].allowed": true
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
             "$.stdout_json.records[?@.type=='action_result'].status": completed
             "$.stdout_json.records[?@.type=='action_result'].output": "     1\toutside notes\n\n[lines 1-1 of 1: the whole file]"
       - id: requests
@@ -233,7 +233,7 @@ scenarios:
             "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)"
 
   - id: rd-04-secret-names
-    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run; --yes approves it
+    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run, and --autopilot still holds it
     steps:
       - id: fixture
         do: zest.run
@@ -254,7 +254,7 @@ scenarios:
             - { anthropic: { tool_use: { name: read, input: { path: deploy.pem } } } }
             - { anthropic: { text: "Pem asked for ${run.id}." } }
             - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
-            - { anthropic: { text: "Env read for ${run.id}." } }
+            - { anthropic: { text: "Env held for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: env
@@ -278,15 +278,16 @@ scenarios:
             $.exit_code: 3
             "$.stdout_json.records[?@.type=='action_requested'].action.location": protected
             "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
-      - id: env-yes
+      - id: env-autopilot
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-sec", --yes, "Read the env file with yes for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-sec", --autopilot, "Read the env file under autopilot for ${run.id}"] }
         expect:
           equal:
-            $.exit_code: 0
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
-            "$.stdout_json.records[?@.type=='action_result'].status": completed
-            "$.stdout_json.records[?@.type=='action_result'].output": "     1\tPLAIN=rd-env-value\n\n[lines 1-1 of 1: the whole file]"
+            $.exit_code: 3
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot still asks before reading a secret-looking file, and nobody could approve it in this non-interactive run, so it never ran."
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -295,12 +296,15 @@ scenarios:
             $.count: 6
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[3].body.messages[2].content[0].is_error": true
-            "$.entries[5].body.messages[2].content[0].content": "     1\tPLAIN=rd-env-value\n\n[lines 1-1 of 1: the whole file]"
+            "$.entries[5].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[5].body.messages[2].content[0].content": "autopilot still asks before reading a secret-looking file"
+          excludes:
+            "$.entries[5].body.messages[2].content[0].content": rd-env-value
 
   - id: rd-05-zest-files
-    name: a read of Zest's own config and state folder, such as its API key file or its sessions, is refused even with --yes, also through a link in the project, with a reason the model sees, and is never shown for approval
+    name: a read of Zest's own config and state folder, such as its API key file or its sessions, is refused even with --autopilot, also through a link in the project, with a reason the model sees, and is never shown for approval
     steps:
       - id: fixture
         do: zest.run
@@ -329,7 +333,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-own", --yes, "Read Zest's files for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-own", --autopilot, "Read Zest's files for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -406,13 +410,13 @@ scenarios:
                 - "f500\n\n[the first 500 of 510 entries by name; 10 more not shown; folders end with /; search with name and path finds the rest]"
       - id: device
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-sp", --yes, "Read a device for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-sp", --autopilot, "Read a device for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
             $.timed_out: false
             "$.stdout_json.records[?@.type=='action_requested'].action.location": outside
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
             "$.stdout_json.records[?@.type=='action_result'].status": failed
             "$.stdout_json.records[?@.type=='action_result'].output": "read failed: /dev/null is a device, not a file or folder"
       - id: requests

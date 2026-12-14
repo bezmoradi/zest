@@ -10,14 +10,13 @@ scenarios:
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains:
             $.stdout_text:
-              - "--accept-edits    apply edits without asking (protected paths still ask)\n"
+              - "--autopilot       run commands and edits without asking (risky ones ask)\n"
               - "--config string   use this config file instead of the default one\n"
               - "--continue        resume this folder's latest session\n"
               - "--effort string   effort level, such as low, medium or high\n"
               - "--isolate         auto-run commands in an offline container of this folder\n"
               - "--model string    model to use (default: the config's model.id)\n"
               - "--output string   --print output format: text or jsonl (default \"text\")\n"
-              - "--yes             approve every call; the model can run any command as you\n"
 
   - id: hlp-002-subcommand-lines
     name: every line of each subcommand's --help fits 80 columns

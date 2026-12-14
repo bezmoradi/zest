@@ -17,7 +17,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Stop with ${row.marker} for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Stop with ${row.marker} for ${run.id}"] }
         expect:
           equal:
             $.exit_code: "${row.exit}"
@@ -77,7 +77,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Stop with an unknown reason for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Stop with an unknown reason for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1

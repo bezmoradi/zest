@@ -110,7 +110,7 @@ Whether the action may run, and who decided.
 | `detail` | string, optional | a short explanation, mostly for denials |
 
 ```json
-{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on and no --yes"}
+{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on and no --autopilot"}
 ```
 
 ### `action_result`
@@ -211,9 +211,8 @@ These are the values version 1 writes. Expect new ones.
 |---|---|
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers; `detail` names the entry or the tool |
-| `accept-edits` | accepted edits were on and the edit was inside the project; `detail` is `--accept-edits` when the flag turned them on for this invocation, or `accept edits is on` for the session's mode |
-| `yes-flag` | the run was started with `--yes` |
-| `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
+| `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for |
+| `no-approval-channel` | nobody could be asked (no terminal, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |

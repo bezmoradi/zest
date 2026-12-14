@@ -1,6 +1,6 @@
 scenarios:
-  - id: r14-accept-edits-survives-resume
-    name: accept edits turned on with /accept-edits stays on when the session is resumed with --print --continue, which says so on stderr and applies an inside edit with no prompt
+  - id: r14-autopilot-off-after-resume
+    name: autopilot turned on with /autopilot is off again when the session is resumed with --print --continue and no flag, so without a terminal an inside edit gets the approval-unavailable result and zest exits 3
     steps:
       - id: state
         do: zest.run
@@ -37,14 +37,14 @@ scenarios:
       - id: mode-on
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits on\r" }
+        with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-on-shown
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -73,12 +73,12 @@ scenarios:
         do: zest.run
         with: { command: print-home, args: [--continue, "Edit after resuming for ${run.id}"], env: { ZEST_HOME: "${state}/r14-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Edited after resume for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: accept edits is on for this session: edits inside the project apply without asking, except protected paths. /accept-edits off turns it off." }
+          equal: { $.exit_code: 3, $.stdout_text: "Edited after resume for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["--autopilot is on", "autopilot: on", "autopilot still asks"] }
       - id: edited
         do: files.read
         with: { root: project, path: "r14-${run.id}.txt" }
-        expect: { equal: { $.type: file, $.text: "resumed-${run.id}\n" } }
+        expect: { equal: { $.exists: false } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -93,12 +93,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { "$.entries[2].body.messages[-1].content[0].tool_use_id": "toolu_sim_${second}_0" }
-          contains: { "$.entries[2].body.messages[-1].content[0].content": created }
-          absent: ["$.entries[2].body.messages[-1].content[0].is_error"]
+          equal: { "$.entries[2].body.messages[-1].content[0].tool_use_id": "toolu_sim_${second}_0", "$.entries[2].body.messages[-1].content[0].is_error": true }
+          contains: { "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel): this call needed approval" }
 
   - id: r14-flag-does-not-survive-resume
-    name: --accept-edits lasts one invocation, so after resuming that session without the flag and without a terminal an inside edit gets the approval-unavailable result and zest exits 3
+    name: --autopilot lasts one invocation, so after resuming that session without the flag and without a terminal an inside edit gets the approval-unavailable result and zest exits 3
     steps:
       - id: state
         do: zest.run
@@ -122,7 +121,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: first
         do: zest.run
-        with: { command: print-home, args: [--accept-edits, "Start with the flag for ${run.id}"], env: { ZEST_HOME: "${state}/r14f-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Start with the flag for ${run.id}"], env: { ZEST_HOME: "${state}/r14f-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Flag session for ${run.id}.\n" }
       - id: resume
@@ -130,7 +129,7 @@ scenarios:
         with: { command: print-home, args: [--continue, "Edit without the flag for ${run.id}"], env: { ZEST_HOME: "${state}/r14f-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked after resume for ${run.id}.\n" }
-          excludes: { $.stderr_text: accept edits is on for this session }
+          excludes: { $.stderr_text: ["--autopilot is on", "autopilot: on", "autopilot still asks"] }
       - id: not-written
         do: files.read
         with: { root: project, path: "r14f-${run.id}.txt" }
@@ -142,8 +141,8 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
           contains: { "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
 
-  - id: r14-ui-resume-announced
-    name: resuming a session with accept edits on in the UI says so before the first prompt, and /status says edits apply without asking
+  - id: r14-ui-resume-autopilot-off
+    name: resuming in the UI a session that had autopilot on starts with it off, and /status says commands and edits ask
     steps:
       - id: state
         do: zest.run
@@ -173,14 +172,14 @@ scenarios:
       - id: mode-on
         do: zest.stdin
         on: zest
-        with: { text: "/accept-edits on\r" }
+        with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-on-shown
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*accept edits:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -204,7 +203,8 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "accept edits is on for this session: edits inside the project apply without asking, except protected paths. /accept-edits off turns it off." }
+          matches: { $.stdout_text: '(?s).*Ask Zest to do something.*' }
+          excludes: { $.stdout_text: "autopilot: on" }
       - id: status
         do: zest.stdin
         on: resumed
@@ -216,7 +216,7 @@ scenarios:
         on: resumed
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Edits(?:\x1b\[[0-9;:]*m|[ ])+apply without asking, except protected paths.*' }
+          matches: { $.stdout_text: '(?s).*Commands(?:\x1b\[[0-9;:]*m|[ ])+ask before running.*Edits(?:\x1b\[[0-9;:]*m|[ ])+ask before applying.*' }
       - id: resumed-exit
         do: zest.stdin
         on: resumed

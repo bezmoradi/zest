@@ -22,7 +22,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Break the stream with ${row.marker} for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Break the stream with ${row.marker} for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1
@@ -71,7 +71,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Recover the stream for ${run.id}"] }
+        with: { command: print-auto, args: ["Recover the stream for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Recovered for ${run.id}.\n" }
       - id: no-marker
@@ -125,7 +125,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Send an unknown delta for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Send an unknown delta for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1
@@ -181,7 +181,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Send an unknown event for ${run.id}"] }
+        with: { command: print-auto, args: ["Send an unknown event for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Unknown event ignored for ${run.id}.\n" }
       - id: sent-once
@@ -205,7 +205,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes-slow, args: ["Wait through the silence for ${run.id}"] }
+        with: { command: print-auto-slow, args: ["Wait through the silence for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "After the silence for ${run.id}.\n" }
           at_least: { $.duration_ms: 90000 }

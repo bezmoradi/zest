@@ -1,6 +1,6 @@
 scenarios:
   - id: ct-01-listed-and-run
-    name: a command tool from the user config reaches the model beside bash and edit with its description and a string input, its call runs under --yes as the command it shows, without a shell, so an input with spaces, quotes and shell characters reaches the program as one unchanged argument, its output comes back like a bash result, and tools in project config files are never read
+    name: a command tool from the user config reaches the model beside bash and edit with its description and a string input, its call runs under --autopilot as the command it shows, without a shell, so an input with spaces, quotes and shell characters reaches the program as one unchanged argument, its output comes back like a bash result, and tools in project config files are never read
     steps:
       - id: state
         do: zest.run
@@ -49,7 +49,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-jsonl, args: ["ct01-${run.id}", --yes, "Show the arguments for ${run.id}"], env: { ZEST_HOME: "${state}/ct01-${run.id}" } }
+        with: { command: ext-jsonl, args: ["ct01-${run.id}", --autopilot, "Show the arguments for ${run.id}"], env: { ZEST_HOME: "${state}/ct01-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -61,7 +61,7 @@ scenarios:
               command: "/bin/sh -c 'printf \"[%s]\\n\" \"$@\"; printf %s \"$1\" > input.txt' show_args 'it'\\''s $(touch pwned.txt); a  b * \"q\" `x`' 'fixed arg'"
             "$.stdout_json.records[4].type": decision
             "$.stdout_json.records[4].allowed": true
-            "$.stdout_json.records[4].source": yes-flag
+            "$.stdout_json.records[4].source": autopilot
             "$.stdout_json.records[5].type": action_result
             "$.stdout_json.records[5].status": completed
             "$.stdout_json.records[5].exit_code": 0

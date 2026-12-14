@@ -65,7 +65,7 @@ scenarios:
           excludes: { $.lines: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY] }
       - id: locked
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Not while the UI holds it ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Not while the UI holds it ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: [in use by another Zest process] }
@@ -82,7 +82,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "After the UI ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "After the UI ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed from the UI journal for ${run.id}.\n" }
       - id: requests
@@ -481,7 +481,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash before the terminate choice ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash before the terminate choice ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
@@ -589,8 +589,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: uis-06-crash-carry-on-yes
-    name: keys typed before the recovery prompt can't answer it; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --yes, so it never runs twice
+  - id: uis-06-crash-carry-on-autopilot
+    name: keys typed before the recovery prompt can't answer it; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --autopilot, so it never runs twice
     steps:
       - id: answer
         do: anthropic.respond
@@ -605,14 +605,14 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash before carrying on ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash before carrying on ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-yes-continue }
+        with: { command: ui-auto-continue }
         expect: { equal: { $.started: true } }
       - id: early-t
         do: zest.stdin
@@ -651,7 +651,7 @@ scenarios:
         wait: 500ms
         with: { text: "Try it again ${run.id}\r" }
         expect: { equal: { $.closed: false } }
-      - id: asked-under-yes
+      - id: asked-under-autopilot
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }
@@ -752,7 +752,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash before waiting ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash before waiting ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
@@ -945,7 +945,7 @@ scenarios:
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Second session prompt ${run.id}".*'
       - id: continue
         do: zest.run
-        with: { command: print-yes-continue, args: ["Continue the newer session ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Continue the newer session ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Continued the second session for ${run.id}.\n" }
       - id: requests
@@ -1152,7 +1152,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-home, args: [--yes, "Fix things uis16 for ${run.id}"], env: { ZEST_HOME: "${state}/uis16-${run.id}" } }
+        with: { command: jsonl-home, args: [--autopilot, "Fix things uis16 for ${run.id}"], env: { ZEST_HOME: "${state}/uis16-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4

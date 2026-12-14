@@ -58,7 +58,7 @@ type wireEntry struct {
 	StartTime   string         `json:"start_time,omitzero"`
 	Before      *string        `json:"before_sha256,omitzero"`
 	After       string         `json:"after_sha256,omitzero"`
-	AcceptEdits *bool          `json:"accept_edits,omitzero"`
+	Autopilot   *bool          `json:"autopilot,omitzero"`
 	State       string         `json:"state,omitzero"`
 	Pending     *bool          `json:"pending,omitzero"`
 	Identity    string         `json:"identity,omitzero"`
@@ -70,7 +70,6 @@ type wireEntry struct {
 	ExitCode    *int           `json:"exit_code,omitzero"`
 	Message     string         `json:"message,omitzero"`
 	Config      []wireSetting  `json:"config,omitzero"`
-	Yes         *bool          `json:"yes,omitzero"`
 	Model       string         `json:"model,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`

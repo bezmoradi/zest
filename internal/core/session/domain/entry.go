@@ -24,7 +24,7 @@ const (
 	RecordRunCancelled     RecordType = "run_cancelled"
 	RecordRecovery         RecordType = "recovery"
 	RecordConfigSnapshot   RecordType = "config_snapshot"
-	RecordEditModeChanged  RecordType = "edit_mode_changed"
+	RecordAutopilotChanged RecordType = "autopilot_changed"
 	RecordCompaction       RecordType = "compaction"
 	RecordPolicyChanged    RecordType = "policy_changed"
 	RecordModelChanged     RecordType = "model_changed"
@@ -77,8 +77,8 @@ type Entry struct {
 	Hook      HookRecord
 	Usage     conversation.Usage
 
-	AcceptEdits bool
-	Model       string
+	Autopilot bool
+	Model     string
 }
 
 type Assistant struct {
@@ -206,8 +206,7 @@ type Policy struct {
 	Added        AllowEntry
 	MCPTools     []string
 	AddedMCPTool string
-	AcceptEdits  bool
-	Yes          bool
+	Autopilot    bool
 }
 
 type AllowEntry struct {

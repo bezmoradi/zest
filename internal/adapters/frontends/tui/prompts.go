@@ -14,7 +14,7 @@ import (
 const (
 	repaintPause = 80 * time.Millisecond
 	glyphEdit    = "✎"
-	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
+	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
 )
 
 type bodyLine struct {
@@ -47,11 +47,6 @@ func (m *model) batchPathsKnown() bool {
 		}
 	}
 	return true
-}
-
-func (m *model) offersAcceptEdits() bool {
-	a := m.approval
-	return a.isEdit() && a.req.Offer.AcceptEdits
 }
 
 func (m *model) promptTitle() string {
@@ -403,11 +398,7 @@ func (m *model) promptKeys() []span {
 	case a.batch:
 		return join(yes(fmt.Sprintf("allow these %d", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 	case a.isEdit():
-		groups := [][]span{yes("apply it")}
-		if m.offersAcceptEdits() {
-			groups = append(groups, key("e", "accept edits in the project"))
-		}
-		return join(withBatch(all, append(groups, key("n", "don't apply"), stop)...)...)
+		return join(withBatch(all, yes("apply it"), key("n", "don't apply"), stop)...)
 	case a.isRead():
 		return join(yes("read it"), key("n", "don't read"), stop)
 	case a.isSearch():

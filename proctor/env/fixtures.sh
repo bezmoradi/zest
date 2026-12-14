@@ -46,7 +46,7 @@ requested() {
 }
 
 approved() {
-	entry "$1" "$now" approval_resolved ",\"call_id\":\"$2\",\"allowed\":true,\"source\":\"yes-flag\""
+	entry "$1" "$now" approval_resolved ",\"call_id\":\"$2\",\"allowed\":true,\"source\":\"autopilot\""
 }
 
 started() {

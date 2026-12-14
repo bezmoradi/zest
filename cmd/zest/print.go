@@ -115,8 +115,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		cfg.Model = opts.model
 	}
 	home := rootHoldsHome(root)
-	if opts.accept && home {
-		return agentdomain.ExitUsage, acceptEditsRefused()
+	if opts.auto && home {
+		return agentdomain.ExitUsage, autopilotRefused()
 	}
 	if text, ok := zestHomeNotice(cfg.Paths, root); ok {
 		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
@@ -164,10 +164,10 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	userCfg := newUserConfig(cfg)
-	policy := newApprover(opts.yes, sanitizer, userCfg, cfg, home)
+	policy := newApprover(sanitizer, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
-	if opts.yes {
-		if err := printNotice(stderr, yesNotice); err != nil {
+	if opts.auto {
+		if err := printNotice(stderr, autopilotNotice); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -217,9 +217,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
-		AcceptEditsFlag:       opts.accept,
+		Autopilot:             opts.auto,
 	})
-	settings := sessionSettings(cfg, opts.yes, opts.isolateOptions, off)
+	settings := sessionSettings(cfg, opts.auto, opts.isolateOptions, off)
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -261,9 +261,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
-	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
-	}
 	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -272,7 +269,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	policy.UseEditMode(runner)
+	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resuming {
 		if err := policy.Record(ctx, permission.TriggerResume); err != nil {

@@ -6,7 +6,7 @@ const (
 	TriggerResume      PolicyTrigger = "resume"
 	TriggerReload      PolicyTrigger = "reload"
 	TriggerAlwaysAllow PolicyTrigger = "always_allow"
-	TriggerAcceptEdits PolicyTrigger = "accept_edits"
+	TriggerAutopilot   PolicyTrigger = "autopilot"
 )
 
 type PolicyChange struct {
@@ -15,6 +15,5 @@ type PolicyChange struct {
 	Added        Entry
 	MCPTools     []string
 	AddedMCPTool string
-	AcceptEdits  bool
-	Yes          bool
+	Autopilot    bool
 }

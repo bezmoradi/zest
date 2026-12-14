@@ -175,6 +175,9 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.allowlist.replaceDenylist(fresh.User.Denylist()) {
 		listsChanged = append(listsChanged, "permissions.deny")
 	}
+	if r.allowlist.replaceAsklist(fresh.User.Asklist()) {
+		listsChanged = append(listsChanged, "permissions.ask")
+	}
 	out.NextRequest = append(listsChanged, out.NextRequest...)
 	out.Theme = theme
 	out.Notify = fresh.Notify

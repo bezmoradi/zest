@@ -55,7 +55,7 @@ k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, 
 Proctor runs `--print` without a controlling terminal, so the line prompter is never reached.
 
 - Steps: in a scratch folder with the simulator from `make proctor`, run `zest --print` from a terminal with a reply that asks for an inside edit, an outside edit (`../x.txt`), and `curl -s http://127.0.0.1:9 > /tmp/x`.
-- Expected: the inside edit shows its absolute path, `inside the project` and the unified diff; the outside edit shows `outside the project` with `old text:` and `new text:`; the command shows `note:    uses the network · writes outside the project`. Each asks `[y]es once / [n]o`; the line prompter offers neither always allow nor accept edits.
+- Expected: the inside edit shows its absolute path, `inside the project` and the unified diff; the outside edit shows `outside the project` with `old text:` and `new text:`; the command shows `note:    uses the network · writes outside the project`. Each asks `[y]es once / [n]o`; the line prompter doesn't offer always allow for them.
 
 ### HC-11: Always allow with an unusual config file
 
@@ -66,12 +66,12 @@ Proctor runs `--print` without a controlling terminal, so the line prompter is n
 
 Proctor can't stop Zest between `edit_writing` and `tool_completed`, so this uses a journal cut by hand.
 
-- Steps: with the simulator from `make proctor`, run `zest --print --yes` in a scratch folder with a reply that edits `a.txt` (one replacement), then a text reply. In the session's journal, delete the `tool_completed` record of that edit and every line after it. Resume it three times with `zest --print --resume <id> "go on"`, after setting `a.txt` first to its edited text, then to its original text, then to something else; restore the cut journal before each resume. Repeat once with an edit that creates a new file, removing the file before the resume.
-- Expected: the recovered results are *completed* ("Applied: ..."), *not run (interrupted)* ("... so the file is unchanged.") and *outcome unknown*, and the new file's case is *not run (interrupted)*. `a.txt` is never written by the resume. After the *outcome unknown* case, the same edit asked for again under `--yes` and without a terminal is denied as `no-approval-channel`.
+- Steps: with the simulator from `make proctor`, run `zest --print --autopilot` in a scratch folder with a reply that edits `a.txt` (one replacement), then a text reply. In the session's journal, delete the `tool_completed` record of that edit and every line after it. Resume it three times with `zest --print --resume <id> "go on"`, after setting `a.txt` first to its edited text, then to its original text, then to something else; restore the cut journal before each resume. Repeat once with an edit that creates a new file, removing the file before the resume.
+- Expected: the recovered results are *completed* ("Applied: ..."), *not run (interrupted)* ("... so the file is unchanged.") and *outcome unknown*, and the new file's case is *not run (interrupted)*. `a.txt` is never written by the resume. After the *outcome unknown* case, the same edit asked for again under `--autopilot` and without a terminal is denied as `no-approval-channel`.
 
 ### HC-13: An edit through a symbolic link to a protected folder
 
-- Steps: in a scratch git repository, `ln -s .git dotgit`; run `zest --print --accept-edits --output jsonl` with a reply that creates `dotgit/hooks/post-checkout`.
+- Steps: in a scratch git repository, `ln -s .git dotgit`; run `zest --print --autopilot --output jsonl` with a reply that creates `dotgit/hooks/post-checkout`.
 - Expected: the `action_requested` record has `location: "protected"`, the edit is denied as `no-approval-channel`, Zest exits 3 and no hook is written.
 
 ## Container isolation checks
@@ -148,10 +148,10 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, and with `COLO
 
 `proctor/specs/config.yaml` drives `--config` only through `--print` and `zest config`; the interactive allowlist writes that follow the file it names are checked by hand.
 
-### HC-24: "Always allow" and accepted edits with `--config` (PRM-05, PRM-09, CLI-01)
+### HC-24: "Always allow" and autopilot with `--config` (PRM-05, PRM-09, CLI-01)
 
-- Steps: in a scratch project, create `~/zest-alt.toml` holding `schema_version = 1`. Start `zest --config ~/zest-alt.toml`, ask the model to run `ls`, answer `a` then `y` at the prompt. Then copy the file into the project as `alt.toml`, start `zest --config ./alt.toml --accept-edits`, and ask the model to edit `alt.toml`.
-- Expected: the `ls` entry is added to `~/zest-alt.toml` (the prompt names that file), and Zest's default `config.toml` is unchanged or still absent; `zest --config ~/zest-alt.toml config show` lists the entry. The edit of `./alt.toml` asks for approval even under `--accept-edits`, like Zest's own config folder.
+- Steps: in a scratch project, create `~/zest-alt.toml` holding `schema_version = 1`. Start `zest --config ~/zest-alt.toml`, ask the model to run `ls`, answer `a` then `y` at the prompt. Then copy the file into the project as `alt.toml`, start `zest --config ./alt.toml --autopilot`, and ask the model to edit `alt.toml`.
+- Expected: the `ls` entry is added to `~/zest-alt.toml` (the prompt names that file), and Zest's default `config.toml` is unchanged or still absent; `zest --config ~/zest-alt.toml config show` lists the entry. The edit of `./alt.toml` asks for approval even under autopilot, like Zest's own config folder.
 
 ## Isolation hardening checks
 
@@ -209,21 +209,21 @@ On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends,
 
 ### HC-33: Left-behind processes are cleaned up, Zest's other children are not (SHL-04)
 
-- Steps: on Linux, in a scratch project, run `zest --print --yes "Run exactly this command: (sleep 301 &); set -m; sleep 302 & setsid sleep 303 & echo started"`, then `pgrep -a -f 'sleep 30[123]'`. Then, in a copy of the module outside the repository, write a scratch program that starts `sleep 3` with `os/exec`, runs the same command through `local.New(local.Config{Executable: "bash", SessionRoot: dir}).Run`, and then calls `Wait` on the `sleep 3`. Repeat with `KillActive` called from another goroutine while the runner runs `sleep 304 & sleep 305`, and once with a second `local.Runner` running `sleep 2; echo done` while the first runs `echo quick`.
+- Steps: on Linux, in a scratch project, run `zest --print --autopilot "Run exactly this command: (sleep 301 &); set -m; sleep 302 & setsid sleep 303 & echo started"`, then `pgrep -a -f 'sleep 30[123]'`. Then, in a copy of the module outside the repository, write a scratch program that starts `sleep 3` with `os/exec`, runs the same command through `local.New(local.Config{Executable: "bash", SessionRoot: dir}).Run`, and then calls `Wait` on the `sleep 3`. Repeat with `KillActive` called from another goroutine while the runner runs `sleep 304 & sleep 305`, and once with a second `local.Runner` running `sleep 2; echo done` while the first runs `echo quick`.
 - Expected: Zest exits 0 and `pgrep` finds nothing, the `setsid` one included. In the scratch program, `Wait` on the `sleep 3` returns nil each time (before this fix it failed with `waitid: no child processes`, because the runner killed and reaped it), no `sleep 30x` survives, and the second runner's command exits 0 and prints `done` (before the fix the first runner killed it).
 
 ### HC-172: Zombies of an MCP server's workers are reaped, and `/proc` with `hidepid` doesn't stop commands
 
 When a helper Zest starts in its own session, such as an MCP stdio server, leaves a worker that its parent no longer waits for, the subreaper adopts the worker; when it ends, Zest reaps its zombie after the next command. A zombie that is the leader of its group, or in Zest's own process group, is left for the `os/exec` call that started it. A process whose `/proc/<pid>/stat` Zest can't read, as `hidepid` makes other users' processes, is no child of Zest's commands and is skipped.
 
-- Steps: on Linux, add `[mcp.servers.forker]` with `command = "/bin/sh"` and `args = ["-c", "(sleep 2 &) ; exec zest-mcp-fake stdio"]` (or any server that double-forks a short-lived worker), run `zest`, wait 3 seconds, ask for `true` through `bash`, then run `ps -o pid,ppid,stat,cmd --ppid <zest pid>` in another terminal. Then, as root, `mount -o remount,hidepid=invisible /proc`, run `zest --print --yes "Run exactly this command: echo ok"` as an ordinary user while another user runs `sleep 60`, and remount `/proc` without `hidepid`.
+- Steps: on Linux, add `[mcp.servers.forker]` with `command = "/bin/sh"` and `args = ["-c", "(sleep 2 &) ; exec zest-mcp-fake stdio"]` (or any server that double-forks a short-lived worker), run `zest`, wait 3 seconds, ask for `true` through `bash`, then run `ps -o pid,ppid,stat,cmd --ppid <zest pid>` in another terminal. Then, as root, `mount -o remount,hidepid=invisible /proc`, run `zest --print --autopilot "Run exactly this command: echo ok"` as an ordinary user while another user runs `sleep 60`, and remount `/proc` without `hidepid`.
 - Expected: no `Z` (zombie) `sleep` is listed under Zest after the `true` command, and the MCP server is still connected; under `hidepid` the command prints `ok` and exits 0, with no `reading the state of process` error.
 
 ### HC-237: A command whose leftover process Zest can't stop is reported as run
 
 Proctor can't make the cleanup after a command fail: that needs a leftover process Zest may not signal, such as one that changed its user.
 
-- Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project run `zest --print --yes "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply.
+- Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project, in a terminal, run `zest --print "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply, and answer `y` at the prompt (autopilot still asks before `sudo`).
 - Expected: the result Claude gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
 
 ## Allowlist PATH lookup
@@ -440,7 +440,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 ### HC-81: The read tool under `--isolate`
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print` against the simulator and have the model call `read` on a file inside the project, then on `/etc/hostname`, then on a link inside the project that leads to a file outside it.
-- Expected: the file inside is read without asking; the other two are refused with `read refused: … is outside the project, and under --isolate the read tool reads only inside it`, without a prompt, also under `--yes`.
+- Expected: the file inside is read without asking; the other two are refused with `read refused: … is outside the project, and under --isolate the read tool reads only inside it`, without a prompt, also under `--autopilot`.
 
 ## Output limit checks
 
@@ -448,7 +448,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-100: Continuing after the output limit against the real API
 
-- Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --yes "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
+- Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --autopilot "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
 - Expected: stderr shows `reply cut off at the output limit and discarded; asking the model to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
 
 ### HC-110: Fingerprints of a real server's tools
@@ -464,8 +464,8 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-120: The deny list in the session under `--isolate`, and on resume after a crash
 
-- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --yes --resume <id> "go on"`.
-- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --yes` exits 3 as `no-approval-channel`.
+- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --autopilot --resume <id> "go on"`.
+- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --autopilot` exits 3 as `no-approval-channel`.
 
 ## Limit summary checks
 
@@ -473,12 +473,12 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-130: The summary at a limit against the real API
 
-- Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --yes "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --yes "List the files here, then count them"`, and set `agent.max_turns` back.
+- Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --autopilot "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --autopilot "List the files here, then count them"`, and set `agent.max_turns` back.
 - Expected: each run shows `zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`.
 
 ### HC-131: Ctrl+C in `--print` while the summary streams
 
-- Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --yes "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking the model for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
+- Steps: with your own key, run `zest config set agent.max_tool_calls 1`, then `zest --print --autopilot "Create a.txt, b.txt and c.txt, one bash call each, then explain each step at length"`, and press Ctrl+C once as soon as `asking the model for a short summary` appears on stderr. Set `agent.max_tool_calls` back.
 - Expected: Zest exits with code 130 and `run ended: cancelled`, prints no summary on stdout, and runs no tool after the notice.
 
 ## Clean start checks
@@ -496,7 +496,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-140: Reading a saved full output under `--isolate`
 
-- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print --yes` against the simulator and have the model call `bash` with `seq 1 100000`, then `read` on the path the result names, then `read` on another session's saved file (make one first with a run without `--isolate`).
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print --autopilot` against the simulator and have the model call `bash` with `seq 1 100000`, then `read` on the path the result names, then `read` on another session's saved file (make one first with a run without `--isolate`).
 - Expected: the `bash` result ends with `The full output is saved in <path>; read it with the read tool.`, and the file under the state folder's `sessions/<id>.output/` holds all 100,000 lines. The first read is allowed with source `saved-output` and gives lines 1-2000; the second is refused with `read refused: … Zest's own config and state folders …`.
 
 ### HC-141: Switching sessions in the session UI
@@ -609,12 +609,12 @@ These need a case-insensitive file system, a file system fault or a platform tha
 
 ### HC-230: A `.GIT` folder an isolated command makes on macOS (ISO-02)
 
-- Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --yes --print` with a model (a `proctor-sim` route, as in the `proctor-docker` isolation specs) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
+- Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --autopilot --print` with a model (a `proctor-sim` route, as in the `proctor-docker` isolation specs) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
 - Expected: the first run ends with an error naming `sub/.GIT` and `sub/zest-quarantined-git-<call ID>`, and `sub/.GIT` is gone, so `git -C sub status` on the host creates no `ran` file. In the second, the write to `.GIT/config` fails with "Read-only file system".
 
 ### HC-231: An edit whose folder sync fails after the file was replaced
 
-- Steps: on Linux, mount a FUSE file system whose `fsync` on a folder fails (for example a small passthrough written with `go-fuse` that returns `EIO` from `Fsync` on directories), start `zest --print --yes` there with a model that asks for an edit inserting `B` after `A` (`old_text` `A`, `new_text` `AB`), and look at the result the model gets.
+- Steps: on Linux, mount a FUSE file system whose `fsync` on a folder fails (for example a small passthrough written with `go-fuse` that returns `EIO` from `Fsync` on directories), start `zest --print --autopilot` there with a model that asks for an edit inserting `B` after `A` (`old_text` `A`, `new_text` `AB`), and look at the result the model gets.
 - Expected: the file holds `AB`; the result is not an error and reads `edited <path>: replaced 1 occurrence; the file was written, but syncing its folder to make it durable failed: ...`. A second identical edit isn't made by mistake, since the model is told the first was written.
 
 ### HC-232: An edit keeps the file's group
@@ -624,7 +624,7 @@ These need a case-insensitive file system, a file system fault or a platform tha
 
 ### HC-233: Zest's folders through a firmlink, and a project path in other letter case, on macOS
 
-- Steps: on macOS, point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks to `read` `/System/Volumes/Data<state folder>/sessions` (the state folder that `zest config path` prints), and to `search` `/System/Volumes/Data<home>` for `schema_version`; run `zest --print --yes` in a scratch project. Then have the model `edit` `/PRIVATE/<rest of the project's real path>/new.txt` (or the project path with any letter changed in case) with an empty `old_text`, under `zest --print --accept-edits`.
+- Steps: on macOS, point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks to `read` `/System/Volumes/Data<state folder>/sessions` (the state folder that `zest config path` prints), and to `search` `/System/Volumes/Data<home>` for `schema_version`; run `zest --print --autopilot` in a scratch project. Then have the model `edit` `/PRIVATE/<rest of the project's real path>/new.txt` (or the project path with any letter changed in case) with an empty `old_text`, under `zest --print --autopilot`.
 - Expected: the read is refused with "is in Zest's own config and state folders", and the search reports no match from Zest's folders. The edit is applied without asking, as an edit inside the project, and `new.txt` appears in the project. On 2026-12-13 both were run locally on macOS as throwaway Proctor scenarios: they failed (exit 3, asked) on the commit before the fix and passed after it.
 
 ### HC-234: `--isolate` with a hooks path spelled in other letter case
@@ -646,14 +646,14 @@ These need a case-insensitive file system, a file system fault or a platform tha
 
 `ovf-06` checks the window rule with a token count; a run past 16 MiB of images would send Proctor's simulator requests of that size, and it keeps only 64 KiB of each body.
 
-- Steps: with a fresh `ZEST_HOME`, put six PNG screenshots of about 3 MB each in a scratch project, run `zest --trace --yes --print "read each PNG file here, one at a time, and describe it"`, then read the trace
+- Steps: with a fresh `ZEST_HOME`, put six PNG screenshots of about 3 MB each in a scratch project, run `zest --trace --autopilot --print "read each PNG file here, one at a time, and describe it"`, then read the trace
 - Expected: after the reads whose images add up to 16 MiB, a `compaction` trace event with `image_bytes` at or above 16777216 comes before the next `request`, stderr says the conversation was compacted automatically, and the run ends without an HTTP 413
 
 ### HC-162: A journal that can't be closed
 
 Proctor can't make the final sync or close of the journal fail.
 
-- Steps: on Linux, make a 1 MiB loop-mounted ext4 file system, set `ZEST_HOME` to a folder on it, fill it with `fallocate` until about 20 KiB are free, then run `zest --print --yes "print 50 KiB of text with bash"` against a simulator or a test endpoint
+- Steps: on Linux, make a 1 MiB loop-mounted ext4 file system, set `ZEST_HOME` to a folder on it, fill it with `fallocate` until about 20 KiB are free, then run `zest --print --autopilot "print 50 KiB of text with bash"` against a simulator or a test endpoint
 - Expected: the run ends with exit code 1, stderr names the journal (`recording the session journal` or `closing the session journal`) and the reason (`no space left on device`), and the exit code is never 0
 
 ### HC-163: Startup with a sessions folder Zest can't write, and a first notice that couldn't be shown

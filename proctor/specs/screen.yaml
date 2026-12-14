@@ -100,7 +100,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {6}Summarize the conversation so\n {28}far to free context\n    /retry {18}Send the request whose answer\n {28}was discarded again\n.*\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until\n {18}the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the\n {18}end of a line also adds one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {3}Summarize the conversation so far\n {25}to free context\n    /retry {15}Send the request whose answer was\n {25}discarded again\n.*\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until\n {18}the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the\n {18}end of a line also adds one\n.*' }
           excludes: { $.stdout_text: [free co…, answer…, queue…] }
       - id: words-whole
         do: zest.run
@@ -198,7 +198,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*Turn accept edits on or off\n\n─{100}\n› gap-${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› gap-${run.id}\n.*Turn autopilot on or off\n\n─{100}\n› gap-${run.id}\n.*' }
 
   - id: scr-004-banner
     name: the startup banner shows Zest's version and its notices, and no longer repeats the model and root the status line shows
@@ -256,8 +256,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n▸ /accept-edits \[on\|off\]  Apply edits inside the project without asking, or ask again\n  /allowlist-defaults {5}[A-Z][^\n]+\n  /clear {18}Clear the screen; the session goes on, and /new starts a new one\n  /compact \[<focus>\] {6}[A-Z][^\n]+\n  /context {16}[A-Z][^\n]+\n  /effort \[<level>\] {7}[A-Z][^\n]+\n  /exit {19}[A-Z][^\n]+\n  /export \[<file>\] {8}Save the conversation as Markdown, by default in zest-<session>\.md\n  /help {19}[A-Z][^\n]+\n  /hooks {18}The hooks your config file sets\n  /model \[<id>\] {11}Switch the model from the next request and make it the default\n  /new {20}[A-Z][^\n]+\n  /reload {17}Read config\.toml and the theme again\n  /resume \[<id>\] {10}Switch to a saved session, or pick one from this folder''s\n  /retry {18}[A-Z][^\n]+\n  /sessions {15}[A-Z][^\n]+\n  /settings {15}[A-Z][^\n]+\n  /shells {17}[A-Z][^\n]+\n  /skills {17}[A-Z][^\n]+\n  /status {17}[A-Z][^\n]+\n  /theme \[<name>\] {9}[A-Z][^\n]+\n  /update {17}[A-Z][^\n]+\n─+\n.*' }
-          contains: { $.stdout_text: ["▸ /accept-edits [on|off]  Apply edits inside the project without asking, or ask again\n", "  /allowlist-defaults     Offer ls, pwd and git status --porcelain for the allowlist\n", "  /compact [<focus>]      Summarize the conversation so far to free context\n", "  /exit                   Quit\n", "  /help                   Show this list\n", "  /model [<id>]           Switch the model from the next request and make it the default\n", "  /new                    Start a new session\n", "  /status                 Session, model, tokens and cost\n", "  /update                 Install the newest Zest release, if there is a newer one\n"] }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot \[on\|off\] {2}Run most commands and edits without asking, or ask again\n  /clear {15}Clear the screen; the session goes on, and /new starts a new one\n  /compact \[<focus>\] {3}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort \[<level>\] {4}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export \[<file>\] {5}Save the conversation as Markdown, by default in zest-<session>\.md\n  /help {16}[A-Z][^\n]+\n  /hooks {15}The hooks your config file sets\n  /model \[<id>\] {8}Switch the model from the next request and make it the default\n  /new {17}[A-Z][^\n]+\n  /reload {14}Read config\.toml and the theme again\n  /resume \[<id>\] {7}Switch to a saved session, or pick one from this folder''s\n  /retry {15}[A-Z][^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme \[<name>\] {6}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n─+\n.*' }
+          contains: { $.stdout_text: ["▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot [on|off]  Run most commands and edits without asking, or ask again\n", "  /compact [<focus>]   Summarize the conversation so far to free context\n", "  /exit                Quit\n", "  /help                Show this list\n", "  /model [<id>]        Switch the model from the next request and make it the default\n", "  /new                 Start a new session\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n"] }
       - id: filter
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", re] }
@@ -268,7 +268,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +Read config\.toml and the theme again\n  /resume \[<id>\] {10}Switch to a saved session, or pick one from this folder''s\n  /retry {18}Send the request whose answer was discarded again\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +Read config\.toml and the theme again\n  /resume \[<id>\] {7}Switch to a saved session, or pick one from this folder''s\n  /retry {15}Send the request whose answer was discarded again\n─+\n.*' }
           excludes: { $.stdout_text: [Show this list, Start a new session] }
       - id: down
         do: zest.run
@@ -366,7 +366,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-          matches: { $.stdout_text: '(?s).*\n\n  Commands\n    /help {19}Show this list\n    /new {20}Start a new session\n(?:    /[^\n]+\n){19}    /exit {19}Quit\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the end of a line also adds one\n(?:    [^\n]+\n){4}    Ctrl\+D {8}Quit when the input is empty\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Commands\n    /help {16}Show this list\n    /new {17}Start a new session\n(?:    /[^\n]+\n){19}    /exit {16}Quit\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the end of a line also adds one\n(?:    [^\n]+\n){4}    Ctrl\+D {8}Quit when the input is empty\n.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }
@@ -420,7 +420,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /accept-edits ", "\n  /allowlist-defaults "] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /allowlist-defaults ", "\n  /autopilot "] }
           excludes: { $.stdout_text: [/theme, /status] }
       - id: down
         do: zest.run
@@ -433,7 +433,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /theme [<name>] ", "\n  /status "] }
-          excludes: { $.stdout_text: [/accept-edits, /allowlist-defaults] }
+          excludes: { $.stdout_text: [/allowlist-defaults, /autopilot] }
 
   - id: scr-007-history
     name: Up recalls this folder's earlier prompts from its saved sessions after a restart, and Down brings back the unsent draft; a saved session whose middle can't be read is left out of the history and named in the log
@@ -1248,14 +1248,14 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "available when the model finishes", "\n▸ /accept-edits ", "\n  /help ", Ctrl+C to stop] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "available when the model finishes", "\n▸ /allowlist-defaults ", "\n  /help ", Ctrl+C to stop] }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["still to come", "\n▸ /accept-edits "] }
+          contains: { $.stdout_text: ["still to come", "\n▸ /allowlist-defaults "] }
           excludes: { $.stdout_text: [Ctrl+C to stop, available when the model finishes, "(interrupted)"] }
       - id: one-request
         do: anthropic.received
@@ -2057,7 +2057,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "120", "40", "--yes", "Print tab-aligned columns ${run.id}"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40", "--autopilot", "Print tab-aligned columns ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
         do: zest.run
@@ -2136,9 +2136,35 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: scr-039-model-name-plain
+    name: the status line draws the model's name in the accent color but not bold, so it stands out without looking larger than the rest of the line
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "m-${run.id}", "120", "12", "mn-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["m-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: plain
+        do: zest.run
+        with: { command: tmux-colors, args: ["m-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)(?:.*\n)?(?:[^\n\x1b]|\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79mOpus 5\.5(?:[^\n\x1b]|\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\n.*' }
+
 tables:
   - id: scr-016-status-folder
-    name: the status line names the folder from its git project, the project folder's name then the path below it, shortened to the project, … and the last two folders when deeper than two; a .git file counts like a .git folder; outside a project it shows … and the last two folders
+    name: the status line names the folder by its path, from ~ when it is under the home folder, shortened to … and the last three folders when the path has more than four parts, the same inside a git project, a .git file included, as outside one
     steps:
       - id: git-dir
         do: zest.run
@@ -2187,7 +2213,7 @@ tables:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-in, "f-${run.id}-${row.key}", "120", "12", "sl-${run.id}-${row.key}/${row.dir}"] }
+        with: { command: tmux, args: ["${row.start}", "f-${run.id}-${row.key}", "120", "12", "sl-${run.id}-${row.key}/${row.dir}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
         do: zest.run
@@ -2196,12 +2222,14 @@ tables:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "Opus 5.5 · ${row.label} · $0.00\n"] }
-          excludes: { $.stdout_text: "sl-${run.id}-${row.key}" }
-    columns: [case, key, dir, label]
+    columns: [case, key, start, dir, label]
     rows:
-      - [scr-016-deep, deep, knowledge-base/masnavi/docs/book/part/chapter, knowledge-base/…/part/chapter]
-      - [scr-016-three, three, knowledge-base/masnavi/docs/book, knowledge-base/…/docs/book]
-      - [scr-016-two, two, knowledge-base/masnavi/docs, knowledge-base/masnavi/docs]
-      - [scr-016-top, top, knowledge-base, knowledge-base]
-      - [scr-016-worktree, worktree, wt/x/y/z, wt/…/y/z]
-      - [scr-016-outside, outside, plain/a/b/c, …/b/c]
+      - [scr-016-deep, deep, start-in, knowledge-base/masnavi/docs/book/part/chapter, …/book/part/chapter]
+      - [scr-016-three, three, start-in, knowledge-base/masnavi/docs/book, …/masnavi/docs/book]
+      - [scr-016-two, two, start-in, knowledge-base/masnavi/docs, …/knowledge-base/masnavi/docs]
+      - [scr-016-top, top, start-in, knowledge-base, "…/project/sl-${run.id}-top/knowledge-base"]
+      - [scr-016-worktree, worktree, start-in, wt/x/y/z, …/x/y/z]
+      - [scr-016-outside, outside, start-in, plain/a/b/c, …/a/b/c]
+      - [scr-016-home, home, start-under-home, zest, "~/sl-${run.id}-home/zest"]
+      - [scr-016-home-four, home-four, start-under-home, code/zest, "~/sl-${run.id}-home-four/code/zest"]
+      - [scr-016-home-deep, home-deep, start-under-home, code/zest/docs, …/code/zest/docs]

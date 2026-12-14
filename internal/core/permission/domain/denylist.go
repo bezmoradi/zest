@@ -14,9 +14,13 @@ type Denylist struct {
 }
 
 func (d Denylist) Match(calls [][]string) (Entry, bool) {
+	return matchCalls(d.Entries, calls)
+}
+
+func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
 	for _, words := range calls {
 		named := withFoldedProgram(words)
-		for _, e := range d.Entries {
+		for _, e := range entries {
 			if (Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}).Matches(named) {
 				return e, true
 			}

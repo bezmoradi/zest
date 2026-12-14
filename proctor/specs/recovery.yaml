@@ -19,7 +19,7 @@ tables:
         save: { sum: $.sha256 }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${row.session}", "Resume a damaged session ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${row.session}", "Resume a damaged session ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["${row.session}", "${row.diagnostic}"] }
@@ -55,12 +55,12 @@ tables:
         save: { mark: $.last_seq }
       - id: first-resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${row.session}", "First resume ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${row.session}", "First resume ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "First resume of ${row.session} for ${run.id}.\n" }
       - id: second-resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${row.session}", "Second resume ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${row.session}", "Second resume ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Second resume of ${row.session} for ${run.id}.\n" }
       - id: requests
@@ -139,7 +139,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: [f15g-edit, "Resume the edit ${run.id}"] }
+        with: { command: print-auto-resume, args: [f15g-edit, "Resume the edit ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed the edit for ${run.id}.\n" }
       - id: leftover-gone
@@ -173,7 +173,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: [f15a-assistant, "Resume 15a ${run.id}"] }
+        with: { command: print-auto-resume, args: [f15a-assistant, "Resume 15a ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Recovered 15a for ${run.id}.\n" }
       - id: requests
@@ -281,7 +281,7 @@ scenarios:
           equal: { $.exists: false }
 
   - id: s15c-still-running
-    name: a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and a repeat asks even under --yes, so it never runs twice
+    name: a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and a repeat asks even under --autopilot, so it never runs twice
     steps:
       - id: answer
         do: anthropic.respond
@@ -296,13 +296,13 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash while running ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash while running ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
       - id: resume-while-running
         do: zest.run
-        with: { command: print-yes-continue, args: ["Resume 15c early ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Resume 15c early ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["may still be running", "process group", "m15c-${run.id}"] }
@@ -319,7 +319,7 @@ scenarios:
           equal: { $.lines: ["once-${run.id}"] }
       - id: resume-after
         do: zest.run
-        with: { command: print-yes-continue, args: ["Resume 15c late ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Resume 15c late ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Recovered 15c for ${run.id}.\n" }
       - id: ran-once
@@ -367,7 +367,7 @@ scenarios:
       - id: start
         do: zest.start
         as: shell
-        with: { command: print-yes-sh-start, args: ["Crash after completion ${run.id}"], close_stdin: true }
+        with: { command: print-auto-sh-start, args: ["Crash after completion ${run.id}"], close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: follow-up-sent
         do: anthropic.received
@@ -377,7 +377,7 @@ scenarios:
           equal: { $.count: 2 }
       - id: kill
         do: zest.run
-        with: { command: kill-zest, args: ["^zest --print --yes Crash after completion ${run.id}"] }
+        with: { command: kill-zest, args: ["^zest --print --autopilot Crash after completion ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: killed
@@ -389,7 +389,7 @@ scenarios:
           contains: { $.stdout_text: "zest-exit=137" }
       - id: resume
         do: zest.run
-        with: { command: print-yes-continue, args: ["Resume 15d ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Resume 15d ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Recovered 15d for ${run.id}.\n" }
       - id: ran-once
@@ -429,7 +429,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: [f15e-torn, "Resume the torn session ${run.id}"] }
+        with: { command: print-auto-resume, args: [f15e-torn, "Resume the torn session ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Recovered torn session for ${run.id}.\n" }
           contains: { $.stderr_text: [f15e-torn, "incomplete last line"] }
@@ -444,7 +444,7 @@ scenarios:
             "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"user_message",.*\}'
       - id: resume-again
         do: zest.run
-        with: { command: print-yes-resume, args: [f15e-torn, "Resume the torn session again ${run.id}"] }
+        with: { command: print-auto-resume, args: [f15e-torn, "Resume the torn session again ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed the torn session again for ${run.id}.\n" }
           excludes: { $.stderr_text: "incomplete last line" }

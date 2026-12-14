@@ -79,7 +79,7 @@ func withRunnerHint(err error, cfg configs.Config) error {
 	return err
 }
 
-func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
+func sessionSettings(cfg configs.Config, autopilot bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
 	return agentservices.SessionSettings{
 		Model:           cfg.Model,
 		Provider:        cfg.Provider,
@@ -91,7 +91,7 @@ func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalO
 		},
 		Runner:              runnerOf(iso),
 		EvalOff:             off.names,
-		Snapshot:            snapshotSettings(cfg, yes),
+		Snapshot:            snapshotSettings(cfg, autopilot),
 		ReadInstructions:    off.keeps(switchAgentsMD),
 		StopRepeats:         off.keeps(switchRepeatStop),
 		ContinueOutputLimit: off.keeps(switchOutputLimitContinue),

@@ -74,7 +74,7 @@ scenarios:
           excludes: { $.text: ['"tool":"search"', '"tool":"read"'] }
 
   - id: ex-02-read-only
-    name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is refused, even when the session runs with --yes; the helper still answers
+    name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is refused, even when the session runs with --autopilot; the helper still answers
     steps:
       - id: fixture
         do: zest.run
@@ -102,7 +102,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["ex-${run.id}-ro", --yes, "Try everything for ${run.id}"] }
+        with: { command: read-jsonl, args: ["ex-${run.id}-ro", --autopilot, "Try everything for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -153,7 +153,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Explore past the budget for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Explore past the budget for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
