@@ -232,7 +232,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.contextUsed = 0
 	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
-	rn.resendBlocks = true
+	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
 			return outputError(err)
@@ -281,7 +281,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	rn.mu.Lock()
 	rn.contextUsed = 0
 	rn.mu.Unlock()
-	rn.resendBlocks = true
+	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
 		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
 			return end, false
@@ -298,7 +298,7 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills); blocks != "" {
+	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock(), session.RequestBlock(rn.asked)); blocks != "" {
 		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
 			return err
 		}

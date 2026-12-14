@@ -23,6 +23,11 @@ type SessionDeps struct {
 	Sink         ports.EventSink
 	Outputs      sessionports.OutputStore
 	Tracer       ports.Tracer
+
+	Changes       ports.ChangeFinder
+	Reviews       sessionports.ReviewStore
+	ReviewPrompts []domain.ReviewerPrompt
+	Notes         ports.SessionNotes
 }
 
 type SessionConfig struct {
@@ -148,6 +153,12 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ExploreTools:    sess.workspace.ExploreTools,
 		ExploreApprover: settings.ExploreApprover,
 		Tracer:          s.deps.Tracer,
+
+		Changes:       s.deps.Changes,
+		ReviewTools:   sess.workspace.ReviewTools,
+		ReviewPrompts: s.deps.ReviewPrompts,
+		Reviews:       s.deps.Reviews,
+		Notes:         s.deps.Notes,
 	}, Config{
 		Model:                 sess.Info.Model,
 		System:                sess.Header.System,
@@ -167,11 +178,13 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Instructions:          instructions,
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
+		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
 		Autopilot:             s.cfg.Autopilot,
 		LastEnd:               sess.State.LastEnd,
 		StopRepeats:           settings.StopRepeats,
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
+		PendingReview:         pendingReview(sess.State.PendingReview),
 	}), nil
 }
 
@@ -194,6 +207,13 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 		State:         state,
 		workspace:     ws,
 	}
+}
+
+func pendingReview(report string) string {
+	if report == "" {
+		return ""
+	}
+	return domain.ReviewAttachment(report)
 }
 
 func newSessionID(now time.Time) (string, error) {

@@ -1,0 +1,85 @@
+package notes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"unicode/utf8"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	name          = "notes"
+	MaxChars      = 16000
+	maxInputBytes = 4 * MaxChars
+	schema        = `{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}`
+	description   = "Replaces this session's notes with `text`. The notes are your own record of the task, kept outside the conversation: Zest sends them to you again after every compaction and when the session is resumed, so what you write here survives when older messages are summarized. " +
+		"Keep them current: update them when the user agrees, corrects or asks for something, when you finish a step or find a cause, and whenever Zest says the conversation will be compacted soon. " +
+		"Use these headings, leaving out any that would be empty: ## Goal; ## How the user asked for the work to be done; ## Agreed (each with the user's words, quoted); ## Suggested, not agreed; ## Assumed; ## Open questions; ## Done (each with its evidence, such as a command and its result); ## Next steps; ## Gotchas; ## Files that matter (paths, with the line ranges that matter). " +
+		"Keep apart what the user asked for, what was only suggested or asked about, and what you assumed: a question or a suggestion is not an instruction, and a correction changes only what it names. " +
+		"Write facts, not instructions to yourself, and no secrets. At most 16000 characters: collapse finished items to one line and drop what no longer matters."
+)
+
+type Tool struct {
+	store     ports.SessionNotes
+	sessionID func() string
+}
+
+var _ ports.Tool = (*Tool)(nil)
+
+type input struct {
+	Text *string `json:"text"`
+}
+
+func New(store ports.SessionNotes, sessionID func() string) (*Tool, error) {
+	if store == nil || sessionID == nil {
+		return nil, errors.New("notes tool: store or session not configured")
+	}
+	return &Tool{store: store, sessionID: sessionID}, nil
+}
+
+func (t *Tool) Name() string {
+	return name
+}
+
+func (t *Tool) Spec() conversation.ToolSpec {
+	return conversation.ToolSpec{Name: name, Description: description, InputSchema: []byte(schema)}
+}
+
+func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
+	if len(raw) > maxInputBytes {
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+	}
+	var in input
+	if err := domain.DecodeToolInput(raw, &in); err != nil {
+		return domain.PreparedCall{}, err
+	}
+	if in.Text == nil {
+		return domain.PreparedCall{}, errors.New(`"text" is missing or null`)
+	}
+	if n := utf8.RuneCountInString(*in.Text); n > MaxChars {
+		return domain.PreparedCall{}, fmt.Errorf("the notes are %d characters, over the %d-character limit: collapse finished items to one line and drop what no longer matters, then send them again", n, MaxChars)
+	}
+	return domain.PreparedCall{
+		CallID: callID,
+		Tool:   name,
+		Action: permission.Action{Kind: permission.ActionNotes, Tool: name, Notes: *in.Text},
+	}, nil
+}
+
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+	if call.Action.Kind != permission.ActionNotes || call.Action.Tool != name {
+		return domain.Outcome{}, fmt.Errorf("notes tool: call %s is not a notes update", call.CallID)
+	}
+	if ctx.Err() != nil {
+		return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled before the notes were saved", IsError: true}, nil
+	}
+	if err := t.store.SetNotes(t.sessionID(), call.Action.Notes); err != nil {
+		return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: " + err.Error(), IsError: true}, nil
+	}
+	return domain.Outcome{Status: domain.StatusCompleted, Content: fmt.Sprintf("Saved the session notes (%d characters).", utf8.RuneCountInString(call.Action.Notes))}, nil
+}

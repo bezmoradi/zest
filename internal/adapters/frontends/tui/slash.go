@@ -37,6 +37,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.contextCommand(args)
 	case "/skills":
 		m.skillsCommand(args)
+	case "/notes":
+		m.notesCommand(args)
 	case "/shells":
 		m.shellsCommand(args)
 	case "/hooks":
@@ -47,6 +49,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.compactCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/retry":
 		return m.retryCommand(args)
+	case "/review":
+		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/autopilot":
 		m.autopilotCommand(args)
 	case "/allowlist-defaults":
@@ -101,8 +105,10 @@ var slashCommands = []slashCommand{
 	{"/skills", "The skills this session found, and any problem with them", "/skills"},
 	{"/hooks", "The hooks your config file sets", "/hooks"},
 	{"/shells", "The background shells the model started, and stop one", "/shells"},
+	{"/notes", "The notes Claude keeps for this session, sent again after each compaction", "/notes"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
+	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},

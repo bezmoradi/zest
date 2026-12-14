@@ -52,6 +52,8 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.notice("info", ev.Text)
 	case agentdomain.EventHookRun:
 		s.hookRun(ev.Hook)
+	case agentdomain.EventReview:
+		s.reviewProgress(ev.Review)
 	case agentdomain.EventOutputLimitContinue:
 		s.notice("warning", ev.Continue.Notice())
 	case agentdomain.EventSessionStarted, agentdomain.EventRunEnd:
@@ -156,6 +158,9 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
 		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
 		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionNotes:
+		u.Kind, u.Title = "think", "Update the session notes"
+		u.RawInput = map[string]string{"text": reveal(action.Notes)}
 	case permission.ActionExplore:
 		u.Kind, u.Title = "read", "Explore: "+firstLine(reveal(action.Question))
 		u.RawInput = map[string]string{"question": reveal(action.Question)}

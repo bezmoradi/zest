@@ -17,7 +17,7 @@ import (
 )
 
 func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(paths.Sessions())
+	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews())
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
@@ -97,8 +97,8 @@ func snapshotSettings(cfg configs.Config, autopilot bool) []session.Setting {
 		{Name: "provider", Value: cfg.Provider},
 		{Name: "base_url", Value: cfg.BaseURL},
 		{Name: "max_output_tokens", Value: strconv.Itoa(cfg.MaxOutputTokens)},
-		{Name: "max_turns", Value: strconv.Itoa(cfg.MaxTurns)},
-		{Name: "max_tool_calls", Value: strconv.Itoa(cfg.MaxToolCalls)},
+		{Name: "max_turns", Value: snapshotLimit(cfg.MaxTurns)},
+		{Name: "max_tool_calls", Value: snapshotLimit(cfg.MaxToolCalls)},
 		{Name: "max_run_cost_usd", Value: snapshotCost(cfg.MaxRunCostMicroUSD)},
 		{Name: "shell", Value: cfg.Shell},
 		{Name: "shell_timeout", Value: cfg.ShellTimeout.String()},
@@ -141,6 +141,13 @@ func closeJournal(ctx context.Context, journal sessionports.Journal, logger cont
 	if err := journal.Close(); err != nil {
 		logger.Error(ctx, "closing the session journal failed", "error", err.Error())
 	}
+}
+
+func snapshotLimit(n int) string {
+	if n == 0 {
+		return "off"
+	}
+	return strconv.Itoa(n)
 }
 
 func snapshotCost(microUSD int64) string {

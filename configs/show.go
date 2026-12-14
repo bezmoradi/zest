@@ -24,8 +24,8 @@ func (c Config) Settings() []Setting {
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
 		effortSetting(provider, c),
-		{Key: "agent.max_turns", Value: strconv.Itoa(c.MaxTurns)},
-		{Key: "agent.max_tool_calls", Value: strconv.Itoa(c.MaxToolCalls)},
+		limitSetting("agent.max_turns", c.MaxTurns, "off: no limit on model replies per run"),
+		limitSetting("agent.max_tool_calls", c.MaxToolCalls, "off: no limit on tool calls per run"),
 		costSetting(c),
 		{Key: "shell.executable", Value: Quote(c.Shell)},
 		{Key: "shell.runner", Value: Quote(c.ShellRunner)},
@@ -74,6 +74,14 @@ func effortSetting(provider string, c Config) Setting {
 		return Setting{Key: provider + "effort", Note: "unset: the model's own default"}
 	}
 	return Setting{Key: provider + "effort", Value: Quote(c.Effort)}
+}
+
+func limitSetting(key string, n int, off string) Setting {
+	s := Setting{Key: key, Value: strconv.Itoa(n)}
+	if n == 0 {
+		s.Note = off
+	}
+	return s
 }
 
 func costSetting(c Config) Setting {

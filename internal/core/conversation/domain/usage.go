@@ -13,6 +13,11 @@ type Usage struct {
 	Estimated          bool
 	Compactions        int64
 	ContextTokens      int64
+
+	CompactionInputTokens      int64
+	CompactionOutputTokens     int64
+	CompactionCacheReadTokens  int64
+	CompactionCacheWriteTokens int64
 }
 
 func (u Usage) Add(o Usage) Usage {
@@ -26,6 +31,11 @@ func (u Usage) Add(o Usage) Usage {
 		PriceAssumed:       u.PriceAssumed || o.PriceAssumed,
 		Estimated:          u.Estimated || o.Estimated,
 		Compactions:        u.Compactions + o.Compactions,
+
+		CompactionInputTokens:      u.CompactionInputTokens + o.CompactionInputTokens,
+		CompactionOutputTokens:     u.CompactionOutputTokens + o.CompactionOutputTokens,
+		CompactionCacheReadTokens:  u.CompactionCacheReadTokens + o.CompactionCacheReadTokens,
+		CompactionCacheWriteTokens: u.CompactionCacheWriteTokens + o.CompactionCacheWriteTokens,
 	}
 }
 

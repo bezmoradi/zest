@@ -197,6 +197,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if workspace, err = withShells(workspace, shell, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
+	if workspace, err = withNotes(workspace, store, saved); err != nil {
+		return agentdomain.ExitError, err
+	}
 	defer func() {
 		if serr := shell.stopBackground(); serr != nil {
 			err = errors.Join(err, serr)
@@ -214,6 +217,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Sink:         sink,
 		Outputs:      store,
 		Tracer:       agentTracerOf(tw),
+		Notes:        store,
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
@@ -248,7 +252,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	saved.set(folder)
+	saved.set(folder, started.Header.SessionID)
 
 	info := started.Info
 	switchNote, switching := modelFlagSwitch(info, opts.model)

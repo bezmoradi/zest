@@ -241,14 +241,19 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	kills.onForce(ui.ForceQuit, ui.Done())
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.sink = allowlist, ui.Prompter(), ui.Sink()
+	prompts := reviewPrompts()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
-		Sessions:     lifecycle,
-		Workspaces:   sessions,
-		Instructions: instructionsFor{sink: ui.Sink(), rules: newInstructionRules(cfg.Paths)},
-		Provider:     provider,
-		Sink:         ui.Sink(),
-		Outputs:      store,
-		Tracer:       agentTracerOf(tw),
+		Sessions:      lifecycle,
+		Workspaces:    sessions,
+		Instructions:  instructionsFor{sink: ui.Sink(), rules: newInstructionRules(cfg.Paths)},
+		Provider:      provider,
+		Sink:          ui.Sink(),
+		Outputs:       store,
+		Tracer:        agentTracerOf(tw),
+		Changes:       newReviewChanges(cfg),
+		Reviews:       store,
+		ReviewPrompts: prompts,
+		Notes:         store,
 	}, agentservices.SessionConfig{
 		ZestVersion: VERSION,
 		Autopilot:   opts.auto,
@@ -365,7 +370,13 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{}); err != nil {
 		return agentports.Workspace{}, err
 	}
-	return withShells(ws, sh, s.sanitizer)
+	if ws, err = withReview(ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
+		return agentports.Workspace{}, err
+	}
+	if ws, err = withShells(ws, sh, s.sanitizer); err != nil {
+		return agentports.Workspace{}, err
+	}
+	return withNotes(ws, s.store, &s.savedOutput)
 }
 
 func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
@@ -488,7 +499,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	if err != nil {
 		return tui.Session{}, err
 	}
-	s.savedOutput.set(folder)
+	s.savedOutput.set(folder, started.Header.SessionID)
 	if err := s.stopBackground(); err != nil {
 		return tui.Session{}, err
 	}
@@ -517,10 +528,12 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, prompts: typedPrompts(started.State)},
 		Autopilot:     policy,
 		Limits:        runner,
 		Model:         runner,
 		Context:       runner,
+		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
 		Resumed:       resumed,
 		History:       started.State.History,
 		Typed:         started.State.Typed,

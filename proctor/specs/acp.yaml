@@ -2489,7 +2489,7 @@ scenarios:
             "$.entries[1].body.messages[2].role": user
           length: { "$.entries[1].body.messages": 3 }
           matches:
-            "$.entries[1].body.messages[2].content[0].text": '(?s)<skills>\n.*Tidies the a31 ${run.id} project\..*</skills>'
+            "$.entries[1].body.messages[2].content[0].text": '(?s)<skills>\n.*Tidies the a31 ${run.id} project\..*</skills>\n\n<current-request>\n.*</current-request>'
       - id: second-script
         do: zest.run
         with:

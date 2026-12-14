@@ -17,10 +17,6 @@ var paragraphInterrupters = []mdOpener{openFence, openHeading, openThematicBreak
 
 var blockOpeners = append(append([]mdOpener{}, paragraphInterrupters...), openIndentedCode, openParagraph)
 
-func renderMarkdown(text string, th theme, width int) []string {
-	return renderBlocks(parseBlocks(strings.Split(expandTabs(text), "\n")), th, max(width, 1), true)
-}
-
 func parseBlocks(lines []string) []mdBlock {
 	blocks, _ := parseBlocksAt(lines)
 	return blocks

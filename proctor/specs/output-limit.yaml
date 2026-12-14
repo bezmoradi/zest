@@ -355,6 +355,19 @@ scenarios:
   - id: ol-07-cost-limit
     name: a cut-off reply that takes the run past its spending limit isn't followed by a continue; the only request after it is the summary request that allows no tool, and the run ends at the limit with exit 4
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ol07-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ol07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -371,7 +384,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-auto, args: ["Spend past the budget ol07 for ${run.id}"] }
+        with: { command: jsonl-home, args: [--autopilot, "Spend past the budget ol07 for ${run.id}"], env: { ZEST_HOME: "${state}/ol07-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4

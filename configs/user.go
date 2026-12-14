@@ -251,6 +251,18 @@ func (d *userDecoder) whole(table map[string]any, key string, min, max int64, un
 	return int(n), nil
 }
 
+func (d *userDecoder) limit(table map[string]any, key string, max int64, unit string) (int, error) {
+	raw, ok := table[key]
+	if !ok {
+		return 0, nil
+	}
+	n, isInt := raw.(int64)
+	if !isInt || n < 0 || n > max {
+		return 0, d.err("%s must be a whole number of %s from 0 (no limit) to %d, got %s", key, unit, max, show(raw))
+	}
+	return int(n), nil
+}
+
 func (d *userDecoder) text(table map[string]any, key string) (string, bool, error) {
 	raw, ok := table[key]
 	if !ok {
@@ -338,10 +350,10 @@ func (d *userDecoder) agent(doc map[string]any) error {
 	if err != nil || t == nil {
 		return err
 	}
-	if d.user.MaxTurns, err = d.whole(t, "max_turns", 1, MaxTurns, "model replies"); err != nil {
+	if d.user.MaxTurns, err = d.limit(t, "max_turns", MaxTurns, "model replies"); err != nil {
 		return prefixed(err, "agent.")
 	}
-	if d.user.MaxToolCalls, err = d.whole(t, "max_tool_calls", 1, MaxToolCalls, "tool calls"); err != nil {
+	if d.user.MaxToolCalls, err = d.limit(t, "max_tool_calls", MaxToolCalls, "tool calls"); err != nil {
 		return prefixed(err, "agent.")
 	}
 	raw, ok := t["max_run_cost_usd"]

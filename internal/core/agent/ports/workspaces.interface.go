@@ -16,6 +16,7 @@ type Workspace struct {
 	Hooks         []domain.Hook
 	HookRunner    HookRunner
 	ExploreTools  ToolRegistry
+	ReviewTools   ToolRegistry
 }
 
 type Workspaces interface {

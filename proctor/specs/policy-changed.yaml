@@ -275,7 +275,7 @@ scenarios:
             "$.lines[11]": '\{"seq":11,.*"type":"run_completed".*'
 
   - id: pc-05-ui-autopilot-and-resume
-    name: /autopilot on and off in the UI each append policy_changed with trigger autopilot, then autopilot_changed, turning it on again while on writes nothing, and resuming that session in the UI starts with autopilot off and appends policy_changed with trigger resume saying so
+    name: /autopilot on and off in the UI each append one policy_changed with trigger autopilot and nothing else, turning it on again while on writes nothing, and once a prompt saves the session they come before its user_message; resuming that session in the UI starts with autopilot off and appends policy_changed with trigger resume saying so
     steps:
       - id: state
         do: zest.run
@@ -333,6 +333,18 @@ scenarios:
         wait: 500ms
         with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "hello pc05\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -360,11 +372,9 @@ scenarios:
           length: { $.lines: 8 }
           matches:
             "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
-            "$.lines[3]": '\{"seq":3,.*"type":"autopilot_changed","autopilot":true\}'
-            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":false\}'
-            "$.lines[5]": '\{"seq":5,.*"type":"autopilot_changed","autopilot":false\}'
-            "$.lines[6]": '\{"seq":6,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
-            "$.lines[7]": '\{"seq":7,.*"type":"autopilot_changed","autopilot":true\}'
+            "$.lines[3]": '\{"seq":3,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":false\}'
+            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
+            "$.lines[5]": '\{"seq":5,.*"type":"user_message".*"hello pc05".*'
       - id: resume
         do: zest.start
         as: resumed
@@ -401,7 +411,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}" }
         expect:
-          equal: { $.count: 0, $.unmatched: 0 }
+          equal: { $.count: 1, $.unmatched: 0 }
 
   - id: pc-06-no-change-no-record
     name: a UI session whose approval context never changes after it starts, with a /reload that changes nothing and /autopilot off while already off, has no policy_changed line, and a /reload that changes the allowlist before any prompt leaves no session behind

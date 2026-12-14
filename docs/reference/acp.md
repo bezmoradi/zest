@@ -74,7 +74,7 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 | `resource_link` | A line naming the link and its URI; Claude reads it with its tools if it needs it. |
 | `audio` and anything else | Refused with `-32602`. |
 
-A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: Claude gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
+A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt `/review [focus]` runs a review of the change ([Reviews](review.md)), with the same focus limit: each reviewer, the merge and each adjudicator is a `tool_call_update` named `review`, kind `other`, titled `<name> reviewer`, `merge` or `adjudicator: <claim>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result; a finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice. `session/cancel` stops the whole review. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: Claude gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
 
 ## What the editor sees
 
@@ -83,7 +83,7 @@ A prompt whose first text starts with `/compact` or `/retry` runs that command, 
 | `state_update` | `running` when a run starts, `requires_action` while it waits for a permission answer, then `running` again, and `idle` with a stop reason when it ends: `end_turn`, `max_tokens`, `refusal`, `cancelled`, `max_turn_requests` for any of Zest's limits, the repeated-call stop included (with a notice naming it), and `error` with the reason. |
 | `user_message` | The prompt, once added. |
 | `agent_message_chunk` | Claude's answer as it streams; a reply Zest discards is cleared. |
-| `tool_call_update` | Each tool call: `pending` with its title, kind (`execute` for `bash`, command tools, `shell_output` and `shell_stop`, a background command titled `In the background: …`, `edit`, `read` for `read` and `skill`, with the file and first line as its location for `read`, `search` for `search`, with the folder as its location, `read` for `explore`, titled with its question, `other` for MCP), raw input and, for an edit, its file and a diff (`changes` plus a git patch); `in_progress` once allowed; then `completed`, `failed`, or `cancelled` for a call that was rejected or never ran, with its output. Command output arrives when the command ends. |
+| `tool_call_update` | Each tool call: `pending` with its title, kind (`execute` for `bash`, command tools, `shell_output` and `shell_stop`, a background command titled `In the background: …`, `edit`, `read` for `read` and `skill`, with the file and first line as its location for `read`, `search` for `search`, with the folder as its location, `read` for `explore`, titled with its question, `think` for `notes`, titled `Update the session notes`, `other` for MCP), raw input and, for an edit, its file and a diff (`changes` plus a git patch); `in_progress` once allowed; then `completed`, `failed`, or `cancelled` for a call that was rejected or never ran, with its output. Command output arrives when the command ends. |
 | `usage_update` | After each reply: the tokens of that request and the session's cost so far in USD. |
 | `notice` | Zest's notices, such as those the terminal UI shows at its start, after `session/new` and `session/resume` (the safety notice of Zest's first run, once, with the first session; `--isolate` on; an API endpoint other than the default), an MCP server that failed to start, an allowlist entry added, a skill started, a reply cut off at the output limit that Claude is asked to continue in smaller steps, and at a run's end the line saying what ran without asking, as `--print` writes it. |
 | `session_info_update` | The title, from the first prompt. |
@@ -112,7 +112,7 @@ A dismissed request, an answer Zest doesn't recognize and a failed request all c
 | `effort` | `thought_level` | `default` (the model's own, until another level is chosen), `low`, `medium`, `high`, and the configured level if it is another. |
 | `mode` | `mode` | `ask`, or `autopilot` ([autopilot](commands.md#autopilot)), which the home-folder guard refuses. |
 
-A model or effort chosen during a run applies when the run ends. They also return the commands `compact`, with an optional focus, and `retry`, and each skill that can be started as a command, with its description.
+A model or effort chosen during a run applies when the run ends. They also return the commands `compact` and `review`, each with an optional focus, and `retry`, and each skill that can be started as a command, with its description.
 
 ## Not supported
 
@@ -121,7 +121,7 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | Version 1 | Not in this release. |
 | `audio` prompts, `session.systemPrompt`, `session.additionalDirectories` | Zest has no audio input, and no way yet to add to its system prompt or widen what a session may write. |
 | `session/set_title` | Zest stores no title; the first prompt is the title. |
-| `tool_call/cancel`, `terminal/cancel`, display terminals, background work | Zest runs one call at a time in the foreground and shows its output when it ends; `session/cancel` stops it. |
+| `tool_call/cancel`, `terminal/cancel`, display terminals, background work | Zest runs one call at a time in the foreground and shows its output when it ends; `session/cancel` stops it. During `/review`, `session/cancel` stops the whole review: one reviewer can't be stopped by itself. |
 | Plans, agent thoughts, subagents, elicitation, session-directed messages | Zest produces none of them. |
 | *Reject always* | Zest keeps no list of refused commands. |
 | The context window `size` in `usage_update` | Zest doesn't know it for every model. |

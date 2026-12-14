@@ -14,7 +14,7 @@
 - **Only `read` and `search`.** It can't edit files or run commands, and it reads and searches only inside the project: a path outside is refused. It never asks you anything. A read or search that would ask, such as one of a secret-looking name like `.env`, is refused with that reason, even under autopilot. Any other call that would need approval, such as every read when the session root holds your home folder, isn't run, and its result says the explore helper never asks.
 - **Hooks:** your `before_tool` hooks run before each of its reads and searches, as for any call; `turn_end` hooks don't run for it.
 - **Its answer is the tool's result.** The main turn waits for it like any tool call. Calls in one reply run one after another.
-- **Limits:** at most 30 replies and 60 tool calls per question, and its tokens count toward the run's cost and [spending limit](config.md). At a limit it is asked for a short summary, like a main run, and the result ends with `[the explore helper stopped at <the limit> before it finished; this is what it found so far]`.
+- **Limits:** none of its own. It follows the session's `agent.max_turns` and `agent.max_tool_calls` ([Configuration](config.md)), counting its own replies and tool calls, so with neither set it has no limit; its tokens count toward the run's cost and spending limit. At a limit it is asked for a short summary, like a main run, and the result ends with `[the explore helper stopped at <the limit> before it finished; this is what it found so far]`, such as `its limit of 30 replies`.
 - **Ctrl+C** stops it with the turn.
 
 It doesn't ask for approval: like loading a skill, it only reads inside the project. The journal records it with the approval source `read-only`.

@@ -32,7 +32,7 @@ scenarios:
             "$.entries[1].body.context_management.edits[0].pause_after_compaction": false
           length: { "$.entries[0].body.context_management.edits": 1, "$.entries[1].body.context_management.edits": 1 }
           contains:
-            "$.entries[0].body.context_management.edits[0].instructions": "Do not call any tools"
+            "$.entries[0].body.context_management.edits[0].instructions": ["Do not call any tools", "## How the user asked for the work to be done", "approaches tried or rejected, and why", "numbered options and their numbers", "compare it with the files and git before acting on it, and trust them where they differ", "session notes"]
             "$.entries[0].headers.anthropic-beta[0]": [thinking-binding-controls-2026-08-01, compact-2026-01-12]
             "$.entries[1].headers.anthropic-beta[0]": [thinking-binding-controls-2026-08-01, compact-2026-01-12]
           absent: ["$.entries[0].body.compaction", "$.entries[1].body.compaction"]
@@ -181,7 +181,7 @@ scenarios:
         with: { root: state, path: "c04-${run.id}/sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true, $.type: file }
-          contains: { $.text: ['\"type\":\"compaction\"', 'Summary c04 for ${run.id}.', '"disposition":"kept"'] }
+          contains: { $.text: ['\"type\":\"compaction\"', 'Summary c04 for ${run.id}.', '"disposition":"kept"', '"compaction_input_tokens":160000,"compaction_output_tokens":900'] }
       - id: resume
         do: zest.run
         with: { command: print-home, args: [--continue, "After the block for ${run.id}"], env: { ZEST_HOME: "${state}/c04-${run.id}" } }
@@ -484,7 +484,7 @@ scenarios:
             "$.entries[1].body.tools[0].name": bash
           length: { "$.entries[1].body.messages": 2 }
           contains:
-            "$.entries[1].body.compaction.instructions": "Do not call any tools"
+            "$.entries[1].body.compaction.instructions": ["Do not call any tools", "## How the user asked for the work to be done", "compare it with the files and git before acting on it, and trust them where they differ"]
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
           absent: ["$.entries[1].body.context_management"]
       - id: second-prompt

@@ -416,6 +416,19 @@ scenarios:
   - id: r-nothing-to-retry-cases
     name: /retry after a run you stopped, a run that ended with an error, or a run that stopped at a limit sends nothing and says which of these happened
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rc-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "rc-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -433,7 +446,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui }
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rc-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: zest.output

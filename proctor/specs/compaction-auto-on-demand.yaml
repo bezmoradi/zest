@@ -185,7 +185,7 @@ scenarios:
           contains: { $.text: ['"type":"compaction"', "sig-ca01-a-${run.id}", "sig-ca01-b-${run.id}", "Second question ca01 for ${run.id}"] }
 
   - id: ca-02-print-resumed-between-tool-calls
-    name: in a resumed --print session that starts with a /compact block, a tool-use reply whose input, cache and output tokens together reach compact_at_tokens makes Zest send an on-demand compaction request before the tool result's request, report it in JSONL usage and on stderr, journal it, and send the next request starting at the new block
+    name: in a resumed --print session that starts with a /compact block, a tool-use reply whose input, cache and output tokens together reach compact_at_tokens makes Zest send an on-demand compaction request before the tool result's request, report it in JSONL usage and on stderr, journal it, and send the next request starting at the new block, followed by the run's own prompt, word for word
     steps:
       - id: state
         do: zest.run
@@ -334,7 +334,8 @@ scenarios:
             "$.entries[3].body.messages[3].content[0].tool_use_id": toolu_hand_ca02_1
             "$.entries[4].body.messages[0].role": assistant
             "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary b ca02 for ${run.id}.", signature: "sig-ca02-b-${run.id}" }]
-          length: { "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 1 }
+            "$.entries[4].body.messages[1].content[0].text": "<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nSecond question ca02 for ${run.id}\n</current-request>"
+          length: { "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 2 }
           contains:
             "$.entries[3].headers.anthropic-beta[0]": compact-2026-09-04
             "$.entries[4].headers.anthropic-beta[0]": compact-2026-09-04
@@ -361,13 +362,14 @@ scenarios:
           equal:
             $.count: 6
             "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary b ca02 for ${run.id}.", signature: "sig-ca02-b-${run.id}" }]
-            "$.entries[5].body.messages[1].content[0].text": "Final answer ca02 for ${run.id}."
-            "$.entries[5].body.messages[2].content[0].text": "Third question ca02 for ${run.id}"
-          length: { "$.entries[5].body.messages": 3 }
+            "$.entries[5].body.messages[1].content[0].text": "<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nSecond question ca02 for ${run.id}\n</current-request>"
+            "$.entries[5].body.messages[2].content[0].text": "Final answer ca02 for ${run.id}."
+            "$.entries[5].body.messages[3].content[0].text": "Third question ca02 for ${run.id}"
+          length: { "$.entries[5].body.messages": 4 }
           absent: ["$.entries[5].body.compaction"]
 
   - id: ca-03-print-below-then-at-trigger
-    name: after /compact, a reply whose next request, with the tool result added after it, stays below compact_at_tokens sends nothing extra, and the next reply that reaches it exactly by itself is followed by an on-demand compaction request
+    name: after /compact, a reply whose next request, with the tool result added after it, stays below compact_at_tokens sends no compaction request, only the reminder to update the session notes once it passes 85% of it, and the next reply that reaches it exactly by itself is followed by an on-demand compaction request
     steps:
       - id: state
         do: zest.run
@@ -486,8 +488,9 @@ scenarios:
             $.unmatched: 0
             "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca03 for ${run.id}.", signature: "sig-ca03-a-${run.id}" }]
             "$.entries[4].body.compaction.type": summarize
+            "$.entries[3].body.messages[4].content[0].text": "<zest-notice>\nThe conversation will be compacted soon, and older messages will be replaced by a summary. Before you go on, update your session notes with the notes tool so they hold everything the next part of the task needs.\n</zest-notice>"
             "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary b ca03 for ${run.id}.", signature: "sig-ca03-b-${run.id}" }]
-          length: { "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 6, "$.entries[5].body.messages": 1 }
+          length: { "$.entries[3].body.messages": 5, "$.entries[4].body.messages": 7, "$.entries[5].body.messages": 2 }
           absent: ["$.entries[3].body.compaction", "$.entries[3].body.context_management", "$.entries[5].body.compaction"]
       - id: journal
         do: files.read
@@ -654,7 +657,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[5].body.compaction.type": summarize
             "$.entries[6].body.messages[0].content": [{ type: compaction, content: "Summary b ca04 for ${run.id}.", signature: "sig-ca04-b-${run.id}" }]
-          length: { "$.entries[4].body.messages": 6, "$.entries[5].body.messages": 8, "$.entries[6].body.messages": 1 }
+          length: { "$.entries[4].body.messages": 7, "$.entries[5].body.messages": 9, "$.entries[6].body.messages": 2 }
           absent: ["$.entries[4].body.compaction", "$.entries[6].body.compaction"]
       - id: journal
         do: files.read
@@ -781,7 +784,7 @@ scenarios:
             "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary a ca05 for ${run.id}.", signature: "sig-ca05-a-${run.id}" }]
             "$.entries[4].body.messages[1].content[0].text": "Second question ca05 for ${run.id}"
             "$.entries[4].body.messages[3].content[0].type": tool_result
-          length: { "$.entries[4].body.messages": 4 }
+          length: { "$.entries[4].body.messages": 5 }
           absent: ["$.entries[4].body.compaction", "$.entries[4].body.context_management"]
       - id: journal
         do: files.read

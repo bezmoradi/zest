@@ -113,8 +113,8 @@ tables:
       - - md-011-unsupported-raw
         - unsupported-raw
         - "100"
-        - "Intro **bold**\n\n| a | **b** |\n|---|---|\n| 1 | 2 |\n\n<b>html</b> and ~~struck~~ and [^1]"
-        - 'Intro bold\n\n  \| a \| \*\*b\*\* \|\n  \|---\|---\|\n  \| 1 \| 2 \|\n\n  <b>html</b> and ~~struck~~ and \[\^1\]'
+        - "Intro **bold**\n\n<b>html</b> and ~~struck~~ and [^1]"
+        - 'Intro bold\n\n  <b>html</b> and ~~struck~~ and \[\^1\]'
         - ["**bold"]
       - - md-012-narrow-wrap
         - narrow-wrap
@@ -122,6 +122,24 @@ tables:
         - "- alpha bravo charlie delta echo foxtrot golf hotel india\n\n> juliet kilo lima mike november oscar papa quebec romeo\n\n```\nabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ\n```"
         - '• alpha bravo charlie delta echo\n    foxtrot golf hotel india\n\n  │ juliet kilo lima mike november oscar\n  │ papa quebec romeo\n\n    abcdefghijklmnopqrstuvwxyz0123456789\n    ABCDEFGHIJ'
         - ["- alpha", "> juliet"]
+      - - md-025-table
+        - table
+        - "100"
+        - "Scores:\n\n| Name | Score | Note |\n|:---|---:|:---:|\n| **alpha** | 7 | `ok` |\n| beta | 12 | fine |\n\nDone."
+        - 'Scores:\n\n  Name  │ Score │ Note\n  ──────┼───────┼─────\n  alpha │     7 │  ok\n  beta  │    12 │ fine\n\n  Done\.'
+        - ["|---", "**alpha", "| beta"]
+      - - md-026-table-wrap
+        - table-wrap
+        - "40"
+        - "| Key | Meaning |\n|---|---|\n| ttl | how long a cached entry is kept before it is fetched again |"
+        - 'Key │ Meaning\n  ────┼─────────────────────────────────\n  ttl │ how long a cached entry is kept\n      │ before it is fetched again'
+        - ["|---", "| ttl"]
+      - - md-027-table-narrow
+        - table-narrow
+        - "20"
+        - "| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 | 7 | 8 |"
+        - 'A: 1\n  B: 2\n  C: 3\n  D: 4\n\n  A: 5\n  B: 6\n  C: 7\n  D: 8'
+        - ["|---", "| 1"]
 
 scenarios:
   - id: md-013-streamed
@@ -774,3 +792,62 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Write a long answer for ${run.id}" }
+
+  - id: md-028-long-answer-in-scrollback
+    name: while a streamed answer is taller than the room above the input, its finished paragraphs go into the terminal's scrollback as they complete, so its start can be scrolled to before the answer ends, and the finished answer reads once, spaced as usual
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "Paragraph 01 of md28 ${run.id} has a few more words.\n\nParagraph 02 of md28 ${run.id} has a few more words.\n\nParagraph 03 of md28 ${run.id} has a few more words.\n\nParagraph 04 of md28 ${run.id} has a few more words.\n\nParagraph 05 of md28 ${run.id} has a few more words.\n\nParagraph 06 of md28 ${run.id} has a few more words.\n\nParagraph 07 of md28 ${run.id} has a few more words.\n\nParagraph 08 of md28 ${run.id} has a few more words.\n\nParagraph 09 of md28 ${run.id} has a few more words.\n\nParagraph 10 of md28 ${run.id} has a few more words.\n\nParagraph 11 of md28 ${run.id} has a few more words.\n\nParagraph 12 of md28 ${run.id} has a few more words.\n\nParagraph 13 of md28 ${run.id} has a few more words.\n\nParagraph 14 of md28 ${run.id} has a few more words.\n\nParagraph 15 of md28 ${run.id} has a few more words.\n\nParagraph 16 of md28 ${run.id} has a few more words.\n\nParagraph 17 of md28 ${run.id} has a few more words.\n\nParagraph 18 of md28 ${run.id} has a few more words.\n\nParagraph 19 of md28 ${run.id} has a few more words.\n\nParagraph 20 of md28 ${run.id} has a few more words.\n\nParagraph 21 of md28 ${run.id} has a few more words.\n\nParagraph 22 of md28 ${run.id} has a few more words.\n\nParagraph 23 of md28 ${run.id} has a few more words.\n\nParagraph 24 of md28 ${run.id} has a few more words.\n\nParagraph 25 of md28 ${run.id} has a few more words.\n\nParagraph 26 of md28 ${run.id} has a few more words.\n\nParagraph 27 of md28 ${run.id} has a few more words.\n\nParagraph 28 of md28 ${run.id} has a few more words.\n\nParagraph 29 of md28 ${run.id} has a few more words.\n\nParagraph 30 of md28 ${run.id} ends."
+                stream: { pause: 30ms }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "14"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Write thirty paragraphs for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mid-stream
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 8s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Paragraph 01 of md28 ${run.id} has a few more words.\n\n  Paragraph 02 of md28", "Paragraph 06 of md28"] }
+          excludes: { $.stdout_text: ["Paragraph 30 of md28"] }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Paragraph 01 of md28 ${run.id} has a few more words.\n\n  Paragraph 02 of md28", "  Paragraph 29 of md28 ${run.id} has a few more words.\n\n  Paragraph 30 of md28 ${run.id} ends.\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

@@ -34,6 +34,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.panelKey(k)
 	}
 	stroke := k.Keystroke()
+	if m.picking {
+		return m.pickKey(stroke)
+	}
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}
 	}
@@ -65,6 +68,11 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.submit()
 	case "ctrl+v":
 		return m.readClipboard()
+	case "tab":
+		if m.canPick() {
+			m.startPicking()
+			return nil
+		}
 	case "shift+tab":
 		if m.opening == nil && m.ready && len(m.menuItems()) == 0 {
 			m.toggleAutopilot()

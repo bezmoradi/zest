@@ -12,14 +12,21 @@ import (
 )
 
 type savedOutputFolder struct {
-	mu     sync.Mutex
-	folder string
+	mu      sync.Mutex
+	folder  string
+	session string
 }
 
-func (s *savedOutputFolder) set(folder string) {
+func (s *savedOutputFolder) set(folder, session string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.folder = folder
+	s.folder, s.session = folder, session
+}
+
+func (s *savedOutputFolder) sessionID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.session
 }
 
 func (s *savedOutputFolder) get() string {

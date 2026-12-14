@@ -242,6 +242,9 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	case session.ActionExplore:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Sanitize(a.Question))
 		return
+	case session.ActionNotes:
+		fmt.Fprintf(b, "\n**%s** updated the session notes\n", s.Reveal(a.Tool))
+		return
 	case session.ActionSearch:
 		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))

@@ -25,6 +25,7 @@ const (
 	SourceDenyRule    Source = "deny-rule"
 	SourceSavedOutput Source = "saved-output"
 	SourceOwnShell    Source = "own-shell"
+	SourceOwnNotes    Source = "own-notes"
 )
 
 type Decision struct {
@@ -46,6 +47,8 @@ type ApprovalRequest struct {
 	Notice               string
 	Later                func() []ApprovalRequest
 	Batch                []ApprovalRequest
+	Asker                string
+	Waiting              func() int
 }
 
 func (r *ApprovalRequest) DropLater(drop func(ApprovalRequest) bool) {

@@ -53,6 +53,8 @@ specifications:
     path: specs/eval-off.yaml
   - id: compaction
     path: specs/compaction.yaml
+  - id: notes
+    path: specs/notes.yaml
   - id: compaction-auto-on-demand
     path: specs/compaction-auto-on-demand.yaml
   - id: overflow
@@ -165,3 +167,7 @@ specifications:
     path: specs/acp.yaml
   - id: input-screen
     path: specs/input-screen.yaml
+  - id: no-limits
+    path: specs/no-limits.yaml
+  - id: review
+    path: specs/review.yaml

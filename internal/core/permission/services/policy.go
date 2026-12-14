@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -18,6 +19,7 @@ const (
 	detailInsideRead  = "a read inside the project"
 	detailExplore     = "the explore helper only reads and searches inside the project, and never asks"
 	detailOwnShell    = "it only reads or stops a background shell this session started"
+	detailOwnNotes    = "it only writes this session's own notes, which Zest keeps in its state folder"
 	detailSavedOutput = "a read of this session's saved full output"
 )
 
@@ -43,6 +45,8 @@ type Policy struct {
 	autopilot ports.AutopilotSwitch
 	recorder  ports.PolicyRecorder
 	grants    grants
+	turn      chan struct{}
+	waiting   atomic.Int64
 }
 
 var (
@@ -51,7 +55,7 @@ var (
 )
 
 func NewPolicy(cfg PolicyConfig, prompter ports.Prompter) *Policy {
-	return &Policy{cfg: cfg, prompter: prompter}
+	return &Policy{cfg: cfg, prompter: prompter, turn: make(chan struct{}, 1)}
 }
 
 func (p *Policy) UseAutopilot(autopilot ports.AutopilotSwitch) {
@@ -104,6 +108,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	}
 	if req.Action.Kind == domain.ActionShell {
 		return domain.Decision{Allowed: true, Source: domain.SourceOwnShell, Detail: detailOwnShell}, nil
+	}
+	if req.Action.Kind == domain.ActionNotes {
+		return domain.Decision{Allowed: true, Source: domain.SourceOwnNotes, Detail: detailOwnNotes}, nil
 	}
 	if req.Action.Kind == domain.ActionExplore {
 		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailExplore}, nil
@@ -281,8 +288,16 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	if p.prompter == nil {
 		return noChannel(req), nil
 	}
+	if !p.waitTurn(ctx) {
+		return cancelled(), nil
+	}
+	defer func() { <-p.turn }()
+	if d, ok := p.allowedMeanwhile(ctx, req); ok {
+		return d, nil
+	}
 	req.Offer = p.offer(req)
 	req.Batch = p.batch(ctx, req)
+	req.Waiting = func() int { return int(p.waiting.Load()) }
 	answer, err := p.prompter.Ask(ctx, req)
 	switch {
 	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
@@ -321,6 +336,27 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return p.answerBatch(req, answer.Choice == domain.ChoiceAllowBatch), nil
 	}
 	return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
+}
+
+func (p *Policy) waitTurn(ctx context.Context) bool {
+	p.waiting.Add(1)
+	defer p.waiting.Add(-1)
+	select {
+	case p.turn <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (p *Policy) allowedMeanwhile(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, bool) {
+	if d, ok := p.granted(&req); ok {
+		return d, true
+	}
+	if req.OutcomeUnknownRepeat {
+		return domain.Decision{}, false
+	}
+	return p.automatic(ctx, &req)
 }
 
 func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) error {

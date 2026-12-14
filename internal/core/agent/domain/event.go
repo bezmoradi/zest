@@ -20,6 +20,7 @@ const (
 	EventRunEnd
 	EventHookRun
 	EventOutputLimitContinue
+	EventReview
 )
 
 type SessionInfo struct {
@@ -47,4 +48,5 @@ type Event struct {
 	Hook            HookRun
 	Skill           string
 	Continue        OutputLimitContinue
+	Review          ReviewProgress
 }

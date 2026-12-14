@@ -66,6 +66,7 @@ type Session struct {
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
 	Runner        agentports.Runner
+	Reviewer      agentports.Reviewer
 	Autopilot     permissionports.AutopilotSwitch
 	Model         agentports.ModelSwitch
 	Effort        EffortSwitch

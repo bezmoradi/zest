@@ -237,7 +237,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "43"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -256,8 +256,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot \[on\|off\] {2}Run most commands and edits without asking, or ask again\n  /clear {15}Clear the screen; the session goes on, and /new starts a new one\n  /compact \[<focus>\] {3}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort \[<level>\] {4}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export \[<file>\] {5}Save the conversation as Markdown, by default in zest-<session>\.md\n  /help {16}[A-Z][^\n]+\n  /hooks {15}The hooks your config file sets\n  /model \[<id>\] {8}Switch the model from the next request and make it the default\n  /new {17}[A-Z][^\n]+\n  /reload {14}Read config\.toml and the theme again\n  /resume \[<id>\] {7}Switch to a saved session, or pick one from this folder''s\n  /retry {15}[A-Z][^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme \[<name>\] {6}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n─+\n.*' }
-          contains: { $.stdout_text: ["▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot [on|off]  Run most commands and edits without asking, or ask again\n", "  /compact [<focus>]   Summarize the conversation so far to free context\n", "  /exit                Quit\n", "  /help                Show this list\n", "  /model [<id>]        Switch the model from the next request and make it the default\n", "  /new                 Start a new session\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n"] }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot \[on\|off\] {2}[A-Z][^\n]+\n  /clear {15}Clear the screen; the session goes on, and /new starts a new one\n  /compact \[<focus>\] {3}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort \[<level>\] {4}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export \[<file>\] {5}Save the conversation as Markdown, by default in zest-<session>\.md\n  /help {16}[A-Z][^\n]+\n  /hooks {15}The hooks your config file sets\n  /model \[<id>\] {8}Switch the model from the next request and make it the default\n  /new {17}[A-Z][^\n]+\n  /notes {15}[A-Z][^\n]+\n  /reload {14}Read config\.toml and the theme again\n  /resume \[<id>\] {7}Switch to a saved session, or pick one from this folder''s\n  /retry {15}[A-Z][^\n]+\n  /review [^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme \[<name>\] {6}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n─+\n.*' }
+          contains: { $.stdout_text: ["▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot [on|off]  Run most commands and edits without asking, or ask again\n", "  /compact [<focus>]   Summarize the conversation so far to free context\n", "  /exit                Quit\n", "  /help                Show this list\n", "  /model [<id>]        Switch the model from the next request and make it the default\n", "  /new                 Start a new session\n", "  /review [<focus>]    Review this branch's change against main with several reviewers at once\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n"] }
       - id: filter
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", re] }
@@ -268,7 +268,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +Read config\.toml and the theme again\n  /resume \[<id>\] {7}Switch to a saved session, or pick one from this folder''s\n  /retry {15}Send the request whose answer was discarded again\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload +Read config\.toml and the theme again\n  /resume \[<id>\] {7}Switch to a saved session, or pick one from this folder''s\n  /retry {15}Send the request whose answer was discarded again\n  /review \[<focus>\] {4}Review this branch''s change against main with several reviewers at once\n─+\n.*' }
           excludes: { $.stdout_text: [Show this list, Start a new session] }
       - id: down
         do: zest.run
@@ -366,7 +366,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-          matches: { $.stdout_text: '(?s).*\n\n  Commands\n    /help {16}Show this list\n    /new {17}Start a new session\n(?:    /[^\n]+\n){19}    /exit {16}Quit\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the end of a line also adds one\n(?:    [^\n]+\n){4}    Ctrl\+D {8}Quit when the input is empty\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Commands\n    /help {16}Show this list\n    /new {17}Start a new session\n(?:    /[^\n]+\n){21}    /exit {16}Quit\n\n  Keys\n    Return/Enter  Send; during a run, queue the prompt until the run ends\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the end of a line also adds one\n(?:    [^\n]+\n){4}    Ctrl\+D {8}Quit when the input is empty\n.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }
@@ -424,7 +424,7 @@ scenarios:
           excludes: { $.stdout_text: [/theme, /status] }
       - id: down
         do: zest.run
-        with: { command: tmux, args: [repeat, "s-${run.id}", "20", Down] }
+        with: { command: tmux, args: [repeat, "s-${run.id}", "22", Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: bottom
         do: zest.run
@@ -1818,7 +1818,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› 20" }
+          contains: { $.stdout_text: "› 0\n" }
       - id: limit-clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace] }

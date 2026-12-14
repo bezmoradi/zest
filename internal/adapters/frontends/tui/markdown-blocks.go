@@ -314,10 +314,6 @@ func (b *tableBlock) take(line string) bool {
 	return true
 }
 
-func (b *tableBlock) render(_ theme, width int) []string {
-	return wrapLines(strings.Join(b.lines, "\n"), width)
-}
-
 type paragraphBlock struct {
 	lines []string
 }

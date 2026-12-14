@@ -117,6 +117,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.usage = msg.session.Usage
 	m.edits = map[string]permission.EditChange{}
 	m.skillReads = map[string]permission.SkillRead{}
+	m.notesCalls = map[string]int{}
 	m.mcpCalls = nil
 	m.fileReads = map[string]permission.FileRead{}
 	m.searches = map[string]permission.Action{}
@@ -348,7 +349,7 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 		if line, ok := typed[i]; ok {
 			text = line
 		} else if user {
-			text = instructions.StripBlocks(text)
+			text = session.StripContextBlocks(instructions.StripBlocks(text))
 		}
 		text = strings.TrimSpace(text)
 		if text == "" {

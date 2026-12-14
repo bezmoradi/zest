@@ -2,18 +2,18 @@ package domain
 
 import "strings"
 
-func Blocks(instructions, skills string) string {
-	parts := make([]string, 0, 2)
-	for _, part := range []string{instructions, skills} {
+func Blocks(parts ...string) string {
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
 		if part != "" {
-			parts = append(parts, part)
+			kept = append(kept, part)
 		}
 	}
-	return strings.Join(parts, "\n\n")
+	return strings.Join(kept, "\n\n")
 }
 
-func WithBlocks(instructions, skills, prompt string) string {
-	blocks := Blocks(instructions, skills)
+func WithBlocks(prompt string, parts ...string) string {
+	blocks := Blocks(parts...)
 	if blocks == "" {
 		return prompt
 	}

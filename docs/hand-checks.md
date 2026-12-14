@@ -11,6 +11,11 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 - Steps: run an interactive session in a color terminal and in a monochrome one (`NO_COLOR=1`, and a terminal set to 16 colors or none); approve a long diff. Then run `zest` in Emacs' `M-x shell`, which sets `TERM=dumb`.
 - Expected: every kind of line (user text, assistant text, command, output, approval, denial, timeout, error) is distinguishable without color; the approve key can't approve text that wasn't reachable; in `M-x shell`, Zest exits 2 at once, naming `TERM is dumb` and `zest --print`, with no raw escape codes in the buffer.
 
+### HC-238: A table while it streams
+
+- Steps: in an interactive session, ask Claude for a Markdown table of at least ten rows, and watch it arrive.
+- Expected: the table is drawn as columns from its first complete row; a row still arriving is never drawn half, and the columns may widen as rows arrive; the finished answer shows every row.
+
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 
 - Steps: run the process-cleanup and edit specs' scenarios by hand on WSL 2, then in a project under `/mnt/c`.

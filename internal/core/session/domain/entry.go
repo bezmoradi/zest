@@ -24,7 +24,6 @@ const (
 	RecordRunCancelled     RecordType = "run_cancelled"
 	RecordRecovery         RecordType = "recovery"
 	RecordConfigSnapshot   RecordType = "config_snapshot"
-	RecordAutopilotChanged RecordType = "autopilot_changed"
 	RecordCompaction       RecordType = "compaction"
 	RecordPolicyChanged    RecordType = "policy_changed"
 	RecordModelChanged     RecordType = "model_changed"
@@ -36,6 +35,7 @@ const (
 	RecordLimitSummary        RecordType = "limit_summary"
 	RecordUsage               RecordType = "usage"
 	RecordHookStarted         RecordType = "hook_started"
+	RecordReview              RecordType = "review"
 )
 
 const (
@@ -47,6 +47,7 @@ const (
 	ActionSearch  = "search"
 	ActionExplore = "explore"
 	ActionShell   = "shell"
+	ActionNotes   = "notes"
 )
 
 const ShellStop = "stop"
@@ -76,9 +77,9 @@ type Entry struct {
 	Policy    Policy
 	Hook      HookRecord
 	Usage     conversation.Usage
+	Review    Review
 
-	Autopilot bool
-	Model     string
+	Model string
 }
 
 type Assistant struct {
@@ -122,6 +123,11 @@ type Action struct {
 	WaitSeconds int
 	Offset      int
 	Limit       int
+}
+
+type Review struct {
+	Outcome string
+	Path    string
 }
 
 type EditHashes struct {

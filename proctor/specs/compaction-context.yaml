@@ -100,7 +100,7 @@ scenarios:
               - "results of commands and tests"
               - "error messages"
               - "with its reason"
-              - "files created or changed"
+              - "files created, changed or saved"
               - "how the user asked"
               - "the ID and command of each background shell still running"
               - "word for word"
@@ -232,7 +232,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: cc-02-print-automatic-compaction-before-tool-results
-    name: after an automatic compaction in a tool-use reply, the tool results' request carries the AGENTS.md block and the skills list in a user message of their own right after the results, the default keep list is in the automatic edit's instructions, and a resumed session sends nothing again
+    name: after an automatic compaction in a tool-use reply, the tool results' request carries the AGENTS.md block, the skills list and the run's own prompt, word for word, in a user message of their own right after the results, the default keep list is in the automatic edit's instructions, and a resumed session sends nothing again
     steps:
       - id: fixture
         do: zest.run
@@ -318,7 +318,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            "$.entries[1].body.messages[2].content[0].text": "${blocks}"
+            "$.entries[1].body.messages[2].content[0].text": "${blocks}\n\n<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nRun the tool cc02 for ${run.id}\n</current-request>"
       - id: resume
         do: zest.run
         with: { command: skills-print, args: ["cc-${run.id}-tool", --continue, "Carry on cc02 for ${run.id}"] }
@@ -330,7 +330,7 @@ scenarios:
         expect:
           equal:
             $.count: 3
-            "$.entries[2].body.messages[2].content[0].text": "${blocks}"
+            "$.entries[2].body.messages[2].content[0].text": "${blocks}\n\n<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nRun the tool cc02 for ${run.id}\n</current-request>"
             "$.entries[2].body.messages[3].content[0].text": "Tool answer cc02 for ${run.id}."
             "$.entries[2].body.messages[4].role": user
             "$.entries[2].body.messages[4].content[0].text": "Carry on cc02 for ${run.id}"
@@ -638,7 +638,7 @@ scenarios:
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
 
   - id: cc-03-blocks-after-on-demand-compaction-in-a-run
-    name: when Zest compacts on demand in the middle of a run, after a tool call, the request right after the new block carries the AGENTS.md block and the skills list in a user message of its own
+    name: when Zest compacts on demand in the middle of a run, after a tool call, the request right after the new block carries the AGENTS.md block, the skills list and the run's own prompt, word for word, in a user message of its own
     steps:
       - id: fixture
         do: zest.run
@@ -729,4 +729,4 @@ scenarios:
             "$.entries[4].body.messages[1].role": user
           length: { "$.entries[4].body.messages": 2 }
           matches:
-            "$.entries[4].body.messages[1].content[0].text": '(?s)^<project-instructions>\n.*Project rule for cc-${run.id}-mid\..*</project-instructions>\n\n<skills>\n.*</skills>$'
+            "$.entries[4].body.messages[1].content[0].text": '(?s)^<project-instructions>\n.*Project rule for cc-${run.id}-mid\..*</project-instructions>\n\n<skills>\n.*</skills>\n\n<current-request>\nThe conversation was compacted while you worked on this request\. [^\n]+\n\nRun the tool cc03 for ${run.id}\n</current-request>$'

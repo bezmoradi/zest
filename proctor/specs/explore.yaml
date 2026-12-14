@@ -137,6 +137,19 @@ scenarios:
   - id: ex-03-spending-limit
     name: the helper's tokens count toward the run's spending limit, so a helper reply that crosses it stops the helper with a summary that the main conversation gets, and the run then ends at the limit
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ex03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ex03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -153,7 +166,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-auto, args: ["Explore past the budget for ${run.id}"] }
+        with: { command: jsonl-home, args: [--autopilot, "Explore past the budget for ${run.id}"], env: { ZEST_HOME: "${state}/ex03-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4
@@ -299,7 +312,7 @@ scenarios:
             $.count: 2
             "$.entries[0].body.tools[3].name": search
             "$.entries[0].body.tools[4].name": explore
-          length: { "$.entries[1].body.tools": 6 }
+          length: { "$.entries[1].body.tools": 7 }
           excludes:
             "$.entries[1].body.tools": '"explore"'
       - id: off-header

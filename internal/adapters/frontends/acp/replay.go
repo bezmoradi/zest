@@ -19,6 +19,7 @@ var recordedKinds = map[string]permission.ActionKind{
 	session.ActionSearch:  permission.ActionSearch,
 	session.ActionExplore: permission.ActionExplore,
 	session.ActionShell:   permission.ActionShell,
+	session.ActionNotes:   permission.ActionNotes,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -54,12 +55,12 @@ func resultStatus(r session.Result) string {
 }
 
 func userPrompt(e session.Entry) bool {
-	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(instructions.StripBlocks(e.Prompt())) != "")
+	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(session.StripContextBlocks(instructions.StripBlocks(e.Prompt()))) != "")
 }
 
 func (s *sess) replay(entries []session.Entry) {
 	sanitize := s.a.cfg.Sanitizer.Sanitize
-	users, responses := 0, 0
+	users, responses, reviews := 0, 0, 0
 	names := map[string]string{}
 	requested := map[string]toolCallUpdate{}
 	for _, e := range entries {
@@ -73,7 +74,7 @@ func (s *sess) replay(entries []session.Entry) {
 			for _, img := range e.Images {
 				content = append(content, imageBlock{Type: "image", MimeType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)})
 			}
-			content = append(content, textBlock{Type: "text", Text: sanitize(instructions.StripBlocks(e.Prompt()))})
+			content = append(content, textBlock{Type: "text", Text: sanitize(session.StripContextBlocks(instructions.StripBlocks(e.Prompt())))})
 			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
 		case session.RecordAssistantMessage:
 			responses++
@@ -88,6 +89,11 @@ func (s *sess) replay(entries []session.Entry) {
 			requested[e.CallID] = u
 			u.SessionUpdate, u.Status = "tool_call_update", statusPending
 			s.sendNow(u)
+		case session.RecordReview:
+			reviews++
+			if e.Text != "" {
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
+			}
 		case session.RecordCompaction:
 			responses++
 			status := "completed"

@@ -73,6 +73,8 @@ type wireEntry struct {
 	Model       string         `json:"model,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`
+	Outcome     string         `json:"outcome,omitzero"`
+	Path        string         `json:"path,omitzero"`
 }
 
 type wireAllow struct {
@@ -117,6 +119,11 @@ type wireUsage struct {
 	Estimated          bool  `json:"estimated,omitzero"`
 	Compactions        int64 `json:"compactions,omitzero"`
 	ContextTokens      int64 `json:"context_tokens,omitzero"`
+
+	CompactionInputTokens      int64 `json:"compaction_input_tokens,omitzero"`
+	CompactionOutputTokens     int64 `json:"compaction_output_tokens,omitzero"`
+	CompactionCacheReadTokens  int64 `json:"compaction_cache_read_tokens,omitzero"`
+	CompactionCacheWriteTokens int64 `json:"compaction_cache_write_tokens,omitzero"`
 }
 
 type wireAction struct {

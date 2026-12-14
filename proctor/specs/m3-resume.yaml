@@ -142,7 +142,7 @@ scenarios:
           contains: { "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
 
   - id: r14-ui-resume-autopilot-off
-    name: resuming in the UI a session that had autopilot on starts with it off, and /status says commands and edits ask
+    name: resuming in the UI a session that had autopilot on, saved by a prompt, starts with it off, and /status says commands and edits ask
     steps:
       - id: state
         do: zest.run
@@ -180,6 +180,18 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "hello r14u\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -233,4 +245,4 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}" }
         expect:
-          equal: { $.count: 0, $.unmatched: 0 }
+          equal: { $.count: 1, $.unmatched: 0 }

@@ -5,6 +5,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/tools"
 	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
 	"github.com/bezmoradi/zest/internal/adapters/tools/explore"
+	"github.com/bezmoradi/zest/internal/adapters/tools/notes"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -54,6 +55,17 @@ func withShells(ws agentports.Workspace, sh shell, sanitizer contracts.Sanitizer
 		if err := ws.Tools.Register(tool); err != nil {
 			return ws, err
 		}
+	}
+	return ws, nil
+}
+
+func withNotes(ws agentports.Workspace, store agentports.SessionNotes, saved *savedOutputFolder) (agentports.Workspace, error) {
+	tool, err := notes.New(store, saved.sessionID)
+	if err != nil {
+		return ws, err
+	}
+	if err := ws.Tools.Register(tool); err != nil {
+		return ws, err
 	}
 	return ws, nil
 }

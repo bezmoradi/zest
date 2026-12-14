@@ -6,16 +6,15 @@ import (
 )
 
 const (
-	ExploreMaxReplies   = 30
-	ExploreMaxToolCalls = 60
-	exploreListed       = 4
-	ExploreNeverAsks    = "the explore helper never asks"
+	exploreListed    = 4
+	ExploreNeverAsks = "the explore helper never asks"
 )
 
 type ExploreResult struct {
 	Answer string
 	Calls  []string
 	End    RunEnd
+	Limits Limits
 }
 
 func ExploreSystemPrompt(root string) string {
@@ -31,10 +30,6 @@ func ExploreSystemPrompt(root string) string {
 	return b.String()
 }
 
-func ExploreLimits(costLeftMicroUSD int64) Limits {
-	return Limits{MaxTurns: ExploreMaxReplies, MaxToolCalls: ExploreMaxToolCalls, MaxRunCostMicroUSD: costLeftMicroUSD}
-}
-
 func BeforeToolHooks(hooks []Hook) []Hook {
 	var out []Hook
 	for _, h := range hooks {
@@ -48,7 +43,7 @@ func BeforeToolHooks(hooks []Hook) []Hook {
 func (r ExploreResult) Summary() string {
 	what := "answered"
 	if r.End.Reason == EndLimit {
-		what = "stopped at " + exploreLimitName(r.End.Limit)
+		what = "stopped at " + HelperLimitName(r.End.Limit, r.Limits)
 	}
 	if len(r.Calls) == 0 {
 		return what + " without reading anything"
@@ -69,17 +64,5 @@ func (r ExploreResult) LimitNote() string {
 	if r.End.Reason != EndLimit {
 		return ""
 	}
-	return fmt.Sprintf("[the explore helper stopped at %s before it finished; this is what it found so far]", exploreLimitName(r.End.Limit))
-}
-
-func exploreLimitName(kind LimitKind) string {
-	switch kind {
-	case LimitTurns:
-		return fmt.Sprintf("its limit of %d replies", ExploreMaxReplies)
-	case LimitToolCalls:
-		return fmt.Sprintf("its limit of %d tool calls", ExploreMaxToolCalls)
-	case LimitCost:
-		return "the run's spending limit"
-	}
-	return "a limit"
+	return fmt.Sprintf("[the explore helper stopped at %s before it finished; this is what it found so far]", HelperLimitName(r.End.Limit, r.Limits))
 }

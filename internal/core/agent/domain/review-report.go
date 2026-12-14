@@ -1,0 +1,384 @@
+package domain
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	GroupFixNow   = "fix now"
+	GroupDecision = "your decision"
+	GroupWontFix  = "won't fix"
+
+	VerdictHolds      = "HOLDS"
+	VerdictHoldsIf    = "HOLDS ONLY IF"
+	VerdictRefuted    = "REFUTED"
+	VerdictUnresolved = "UNRESOLVED"
+
+	FixWorks    = "works"
+	FixBroken   = "doesn't work"
+	FixUntested = "untested"
+)
+
+var (
+	findingsHeading = "## Findings table"
+	fenceLine       = regexp.MustCompile("^[ \t]*(```|~~~)")
+	headingLine     = regexp.MustCompile(`^#+[ \t]`)
+	separatorRow    = regexp.MustCompile(`^[ \t|:-]*$`)
+	noFindingsLine  = regexp.MustCompile(`^[ \t*_]*No findings\.?[ \t*_]*$`)
+)
+
+type NamedReport struct {
+	Name string
+	Text string
+}
+
+func CountFindings(report string) int {
+	sections, rows, header, none, in := 0, 0, false, false, false
+	fenced := false
+	for line := range strings.SplitSeq(report, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if fenceLine.MatchString(line) {
+			fenced = !fenced
+			continue
+		}
+		if fenced {
+			if line == findingsHeading {
+				sections++
+			}
+			continue
+		}
+		if line == findingsHeading {
+			sections++
+			in = true
+			continue
+		}
+		if !in {
+			continue
+		}
+		switch {
+		case headingLine.MatchString(line):
+			in = false
+		case strings.HasPrefix(strings.TrimLeft(line, " \t"), "|"):
+			if !header {
+				header = true
+				continue
+			}
+			if !separatorRow.MatchString(line) {
+				rows++
+			}
+		case noFindingsLine.MatchString(line):
+			none = true
+		}
+	}
+	switch {
+	case sections != 1:
+		return -1
+	case none && rows == 0 && !header:
+		return 0
+	case header:
+		return rows
+	}
+	return -1
+}
+
+func AdjudicatorVerdict(report string) (string, string) {
+	first, _, _ := strings.Cut(report, "\n")
+	verdict := ""
+	switch strings.TrimRight(first, " \r") {
+	case VerdictHolds, VerdictHoldsIf, VerdictRefuted, VerdictUnresolved:
+		verdict = strings.TrimRight(first, " \r")
+	}
+	fix := ""
+	for line := range strings.SplitSeq(report, "\n") {
+		switch strings.ReplaceAll(strings.TrimRight(line, " \r"), "’", "'") {
+		case "Fix: " + FixWorks:
+			fix = FixWorks
+		case "Fix: " + FixBroken:
+			fix = FixBroken
+		case "Fix: " + FixUntested:
+			fix = FixUntested
+		}
+		if fix != "" {
+			break
+		}
+	}
+	return verdict, fix
+}
+
+type MergedFinding struct {
+	Title    string
+	Severity string
+	Location string
+	Sources  []string
+	Evidence string
+	Fix      string
+	Tested   string
+	Group    string
+	Claim    string
+}
+
+type OpenRisk struct {
+	Title   string
+	Check   string
+	Sources []string
+}
+
+type MergedFindings struct {
+	Findings []MergedFinding
+	Risks    []OpenRisk
+}
+
+func (f MergedFinding) Serious() bool {
+	return f.Severity == "Critical" || f.Severity == "High"
+}
+
+type Adjudication struct {
+	Verdict string
+	Fix     string
+	Missing string
+}
+
+func (a Adjudication) Group(model string) string {
+	switch a.Verdict {
+	case VerdictHoldsIf, VerdictUnresolved:
+		return GroupDecision
+	case VerdictRefuted:
+		return GroupWontFix
+	}
+	return model
+}
+
+type ReviewReport struct {
+	Change      ReviewChange
+	Now         time.Time
+	Focus       string
+	Reviewers   []ReviewRow
+	Skipped     []SkippedReviewer
+	Merged      MergedFindings
+	MergeFailed string
+	Unmerged    []NamedReport
+	Judged      map[int]Adjudication
+	HeadMoved   string
+	Changed     []string
+	Path        string
+}
+
+type numbered struct {
+	n       int
+	finding *MergedFinding
+	index   int
+	risk    *OpenRisk
+}
+
+func (r ReviewReport) groups() map[string][]numbered {
+	out := map[string][]numbered{}
+	order := []string{GroupFixNow, GroupDecision, GroupWontFix}
+	byGroup := map[string][]int{}
+	for i := range r.Merged.Findings {
+		f := r.Merged.Findings[i]
+		g := r.Judged[i].Group(f.Group)
+		byGroup[g] = append(byGroup[g], i)
+	}
+	n := 0
+	for _, g := range order {
+		for _, i := range byGroup[g] {
+			n++
+			out[g] = append(out[g], numbered{n: n, finding: &r.Merged.Findings[i], index: i})
+		}
+		if g == GroupDecision {
+			for i := range r.Merged.Risks {
+				n++
+				out[g] = append(out[g], numbered{n: n, risk: &r.Merged.Risks[i]})
+			}
+		}
+	}
+	return out
+}
+
+func (r ReviewReport) Counts() (fixNow, decision, wontFix int) {
+	g := r.groups()
+	return len(g[GroupFixNow]), len(g[GroupDecision]), len(g[GroupWontFix])
+}
+
+func (r ReviewReport) Text() string {
+	var s strings.Builder
+	s.WriteString("# Review report\n")
+	for _, line := range r.Change.Opening(r.Now) {
+		s.WriteString("\n" + line + "\n")
+	}
+	if r.Change.Head != "" {
+		fmt.Fprintf(&s, "\nHEAD pointed at %s when the review started.\n", r.Change.Head)
+	}
+	if r.Focus != "" {
+		fmt.Fprintf(&s, "\nYou asked the reviewers to start with: %s\n\nThey started there, and still reviewed the whole change.\n", oneLine(r.Focus))
+	}
+	s.WriteString("\nReviewers:\n\n")
+	for _, row := range r.Reviewers {
+		fmt.Fprintf(&s, "- %s: %s\n", row.Name, row.Result())
+	}
+	if len(r.Skipped) > 0 {
+		s.WriteString("\nSkipped:\n\n")
+		for _, sk := range r.Skipped {
+			fmt.Fprintf(&s, "- %s (%s)\n", sk.Name, sk.Why)
+		}
+	}
+	switch {
+	case r.MergeFailed != "":
+		fmt.Fprintf(&s, "\nThe merge failed (%s), so each reviewer's findings follow as it reported them, unmerged and not adjudicated.\n", r.MergeFailed)
+		for _, u := range r.Unmerged {
+			fmt.Fprintf(&s, "\n## Findings of the %s reviewer\n\n%s\n", u.Name, findingsSection(u.Text))
+		}
+	case len(r.Merged.Findings) == 0 && len(r.Merged.Risks) == 0:
+		s.WriteString("\nNo reviewer reported a finding.\n")
+	default:
+		groups := r.groups()
+		for _, g := range []string{GroupFixNow, GroupDecision, GroupWontFix} {
+			items := groups[g]
+			if len(items) == 0 {
+				continue
+			}
+			fmt.Fprintf(&s, "\n## %s\n\n", strings.ToUpper(g[:1])+g[1:])
+			for _, it := range items {
+				r.writeItem(&s, it)
+			}
+		}
+	}
+	s.WriteString("\n")
+	s.WriteString(r.movedLine())
+	s.WriteString("\nZest fixes nothing by itself: ask for the fixes you want by number, such as \"fix 1 and 3\".\n")
+	if r.Path != "" {
+		fmt.Fprintf(&s, "\nSaved to %s\n", r.Path)
+	}
+	return s.String()
+}
+
+func (r ReviewReport) writeItem(s *strings.Builder, it numbered) {
+	if it.risk != nil {
+		fmt.Fprintf(s, "%d. Open risk: %s (from %s)\n", it.n, oneLine(it.risk.Title), strings.Join(it.risk.Sources, ", "))
+		if it.risk.Check != "" {
+			fmt.Fprintf(s, "   Check: %s\n", oneLine(it.risk.Check))
+		}
+		return
+	}
+	f := it.finding
+	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), oneLine(f.Location), strings.Join(f.Sources, ", "))
+	if f.Serious() {
+		a, ok := r.Judged[it.index]
+		switch {
+		case !ok || a.Verdict == "":
+			why := "its verdict couldn't be read"
+			if ok && a.Missing != "" {
+				why = a.Missing
+			}
+			fmt.Fprintf(s, "   Adjudicator: not checked (%s).\n", why)
+		default:
+			fix := a.Fix
+			if fix == "" {
+				fix = "not said"
+			}
+			fmt.Fprintf(s, "   Adjudicator: %s; fix: %s.\n", a.Verdict, fix)
+		}
+	}
+	if f.Evidence != "" {
+		fmt.Fprintf(s, "   Evidence: %s\n", oneLine(f.Evidence))
+	}
+	if f.Fix != "" {
+		fmt.Fprintf(s, "   Fix (%s): %s\n", f.Tested, oneLine(f.Fix))
+	}
+}
+
+func (r ReviewReport) movedLine() string {
+	switch {
+	case r.HeadMoved != "" && len(r.Changed) > 0:
+		return fmt.Sprintf("During the review, %s, and these files changed: %s.\n", r.HeadMoved, strings.Join(r.Changed, ", "))
+	case r.HeadMoved != "":
+		return fmt.Sprintf("During the review, %s.\n", r.HeadMoved)
+	case len(r.Changed) > 0:
+		return fmt.Sprintf("These files changed during the review, so a finding may describe an older version: %s.\n", strings.Join(r.Changed, ", "))
+	}
+	return "HEAD and the change's files stayed as they were during the review.\n"
+}
+
+func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string {
+	fixNow, decision, wontFix := r.Counts()
+	total := fixNow + decision + wontFix
+	what := "no findings"
+	if r.MergeFailed != "" {
+		what = "findings not merged"
+	} else if total > 0 {
+		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", countOf(total, "finding", "findings"), fixNow, decision, wontFix)
+	}
+	return fmt.Sprintf("review finished: %s, %s in %s, %s", countOf(len(r.Reviewers), "reviewer", "reviewers"), what, FormatElapsed(elapsed), FormatMicroUSD(costMicroUSD))
+}
+
+func ReviewRowsList(rows []ReviewRow) string {
+	var s strings.Builder
+	s.WriteString("\nWhen it stopped:\n\n")
+	for _, row := range rows {
+		fmt.Fprintf(&s, "- %s: %s\n", row.Name, row.Result())
+	}
+	return s.String()
+}
+
+func ReviewAppendix(texts []NamedReport) string {
+	var s strings.Builder
+	s.WriteString("\n# Appendix: the full reports\n")
+	for _, t := range texts {
+		fmt.Fprintf(&s, "\n## %s\n\n%s\n", t.Name, strings.TrimRight(t.Text, "\n"))
+	}
+	return s.String()
+}
+
+func ReviewAttachment(report string) string {
+	return "<review-report>\nThe user ran /review before this prompt; this is its report, which the user saw too. Act on it only as the user asks: Zest fixes nothing by itself.\n\n" + strings.TrimRight(report, "\n") + "\n</review-report>"
+}
+
+func findingsSection(report string) string {
+	var lines []string
+	fenced, in, found := false, false, false
+	for line := range strings.SplitSeq(report, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if fenceLine.MatchString(line) {
+			fenced = !fenced
+		}
+		switch {
+		case !in && !fenced && line == findingsHeading:
+			in, found = true, true
+		case in && !fenced && headingLine.MatchString(line):
+			return strings.TrimSpace(strings.Join(lines, "\n"))
+		case in:
+			lines = append(lines, line)
+		}
+	}
+	if !found {
+		return "Its findings table couldn't be read; its full report is in the saved file."
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func ReviewHeadMoved(before, after string) string {
+	if before == after {
+		return ""
+	}
+	if after == "" {
+		return "HEAD went from " + before + " to no commit"
+	}
+	if before == "" {
+		return "the first commit, " + after + ", was made"
+	}
+	return "HEAD moved from " + before + " to " + after
+}
+
+func SortedSources(sources []string) []string {
+	out := slices.Clone(sources)
+	slices.Sort(out)
+	return slices.Compact(out)
+}

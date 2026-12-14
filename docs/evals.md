@@ -24,7 +24,7 @@ The report repeats these, plus the model ID, the API version and beta header Zes
 6. Afterwards `launch.sh` copies the session journal's header line to `/logs/agent/journal-header.json`.
 7. When `launch.sh` returns, or the agent phase ends any other way (Harbor's agent timeout included), the adapter stops everything the run started before grading begins: it sends Zest SIGINT, waits up to 15 s for it to exit (it needs about 2.5 s to stop its commands), then stops and kills every process that wasn't running before Zest started, commands Zest started in their own session included. `zest-stop.log` says what it did; a trial with a process it couldn't stop is flagged and counted as failed. Only then does it record the run window's end and save Harbor's egress-sidecar log as `egress-hosts.log`.
 
-Zest's own limits still apply: 100 replies and 100 tool calls per run (AGT-04), and the spending limit (AGT-08), which the eval sets in each container's config: `--max-run-cost-usd`, default 20, Zest's own default.
+Zest's limits on replies and tool calls per run (AGT-04) are off by default, and so is its spending limit (AGT-08), which the eval sets in each container's config: `--max-run-cost-usd`, default 20.
 
 ## Setup, once
 

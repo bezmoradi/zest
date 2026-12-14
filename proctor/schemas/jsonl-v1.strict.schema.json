@@ -283,6 +283,22 @@
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "notes"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "explore"
                 },
                 "question": {
@@ -365,7 +381,8 @@
             "inside-project",
             "deny-rule",
             "saved-output",
-            "own-shell"
+            "own-shell",
+            "own-notes"
           ]
         },
         "detail": {

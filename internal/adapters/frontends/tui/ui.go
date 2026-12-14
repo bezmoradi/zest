@@ -33,6 +33,7 @@ type Session struct {
 	SkillCommands agentports.SkillCommands
 	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
+	Reviewer      agentports.Reviewer
 	Autopilot     agentports.AutopilotSwitch
 	Resumed       bool
 	History       []conversation.Message
@@ -44,6 +45,7 @@ type Session struct {
 	Limits        agentports.LimitsSwitch
 	Model         agentports.ModelSwitch
 	Context       agentports.ContextView
+	Notes         func() (string, error)
 }
 
 type Sessions interface {

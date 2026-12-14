@@ -2174,9 +2174,15 @@ drivers:
               g() { git -C "$name" -c user.name=Proctor -c user.email=proctor@example.invalid "$@"; };
               case $op in
               init) git init -q "$name"; printf 'staged\n' >"$name/staged.txt"; g add staged.txt;;
+              empty) git init -q "$name";;
               bare) git init -q --bare "$name";;
               config) g config "$(printf '%s' "$v" | cut -d = -f 1)" "$(printf '%s' "$v" | cut -d = -f 2-)";;
               commit) printf '%s\n' "$v" >"$name/$v.txt"; g add "$v.txt"; g commit -q -m "$v";;
+              commit-all) g add -A; g commit -q -m "$v";;
+              branch) g checkout -q -b "$v";;
+              rename) g branch -m "$v";;
+              orphan) g checkout -q --orphan "$v"; g rm -rq --cached .;;
+              origin) g remote add origin "../$v"; g push -q origin HEAD:refs/heads/main; g fetch -q origin; g remote set-head origin main;;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"
@@ -2275,6 +2281,35 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        ui-notify-in:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in ''|*[!A-Za-z0-9_-]*) echo "ui-notify-in: a folder is letters, digits, - and _" >&2; exit 2;; esac;
+              cd "$1"; shift;
+              size="stty cols 200 rows 50";
+              cmd="$size; exec zest";
+              i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-ui-notify-in
+          kind: act
+          targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME, TERM, TERM_PROGRAM, KITTY_WINDOW_ID, GHOSTTY_RESOURCES_DIR, TMUX]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            GIT_CONFIG_NOSYSTEM: "1"
         notify-term:
           program: pkill
           args: [-TERM, -f]

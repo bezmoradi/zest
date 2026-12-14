@@ -366,7 +366,7 @@ tables:
           equal: { $.text: "schema_version = 1\n\n# kept for cs03-${run.id}\n[agent]\nmax_turns = 3\n" }
     columns: [case, key, name, value, says]
     rows:
-      - [cs-03-turns-zero, turns-zero, agent.max_turns, "0", "agent.max_turns must be a whole number of model replies from 1 to 10000, got 0"]
+      - [cs-03-turns-huge, turns-huge, agent.max_turns, "10001", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got 10001"]
       - [cs-03-turns-word, turns-word, agent.max_turns, many, "agent.max_turns takes a whole number, got \"many\""]
       - [cs-03-cost-word, cost-word, agent.max_run_cost_usd, lots, "agent.max_run_cost_usd takes a number of dollars, got \"lots\""]
       - [cs-03-cost-huge, cost-huge, agent.max_run_cost_usd, "20000", "agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000, got 20000"]

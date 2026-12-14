@@ -301,13 +301,26 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
+	if ws, err = withNotes(ws, h.store, saved); err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acpWorkspace{}, err
+	}
+	if ws, err = withReview(ws, cfg, root, sh, h.sanitizer, saved); err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acpWorkspace{}, err
+	}
+	prompts := reviewPrompts()
 	core := agentservices.NewSessions(agentservices.SessionDeps{
-		Sessions:     h.lifecycle,
-		Workspaces:   fixedWorkspace(ws),
-		Instructions: instructionsFor{sink: setup.Sink, rules: newInstructionRules(cfg.Paths)},
-		Provider:     provider,
-		Sink:         setup.Sink,
-		Outputs:      h.store,
+		Sessions:      h.lifecycle,
+		Workspaces:    fixedWorkspace(ws),
+		Instructions:  instructionsFor{sink: setup.Sink, rules: newInstructionRules(cfg.Paths)},
+		Provider:      provider,
+		Sink:          setup.Sink,
+		Outputs:       h.store,
+		Changes:       newReviewChanges(cfg),
+		Reviews:       h.store,
+		Notes:         h.store,
+		ReviewPrompts: prompts,
 	}, agentservices.SessionConfig{ZestVersion: VERSION})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh}, nil
 }
@@ -424,7 +437,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	w.saved.set(folder)
+	w.saved.set(folder, w.Header.SessionID)
 	policy := services.NewPolicy(policyConfig(h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
 	settings.ExploreApprover = exploreApprover(w.Header.Root)
 	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))
@@ -482,6 +495,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
 		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, prompts: typedPrompts(w.State)},
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        effort,

@@ -239,7 +239,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-06-cost-off
-    name: agent.max_run_cost_usd = 0 turns the spending limit off, so a reply far past the default budget doesn't stop the run, and zest config show says the limit is off
+    name: agent.max_run_cost_usd = 0 turns the spending limit off, so a reply that costs far more than $20 doesn't stop the run, and zest config show says the limit is off
     steps:
       - id: state
         do: zest.run
@@ -379,7 +379,7 @@ scenarios:
               - "/cfg/c08-${run.id}/config.toml\n"
               - "model.id = \"claude-cfg-c08\"\n"
               - "model.max_output_tokens = 64000\n"
-              - "agent.max_run_cost_usd = 20\n"
+              - "agent.max_run_cost_usd = 0 (off: no spending limit per run)\n"
               - "shell.timeout_seconds = 30\n"
               - "shell.runner = \"local\"\n"
               - "context.compaction = \"auto\"\n"
@@ -435,12 +435,12 @@ scenarios:
           contains: { $.stdout_text: ["c10-${run.id}-none/config.toml", "built-in defaults"] }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/cfg/c10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 0\n"] }
+        with: { command: fixture, args: [write, "zest-home/cfg/c10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
         with: { root: state, path: "cfg/c10-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 0" } }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = -1" } }
       - id: check
         do: zest.run
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c10-${run.id}" } }
@@ -748,7 +748,7 @@ tables:
           equal: { $.count: 0, $.unmatched: 0 }
     columns: [case, key, names, toml]
     rows:
-      - [cfg-11-turns-zero, turns-zero, 'agent\.max_turns', "schema_version = 1\n\n[agent]\nmax_turns = 0\n"]
+      - [cfg-11-turns-negative, turns-negative, 'agent\.max_turns', "schema_version = 1\n\n[agent]\nmax_turns = -1\n"]
       - [cfg-11-turns-huge, turns-huge, 'agent\.max_turns', "schema_version = 1\n\n[agent]\nmax_turns = 1000000\n"]
       - [cfg-11-calls-negative, calls-negative, 'agent\.max_tool_calls', "schema_version = 1\n\n[agent]\nmax_tool_calls = -1\n"]
       - [cfg-11-calls-float, calls-float, 'agent\.max_tool_calls', "schema_version = 1\n\n[agent]\nmax_tool_calls = 2.5\n"]

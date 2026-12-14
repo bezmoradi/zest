@@ -10,6 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
@@ -19,17 +21,7 @@ const (
 )
 
 func elapsedSince(start time.Time) string {
-	total := int64(time.Since(start) / time.Second)
-	const minute, hour, day = 60, 60 * 60, 24 * 60 * 60
-	switch {
-	case total < minute:
-		return fmt.Sprintf("%ds", max(total, 0))
-	case total < hour:
-		return fmt.Sprintf("%dm %ds", total/minute, total%minute)
-	case total < day:
-		return fmt.Sprintf("%dh %dm", total/hour, total%hour/minute)
-	}
-	return fmt.Sprintf("%dd %dh", total/day, total%day/hour)
+	return agentdomain.FormatElapsed(time.Since(start))
 }
 
 func expandTabs(s string) string {

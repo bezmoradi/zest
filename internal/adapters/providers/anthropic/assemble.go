@@ -41,10 +41,11 @@ type apiCacheCreation struct {
 }
 
 type apiIteration struct {
-	Type                 string `json:"type"`
-	InputTokens          int64  `json:"input_tokens"`
-	OutputTokens         int64  `json:"output_tokens"`
-	CacheReadInputTokens int64  `json:"cache_read_input_tokens"`
+	Type                     string `json:"type"`
+	InputTokens              int64  `json:"input_tokens"`
+	OutputTokens             int64  `json:"output_tokens"`
+	CacheReadInputTokens     int64  `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64  `json:"cache_creation_input_tokens"`
 }
 
 type apiUsage struct {
@@ -154,6 +155,7 @@ func (u *usageState) merge(a *apiUsage) {
 			u.compaction.InputTokens += max(it.InputTokens, 0)
 			u.compaction.OutputTokens += max(it.OutputTokens, 0)
 			u.compaction.CacheReadInputTokens += max(it.CacheReadInputTokens, 0)
+			u.compaction.CacheCreationInputTokens += max(it.CacheCreationInputTokens, 0)
 		}
 	}
 }
@@ -183,6 +185,12 @@ func (u *usageState) usage() domain.Usage {
 	out.OutputTokens += u.compaction.OutputTokens
 	out.CacheReadTokens += u.compaction.CacheReadInputTokens
 	out.Compactions = u.compactions
+	if u.compactions > 0 {
+		out.CompactionInputTokens = u.compaction.InputTokens
+		out.CompactionOutputTokens = u.compaction.OutputTokens
+		out.CompactionCacheReadTokens = u.compaction.CacheReadInputTokens
+		out.CompactionCacheWriteTokens = u.compaction.CacheCreationInputTokens
+	}
 	return out
 }
 

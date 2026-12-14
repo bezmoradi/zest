@@ -28,18 +28,20 @@ const (
 )
 
 type Store struct {
-	dir  string
-	real string
+	dir     string
+	real    string
+	reviews string
 }
 
 var (
 	_ ports.JournalStore = (*Store)(nil)
 	_ ports.OutputStore  = (*Store)(nil)
+	_ ports.ReviewStore  = (*Store)(nil)
 )
 
-func NewStore(dir string) (*Store, error) {
-	if !filepath.IsAbs(dir) {
-		return nil, fmt.Errorf("the sessions folder %q is not an absolute path", dir)
+func NewStore(dir, reviews string) (*Store, error) {
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
+		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the sessions folder: %w", err)
@@ -63,7 +65,7 @@ func NewStore(dir string) (*Store, error) {
 	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
 		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
 	}
-	return &Store{dir: dir, real: real}, nil
+	return &Store{dir: dir, real: real, reviews: reviews}, nil
 }
 
 func (s *Store) Dir() string {
@@ -516,6 +518,12 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
 		return false, fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
 	}
+	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
+		return false, fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
+	}
+	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
+	}
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
@@ -675,14 +683,14 @@ func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
 	}
 	for i, e := range loaded.Entries {
 		if e.Type == domain.RecordUserMessage {
-			loaded.Entries[i].Text = instructionsdomain.StripBlocks(e.Text)
+			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
 		}
 	}
 	return loaded, nil
 }
 
 func shownPrompt(e domain.Entry) string {
-	e.Text = instructionsdomain.StripBlocks(e.Text)
+	e.Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
 	return e.Prompt()
 }
 

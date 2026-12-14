@@ -1,13 +1,11 @@
 package services
 
-import (
-	"context"
-	"fmt"
-
-	session "github.com/bezmoradi/zest/internal/core/session/domain"
-)
+import "context"
 
 func (r *Runner) Autopilot() bool {
+	if r.autopilotOf != nil {
+		return r.autopilotOf.Autopilot()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.autopilot
@@ -16,12 +14,6 @@ func (r *Runner) Autopilot() bool {
 func (r *Runner) SetAutopilot(_ context.Context, on bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if on != r.autopilot && r.deps.Journal != nil {
-		entry := session.Entry{Type: session.RecordAutopilotChanged, RunID: r.activeRun, Autopilot: on}
-		if err := r.deps.Journal.Append(entry); err != nil {
-			return fmt.Errorf("recording the session journal: %w", err)
-		}
-	}
 	r.autopilot = on
 	return nil
 }

@@ -34,6 +34,12 @@ type Deps struct {
 	ExploreTools    ports.ToolRegistry
 	ExploreApprover permissionports.Approver
 	Tracer          ports.Tracer
+
+	Changes       ports.ChangeFinder
+	ReviewTools   ports.ToolRegistry
+	ReviewPrompts []domain.ReviewerPrompt
+	Reviews       sessionports.ReviewStore
+	Notes         ports.SessionNotes
 }
 
 type Config struct {
@@ -55,6 +61,7 @@ type Config struct {
 	Instructions          string
 	Skills                string
 	ResendBlocks          bool
+	ResendNotes           bool
 	Autopilot             bool
 	LastEnd               string
 	StopRepeats           bool
@@ -62,6 +69,7 @@ type Config struct {
 	ContextFrom           int
 	ParentCallID          string
 	NeverAsks             string
+	PendingReview         string
 }
 
 type Runner struct {
@@ -74,6 +82,9 @@ type Runner struct {
 	compactAt        int64
 	measuredLen      int
 	resendBlocks     bool
+	resendNotes      bool
+	notesNudged      bool
+	autopilotOf      *Runner
 
 	mu              sync.Mutex
 	autopilot       bool
@@ -85,6 +96,9 @@ type Runner struct {
 	recordedModel   string
 	contextUsed     int64
 	compacted       bool
+	review          *reviewRun
+	pendingReview   string
+	typed           []string
 }
 
 var (
@@ -92,6 +106,7 @@ var (
 	_ ports.AutopilotSwitch = (*Runner)(nil)
 	_ ports.LimitsSwitch    = (*Runner)(nil)
 	_ ports.ContextView     = (*Runner)(nil)
+	_ ports.Reviewer        = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -108,11 +123,13 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		autopilot:       cfg.Autopilot,
 		lastEnd:         cfg.LastEnd,
 		resendBlocks:    cfg.ResendBlocks,
+		resendNotes:     cfg.ResendNotes,
 		maxOutputTokens: cfg.MaxOutputTokens,
 		limits:          cfg.Limits,
 		recordedModel:   cfg.Model,
 		contextUsed:     cfg.ContextUsed,
 		compacted:       cfg.ContextFrom > 0,
+		pendingReview:   cfg.PendingReview,
 	}
 }
 
@@ -128,6 +145,8 @@ type run struct {
 	sentBack        int
 	continued       int
 	textErr         error
+	asked           []string
+	notesWarning    string
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -182,18 +201,25 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		return end
 	}
 	rn.compactAt = 0
-	sent := prompt.Text
-	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt.Text)
+	sent, typed := prompt.Text, prompt.Typed
+	if attached := rn.takeReview(); attached != "" {
+		sent, typed = attached+"\n\n"+prompt.Text, prompt.Shown()
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: prompt.Typed, Images: prompt.Images}); err != nil {
+	if len(rn.messages) == 0 || rn.resendBlocks {
+		sent = domain.WithBlocks(sent, rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock())
+	} else if rn.resendNotes {
+		sent = domain.WithBlocks(sent, rn.notesBlock())
+	}
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(sent, prompt.Images))
-	rn.resendBlocks = false
+	rn.resendBlocks, rn.resendNotes = false, false
+	rn.asked = append(rn.asked[:0], prompt.Text)
+	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	return rn.turns()
 }
 
@@ -204,6 +230,12 @@ func (rn *run) turns() domain.RunEnd {
 		}
 		if err := rn.sendBlocksIfDue(); err != nil {
 			return journalEnd(err)
+		}
+		if err := rn.nudgeNotesIfDue(); err != nil {
+			return journalEnd(err)
+		}
+		if err := rn.warnNotes(); err != nil {
+			return outputError(err)
 		}
 		resp, end, ok := rn.request(turnRequest)
 		if !ok {
@@ -278,7 +310,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 		return rn.textErr
 	}
 	if resp.Usage.Compactions > 0 {
-		rn.resendBlocks = true
+		rn.resendBlocks, rn.notesNudged = true, false
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
 			return err
 		}

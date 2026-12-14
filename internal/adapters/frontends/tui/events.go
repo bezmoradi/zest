@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -32,8 +33,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventTextDelta:
 		m.onDelta(ev)
 	case agentdomain.EventAssistantText:
+		skip := m.liveDoneBlocks()
 		m.dropLive()
-		m.commitAssistant(m.prose(ev.Text), false)
+		m.commitAssistant(m.prose(ev.Text), "", skip)
 	case agentdomain.EventActionRequested:
 		switch ev.Action.Kind {
 		case permission.ActionEdit:
@@ -51,6 +53,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitExploreCall(ev.CallID, ev.Action.Question)
 		case permission.ActionShell:
 			m.shellCalls[ev.CallID] = ev.Action
+		case permission.ActionNotes:
+			m.notesCalls[ev.CallID] = utf8.RuneCountInString(ev.Action.Notes)
 		default:
 			if ev.Action.Background {
 				m.shellCalls[ev.CallID] = ev.Action
@@ -87,6 +91,11 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitShellResult(ev.Outcome, call)
 			return nil
 		}
+		if chars, ok := m.notesCalls[ev.CallID]; ok {
+			delete(m.notesCalls, ev.CallID)
+			m.commitNotesResult(ev.Outcome, chars)
+			return nil
+		}
 		if m.takeExploreResult(ev.CallID, ev.Outcome) {
 			return nil
 		}
@@ -102,6 +111,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())
+	case agentdomain.EventReview:
+		m.onReviewProgress(ev.Review)
 	case agentdomain.EventRunEnd:
 		m.commitInterrupted()
 		m.commitEnd(ev.End)
@@ -111,11 +122,14 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 
 func (m *model) onDelta(ev agentdomain.Event) {
 	if ev.Discard {
-		if m.run != nil && m.run.stopping {
+		switch {
+		case m.run != nil && m.run.stopping:
 			m.commitInterrupted()
-			return
+		case m.liveDoneBlocks() > 0:
+			m.commitLiveRest(answerDiscarded)
+		default:
+			m.dropLive()
 		}
-		m.dropLive()
 		return
 	}
 	if ev.Text == "" {
@@ -125,6 +139,56 @@ func (m *model) onDelta(ev agentdomain.Event) {
 		m.live = &liveText{stream: m.cfg.Sanitizer.NewProseStream()}
 	}
 	m.live.text.WriteString(m.live.stream.Write([]byte(ev.Text)))
+	if strings.Contains(ev.Text, "\n") {
+		m.settleLive()
+	}
+}
+
+func (m *model) liveDoneBlocks() int {
+	if m.live == nil {
+		return 0
+	}
+	return m.live.doneBlocks
+}
+
+func (m *model) settleLive() {
+	live := m.live
+	tail := live.text.String()[live.done:]
+	raw := strings.Split(tail, "\n")
+	blocks, starts := parseBlocksAt(strings.Split(expandTabs(tail), "\n"))
+	settled := 0
+	for settled+1 < len(blocks) && starts[settled+1] < len(raw)-1 {
+		settled++
+	}
+	if settled == 0 {
+		return
+	}
+	room := m.height - len(m.bottomLines()) - len(m.pollLine()) - 2
+	if len(renderBlocks(blocks, m.th, max(m.width-2, 1), true)) <= room {
+		return
+	}
+	for _, b := range blocks[:settled] {
+		m.commitAnswerPart(b, live.doneBlocks == 0)
+		live.doneBlocks++
+	}
+	for _, line := range raw[:starts[settled]] {
+		live.done += len(line) + 1
+	}
+	live.shown = liveRender{}
+}
+
+func (m *model) commitAnswerPart(b mdBlock, first bool) {
+	m.commit(func() string {
+		return "\n" + strings.Join(m.answerGutter(first, b.render(m.th, max(m.width-2, 1))), "\n")
+	})
+}
+
+func (m *model) answerGutter(first bool, lines []string) []string {
+	lead := span{"  ", m.th.plain}
+	if first {
+		lead = span{glyphAssistant + " ", m.th.assistant}
+	}
+	return gutter(lead, "  ", lines, m.th.plain)
 }
 
 func (m *model) dropLive() {
@@ -134,16 +198,26 @@ func (m *model) dropLive() {
 	m.live = nil
 }
 
+const (
+	answerInterrupted = "(interrupted)"
+	answerDiscarded   = "(discarded)"
+)
+
 func (m *model) commitInterrupted() {
+	m.commitLiveRest(answerInterrupted)
+}
+
+func (m *model) commitLiveRest(mark string) {
 	if m.live == nil {
 		return
 	}
 	text := m.live.text.String() + m.live.stream.Flush()
+	skip := m.live.doneBlocks
 	m.live = nil
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	m.commitAssistant(text, true)
+	m.commitAssistant(text, mark, skip)
 }
 
 func (m *model) commitHeader() {
@@ -165,17 +239,22 @@ func (m *model) commitUser(text string) {
 	})
 }
 
-func (m *model) commitAssistant(text string, interrupted bool) {
+func (m *model) commitAssistant(text, mark string, skip int) {
 	text = strings.Trim(text, "\n")
-	if strings.TrimSpace(text) == "" && !interrupted {
+	if strings.TrimSpace(text) == "" && mark == "" {
+		return
+	}
+	blocks := parseBlocks(strings.Split(expandTabs(text), "\n"))
+	rest := blocks[min(skip, len(blocks)):]
+	if len(rest) == 0 && mark == "" {
 		return
 	}
 	m.commit(func() string {
-		lines := gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", renderMarkdown(text, m.th, m.width-2), m.th.plain)
-		if interrupted {
-			lines = append(lines, spans(span{"  ", m.th.plain}, span{"(interrupted)", m.th.warning}))
+		lines := renderBlocks(rest, m.th, max(m.width-2, 1), true)
+		if mark != "" {
+			lines = append(lines, spans(span{mark, m.th.warning}))
 		}
-		return "\n" + strings.Join(lines, "\n")
+		return "\n" + strings.Join(m.answerGutter(skip == 0, lines), "\n")
 	})
 }
 

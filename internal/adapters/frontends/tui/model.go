@@ -93,9 +93,11 @@ type alwaysChoice struct {
 }
 
 type liveText struct {
-	stream contracts.SanitizerStream
-	text   strings.Builder
-	shown  liveRender
+	stream     contracts.SanitizerStream
+	text       strings.Builder
+	shown      liveRender
+	done       int
+	doneBlocks int
 }
 
 type liveRender struct {
@@ -138,6 +140,9 @@ type model struct {
 
 	usage    conversation.Usage
 	run      *activeRun
+	review   *agentdomain.ReviewProgress
+	picking  bool
+	picked   int
 	live     *liveText
 	approval *pendingApproval
 	panel    *settingsPanel
@@ -163,6 +168,7 @@ type model struct {
 
 	edits       map[string]permission.EditChange
 	skillReads  map[string]permission.SkillRead
+	notesCalls  map[string]int
 	mcpCalls    map[string]permission.MCPCall
 	fileReads   map[string]permission.FileRead
 	searches    map[string]permission.Action
@@ -198,6 +204,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		home:       homeDir(),
 		edits:      map[string]permission.EditChange{},
 		skillReads: map[string]permission.SkillRead{},
+		notesCalls: map[string]int{},
 		fileReads:  map[string]permission.FileRead{},
 		searches:   map[string]permission.Action{},
 		explores:   map[string]exploreStart{},
@@ -399,6 +406,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+	case reviewDoneMsg:
+		return m.onReviewDone(msg.end)
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil

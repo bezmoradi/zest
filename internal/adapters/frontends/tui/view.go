@@ -46,7 +46,7 @@ func (m *model) View() tea.View {
 	above := len(lines) + m.inputOffset()
 	lines = append(lines, bottom...)
 	v.SetContent(strings.Join(lines, "\n"))
-	if c := m.input.Cursor(); c != nil && m.focus.shows() {
+	if c := m.input.Cursor(); c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
 		v.Cursor = c
 	}
@@ -57,7 +57,7 @@ func (m *model) liveLines(room int) []string {
 	if room < 1 {
 		return nil
 	}
-	text := strings.Trim(m.live.text.String(), "\n")
+	text := strings.Trim(m.live.text.String()[m.live.done:], "\n")
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
@@ -72,10 +72,9 @@ func (m *model) liveLines(room int) []string {
 	}
 	lines := shown.lines
 	if len(lines) > room {
-		lines = lines[len(lines)-room:]
-		return gutter(span{"  ", m.th.plain}, "  ", lines, m.th.plain)
+		return m.answerGutter(false, lines[len(lines)-room:])
 	}
-	return gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", lines, m.th.plain)
+	return m.answerGutter(m.live.doneBlocks == 0, lines)
 }
 
 func (m *model) renderLive(text string, shown *liveRender) []string {
@@ -95,9 +94,13 @@ func (m *model) renderLive(text string, shown *liveRender) []string {
 		}
 		lines = append(lines, rows...)
 	}
-	for i, b := range blocks[len(shown.settled):] {
+	rest := blocks[len(shown.settled):]
+	for i, b := range rest {
 		if i > 0 || len(shown.settled) > 0 {
 			lines = append(lines, "")
+		}
+		if t, ok := b.(*tableBlock); ok && i == len(rest)-1 && !strings.HasSuffix(text, "\n") && len(t.lines) > 2 {
+			b = &tableBlock{lines: t.lines[:len(t.lines)-1]}
 		}
 		lines = append(lines, b.render(m.th, width)...)
 	}
@@ -127,10 +130,7 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 }
 
 func (m *model) bottomLines() []string {
-	var lines []string
-	if m.run != nil || m.opening != nil {
-		lines = append(lines, m.activityLine())
-	}
+	lines := m.activityLines()
 	if m.hint != "" {
 		style := m.th.muted
 		lead := span{"  ", m.th.plain}
@@ -152,14 +152,21 @@ func (m *model) bottomLines() []string {
 }
 
 func (m *model) inputOffset() int {
-	n := 1 + len(m.queued)
-	if m.run != nil || m.opening != nil {
-		n++
-	}
+	n := 1 + len(m.queued) + len(m.activityLines())
 	if m.hint != "" {
 		n++
 	}
 	return n
+}
+
+func (m *model) activityLines() []string {
+	switch {
+	case m.run != nil && m.run.label == reviewLabel:
+		return m.reviewLines(frames[m.frame%len(frames)])
+	case m.run != nil || m.opening != nil:
+		return []string{m.activityLine()}
+	}
+	return nil
 }
 
 func (m *model) activityLine() string {
@@ -225,6 +232,9 @@ func (m *model) statusLine(empty bool) string {
 			left = items
 			break
 		}
+	}
+	if m.picking {
+		left = []span{{reviewPickKeys, th.accent}}
 	}
 	fixed := leftWidth(left) + right
 	if room := m.width - fixed; cellWidth(root) > room {

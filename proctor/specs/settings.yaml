@@ -46,7 +46,7 @@ scenarios:
               - "Settings"
               - "› Model            Claude Opus 5.5\n"
               - "  Effort           the model's default\n"
-              - "  Spending limit   $20 per run\n"
+              - "  Spending limit   no limit\n"
               - "  Theme            default\n"
               - "  Autopilot        off, this session only\n"
               - "↑↓ to move · Return/Enter to change · Esc to close"
@@ -104,7 +104,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back", "› 20"] }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back", "› 0\n"] }
       - id: limit-clear
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", BSpace, BSpace] }

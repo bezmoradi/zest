@@ -49,14 +49,17 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
-	domain.RecordEditWriting: true, domain.RecordAutopilotChanged: true, domain.RecordCompaction: true,
+	domain.RecordEditWriting: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
 	domain.RecordHookRun:       true,
 	domain.RecordLimitSummary:  true,
 	domain.RecordUsage:         true,
 	domain.RecordHookStarted:   true,
+	domain.RecordReview:        true,
 }
+
+var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
 
 var discardReasons = map[domain.DiscardReason]bool{
 	domain.DiscardOutputLimit: true, domain.DiscardRefused: true, domain.DiscardContextLimit: true,
@@ -266,9 +269,6 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordEditWriting:
 		before := e.Hashes.Before
 		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
-	case domain.RecordAutopilotChanged:
-		on := e.Autopilot
-		w.Autopilot = &on
 	case domain.RecordModelChanged:
 		w.Model = e.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
@@ -299,6 +299,12 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.Text = &text
 	case domain.RecordUsage:
 		w.Usage = encodeUsage(e.Usage)
+	case domain.RecordReview:
+		if !reviewOutcomes[e.Review.Outcome] {
+			return nil, fmt.Errorf("a review record with an unknown outcome %q", e.Review.Outcome)
+		}
+		text := e.Text
+		w.Text, w.Outcome, w.Path = &text, e.Review.Outcome, e.Review.Path
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -417,6 +423,9 @@ func encodeUsage(u conversation.Usage) *wireUsage {
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
 		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
 		ContextTokens: u.ContextTokens,
+
+		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
+		CompactionCacheReadTokens: u.CompactionCacheReadTokens, CompactionCacheWriteTokens: u.CompactionCacheWriteTokens,
 	}
 }
 
@@ -426,6 +435,9 @@ func decodeUsage(u wireUsage) conversation.Usage {
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
 		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
 		ContextTokens: u.ContextTokens,
+
+		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
+		CompactionCacheReadTokens: u.CompactionCacheReadTokens, CompactionCacheWriteTokens: u.CompactionCacheWriteTokens,
 	}
 }
 
@@ -591,11 +603,6 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("an edit_writing record without its before_sha256 or after_sha256")
 		}
 		e.Hashes = domain.EditHashes{Before: *w.Before, After: w.After}
-	case domain.RecordAutopilotChanged:
-		if w.Autopilot == nil {
-			return domain.Entry{}, errors.New("an autopilot_changed record without autopilot")
-		}
-		e.Autopilot = *w.Autopilot
 	case domain.RecordModelChanged:
 		if problem := conversation.ModelProblem(w.Model); problem != "" {
 			return domain.Entry{}, fmt.Errorf("a model_changed record's model %s", problem)
@@ -646,6 +653,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a usage record without its usage")
 		}
 		e.Usage = decodeUsage(*w.Usage)
+	case domain.RecordReview:
+		if w.Text == nil || !reviewOutcomes[w.Outcome] || w.CallID != "" {
+			return domain.Entry{}, errors.New("a review record without its text or a known outcome, or that names a tool call")
+		}
+		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path}
 	}
 	return e, nil
 }

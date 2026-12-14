@@ -50,6 +50,14 @@ func (m *model) batchPathsKnown() bool {
 }
 
 func (m *model) promptTitle() string {
+	title := m.actionTitle()
+	if asker := m.approval.req.Asker; asker != "" && m.approval.kind == promptApproval {
+		return "The " + m.sanitize(asker) + " asks: " + title
+	}
+	return title
+}
+
+func (m *model) actionTitle() string {
 	a := m.approval
 	switch {
 	case a.kind == promptRecovery:
@@ -226,6 +234,11 @@ func (m *model) promptExtras(bar string, inner int) []string {
 		return nil
 	}
 	var lines []string
+	if a.req.Waiting != nil {
+		if n := a.req.Waiting(); n > 0 {
+			lines = append(lines, bar+th.muted.Render(fit(plural(n, "more approval waiting", "more approvals waiting"), inner)))
+		}
+	}
 	if hints := a.req.Shell.Hints; len(hints) > 0 && !a.isEdit() {
 		texts := make([]string, len(hints))
 		for i, h := range hints {

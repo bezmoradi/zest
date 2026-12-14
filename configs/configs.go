@@ -16,9 +16,6 @@ const (
 	DefaultModel           = "claude-opus-5-5"
 	DefaultProvider        = "anthropic"
 	DefaultMaxOutputTokens = 64000
-	DefaultMaxTurns        = 100
-	DefaultMaxToolCalls    = 100
-	DefaultMaxRunCostUSD   = 20
 	DefaultShell           = "bash"
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
@@ -77,6 +74,8 @@ type Paths struct {
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
 
 func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
+
+func (p Paths) Reviews() string { return filepath.Join(p.State, "reviews") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
@@ -144,23 +143,20 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 
 func Defaults(paths Paths) Config {
 	return Config{
-		Model:              DefaultModel,
-		Provider:           DefaultProvider,
-		MaxOutputTokens:    DefaultMaxOutputTokens,
-		MaxTurns:           DefaultMaxTurns,
-		MaxToolCalls:       DefaultMaxToolCalls,
-		MaxRunCostMicroUSD: DefaultMaxRunCostUSD * microUSDPerUSD,
-		Shell:              DefaultShell,
-		ShellRunner:        RunnerLocal,
-		ShellTimeout:       DefaultShellTimeout,
-		MaxOutputBytes:     DefaultMaxOutputBytes,
-		Compaction:         CompactionAuto,
-		CompactAtTokens:    DefaultCompactAtTokens,
-		IsolateImage:       DefaultIsolateImage,
-		UpdatesCheck:       true,
-		Theme:              DefaultTheme,
-		Notify:             NotifyAuto,
-		Paths:              paths,
+		Model:           DefaultModel,
+		Provider:        DefaultProvider,
+		MaxOutputTokens: DefaultMaxOutputTokens,
+		Shell:           DefaultShell,
+		ShellRunner:     RunnerLocal,
+		ShellTimeout:    DefaultShellTimeout,
+		MaxOutputBytes:  DefaultMaxOutputBytes,
+		Compaction:      CompactionAuto,
+		CompactAtTokens: DefaultCompactAtTokens,
+		IsolateImage:    DefaultIsolateImage,
+		UpdatesCheck:    true,
+		Theme:           DefaultTheme,
+		Notify:          NotifyAuto,
+		Paths:           paths,
 	}
 }
 

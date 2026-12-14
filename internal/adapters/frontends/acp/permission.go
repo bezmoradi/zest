@@ -27,9 +27,16 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 		snapshot = tc.snapshot
 	}
 	s.mu.Unlock()
+	title := askTitle(req.Action)
+	if req.Asker != "" {
+		title = "The " + req.Asker + " asks: " + title
+		if !ok {
+			snapshot = s.describe(req.CallID, req.Action)
+		}
+	}
 	params := permissionParams{
 		SessionID:   s.id,
-		Title:       askTitle(req.Action),
+		Title:       title,
 		Description: s.askDescription(req),
 		Subject:     permissionSubject{Type: "tool_call", ToolCall: snapshot},
 		Options:     s.options(req),

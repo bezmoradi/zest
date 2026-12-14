@@ -27,6 +27,7 @@ type Resumed struct {
 	FromZest                     map[int]ZestMessage
 	Context                      int64
 	ContextFrom                  int
+	PendingReview                string
 }
 
 type ZestMessage struct {
@@ -136,6 +137,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				r.Typed[len(r.History)] = e.Typed
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
+			r.PendingReview = ""
 			r.LastEnd = ""
 			r.NoUserMessageSinceCompaction = false
 		case RecordCompaction:
@@ -170,6 +172,10 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordUsage:
 			r.Usage = r.Usage.Add(e.Usage)
+		case RecordReview:
+			if e.Text != "" {
+				r.PendingReview = e.Text
+			}
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
 				continue

@@ -9,6 +9,7 @@ import (
 
 func (rn *run) explore(ctx context.Context, callID, question string) domain.ExploreResult {
 	sink := &exploreSink{outer: rn}
+	limits := rn.budget.HelperLimits()
 	inner := NewRunner(Deps{
 		Provider: rn.deps.Provider,
 		Tools:    rn.deps.ExploreTools,
@@ -20,7 +21,7 @@ func (rn *run) explore(ctx context.Context, callID, question string) domain.Expl
 		Model:                 rn.cfg.Model,
 		System:                domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
 		MaxOutputTokens:       rn.maxOutputTokens,
-		Limits:                domain.ExploreLimits(rn.budget.CostLeft()),
+		Limits:                limits,
 		SessionID:             rn.cfg.SessionID,
 		SessionRoot:           rn.cfg.SessionRoot,
 		ReadTool:              true,
@@ -39,7 +40,7 @@ func (rn *run) explore(ctx context.Context, callID, question string) domain.Expl
 	case sink.err != nil && end.Reason != domain.EndCancelled:
 		end = outputError(sink.err)
 	}
-	return domain.ExploreResult{Answer: sink.answer, Calls: sink.calls, End: end}
+	return domain.ExploreResult{Answer: sink.answer, Calls: sink.calls, End: end, Limits: limits}
 }
 
 type exploreSink struct {

@@ -122,7 +122,7 @@ scenarios:
             "$.entries[2].body.messages[0].role": system
             "$.entries[2].body.messages[1].role": user
             "$.entries[2].body.messages[1].content": "Summary of the conversation so far, written when it was compacted:\n\nSummary oa02 for ${run.id}."
-          length: { "$.entries[2].body.messages": 2 }
+          length: { "$.entries[2].body.messages": 3 }
           contains:
             "$.entries[1].body.messages[-1].content": ["Write a summary of the conversation so far", "the ID and command of each background shell still running"]
 

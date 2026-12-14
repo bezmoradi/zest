@@ -13,6 +13,7 @@ const (
 	ActionSearch
 	ActionExplore
 	ActionShell
+	ActionNotes
 )
 
 type Location int
@@ -87,4 +88,5 @@ type Action struct {
 	Read       FileRead
 	Search     SearchQuery
 	Question   string
+	Notes      string
 }

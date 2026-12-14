@@ -75,6 +75,11 @@ type searchAction struct {
 	Name     string `json:"name,omitzero"`
 }
 
+type notesAction struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
 type exploreAction struct {
 	Kind     string `json:"kind"`
 	Question string `json:"question"`
