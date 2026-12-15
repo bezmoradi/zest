@@ -210,7 +210,7 @@ It stops a command Claude writes out, such as a `git push` you never want made, 
 - it runs from a file or from another program's own settings: a script, a `Makefile` target, a `git` alias, a hook, or a heredoc or pipe fed to a shell (`bash <<EOF`, `echo "git push" | sh`);
 - another program runs it that Zest doesn't follow: `ssh`, `watch`, `stdbuf`, `setsid`, `flock`, `builtin`, a shell other than `bash`, `sh`, `zsh` and `dash`, and the rest;
 - its words come from an expansion: `$GIT push`, `git $(echo push)`, `eval "$CMD"`, `bash -c "$CMD"`;
-- it is spelled another way: a symbolic link to `git` under another name, or an option before the subcommand, as in `git -C . push`, which `{ prefix = ["git", "push"] }` doesn't match;
+- it is spelled another way: a symbolic link to `git` under another name, or another program's option before its subcommand, such as `npm --prefix . publish` against `{ prefix = ["npm", "publish"] }`. For `git` alone, Zest skips the options before the subcommand, so `git -C . push` and `git -c key=value push` match `{ prefix = ["git", "push"] }`;
 - `xargs` adds the words from its input, so `xargs rm` matches `{ prefix = ["rm"] }` but not an exact entry such as `["rm", "-rf", "build"]`.
 
 Quotes and backslashes don't hide a word: `g"it" 'push'` and `g\it push` still match. It can also err the other way: when a wrapper has an option Zest doesn't know, a word that would be the option's value is checked as a command too, so such a call can be refused although it would never run the denied program.

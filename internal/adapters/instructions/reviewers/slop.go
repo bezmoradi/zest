@@ -328,7 +328,7 @@ Whenever git reads changed files in the working tree, it runs the filters and th
 
 **5. Read the guidance yourself.** You start without the project's instruction files loaded, so read:
 
-- at the repository root and in each directory the change touches, ` + "`" + `AGENTS.md` + "`" + `, ` + "`" + `CLAUDE.md` + "`" + `, ` + "`" + `.claude/CLAUDE.md` + "`" + ` and ` + "`" + `CLAUDE.local.md` + "`" + `, plus the files they import with ` + "`" + `@path` + "`" + `;
+- at the repository root and in each directory the change touches, ` + "`" + `AGENTS.md` + "`" + `, ` + "`" + `CLAUDE.md` + "`" + ` and ` + "`" + `.claude/CLAUDE.md` + "`" + `, plus the files they import with ` + "`" + `@path` + "`" + `, but not ` + "`" + `CLAUDE.local.md` + "`" + `, a personal file that can hold secrets;
 - in the same places, ` + "`" + `SECURITY.md` + "`" + `, the project's security policy, such as accepted risks and what's in scope (one that only says how to report vulnerabilities records no decision and changes nothing in the review), and ` + "`" + `REVIEW.md` + "`" + `, rules for reviews alone, such as what to flag, at what severity and what to skip, plus the files it includes with ` + "`" + `@path` + "`" + `;
 - every file under ` + "`" + `.claude/rules/` + "`" + `, subfolders included, that has no ` + "`" + `paths:` + "`" + ` or whose ` + "`" + `paths:` + "`" + ` match a changed file.
 

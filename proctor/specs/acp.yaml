@@ -2696,3 +2696,30 @@ scenarios:
         with: { root: state, path: "a33-${run.id}/fake.log" }
         expect:
           contains: { $.text: "unauthorized request" }
+
+  - id: acp-34-wrong-arguments
+    name: zest acp with an argument other than setup exits 2 at once saying what it takes, in Zest's words rather than cobra's unknown command, and speaks no protocol
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a34-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/a34-${run.id}/script.json", '{"steps": []}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a34-${run.id}/script.json" }
+        expect: { equal: { $.text: '{"steps": []}' } }
+      - id: talk
+        do: zest.run
+        with: { command: acp-wire, args: ["zest-home/a34-${run.id}/script.json", acp, "a34-extra-${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 2
+            $.stdout_json.stderr: "zest: zest acp takes no arguments other than setup\n"
+          length: { $.stdout_json.messages: 0, $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]

@@ -75,7 +75,7 @@ func RecoveryEntry(p PendingCall, rec Recovery) Entry {
 	if rec.Launch == (Launch{}) {
 		rec.Launch = p.Launch
 	}
-	return Entry{Type: RecordRecovery, CallID: p.Call.ID, Recovery: rec}
+	return Entry{Type: RecordRecovery, CallID: p.Call.ID, ParentCallID: p.ParentCallID, Recovery: rec}
 }
 
 func SamePending(last *Recovery, next Recovery) bool {
@@ -90,8 +90,9 @@ func SameAction(a, b Action) bool {
 }
 
 type RunningCall struct {
-	CallID   string
-	Action   Action
-	Launch   Launch
-	Identity string
+	CallID       string
+	ParentCallID string
+	Action       Action
+	Launch       Launch
+	Identity     string
 }

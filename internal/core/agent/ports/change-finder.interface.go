@@ -8,5 +8,5 @@ import (
 
 type ChangeFinder interface {
 	Find(ctx context.Context, root string) (domain.ReviewChange, error)
-	Moved(ctx context.Context, change domain.ReviewChange) (string, []string)
+	Moved(ctx context.Context, change domain.ReviewChange) (head string, changed []string, err error)
 }

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -37,5 +38,22 @@ func withFoldedProgram(words []string) []string {
 	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
 		program = trimmed
 	}
-	return append([]string{program}, words[1:]...)
+	rest := words[1:]
+	if program == "git" {
+		rest = gitSubcommand(rest)
+	}
+	return append([]string{program}, rest...)
+}
+
+var gitOptionsWithValue = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
+
+func gitSubcommand(words []string) []string {
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
+		option := words[0]
+		words = words[1:]
+		if slices.Contains(gitOptionsWithValue, option) && len(words) > 0 {
+			words = words[1:]
+		}
+	}
+	return words
 }

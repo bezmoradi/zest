@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -304,6 +305,8 @@ func closingRun(s, run string) int {
 	return -1
 }
 
+var wireImports = []string{"encoding/json", "encoding/json/v2", "encoding/json/jsontext", "encoding/xml", "encoding/gob", "reflect"}
+
 func checkTags(dir string) ([]string, error) {
 	var problems []string
 	checked := 0
@@ -320,6 +323,11 @@ func checkTags(dir string) ([]string, error) {
 			return err
 		}
 		checked++
+		for _, imp := range file.Imports {
+			if p := strings.Trim(imp.Path.Value, `"`); slices.Contains(wireImports, p) {
+				problems = append(problems, fmt.Sprintf("%s: imports %s, which decodes or encodes a wire format", fset.Position(imp.Pos()), p))
+			}
+		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			if field, ok := n.(*ast.Field); ok && field.Tag != nil {
 				problems = append(problems, fmt.Sprintf("%s: struct tag %s", fset.Position(field.Tag.Pos()), field.Tag.Value))

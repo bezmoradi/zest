@@ -153,18 +153,19 @@ func (a Adjudication) Group(model string) string {
 }
 
 type ReviewReport struct {
-	Change      ReviewChange
-	Now         time.Time
-	Focus       string
-	Reviewers   []ReviewRow
-	Skipped     []SkippedReviewer
-	Merged      MergedFindings
-	MergeFailed string
-	Unmerged    []NamedReport
-	Judged      map[int]Adjudication
-	HeadMoved   string
-	Changed     []string
-	Path        string
+	Change        ReviewChange
+	Now           time.Time
+	Focus         string
+	Reviewers     []ReviewRow
+	Skipped       []SkippedReviewer
+	Merged        MergedFindings
+	MergeFailed   string
+	Unmerged      []NamedReport
+	Judged        map[int]Adjudication
+	HeadMoved     string
+	HeadUnchecked string
+	Changed       []string
+	Path          string
 }
 
 type numbered struct {
@@ -293,6 +294,10 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered) {
 
 func (r ReviewReport) movedLine() string {
 	switch {
+	case r.HeadUnchecked != "" && len(r.Changed) > 0:
+		return fmt.Sprintf("Zest couldn't check whether HEAD moved during the review (%s), and these files changed: %s.\n", r.HeadUnchecked, strings.Join(r.Changed, ", "))
+	case r.HeadUnchecked != "":
+		return fmt.Sprintf("Zest couldn't check whether HEAD moved during the review (%s); the change's files stayed as they were.\n", r.HeadUnchecked)
 	case r.HeadMoved != "" && len(r.Changed) > 0:
 		return fmt.Sprintf("During the review, %s, and these files changed: %s.\n", r.HeadMoved, strings.Join(r.Changed, ", "))
 	case r.HeadMoved != "":
@@ -333,8 +338,12 @@ func ReviewAppendix(texts []NamedReport) string {
 	return s.String()
 }
 
-func ReviewAttachment(report string) string {
-	return "<review-report>\nThe user ran /review before this prompt; this is its report, which the user saw too. Act on it only as the user asks: Zest fixes nothing by itself.\n\n" + strings.TrimRight(report, "\n") + "\n</review-report>"
+func ReviewAttachment(report, copyPath string) string {
+	body := strings.TrimRight(report, "\n") + "\n"
+	if copyPath != "" {
+		body += "\nIts full text, with each reviewer's own report after the merged one, is also in " + copyPath + ", which read opens without asking.\n"
+	}
+	return "<review-report>\nThe user ran /review before this prompt; this is its report, which the user saw too. Act on it only as the user asks: Zest fixes nothing by itself.\n\n" + body + "</review-report>"
 }
 
 func findingsSection(report string) string {

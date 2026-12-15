@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -214,7 +215,8 @@ func backoff(attempt int, hint time.Duration) time.Duration {
 	if hint > 0 {
 		return hint
 	}
-	return min(minBackoff<<(attempt-1), maxBackoff)
+	d := min(minBackoff<<(attempt-1), maxBackoff)
+	return d - time.Duration(rand.Float64()*0.25*float64(d))
 }
 
 func (a *Adapter) trace(scope domain.TraceScope, kind string, fields ...any) {

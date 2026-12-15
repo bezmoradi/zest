@@ -237,6 +237,13 @@ var choiceText = map[session.RecoveryChoice]string{
 	session.ChoiceCarryOn:   "you chose to carry on; its outcome is unknown",
 }
 
+func recoveredWhose(call session.RunningCall) string {
+	if call.ParentCallID != "" {
+		return "a /review reviewer's command"
+	}
+	return "a command"
+}
+
 func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	a := m.approval
 	select {
@@ -244,7 +251,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	default:
 	}
 	pgid := a.call.Launch.PGID
-	m.commitNotice(fmt.Sprintf("a command from before the crash was still running in process group %d", pgid))
+	m.commitNotice(fmt.Sprintf("%s from before the crash was still running in process group %d", recoveredWhose(a.call), pgid))
 	m.commitCommand(a.call.Action.Command)
 	text := choiceText[choice]
 	m.commit(func() string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	"slices"
 	"sync"
 	"time"
@@ -33,10 +34,11 @@ type Deps struct {
 
 	ExploreTools    ports.ToolRegistry
 	ExploreApprover permissionports.Approver
-	Tracer          ports.Tracer
+	Tracer          contracts.Tracer
 
 	Changes       ports.ChangeFinder
 	ReviewTools   ports.ToolRegistry
+	MergeTool     ports.MergeTool
 	ReviewPrompts []domain.ReviewerPrompt
 	Reviews       sessionports.ReviewStore
 	Notes         ports.SessionNotes
@@ -70,6 +72,8 @@ type Config struct {
 	ParentCallID          string
 	NeverAsks             string
 	PendingReview         string
+	EarlierPrompts        []string
+	HiddenKeys            []string
 }
 
 type Runner struct {
@@ -84,7 +88,6 @@ type Runner struct {
 	resendBlocks     bool
 	resendNotes      bool
 	notesNudged      bool
-	autopilotOf      *Runner
 
 	mu              sync.Mutex
 	autopilot       bool
@@ -102,11 +105,11 @@ type Runner struct {
 }
 
 var (
-	_ ports.Runner          = (*Runner)(nil)
-	_ ports.AutopilotSwitch = (*Runner)(nil)
-	_ ports.LimitsSwitch    = (*Runner)(nil)
-	_ ports.ContextView     = (*Runner)(nil)
-	_ ports.Reviewer        = (*Runner)(nil)
+	_ ports.Runner                   = (*Runner)(nil)
+	_ permissionports.AutopilotStore = (*Runner)(nil)
+	_ ports.LimitsSwitch             = (*Runner)(nil)
+	_ ports.ContextView              = (*Runner)(nil)
+	_ ports.Reviewer                 = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {

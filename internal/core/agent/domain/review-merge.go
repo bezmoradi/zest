@@ -1,17 +1,10 @@
 package domain
 
 import (
-	"bytes"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
-
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const MergedFindingsTool = "merged_findings"
@@ -32,38 +25,13 @@ Several reviewers reviewed the same change, each from its own angle, and the fir
 - risks are the open risks and unproven concerns the reports list apart from their findings, each with the check that would settle it.
 - Sort the findings most severe first.`
 
-const mergedFindingsSchema = `{"type":"object","additionalProperties":false,"required":["findings","risks"],"properties":{` +
-	`"findings":{"type":"array","items":{"type":"object","additionalProperties":false,` +
-	`"required":["title","severity","location","sources","evidence","fix","tested","group","claim"],"properties":{` +
-	`"title":{"type":"string","description":"A one-line title."},` +
-	`"severity":{"type":"string","enum":["Critical","High","Medium","Low"]},` +
-	`"location":{"type":"string","description":"The main path:line."},` +
-	`"sources":{"type":"array","items":{"type":"string"},"description":"The names of the reviewers that reported it."},` +
-	`"evidence":{"type":"string"},` +
-	`"fix":{"type":"string"},` +
-	`"tested":{"type":"string","enum":["tested","untested"]},` +
-	`"group":{"type":"string","enum":["fix now","your decision","won't fix"]},` +
-	`"claim":{"type":"string"}}}},` +
-	`"risks":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["title","check","sources"],"properties":{` +
-	`"title":{"type":"string"},"check":{"type":"string"},"sources":{"type":"array","items":{"type":"string"}}}}}}}`
-
 var (
-	findingKeys = []string{"title", "severity", "location", "sources", "evidence", "fix", "tested", "group", "claim"}
-	riskKeys    = []string{"title", "check", "sources"}
-	severities  = []string{"Critical", "High", "Medium", "Low"}
-	groups      = []string{GroupFixNow, GroupDecision, GroupWontFix}
+	severities = []string{"Critical", "High", "Medium", "Low"}
+	groups     = []string{GroupFixNow, GroupDecision, GroupWontFix}
 )
 
 func MergeSystem() string {
 	return mergeSystem
-}
-
-func MergedFindingsSpec() conversation.ToolSpec {
-	return conversation.ToolSpec{
-		Name:        MergedFindingsTool,
-		Description: "Give Zest the merged list of findings and open risks. Call it once.",
-		InputSchema: []byte(mergedFindingsSchema),
-	}
 }
 
 func MergeBrief(reports []NamedReport) string {
@@ -75,140 +43,30 @@ func MergeBrief(reports []NamedReport) string {
 	return s.String()
 }
 
-func DecodeMergedFindings(input []byte) (MergedFindings, error) {
-	if err := strictJSON(input); err != nil {
-		return MergedFindings{}, err
-	}
-	top, err := object(input, []string{"findings", "risks"})
-	if err != nil {
-		return MergedFindings{}, err
-	}
-	var out MergedFindings
-	findings, err := list(top["findings"], "findings")
-	if err != nil {
-		return MergedFindings{}, err
-	}
-	for i, raw := range findings {
-		f, err := decodeFinding(raw)
-		if err != nil {
-			return MergedFindings{}, fmt.Errorf("finding %d: %w", i+1, err)
+func (m MergedFindings) Checked() (MergedFindings, error) {
+	out := MergedFindings{Findings: make([]MergedFinding, 0, len(m.Findings)), Risks: make([]OpenRisk, 0, len(m.Risks))}
+	for i, f := range m.Findings {
+		switch {
+		case !slices.Contains(severities, f.Severity):
+			return MergedFindings{}, fmt.Errorf("finding %d: severity %q isn't Critical, High, Medium or Low", i+1, f.Severity)
+		case !slices.Contains(groups, f.Group):
+			return MergedFindings{}, fmt.Errorf("finding %d: group %q isn't fix now, your decision or won't fix", i+1, f.Group)
+		case f.Tested != "tested" && f.Tested != "untested":
+			return MergedFindings{}, fmt.Errorf("finding %d: tested %q isn't tested or untested", i+1, f.Tested)
+		case strings.TrimSpace(f.Title) == "" || strings.TrimSpace(f.Claim) == "":
+			return MergedFindings{}, fmt.Errorf("finding %d: its title or claim is empty", i+1)
 		}
+		f.Sources = SortedSources(f.Sources)
 		out.Findings = append(out.Findings, f)
 	}
-	risks, err := list(top["risks"], "risks")
-	if err != nil {
-		return MergedFindings{}, err
-	}
-	for i, raw := range risks {
-		fields, err := object(raw, riskKeys)
-		if err != nil {
-			return MergedFindings{}, fmt.Errorf("risk %d: %w", i+1, err)
-		}
-		var r OpenRisk
-		if err := stringFields(fields, stringField{"title", &r.Title}, stringField{"check", &r.Check}); err != nil {
-			return MergedFindings{}, fmt.Errorf("risk %d: %w", i+1, err)
-		}
-		if r.Sources, err = stringList(fields["sources"]); err != nil {
-			return MergedFindings{}, fmt.Errorf("risk %d: sources: %w", i+1, err)
-		}
+	for _, r := range m.Risks {
+		r.Sources = SortedSources(r.Sources)
 		out.Risks = append(out.Risks, r)
 	}
 	slices.SortStableFunc(out.Findings, func(a, b MergedFinding) int {
 		return slices.Index(severities, a.Severity) - slices.Index(severities, b.Severity)
 	})
 	return out, nil
-}
-
-func decodeFinding(raw jsontext.Value) (MergedFinding, error) {
-	fields, err := object(raw, findingKeys)
-	if err != nil {
-		return MergedFinding{}, err
-	}
-	var f MergedFinding
-	if err := stringFields(fields, stringField{"title", &f.Title}, stringField{"severity", &f.Severity},
-		stringField{"location", &f.Location}, stringField{"evidence", &f.Evidence}, stringField{"fix", &f.Fix},
-		stringField{"tested", &f.Tested}, stringField{"group", &f.Group}, stringField{"claim", &f.Claim}); err != nil {
-		return MergedFinding{}, err
-	}
-	if f.Sources, err = stringList(fields["sources"]); err != nil {
-		return MergedFinding{}, fmt.Errorf("sources: %w", err)
-	}
-	switch {
-	case !slices.Contains(severities, f.Severity):
-		return MergedFinding{}, fmt.Errorf("severity %q isn't Critical, High, Medium or Low", f.Severity)
-	case !slices.Contains(groups, f.Group):
-		return MergedFinding{}, fmt.Errorf("group %q isn't fix now, your decision or won't fix", f.Group)
-	case f.Tested != "tested" && f.Tested != "untested":
-		return MergedFinding{}, fmt.Errorf("tested %q isn't tested or untested", f.Tested)
-	case strings.TrimSpace(f.Title) == "" || strings.TrimSpace(f.Claim) == "":
-		return MergedFinding{}, errors.New("its title or claim is empty")
-	}
-	return f, nil
-}
-
-func strictJSON(input []byte) error {
-	if !utf8.Valid(input) {
-		return errors.New("it holds invalid UTF-8")
-	}
-	var v jsontext.Value
-	err := json.Unmarshal(input, &v)
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, jsontext.ErrDuplicateName):
-		return errors.New("it repeats a field name")
-	}
-	return errors.New("it isn't valid JSON")
-}
-
-func object(raw []byte, keys []string) (map[string]jsontext.Value, error) {
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
-		return nil, errors.New("it isn't a JSON object")
-	}
-	for k := range fields {
-		if !slices.Contains(keys, k) {
-			return nil, fmt.Errorf("it has an unknown field %q", k)
-		}
-	}
-	for _, k := range keys {
-		if _, ok := fields[k]; !ok {
-			return nil, fmt.Errorf("it lacks the field %q", k)
-		}
-	}
-	return fields, nil
-}
-
-func list(raw jsontext.Value, name string) ([]jsontext.Value, error) {
-	var out []jsontext.Value
-	if err := json.Unmarshal(raw, &out); err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return nil, fmt.Errorf("%s isn't a list", name)
-	}
-	return out, nil
-}
-
-func stringList(raw jsontext.Value) ([]string, error) {
-	var out []string
-	if err := json.Unmarshal(raw, &out); err != nil || out == nil {
-		return nil, errors.New("it isn't a list of strings")
-	}
-	return SortedSources(out), nil
-}
-
-type stringField struct {
-	name string
-	dst  *string
-}
-
-func stringFields(fields map[string]jsontext.Value, want ...stringField) error {
-	for _, f := range want {
-		var v *string
-		if err := json.Unmarshal(fields[f.name], &v); err != nil || v == nil {
-			return fmt.Errorf("%s isn't a string", f.name)
-		}
-		*f.dst = *v
-	}
-	return nil
 }
 
 func AdjudicatorBrief(change ReviewChange, f MergedFinding, now time.Time) string {
@@ -220,7 +78,7 @@ func AdjudicatorBrief(change ReviewChange, f MergedFinding, now time.Time) strin
 		s.WriteString(line + "\n")
 	}
 	if change.Head != "" {
-		fmt.Fprintf(&s, "HEAD pointed at %s when the review started; the change also holds the uncommitted edits and the new files not yet added to git.\n", change.Head)
+		fmt.Fprintf(&s, "HEAD pointed at %s when the review started; the change is %s.\n", change.Head, change.Holds())
 	}
 	s.WriteString("\nThe claim:\n<claim>\n" + strings.TrimSpace(f.Claim) + "\n</claim>\n")
 	fmt.Fprintf(&s, "\nWhere: %s\n", oneLine(f.Location))

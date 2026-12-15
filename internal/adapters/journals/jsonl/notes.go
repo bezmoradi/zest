@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
@@ -14,8 +15,9 @@ import (
 )
 
 const (
-	notesSuffix   = ".notes.md"
-	maxNotesBytes = 256 << 10
+	notesSuffix    = ".notes.md"
+	notesTempInfix = ".notes-"
+	maxNotesBytes  = 256 << 10
 )
 
 func (s *Store) notesPath(sessionID string) (string, error) {
@@ -62,7 +64,7 @@ func (s *Store) SetNotes(sessionID, text string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.real, "."+sessionID+".notes-*")
+	tmp, err := os.CreateTemp(s.real, "."+sessionID+notesTempInfix+"*")
 	if err != nil {
 		return fmt.Errorf("create the session notes next to %s: %w", path, err)
 	}
@@ -80,6 +82,27 @@ func (s *Store) SetNotes(sessionID, text string) error {
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return errors.Join(fmt.Errorf("save the session notes %s: %w", path, err), os.Remove(tmp.Name()))
+	}
+	if err := syncDir(s.real); err != nil {
+		return fmt.Errorf("save the session notes %s: %w", path, err)
+	}
+	return nil
+}
+
+func (s *Store) removeNotesLeftovers(id string) error {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return fmt.Errorf("read the sessions folder: %w", err)
+	}
+	prefix := "." + id + notesTempInfix
+	for _, entry := range entries {
+		rest, ok := strings.CutPrefix(entry.Name(), prefix)
+		if !ok || rest == "" || strings.Trim(rest, "0123456789") != "" || !entry.Type().IsRegular() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.dir, entry.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("delete the leftover notes copy %s of session %s: %w", entry.Name(), id, err)
+		}
 	}
 	return nil
 }

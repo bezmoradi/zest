@@ -163,6 +163,9 @@ func markdown(l session.Loaded, s contracts.Sanitizer) string {
 	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(h.Model))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
 	for _, e := range l.Entries {
+		if e.ParentCallID != "" {
+			continue
+		}
 		switch e.Type {
 		case session.RecordUserMessage:
 			section(&b, "## You", s.Sanitize(e.Prompt()))

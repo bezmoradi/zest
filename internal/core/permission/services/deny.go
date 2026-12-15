@@ -35,20 +35,20 @@ func (g DenyGate) match(list domain.Denylist, req domain.ApprovalRequest) (strin
 	if req.Action.Kind != domain.ActionCommand || len(list.Entries) == 0 {
 		return "", false
 	}
-	return g.check(list, req.Action.Command, req.SessionRoot, 0)
+	return g.check(list, domain.Script{Text: req.Action.Command}, req.SessionRoot, 0)
 }
 
-func (g DenyGate) check(list domain.Denylist, command, root string, depth int) (string, bool) {
-	for _, words := range g.classifier.Classify(command, root).Calls {
+func (g DenyGate) check(list domain.Denylist, script domain.Script, root string, depth int) (string, bool) {
+	for _, words := range g.classifier.Classify(script, root).Calls {
 		reached := domain.Unwrap(words)
 		if entry, denied := list.Match(reached.Commands); denied {
 			return entry.String(), true
 		}
-		for _, script := range reached.Scripts {
+		for _, nested := range reached.Scripts {
 			if depth == domain.MaxShellDepth {
 				return domain.DenyNestingDetail, true
 			}
-			if detail, denied := g.check(list, script, root, depth+1); denied {
+			if detail, denied := g.check(list, nested, root, depth+1); denied {
 				return detail, true
 			}
 		}

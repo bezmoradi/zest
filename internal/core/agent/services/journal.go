@@ -10,6 +10,7 @@ import (
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
 var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
@@ -48,6 +49,31 @@ func (rn *run) recordSync(e session.Entry) error {
 	if err := rn.deps.Journal.AppendSync(e); err != nil {
 		return fmt.Errorf("recording the session journal: %w", err)
 	}
+	return nil
+}
+
+type toolJournal struct {
+	inner      sessionports.Journal
+	parentCall string
+}
+
+func (j toolJournal) Append(e session.Entry) error {
+	if !e.Type.CallRecord() {
+		return nil
+	}
+	e.ParentCallID = j.parentCall
+	return j.inner.Append(e)
+}
+
+func (j toolJournal) AppendSync(e session.Entry) error {
+	if !e.Type.CallRecord() {
+		return nil
+	}
+	e.ParentCallID = j.parentCall
+	return j.inner.AppendSync(e)
+}
+
+func (toolJournal) Close() error {
 	return nil
 }
 

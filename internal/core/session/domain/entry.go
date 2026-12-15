@@ -60,24 +60,25 @@ type Entry struct {
 	RunID    string
 	Type     RecordType
 
-	Text      string
-	Typed     string
-	Images    []conversation.Image
-	Assistant Assistant
-	CallID    string
-	Tool      string
-	Action    Action
-	Approval  Approval
-	Launch    Launch
-	Hashes    EditHashes
-	Result    Result
-	End       RunEnd
-	Recovery  Recovery
-	Config    []Setting
-	Policy    Policy
-	Hook      HookRecord
-	Usage     conversation.Usage
-	Review    Review
+	Text         string
+	Typed        string
+	Images       []conversation.Image
+	Assistant    Assistant
+	CallID       string
+	ParentCallID string
+	Tool         string
+	Action       Action
+	Approval     Approval
+	Launch       Launch
+	Hashes       EditHashes
+	Result       Result
+	End          RunEnd
+	Recovery     Recovery
+	Config       []Setting
+	Policy       Policy
+	Hook         HookRecord
+	Usage        conversation.Usage
+	Review       Review
 
 	Model string
 }
@@ -242,6 +243,15 @@ type HookRecord struct {
 type Setting struct {
 	Name  string
 	Value string
+}
+
+func (t RecordType) CallRecord() bool {
+	switch t {
+	case RecordToolRequested, RecordToolRejected, RecordApprovalResolved, RecordToolStarted,
+		RecordToolLaunched, RecordEditWriting, RecordToolCompleted, RecordNotRun, RecordRecovery:
+		return true
+	}
+	return false
 }
 
 func (e Entry) ResultRecord() bool {

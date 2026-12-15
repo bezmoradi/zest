@@ -7,13 +7,14 @@ import (
 )
 
 type PendingCall struct {
-	Call      conversation.ToolCall
-	State     CallState
-	Action    Action
-	HasAction bool
-	Launch    Launch
-	Hashes    EditHashes
-	Last      *Recovery
+	Call         conversation.ToolCall
+	ParentCallID string
+	State        CallState
+	Action       Action
+	HasAction    bool
+	Launch       Launch
+	Hashes       EditHashes
+	Last         *Recovery
 }
 
 type Resumed struct {
@@ -112,6 +113,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
+	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -125,6 +127,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 		return nil
 	}
 	for _, e := range entries {
+		if e.ParentCallID != "" {
+			if err := nested.apply(e); err != nil {
+				return Resumed{}, err
+			}
+			continue
+		}
 		switch e.Type {
 		case RecordUserMessage:
 			if err := closeTurn(e); err != nil {
@@ -203,6 +211,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			r.Pending = open.pending()
 		}
 	}
+	r.Pending = append(r.Pending, nested.running()...)
 	return r, nil
 }
 
@@ -217,12 +226,21 @@ func applyCall(open *turn, e Entry, actions map[string]Action) error {
 	if _, done := open.results[e.CallID]; done {
 		return fmt.Errorf("%w: record %d (%s) comes after call %s already has a result", ErrDamaged, e.Seq, e.Type, e.CallID)
 	}
+	if e.Type == RecordToolRequested {
+		actions[e.CallID] = e.Action
+	}
+	if result, done := p.apply(e); done {
+		open.results[e.CallID] = result
+	}
+	return nil
+}
+
+func (p *PendingCall) apply(e Entry) (Result, bool) {
 	switch e.Type {
 	case RecordToolRequested:
 		p.State = StateToolRequested
 		p.Action = e.Action
 		p.HasAction = true
-		actions[e.CallID] = e.Action
 	case RecordApprovalResolved:
 		p.State = StateApprovalResolved
 	case RecordToolStarted:
@@ -237,11 +255,52 @@ func applyCall(open *turn, e Entry, actions map[string]Action) error {
 		if e.Recovery.Pending {
 			last := e.Recovery
 			p.Last = &last
-			return nil
+			return Result{}, false
 		}
-		open.results[e.CallID] = e.Recovery.Result
+		return e.Recovery.Result, true
 	default:
-		open.results[e.CallID] = e.Result
+		return e.Result, true
+	}
+	return Result{}, false
+}
+
+type nestedCalls struct {
+	order []string
+	calls map[string]*PendingCall
+	ended map[string]bool
+}
+
+func (n *nestedCalls) apply(e Entry) error {
+	if !e.Type.CallRecord() {
+		return fmt.Errorf("%w: record %d (%s) names a parent call, which only a tool call's records may", ErrDamaged, e.Seq, e.Type)
+	}
+	key := e.ParentCallID + "\x00" + e.CallID
+	p, seen := n.calls[key]
+	switch {
+	case !seen && e.Type != RecordToolRequested:
+		return fmt.Errorf("%w: record %d (%s) names call %s of %s before its tool_requested record", ErrDamaged, e.Seq, e.Type, e.CallID, e.ParentCallID)
+	case seen && e.Type == RecordToolRequested:
+		return fmt.Errorf("%w: record %d requests call %s of %s a second time", ErrDamaged, e.Seq, e.CallID, e.ParentCallID)
+	case n.ended[key]:
+		return fmt.Errorf("%w: record %d (%s) comes after call %s of %s already has a result", ErrDamaged, e.Seq, e.Type, e.CallID, e.ParentCallID)
+	}
+	if !seen {
+		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}
+		n.calls[key] = p
+		n.order = append(n.order, key)
+	}
+	if _, done := p.apply(e); done {
+		n.ended[key] = true
 	}
 	return nil
+}
+
+func (n *nestedCalls) running() []PendingCall {
+	var out []PendingCall
+	for _, key := range n.order {
+		if p := n.calls[key]; !n.ended[key] && p.State == StateToolLaunched {
+			out = append(out, *p)
+		}
+	}
+	return out
 }

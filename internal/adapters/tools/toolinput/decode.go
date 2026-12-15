@@ -1,4 +1,4 @@
-package domain
+package toolinput
 
 import (
 	"encoding/json/v2"
@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func DecodeToolInput(raw []byte, v any) error {
+func Decode(raw []byte, v any) error {
 	err := json.Unmarshal(raw, v, json.RejectUnknownMembers(true))
 	if err == nil {
 		return nil

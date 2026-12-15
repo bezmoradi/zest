@@ -16,6 +16,8 @@ zest version                print Zest's version; zest --version does the same
 zest help [command]         print help for a command; --help or -h works on every command too
 ```
 
+A subcommand given arguments it doesn't take exits with code 2 and says what it takes, such as `zest: zest sessions rm takes the ID of one session` or `zest: zest version takes no arguments`.
+
 ## `zest`
 
 ```text
@@ -211,7 +213,7 @@ Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its bac
 | Read this file? | `y` or Return/Enter read it, `n` or Esc don't read, Ctrl+C stop the run ([The read tool](read.md)) |
 | Allow these N calls? | `y` or Return/Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
 | Add these to the allowlist? | `y` or Return/Enter add them, `n` or Esc don't |
-| A command from before the crash may still be running | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
+| A command from before the crash may still be running (for a [`/review`](review.md) reviewer's, A /review reviewer's command from before the crash may still be running) | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
 
 During [`/review`](review.md), a reviewer's or adjudicator's prompt names it in its title, such as `The security reviewer asks: Run this command?`. When several ask at once, their prompts come one at a time in the order they asked, with a line such as `2 more approvals waiting`; `n` or Esc denies only the shown call, and `a` adds the allowlist entry, so a queued call it covers runs without a prompt of its own.
 
@@ -229,14 +231,15 @@ With `--print` and a terminal, the prompt is a line instead: `Allow? [y]es once 
 
 ### Autopilot
 
-Autopilot lets Zest work without stopping to ask. While it's on, every command and edit runs without a prompt, except these, which still ask:
+Autopilot lets Zest work without stopping to ask. While it's on, every command, edit and [MCP](mcp.md) tool call runs without a prompt, an MCP tool whose fingerprint changed included, except these, which still ask:
 
 - reading or editing a file with a secret-looking name, such as `.env` or a key ([read.md](read.md));
-- a command that names such a file or a path in Zest's own config and state folders;
+- a command that names such a file or a path in Zest's own config and state folders, also through `~`, `$HOME`, another variable, a glob, braces or a relative path after `cd`, and in any letter case; a glob counts by the files it matches when the command is checked;
 - an edit outside the project, or of a protected path;
-- a command any part of which is `sudo`, `doas` or `git push`, or deletes something outside the project (`rm`, `rmdir`, `unlink`, `shred`, `find -delete`);
+- a command any part of which is `sudo`, `doas` or `git push`, also after git's own options as in `git -C . push`, or deletes something outside the project (`rm`, `rmdir`, `unlink`, `shred`, `find -delete`);
 - a command any part of which matches an entry in [`permissions.ask`](config.md#the-ask-list), which is empty until you add to it;
-- a command Zest can't read clearly, such as one that doesn't parse or whose program name comes from a variable;
+- a command a [`/review`](review.md) reviewer or adjudicator runs, since it reads the change's diff, which whoever wrote the change controls;
+- a command Zest can't read clearly, such as one that doesn't parse or whose program name comes from a variable, and one with a word Zest can't work out: `$(…)`, a variable the shell sets itself such as `$OLDPWD`, `$0` or `$1` once the command changes its arguments with `set` or `shift` or uses them inside a function, an inner shell's `$1` when `find`, `xargs` or a word Zest can't read supplies its arguments, an unquoted value with spaces, any unquoted variable once the command sets `IFS`, a name declared as a reference to another (`declare -n`, `local -n`, `typeset -n`), and every word once the command runs `shopt` or `setopt`, which can change what a glob matches. Zest reads a variable the way the command gets it: from the environment Zest gives commands, where `ZEST_` variables and API keys are left out, so a variable that isn't there is empty. `$?`, `$$`, `$!`, `$#`, `$PPID` and `$RANDOM` are numbers, and `$1` and `"$@"` in `sh -c '…' name args` are the arguments that follow;
 - a command that repeats one whose outcome is unknown after a crash.
 
 The prompt names the reason, such as `autopilot still asks before { prefix = ["sudo"] }`. With `--print` and no terminal there is nobody to ask, so such a call doesn't run, Claude is told why, and Zest exits 3. Reads outside the project run without asking, unless the name looks like a secret. [The deny list](config.md#the-deny-list) still refuses its commands, and an allowlisted command runs as before.
@@ -251,7 +254,7 @@ Zest checks what a command says, not what the programs it starts do: a script or
 |---|---|
 | 0 | Success. |
 | 1 | A runtime or provider error, a broken response, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks Claude to continue in smaller steps, at most twice per run. |
-| 2 | A usage or config error, such as an unknown flag, an invalid config file or no API key. |
+| 2 | A usage or config error, such as an unknown flag, a subcommand given arguments it doesn't take, an invalid config file or no API key. |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal, and the action not one autopilot runs). |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run). At a turn, tool-call or cost limit, Zest first asks Claude, with no tool allowed, for a short summary of what is done, what isn't and what to do next, and shows it as the final answer; the exit code stays 4 whether or not a summary came. |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |

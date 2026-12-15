@@ -49,6 +49,7 @@ type wireEntry struct {
 	Usage       *wireUsage     `json:"usage,omitzero"`
 	Disposition string         `json:"disposition,omitzero"`
 	CallID      string         `json:"call_id,omitzero"`
+	ParentCall  string         `json:"parent_call_id,omitzero"`
 	Tool        string         `json:"tool,omitzero"`
 	Action      *wireAction    `json:"action,omitzero"`
 	Allowed     *bool          `json:"allowed,omitzero"`

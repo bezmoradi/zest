@@ -64,7 +64,7 @@ scenarios:
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
 
   - id: edt-02-create
-    name: an empty old_text creates a new file with exactly new_text, making its parent folders, and the model gets created with the path
+    name: an empty old_text creates a new file with exactly new_text, making its parent folders, and the model gets created with the path; the tool's description says how to add text at the end of a file instead of appending with bash
     steps:
       - id: before
         do: files.read
@@ -94,7 +94,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.tools[1].name": edit }
+          contains: { "$.entries[0].body.tools[1].description": ["To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`", "never append with bash, such as `cat >>`, `tee -a` or `sed -i`"] }
         save: { first: "$.entries[0].seq" }
       - id: follow-up
         do: anthropic.received

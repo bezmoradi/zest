@@ -14,7 +14,9 @@ import (
 
 const literalOnlyChars = "\\*?[]{}~#"
 
-type Classifier struct{}
+type Classifier struct {
+	env map[string]string
+}
 
 var _ ports.Classifier = Classifier{}
 
@@ -22,18 +24,48 @@ func New() Classifier {
 	return Classifier{}
 }
 
-func (Classifier) Classify(command, sessionRoot string) domain.Classification {
+func ForEnv(environ []string) Classifier {
+	env := make(map[string]string, len(environ))
+	for _, kv := range environ {
+		if name, value, ok := strings.Cut(kv, "="); ok {
+			env[name] = value
+		}
+	}
+	return Classifier{env: env}
+}
+
+func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Classification {
+	command := script.Text
 	file, err := parse(command)
 	if err != nil {
 		return domain.Classification{Unreadable: true}
 	}
-	c := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file), DeletesOutside: deletesOutside(file, sessionRoot), Paths: paths(file, sessionRoot, os.Getenv("HOME"))}
+	out := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
+	e := newExpander(file, sessionRoot, os.Getenv("HOME"), c.lookup, positional(script))
+	out.Paths, out.DeletesOutside, out.UnclearWord = paths(file, e, sessionRoot)
 	if words, ok := simpleWords(command, file); ok {
-		c.Simple = true
-		c.Words = words
-		c.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot)
+		out.Simple = true
+		out.Words = words
+		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot)
 	}
-	return c
+	return out
+}
+
+func (c Classifier) lookup(name string) (string, bool) {
+	if c.env == nil {
+		return os.LookupEnv(name)
+	}
+	if shellSets(name) {
+		return "", false
+	}
+	return c.env[name], true
+}
+
+func positional(script domain.Script) []string {
+	if script.ArgsUnknown {
+		return nil
+	}
+	return append([]string{}, script.Args...)
 }
 
 func parse(command string) (*syntax.File, error) {
@@ -227,62 +259,50 @@ func callHints(words []string, root string) []domain.Hint {
 	return out
 }
 
-func deletesOutside(file *syntax.File, root string) bool {
-	found := false
-	syntax.Walk(file, func(node syntax.Node) bool {
-		call, ok := node.(*syntax.CallExpr)
-		if !ok || found {
-			return !found
+func paths(file *syntax.File, e *expander, root string) (out []string, deletesOutside, unclear bool) {
+	add := func(w *syntax.Word) ([]string, bool) {
+		found, ok := e.paths(w)
+		if !ok {
+			unclear = true
 		}
-		words := unwrapped(wordTexts(call.Args))
-		if len(words) == 0 || !deletes(filepath.Base(words[0]), words) {
-			return true
-		}
-		for _, w := range words[1:] {
-			if w == "" || (!strings.HasPrefix(w, "-") && outside(w, root)) {
-				found = true
-				return false
-			}
-		}
-		return true
-	})
-	return found
-}
-
-func paths(file *syntax.File, root, home string) []string {
-	var out []string
-	add := func(w string) {
-		if w == "" || strings.HasPrefix(w, "-") {
-			return
-		}
-		out = append(out, resolve(w, root, home))
+		out = append(out, found...)
+		return found, ok
 	}
 	syntax.Walk(file, func(node syntax.Node) bool {
 		switch n := node.(type) {
 		case *syntax.CallExpr:
-			for _, w := range wordTexts(n.Args) {
-				add(w)
+			args := unwrappedWords(n.Args)
+			texts := wordTexts(args)
+			removes := len(texts) > 0 && deletes(filepath.Base(texts[0]), texts)
+			for i, w := range n.Args {
+				found, ok := add(w)
+				if removes && i > len(n.Args)-len(args) && (!ok || anyOutside(found, root)) {
+					deletesOutside = true
+				}
 			}
 		case *syntax.Redirect:
-			if w, ok := wordText(n.Word); ok {
-				add(w)
+			if readsWord(n.Op) {
+				add(n.Word)
 			}
 		}
 		return true
 	})
-	return out
+	return out, deletesOutside, unclear || e.unclear
 }
 
-func resolve(word, root, home string) string {
-	switch {
-	case word == "~":
-		return filepath.Clean(home)
-	case strings.HasPrefix(word, "~/"):
-		return filepath.Join(home, word[2:])
-	case filepath.IsAbs(word):
-		return filepath.Clean(word)
+func anyOutside(paths []string, root string) bool {
+	realRoot, _ := realPath(filepath.Clean(root))
+	return slices.ContainsFunc(paths, func(p string) bool {
+		return outside(p, root) && (realRoot == "" || outside(p, realRoot))
+	})
+}
+
+func readsWord(op syntax.RedirOperator) bool {
+	switch op {
+	case syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc, syntax.DplIn, syntax.DplOut:
+		return false
 	}
-	return filepath.Join(root, word)
+	return true
 }
 
 func deletes(first string, words []string) bool {

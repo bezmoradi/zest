@@ -203,7 +203,7 @@ scenarios:
           contains: { "$.entries[1].headers.anthropic-beta[0]": compact-2026-01-12 }
 
   - id: c19-13-compaction-cache-write-counted-once
-    name: a reply with an automatic compaction counts the compaction step's input, output and cache reads on top of the reply's, but not its cache write, which the reply's own cache write already holds and the API bills once, so the usage and the cost match the bill
+    name: a reply with an automatic compaction counts the compaction step's input, output and cache reads on top of the reply's, but not its cache write, which the reply's own cache write already holds and the API bills once, so the usage and the cost match the bill, and measures the context after it from the reply's own step alone, without the compaction's cache write
     steps:
       - id: answer
         do: anthropic.respond
@@ -251,6 +251,12 @@ scenarios:
             "$.stdout_json.records[-1].reason": finished
           any:
             $.stdout_json.records: { type: usage, input_tokens: 172, output_tokens: 6415, cache_read_tokens: 6260, cache_write_5m_tokens: 0, cache_write_1h_tokens: 263137, cost_usd: 2.235336, compactions: 1 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: context-measured
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: "\"context_tokens\":3516," }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

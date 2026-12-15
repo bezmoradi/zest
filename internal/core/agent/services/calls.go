@@ -79,6 +79,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			rn.noteRepeat(call, out)
 			out = out.WithSavedNote()
 		}
+		out = out.WithoutKeys(rn.cfg.HiddenKeys)
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}

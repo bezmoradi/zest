@@ -35,6 +35,15 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
+func exactArgs(n int, msg string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) != n {
+			return usageError{msg}
+		}
+		return nil
+	}
+}
+
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
 	var opts options
 	root := &cobra.Command{

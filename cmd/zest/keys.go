@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
@@ -75,4 +77,21 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 		return nil, err
 	}
 	return store, markShown(cfg.Paths, envKeyStamp)
+}
+
+func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
+	stores := []keyports.KeyStore{env.New(cfg.APIKeyEnv)}
+	for _, name := range cfg.OtherKeyEnvs {
+		stores = append(stores, env.New(name))
+	}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		stores = append(stores, file.New(cfg.Paths.Config, providerWirings[name].keyFile))
+	}
+	var keys []string
+	for _, store := range stores {
+		if key, err := store.Load(ctx); err == nil && !slices.Contains(keys, key.Reveal()) {
+			keys = append(keys, key.Reveal())
+		}
+	}
+	return keys
 }

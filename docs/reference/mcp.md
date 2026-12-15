@@ -28,7 +28,7 @@ start_timeout_seconds = 60
 | `cwd` | unset: your home folder | The folder a program server starts in: an absolute path of at most 4096 bytes. Give it only for a server that should work on one folder, and never point it at a project you don't trust: launchers such as `npx` and `uvx` take their settings and packages from the folder they start in. |
 | `url` | none | A remote server's streamable HTTP address, 1 to 2048 printable ASCII characters: `https`, or `http` only on this machine (`127.0.0.1`, `[::1]` or `localhost`), with no user name, password or fragment. |
 | `client_id` | unset: dynamic client registration | For a remote server whose sign-in has no dynamic client registration, such as GitHub's or Slack's: the client ID of the OAuth app you registered with it, 1 to 512 printable ASCII characters. `zest mcp login` then asks for the client secret. |
-| `tools` | unset: every tool of the server | The tools Claude is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks. |
+| `tools` | unset: every tool of the server | The tools Claude is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks, unless autopilot is on. |
 | `start_timeout_seconds` | `30` | How long the server may take to start and list its tools, 1 to 600. A server still not ready is off for the session. |
 | `call_timeout_seconds` | `120` | How long one tool call may take, 1 to 86400. |
 
@@ -53,7 +53,7 @@ A tool the `tools` list leaves out isn't offered at all: a call to it is rejecte
 
 ## Approval
 
-Every MCP call asks first, outside `--isolate`. The prompt shows the server, the tool and the arguments exactly as Claude sent them; nothing reaches the server before you answer.
+Every MCP call asks first, outside `--isolate`, unless autopilot is on (below). The prompt shows the server, the tool and the arguments exactly as Claude sent them; nothing reaches the server before you answer.
 
 | Answer | Effect |
 |---|---|

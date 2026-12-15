@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"regexp"
 	"strings"
 	"time"
@@ -122,7 +123,7 @@ func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	if t.name == shellStopName {
 		dest = &in.stopInput
 	}
-	if err := domain.DecodeToolInput(raw, dest); err != nil {
+	if err := toolinput.Decode(raw, dest); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.ID == nil {

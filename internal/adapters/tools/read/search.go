@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"io/fs"
 	"os"
 	"path"
@@ -133,7 +134,7 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 		return permission.SearchQuery{}, "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in searchInput
-	if err := domain.DecodeToolInput(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, &in); err != nil {
 		return permission.SearchQuery{}, "", err
 	}
 	var q permission.SearchQuery

@@ -1180,3 +1180,50 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+
+  - id: dn-19-git-options-before-subcommand
+    name: without a terminal, git push after git's global options, as in git -C . push, git -c key=value push and git --git-dir=.git --no-pager push, is refused by { prefix = ["git", "push"] }, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn19-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn19-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git -C . push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "git -c core.askPass=true push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "git --git-dir=.git --no-pager push origin main" } } }
+            - { anthropic: { text: "Options checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Push with options for ${run.id}"], env: { ZEST_HOME: "${state}/dn19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Options checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."

@@ -41,6 +41,23 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+  - id: smk-005-version-takes-no-arguments
+    name: zest version with an argument exits 2 saying it takes none, in Zest's words rather than cobra's unknown command, prints no version and sends nothing to the Anthropic API
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: version
+        do: zest.run
+        with: { command: version, args: ["smk5-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest version takes no arguments\n" }
+      - id: no-model-call
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
   - id: smk-002-help-describes-zest
     name: zest --help opens with Zest's one-line summary, lists the commands that exist and no undo, and sends nothing to the Anthropic API
     steps:

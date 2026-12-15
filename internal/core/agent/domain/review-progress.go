@@ -68,6 +68,9 @@ func (r ReviewRow) Finished() bool {
 }
 
 func (r ReviewRow) Elapsed(now time.Time) time.Duration {
+	if r.Started.IsZero() {
+		return 0
+	}
 	if r.Finished() {
 		return r.Ended.Sub(r.Started)
 	}

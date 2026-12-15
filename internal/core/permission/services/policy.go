@@ -42,7 +42,7 @@ type PolicyConfig struct {
 type Policy struct {
 	cfg       PolicyConfig
 	prompter  ports.Prompter
-	autopilot ports.AutopilotSwitch
+	autopilot ports.AutopilotStore
 	recorder  ports.PolicyRecorder
 	grants    grants
 	turn      chan struct{}
@@ -58,7 +58,7 @@ func NewPolicy(cfg PolicyConfig, prompter ports.Prompter) *Policy {
 	return &Policy{cfg: cfg, prompter: prompter, turn: make(chan struct{}, 1)}
 }
 
-func (p *Policy) UseAutopilot(autopilot ports.AutopilotSwitch) {
+func (p *Policy) UseAutopilot(autopilot ports.AutopilotStore) {
 	p.autopilot = autopilot
 }
 
@@ -99,7 +99,8 @@ func (p *Policy) SetAutopilot(ctx context.Context, on bool) error {
 			return err
 		}
 	}
-	return p.autopilot.SetAutopilot(ctx, on)
+	p.autopilot.StoreAutopilot(on)
+	return nil
 }
 
 func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
@@ -122,7 +123,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil
 	}
 	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-		req.Shell = p.cfg.Classifier.Classify(req.Action.Command, req.SessionRoot)
+		req.Shell = p.cfg.Classifier.Classify(domain.Script{Text: req.Action.Command}, req.SessionRoot)
 	}
 	if d, ok := p.granted(&req); ok {
 		return d, nil
@@ -203,6 +204,9 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 				return hold
 			}
 		}
+	}
+	if c.UnclearWord {
+		return domain.HoldUnclearWord
 	}
 	return ""
 }

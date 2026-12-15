@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"slices"
 	"strings"
 
@@ -108,7 +109,7 @@ func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.
 		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var values map[string]*string
-	if err := domain.DecodeToolInput(raw, &values); err != nil {
+	if err := toolinput.Decode(raw, &values); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if values == nil {

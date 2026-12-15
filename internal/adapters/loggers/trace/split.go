@@ -12,9 +12,16 @@ import (
 
 const hashPrefix = "sha256:"
 
+var hashedParts = map[string]bool{"system": true, "tools": true}
+
 type splitMessage struct {
 	hash string
 	raw  jsontext.Value
+}
+
+func hashed(value jsontext.Value) splitMessage {
+	sum := sha256.Sum256(value)
+	return splitMessage{hash: hashPrefix + hex.EncodeToString(sum[:]), raw: value.Clone()}
 }
 
 func splitMessages(body []byte) (jsontext.Value, []splitMessage, error) {
@@ -33,15 +40,24 @@ func splitMessages(body []byte) (jsontext.Value, []splitMessage, error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		name := key.String()
 		if err := enc.WriteToken(key); err != nil {
 			return nil, nil, err
 		}
-		if key.String() != "messages" {
+		if name != "messages" {
 			value, err := dec.ReadValue()
 			if err != nil {
 				return nil, nil, err
 			}
-			if err := enc.WriteValue(value); err != nil {
+			if !hashedParts[name] {
+				if err := enc.WriteValue(value); err != nil {
+					return nil, nil, err
+				}
+				continue
+			}
+			part := hashed(value)
+			messages = append(messages, part)
+			if err := enc.WriteToken(jsontext.String(part.hash)); err != nil {
 				return nil, nil, err
 			}
 			continue
@@ -57,10 +73,9 @@ func splitMessages(body []byte) (jsontext.Value, []splitMessage, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			sum := sha256.Sum256(value)
-			hash := hashPrefix + hex.EncodeToString(sum[:])
-			messages = append(messages, splitMessage{hash: hash, raw: value.Clone()})
-			if err := enc.WriteToken(jsontext.String(hash)); err != nil {
+			m := hashed(value)
+			messages = append(messages, m)
+			if err := enc.WriteToken(jsontext.String(m.hash)); err != nil {
 				return nil, nil, err
 			}
 		}

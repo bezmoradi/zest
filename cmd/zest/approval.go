@@ -24,7 +24,7 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		Allowlist:     store,
 		MCPAllowlist:  store,
 		Asklist:       store,
-		Classifier:    shellparse.New(),
+		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
 		GitConfig:     gitconfig.New(commandEnv(cfg)),
 		RootHoldsHome: home,
 		OwnFolders:    zestFolders(cfg.Paths),

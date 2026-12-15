@@ -7,19 +7,19 @@ zest --trace
 zest --print --trace "fix the failing test"
 ```
 
-The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest keeps its files](files.md)), with mode 0600, in a folder with mode 0700. `/new` and `/resume` start the next session's file; resuming a traced session appends to its file, starting on a new line if the last one was cut off by a crash. The file is kept as long as its session: `zest sessions rm`, an editor's delete over `zest acp` and `sessions.retention_days` delete it with the session. `zest acp` has no `--trace`.
+The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest keeps its files](files.md)), with mode 0600, in a folder with mode 0700. `/new` and `/resume` start the next session's file; resuming a traced session appends to its file, starting on a new line if the last one was cut off by a crash, and doesn't write again the messages the file already holds. The file is kept as long as its session: `zest sessions rm`, an editor's delete over `zest acp` and `sessions.retention_days` delete it with the session. `zest acp` has no `--trace`.
 
 **The file holds file contents and command output, as the journal does, and the full text of every request**, so treat it like the session itself before attaching it to a bug report. It never holds the API key or any request header.
 
 ## What a line holds
 
-Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind` and `session_id`, then the fields of its kind. A record from inside a run has `run_id`; one from inside the [explore helper](explore.md) also has `parent_call_id`, the ID of the `explore` call that started it, so the helper's work sits under that call.
+Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind` and `session_id`, then the fields of its kind. A record from inside a run has `run_id`; one from inside the [explore helper](explore.md) also has `parent_call_id`, the ID of the `explore` call that started it, so the helper's work sits under that call. A record from inside a [`/review`](review.md) has `parent_call_id` too, though no call has that ID: `review-<n>` for the reviewer or adjudicator on row `<n>` of the review's panel, counting from 1, and `review-merge` for the merge. A message several of them send, such as a reviewer brief, is written once, under the first that sent it.
 
 | `kind` | Written | Fields |
 |---|---|---|
 | `session` | first, when the file opens | `zest_version`, `model`, `provider`, `root` |
-| `message` | before the first request that sends a message; each message is written once per file | `hash` (`sha256:` and the hex digest of the message's exact JSON), `message` (that JSON) |
-| `request` | before each attempt to send a request | `attempt` (from 1), `body`: the exact request body Zest sends, with each entry of `messages` replaced by its `hash`, so a long session's file doesn't hold the conversation again with every request |
+| `message` | before the first request that sends a message, or a system prompt or tool list; each is written once per file | `hash` (`sha256:` and the hex digest of its exact JSON), `message` (that JSON) |
+| `request` | before each attempt to send a request | `attempt` (from 1), `body`: the exact request body Zest sends, with each entry of `messages`, and `system` and `tools`, replaced by its `hash`, so a long session's file doesn't hold the conversation, the system prompt and the tool list again with every request |
 | `response` | when an attempt's answer is complete | `attempt`, `request_id`, `status`, `first_byte_ms` (until the answer's headers), `first_event_ms` (until its first streamed event), `duration_ms`, `stop`, `input_tokens`, `output_tokens` |
 | `retry` | when an attempt failed and Zest sends the request again | `attempt`, `status`, `request_id`, `wait_ms`, `error` |
 | `request_failed` | when an attempt failed and Zest doesn't send it again | `attempt`, `status`, `request_id`, `first_byte_ms`, `duration_ms`, `error` |
@@ -33,8 +33,8 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
 | `mcp_stderr` | for each line a local MCP server writes to stderr, up to 1 MiB per server; then one line, `[Zest traces no more of this server's standard error: it wrote more than 1 MiB]` | `server`, `line` |
 | `mcp_error` | when reading from or writing to a server fails | `server`, `direction`, `error` |
-| `trace_error` | when a request body can't be split into messages | `error`; the `request` record that follows keeps the whole body, messages included |
+| `trace_error` | when a request body can't be split into messages, or a record can't be written | `error`; after a body that can't be split, the `request` record that follows keeps the whole body, messages included |
 
 Records written before the session's file opens, such as an MCP server starting, are kept and written just after the `session` record, up to 4 MiB of them; past that a `trace_dropped` record counts what was left out.
 
-If writing the file fails, Zest stops writing it and says so when it exits, with the file's path; the session itself goes on.
+Text that isn't valid UTF-8, such as a line an MCP server writes to standard error in another encoding, is written with each bad byte replaced by `�` (U+FFFD). If writing the file fails, Zest stops writing it and says so when it exits, with the file's path; the session itself goes on, and `/new` and `/resume` start the next file as usual.

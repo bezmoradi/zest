@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -37,7 +38,7 @@ type reviewRun struct {
 }
 
 func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.ReviewEnd {
-	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || len(r.deps.ReviewPrompts) == 0 {
+	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.MergeTool == nil || len(r.deps.ReviewPrompts) == 0 {
 		return domain.ReviewEnd{Refused: errNoReview.Error()}
 	}
 	rn, err := r.newRun(ctx)
@@ -46,7 +47,7 @@ func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.Re
 	}
 	defer r.setActiveRun("")
 	r.mu.Lock()
-	req.Prompts = append(slices.Clone(req.Prompts), r.typed...)
+	req.Prompts = append(append(slices.Clone(r.cfg.EarlierPrompts), req.Prompts...), r.typed...)
 	r.mu.Unlock()
 	end := rn.review(req)
 	end.ExitCode = domain.ExitCodeFor(end.RunEnd)
@@ -107,7 +108,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	reviewers, skipped := domain.SelectReviewers(rn.deps.ReviewPrompts, change)
 	diffFile := ""
 	if len(change.Diff) > domain.ReviewInlineMax {
-		if diffFile, err = rn.saveReviewDiff(change.Diff, started); err != nil {
+		if diffFile, err = rn.saveReviewOutput("review-diff", started, change.Diff); err != nil {
 			return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't save the change's diff: " + err.Error()}
 		}
 	}
@@ -127,10 +128,13 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	for i, p := range reviewers {
 		ids[i] = rv.addRow(domain.ReviewerRow, p.Name)
 	}
+	slots := rv.slots(ids)
 	for i, p := range reviewers {
+		release := rv.takeSlot(slots, ids[i])
 		wg.Go(func() {
+			defer release()
 			system := domain.ReviewerSystem(p.Name, p.Prompt)
-			rv.finishAgent(ids[i], rv.agent(ids[i], p.Name+" reviewer", system, brief))
+			rv.finishAgent(ids[i], rv.guardedAgent(ids[i], p.Name+" reviewer", system, brief))
 		})
 	}
 	wg.Wait()
@@ -168,25 +172,33 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	for _, id := range ids {
 		report.Reviewers = append(report.Reviewers, rv.row(id))
 	}
-	head, changed := rn.deps.Changes.Moved(rn.ctx, change)
-	report.HeadMoved, report.Changed = domain.ReviewHeadMoved(change.Head, head), changed
+	head, changed, err := rn.deps.Changes.Moved(rn.ctx, change)
+	report.Changed = changed
+	if err != nil {
+		report.HeadUnchecked = err.Error()
+	} else {
+		report.HeadMoved = domain.ReviewHeadMoved(change.Head, head)
+	}
 	report.Now = started
 	return rv.finish(report)
 }
 
 func baseName(c domain.ReviewChange) string {
+	if c.Uncommitted {
+		return "HEAD at " + c.Head
+	}
 	if c.Base == "" {
 		return "no base"
 	}
 	return c.Base + " at " + c.BaseCommit
 }
 
-func (rn *run) saveReviewDiff(diff string, at time.Time) (string, error) {
-	w, path, err := rn.deps.Outputs.CreateOutput(rn.cfg.SessionID, "review-diff-"+at.UTC().Format("20060102-150405"))
+func (rn *run) saveReviewOutput(name string, at time.Time, text string) (string, error) {
+	w, path, err := rn.deps.Outputs.CreateOutput(rn.cfg.SessionID, name+"-"+at.UTC().Format("20060102-150405"))
 	if err != nil {
 		return "", err
 	}
-	_, werr := w.Write([]byte(diff))
+	_, werr := w.Write([]byte(text))
 	return path, errors.Join(werr, w.Close())
 }
 
@@ -311,44 +323,64 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	}
 }
 
+const (
+	reviewParallel = 6
+	waitingTurn    = "waiting its turn"
+)
+
+func (rv *reviewRun) slots(ids []int) chan struct{} {
+	for _, id := range ids[min(reviewParallel, len(ids)):] {
+		rv.update(id, func(row *domain.ReviewRow) { row.Doing, row.Started = waitingTurn, time.Time{} })
+	}
+	return make(chan struct{}, reviewParallel)
+}
+
+func (rv *reviewRun) takeSlot(slots chan struct{}, id int) func() {
+	select {
+	case slots <- struct{}{}:
+	case <-rv.ctx.Done():
+		return func() {}
+	}
+	rv.update(id, func(row *domain.ReviewRow) {
+		if row.Doing == waitingTurn {
+			row.Doing, row.Started = "thinking", time.Now()
+		}
+	})
+	return func() { <-slots }
+}
+
+func (rv *reviewRun) guardedAgent(id int, asker, system, brief string) (res agentResult) {
+	defer func() {
+		if p := recover(); p != nil {
+			res = agentResult{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("it crashed: %v", p)}}
+		}
+	}()
+	return rv.agent(id, asker, system, brief)
+}
+
 func (rv *reviewRun) agent(id int, asker, system, brief string) agentResult {
 	ctx, cancel := context.WithCancel(rv.ctx)
 	defer cancel()
+	rn := rv.rn
 	rv.mu.Lock()
 	rv.cancels[id] = cancel
 	if rv.stopped[id] {
 		cancel()
 	}
-	rv.mu.Unlock()
-	rn := rv.rn
 	limits := rn.budget.HelperLimits()
+	rv.mu.Unlock()
 	limits.MaxRunCostMicroUSD = 0
 	sink := &rowSink{rv: rv, id: id}
-	inner := NewRunner(Deps{
-		Provider: rn.deps.Provider,
-		Tools:    rn.deps.ReviewTools,
-		Approver: askerApprover{inner: rn.deps.Approver, asker: asker},
-		Sink:     sink,
-		Hooks:    rn.deps.Hooks,
-		Outputs:  rn.deps.Outputs,
-		Tracer:   rn.deps.Tracer,
-	}, Config{
-		Model:                 rn.cfg.Model,
-		System:                system,
-		MaxOutputTokens:       rn.maxOutputTokens,
-		Limits:                limits,
-		SessionID:             rn.cfg.SessionID,
-		SessionRoot:           rn.cfg.SessionRoot,
-		SavedOutput:           rn.cfg.SavedOutput,
-		ReadTool:              true,
-		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
-		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
-		ContinueOutputLimit:   rn.cfg.ContinueOutputLimit,
-		SummarizeAtLimit:      true,
-		StopRepeats:           rn.cfg.StopRepeats,
-		ParentCallID:          fmt.Sprintf("review-%d", id),
+	inner := rn.helper(helperRun{
+		tools:        rn.deps.ReviewTools,
+		approver:     askerApprover{inner: rn.deps.Approver, asker: asker},
+		sink:         sink,
+		system:       system,
+		limits:       limits,
+		parentCallID: fmt.Sprintf("review-%d", id),
+		savedOutput:  true,
+		toolRecords:  true,
 	})
-	inner.autopilotOf = rn.Runner
 	end := inner.Run(ctx, domain.Prompt{Text: brief})
 	return agentResult{text: sink.answer, end: end, limits: limits}
 }
@@ -513,14 +545,19 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 		}
 	}
 	rv.mu.Unlock()
-	_, werr := w.Write([]byte(text + domain.ReviewAppendix(all)))
+	full := text + domain.ReviewAppendix(all)
+	_, werr := w.Write([]byte(full))
 	if err := errors.Join(werr, w.Close()); err != nil {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
+	}
+	copyPath, err := rn.saveReviewOutput("review", rv.progress.Started, full)
+	if err != nil {
+		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for Claude: " + err.Error()}
 	}
 	if err := rn.recordReview(text, domain.ReviewFinished, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
-	rn.attachReview(domain.ReviewAttachment(text))
+	rn.attachReview(domain.ReviewAttachment(text, copyPath))
 	rv.mu.Lock()
 	cost := rn.budget.CostMicroUSD()
 	rv.progress.Outcome, rv.progress.Report, rv.progress.Path = domain.ReviewFinished, text, path
@@ -538,34 +575,46 @@ func (rn *run) recordReview(text string, outcome domain.ReviewOutcome, path stri
 	return rn.record(session.Entry{Type: session.RecordReview, Text: text, Review: session.Review{Outcome: string(outcome), Path: path}})
 }
 
+const mergeAttempts = 2
+
 func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings, string) {
 	rn := rv.rn
 	id := rv.addRow(domain.MergeRow, "merge")
 	req := conversation.Request{
 		Model:           rn.cfg.Model,
 		System:          domain.MergeSystem(),
-		Tools:           []conversation.ToolSpec{domain.MergedFindingsSpec()},
+		Tools:           []conversation.ToolSpec{rn.deps.MergeTool.Spec()},
 		Messages:        []conversation.Message{conversation.UserMessage(domain.MergeBrief(reports), nil)},
 		MaxOutputTokens: rn.maxOutputTokens,
 		Trace:           conversation.TraceScope{RunID: rn.id, ParentCallID: "review-merge"},
 	}
-	resp, err := rn.deps.Provider.Stream(rv.ctx, req, func(conversation.TextDelta) {})
-	var perr *conversation.ProviderError
-	switch {
-	case err == nil:
-		rv.usage(id, resp.Usage)
-	case errors.As(err, &perr) && perr.Usage != (conversation.Usage{}):
-		rv.usage(id, perr.Usage)
-	}
-	failure := ""
+	var resp conversation.Response
+	var err error
 	var merged domain.MergedFindings
-	switch {
-	case rv.ctx.Err() != nil:
-		failure = "stopped"
-	case err != nil:
-		failure = err.Error()
-	default:
-		merged, failure = mergedFrom(resp)
+	failure := ""
+	for attempt := 1; ; attempt++ {
+		resp, err = rn.deps.Provider.Stream(rv.ctx, req, func(conversation.TextDelta) {})
+		var perr *conversation.ProviderError
+		switch {
+		case err == nil:
+			rv.usage(id, resp.Usage)
+		case errors.As(err, &perr) && perr.Usage != (conversation.Usage{}):
+			rv.usage(id, perr.Usage)
+		}
+		retry := false
+		switch {
+		case rv.ctx.Err() != nil:
+			failure = "stopped"
+		case err != nil:
+			failure = err.Error()
+		default:
+			merged, failure, retry = mergedFrom(rn.deps.MergeTool, resp)
+		}
+		if !retry || attempt == mergeAttempts || rv.ctx.Err() != nil {
+			break
+		}
+		rv.update(id, func(row *domain.ReviewRow) { row.Doing = "merging again: its first call wasn't valid" })
+		req.Messages = append(slices.Clone(req.Messages), resp.Message, mergeRetry(resp, failure))
 	}
 	rv.update(id, func(row *domain.ReviewRow) {
 		row.Ended, row.Doing = time.Now(), ""
@@ -590,17 +639,29 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 	return merged, failure
 }
 
-func mergedFrom(resp conversation.Response) (domain.MergedFindings, string) {
+func mergeRetry(resp conversation.Response, failure string) conversation.Message {
+	calls := resp.Message.ToolCalls()
+	results := make([]conversation.ToolResult, 0, len(calls))
+	for _, c := range calls {
+		results = append(results, conversation.ToolResult{CallID: c.ID, Content: failure + ". Call merged_findings again with every finding, in exactly the fields its schema lists.", IsError: true})
+	}
+	return conversation.ToolResults(results)
+}
+
+func mergedFrom(tool ports.MergeTool, resp conversation.Response) (domain.MergedFindings, string, bool) {
 	calls := resp.Message.ToolCalls()
 	i := slices.IndexFunc(calls, func(c conversation.ToolCall) bool { return c.Name == domain.MergedFindingsTool })
 	if i < 0 {
-		return domain.MergedFindings{}, "the model didn't call merged_findings"
+		return domain.MergedFindings{}, "the model didn't call merged_findings", false
 	}
-	merged, err := domain.DecodeMergedFindings(calls[i].Input)
+	merged, err := tool.Decode(calls[i].Input)
+	if err == nil {
+		merged, err = merged.Checked()
+	}
 	if err != nil {
-		return domain.MergedFindings{}, "the model's merged_findings call wasn't valid: " + err.Error()
+		return domain.MergedFindings{}, "the model's merged_findings call wasn't valid: " + err.Error(), true
 	}
-	return merged, ""
+	return merged, "", false
 }
 
 func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.MergedFinding, judged map[int]domain.Adjudication) {
@@ -612,13 +673,25 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Me
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
+	var ids []int
+	serious := map[int]int{}
 	for i, f := range findings {
 		if !f.Serious() || rv.ctx.Err() != nil {
 			continue
 		}
-		id := rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
+		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
+		ids = append(ids, serious[i])
+	}
+	slots := rv.slots(ids)
+	for i, f := range findings {
+		id, ok := serious[i]
+		if !ok {
+			continue
+		}
+		release := rv.takeSlot(slots, id)
 		wg.Go(func() {
-			res := rv.agent(id, "adjudicator", domain.AdjudicatorSystem(prompt), domain.AdjudicatorBrief(change, f, time.Now()))
+			defer release()
+			res := rv.guardedAgent(id, "adjudicator", domain.AdjudicatorSystem(prompt), domain.AdjudicatorBrief(change, f, time.Now()))
 			rv.finishAgent(id, res)
 			row := rv.row(id)
 			a := domain.Adjudication{}

@@ -16,6 +16,13 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 - Steps: in an interactive session, ask Claude for a Markdown table of at least ten rows, and watch it arrive.
 - Expected: the table is drawn as columns from its first complete row; a row still arriving is never drawn half, and the columns may widen as rows arrive; the finished answer shows every row.
 
+### HC-239: /review leaves out the oldest prompts past 32 KiB
+
+Proctor keeps only the first 64 KiB of a request, and a reviewer's request already holds its instructions, so a brief with 32 KiB of prompts can't be checked in a spec.
+
+- Steps: with `--trace`, in an interactive session in a git repository with a change, paste three prompts of about 20,000, 20,000 and 10,000 characters, one at a time, then run `/review`.
+- Expected: in the trace, each reviewer's first message lists the second and third prompts and, before them, the line `[1 older prompt left out, to keep this brief short]`; the first prompt isn't there.
+
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 
 - Steps: run the process-cleanup and edit specs' scenarios by hand on WSL 2, then in a project under `/mnt/c`.

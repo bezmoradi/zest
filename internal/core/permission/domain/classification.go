@@ -18,4 +18,5 @@ type Classification struct {
 	Unreadable     bool
 	DeletesOutside bool
 	Paths          []string
+	UnclearWord    bool
 }

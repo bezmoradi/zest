@@ -27,7 +27,7 @@ func newUpdateCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
 	return &cobra.Command{
 		Use:   "update",
 		Short: "Replace this zest with the newest release, if there is one",
-		Args:  cobra.NoArgs,
+		Args:  exactArgs(0, "zest update takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			notify := func(notice string) error {
 				_, err := fmt.Fprintln(stderr, notice)

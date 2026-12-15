@@ -8,6 +8,7 @@ import (
 const (
 	autopilotAsks       = "autopilot still asks before "
 	HoldUnreadable      = autopilotAsks + "a command Zest can't read clearly"
+	HoldUnclearWord     = autopilotAsks + "a command with a word Zest can't work out, such as $(…) or a variable it doesn't know"
 	HoldDeleteOutside   = autopilotAsks + "a delete outside the project"
 	HoldSecretWord      = autopilotAsks + "a command that names a secret-looking file"
 	HoldOwnFiles        = autopilotAsks + "a command that names Zest's own files"
@@ -61,7 +62,7 @@ func AutopilotHold(detail string) (string, bool) {
 }
 
 func within(path, folder string) bool {
-	rel, err := filepath.Rel(filepath.Clean(folder), filepath.Clean(path))
+	rel, err := filepath.Rel(FoldName(filepath.Clean(folder)), FoldName(filepath.Clean(path)))
 	if err != nil {
 		return false
 	}

@@ -422,6 +422,7 @@ func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 		"--security-opt", "no-new-privileges",
 		"--init",
 		"--pids-limit", strconv.Itoa(pidsLimit),
+		"--cgroupns", "private",
 		"--log-driver", "none",
 		"--tmpfs", tmpfsOptions,
 		"--env", "HOME=/tmp",
@@ -579,6 +580,14 @@ func (r *Runner) refresh(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+func probeSuffix(s string) bool {
+	if len(s) != 8 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil && strings.ToLower(s) == s
+}
+
 func removeProbeLeftovers(root string) error {
 	names, err := filepath.Glob(filepath.Join(root, probeFilePrefix+"*"))
 	if err != nil {
@@ -592,7 +601,7 @@ func removeProbeLeftovers(root string) error {
 		if err != nil {
 			return fmt.Errorf("checking %s, which an interrupted probe may have left: %w", name, err)
 		}
-		if !info.Mode().IsRegular() {
+		if !info.Mode().IsRegular() || !probeSuffix(strings.TrimPrefix(filepath.Base(name), probeFilePrefix)) || time.Since(info.ModTime()) < probeTimeout {
 			continue
 		}
 		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {

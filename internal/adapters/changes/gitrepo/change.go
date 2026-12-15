@@ -1,4 +1,4 @@
-package gitchange
+package gitrepo
 
 import (
 	"bytes"
@@ -18,16 +18,20 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
-	commandTimeout = 60 * time.Second
-	waitDelay      = time.Second
-	maxOutputBytes = 64 << 20
-	maxErrorBytes  = 512
-	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	commandTimeout   = 60 * time.Second
+	waitDelay        = time.Second
+	maxOutputBytes   = 64 << 20
+	maxErrorBytes    = 512
+	maxPathspecBytes = 128 << 10
+	emptyTree        = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	unbornHead       = 1
 )
 
 var repositoryConfigs = map[string]string{"local": ".git/config", "worktree": ".git/config.worktree"}
@@ -38,36 +42,10 @@ var gitLFSFilters = map[string][]string{
 	"filter.lfs.process": {"git-lfs filter-process", "git-lfs filter-process --skip"},
 }
 
-type Refusal struct {
-	Text string
-}
-
-func (r *Refusal) Error() string {
-	return r.Text
-}
-
-type File struct {
-	Path   string
-	Status string
-}
-
-type Change struct {
-	Top            string
-	Base           string
-	BaseCommit     string
-	Remote         bool
-	Fetched        time.Time
-	FetchKnown     bool
-	Head           string
-	NoCommits      bool
-	NoShared       bool
-	NoCommitsAhead bool
-	Files          []File
-	Secret         []string
-	Own            []string
-	Diff           string
-	Hashes         map[string]string
+type scan struct {
+	domain.ReviewChange
 	mergeBase      string
+	noCommitsAhead bool
 }
 
 type Finder struct {
@@ -75,53 +53,62 @@ type Finder struct {
 	Own func(abs string) bool
 }
 
+var _ ports.ChangeFinder = Finder{}
+
 type git struct {
 	dir string
 	env []string
 }
 
-func (f Finder) Find(ctx context.Context, root string) (Change, error) {
+func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, error) {
 	env, err := execution.HardenGit(f.Env)
 	if err != nil {
-		return Change{}, err
+		return domain.ReviewChange{}, err
 	}
 	g := git{dir: root, env: env}
 	top, code, err := g.run(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return Change{}, err
+		return domain.ReviewChange{}, err
 	}
 	if code != 0 {
-		return Change{}, &Refusal{Text: "/review needs a git repository, and this folder isn't in one"}
+		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
 	}
 	g.dir = strings.TrimRight(top, "\n")
 	if err := g.refuseFilters(ctx); err != nil {
-		return Change{}, err
+		return domain.ReviewChange{}, err
 	}
-	c := Change{Top: g.dir}
-	head, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	c := scan{Top: g.dir}
+	head, err := g.head(ctx)
 	if err != nil {
-		return Change{}, err
+		return domain.ReviewChange{}, err
 	}
 	base := emptyTree
-	if code != 0 {
+	if head == "" {
 		c.NoCommits = true
 	} else {
 		c.Head = shortHash(head)
+		work := scan{Top: g.dir, Head: c.Head, Uncommitted: true, mergeBase: head}
+		if err := g.collect(ctx, &work, f.Own); err != nil {
+			return domain.ReviewChange{}, err
+		}
+		if len(work.Files) > 0 {
+			return work.ReviewChange, nil
+		}
 		if base, err = g.findBase(ctx, &c); err != nil {
-			return Change{}, err
+			return domain.ReviewChange{}, err
 		}
 	}
 	c.mergeBase = base
 	if err := g.collect(ctx, &c, f.Own); err != nil {
-		return Change{}, err
+		return domain.ReviewChange{}, err
 	}
 	if len(c.Files) == 0 {
-		if c.NoCommitsAhead || c.NoCommits {
-			return Change{}, &Refusal{Text: "/review found nothing to review: this branch has no commits main lacks, and no uncommitted or new files."}
+		if c.noCommitsAhead || c.NoCommits {
+			return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review found nothing to review: this branch has no commits main lacks, and no uncommitted or new files."}
 		}
-		return Change{}, &Refusal{Text: "/review found nothing to review: the commits this branch has leave every file as it is on main, and nothing is uncommitted or new."}
+		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review found nothing to review: the commits this branch has leave every file as it is on main, and nothing is uncommitted or new."}
 	}
-	return c, nil
+	return c.ReviewChange, nil
 }
 
 func (g git) refuseFilters(ctx context.Context) error {
@@ -139,12 +126,12 @@ func (g git) refuseFilters(ctx context.Context) error {
 		if !ok || key == "" || slices.Contains(gitLFSFilters[key], value) {
 			continue
 		}
-		return &Refusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Remove it, or review the change another way", file, key, value)}
+		return &domain.ReviewRefusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Remove it, or review the change another way", file, key, value)}
 	}
 	return nil
 }
 
-func (g git) findBase(ctx context.Context, c *Change) (string, error) {
+func (g git) findBase(ctx context.Context, c *scan) (string, error) {
 	remotesOut, _, err := g.run(ctx, "remote")
 	if err != nil {
 		return "", err
@@ -181,14 +168,14 @@ func (g git) findBase(ctx context.Context, c *Change) (string, error) {
 				return g.mergeBase(ctx, c, "refs/remotes/"+remote+"/"+b, err)
 			}
 		}
-		return "", &Refusal{Text: fmt.Sprintf("/review can't find main: it tried %s. Run git remote set-head %s --auto to set it, or git fetch %s to get it", strings.Join(tried, ", "), remote, remote)}
+		return "", &domain.ReviewRefusal{Text: fmt.Sprintf("/review can't find main: it tried %s. Run git remote set-head %s --auto to set it, or git fetch %s to get it", strings.Join(tried, ", "), remote, remote)}
 	}
 	for _, b := range []string{"main", "master"} {
 		if found, err := try(b, "refs/heads/"+b); err != nil || found {
 			return g.mergeBase(ctx, c, "refs/heads/"+b, err)
 		}
 	}
-	return "", &Refusal{Text: "/review can't find main: this repository has no remote, and no local branch main or master. Create one, such as with git branch main <commit>"}
+	return "", &domain.ReviewRefusal{Text: "/review can't find main: this repository has no remote, and no local branch main or master. Create one, such as with git branch main <commit>"}
 }
 
 func (g git) trackedRemote(ctx context.Context, remotes []string) string {
@@ -213,7 +200,7 @@ func (g git) remoteHead(ctx context.Context, remote string) (string, bool) {
 	return strings.TrimSpace(out), true
 }
 
-func (g git) mergeBase(ctx context.Context, c *Change, ref string, err error) (string, error) {
+func (g git) mergeBase(ctx context.Context, c *scan, ref string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
@@ -233,7 +220,7 @@ func (g git) mergeBase(ctx context.Context, c *Change, ref string, err error) (s
 	if err != nil {
 		return "", err
 	}
-	c.NoCommitsAhead = strings.TrimSpace(ahead) == "0"
+	c.noCommitsAhead = strings.TrimSpace(ahead) == "0"
 	return mb, nil
 }
 
@@ -259,10 +246,10 @@ func (g git) fetchedAt(ctx context.Context, ref string) (time.Time, bool) {
 	return time.Unix(secs, 0), true
 }
 
-func (g git) collect(ctx context.Context, c *Change, own func(string) bool) error {
-	var files []File
+func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error {
+	var files []domain.ReviewFile
 	if !c.NoCommits {
-		out, code, err := g.run(ctx, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", c.mergeBase)
+		out, code, err := g.run(ctx, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=dirty", "--name-status", "-z", c.mergeBase)
 		if err != nil {
 			return err
 		}
@@ -271,7 +258,7 @@ func (g git) collect(ctx context.Context, c *Change, own func(string) bool) erro
 		}
 		fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 		for i := 0; i+1 < len(fields); i += 2 {
-			files = append(files, File{Path: fields[i+1], Status: statusName(fields[i])})
+			files = append(files, domain.ReviewFile{Path: fields[i+1], Status: statusName(fields[i])})
 		}
 	}
 	args := []string{"ls-files", "--others", "--exclude-standard", "-z"}
@@ -287,12 +274,12 @@ func (g git) collect(ctx context.Context, c *Change, own func(string) bool) erro
 	}
 	var untracked []string
 	for path := range strings.SplitSeq(out, "\x00") {
-		if path != "" && !slices.ContainsFunc(files, func(f File) bool { return f.Path == path }) {
+		if path != "" && !slices.ContainsFunc(files, func(f domain.ReviewFile) bool { return f.Path == path }) {
 			untracked = append(untracked, path)
-			files = append(files, File{Path: path, Status: "new"})
+			files = append(files, domain.ReviewFile{Path: path, Status: "new"})
 		}
 	}
-	slices.SortFunc(files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(files, func(a, b domain.ReviewFile) int { return strings.Compare(a.Path, b.Path) })
 	c.Hashes = map[string]string{}
 	var kept []string
 	for _, f := range files {
@@ -309,15 +296,22 @@ func (g git) collect(ctx context.Context, c *Change, own func(string) bool) erro
 	c.Files = files
 	var diff strings.Builder
 	if !c.NoCommits {
-		args := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", c.mergeBase, "--"}
-		trackedKept := 0
+		keptSet := make(map[string]bool, len(kept))
+		for _, path := range kept {
+			keptSet[path] = true
+		}
+		untrackedSet := make(map[string]bool, len(untracked))
+		for _, path := range untracked {
+			untrackedSet[path] = true
+		}
+		var specs []string
 		for _, f := range files {
-			if slices.Contains(kept, f.Path) && !slices.Contains(untracked, f.Path) {
-				args = append(args, ":(literal)"+f.Path)
-				trackedKept++
+			if keptSet[f.Path] && !untrackedSet[f.Path] {
+				specs = append(specs, ":(literal)"+f.Path)
 			}
 		}
-		if trackedKept > 0 {
+		for _, batch := range pathBatches(specs, maxPathspecBytes) {
+			args := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=dirty", "--submodule=short", "--no-color", c.mergeBase, "--"}, batch...)
 			out, code, err := g.run(ctx, args...)
 			if err != nil {
 				return err
@@ -326,6 +320,9 @@ func (g git) collect(ctx context.Context, c *Change, own func(string) bool) erro
 				return fmt.Errorf("git diff failed in %s", g.dir)
 			}
 			diff.WriteString(out)
+			if diff.Len() > maxOutputBytes {
+				return fmt.Errorf("the change's diff is over %d MiB, more than /review reads", maxOutputBytes>>20)
+			}
 		}
 	}
 	for _, path := range untracked {
@@ -357,26 +354,51 @@ func (g git) collect(ctx context.Context, c *Change, own func(string) bool) erro
 	return nil
 }
 
-func (f Finder) Moved(ctx context.Context, c Change) (string, []string) {
-	env, err := execution.HardenGit(f.Env)
-	if err != nil {
-		return c.Head, nil
-	}
-	g := git{dir: c.Top, env: env}
-	now := c.Head
-	if head, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "HEAD^{commit}"); err == nil {
-		now = ""
-		if code == 0 {
-			now = shortHash(head)
-		}
-	}
+func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []string, error) {
 	var changed []string
 	for _, file := range c.Files {
 		if fileHash(filepath.Join(c.Top, file.Path)) != c.Hashes[file.Path] {
 			changed = append(changed, file.Path)
 		}
 	}
-	return now, changed
+	env, err := execution.HardenGit(f.Env)
+	if err != nil {
+		return "", changed, err
+	}
+	head, err := git{dir: c.Top, env: env}.head(ctx)
+	if head != "" {
+		head = shortHash(head)
+	}
+	return head, changed, err
+}
+
+func (g git) head(ctx context.Context) (string, error) {
+	out, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	switch {
+	case err != nil:
+		return "", err
+	case code == 0:
+		return strings.TrimSpace(out), nil
+	case code == unbornHead:
+		return "", nil
+	}
+	return "", fmt.Errorf("git rev-parse HEAD exited with code %d in %s", code, g.dir)
+}
+
+func pathBatches(specs []string, maxBytes int) [][]string {
+	var batches [][]string
+	start, size := 0, 0
+	for i, spec := range specs {
+		if i > start && size+len(spec)+1 > maxBytes {
+			batches = append(batches, specs[start:i])
+			start, size = i, 0
+		}
+		size += len(spec) + 1
+	}
+	if start < len(specs) {
+		batches = append(batches, specs[start:])
+	}
+	return batches
 }
 
 func newLinkDiff(path, target string) string {
@@ -448,7 +470,7 @@ func fileHash(path string) string {
 func (g git) run(ctx context.Context, args ...string) (string, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	full := append([]string{"-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "color.ui=false"}, args...)
+	full := append([]string{"-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "color.ui=false", "-c", "log.showSignature=false", "-c", "submodule.recurse=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Dir = g.dir
 	cmd.Env = g.env

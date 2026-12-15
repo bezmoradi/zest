@@ -251,12 +251,19 @@ func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
 	if n := len(loaded.Entries); n > 0 {
 		prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
 	}
-	e, err := parseEntry(lineNo, line, prevSeq, prevID)
+	e, err := checkedEntry(lineNo, line, prevSeq, prevID, entryDecoder(loaded.Header))
 	if err != nil {
 		return err
 	}
 	loaded.Entries = append(loaded.Entries, e)
 	return nil
+}
+
+func entryDecoder(h domain.Header) func([]byte) (domain.Entry, error) {
+	if h.SchemaVersion < domain.SchemaVersion {
+		return decodeOlderEntry
+	}
+	return decodeEntry
 }
 
 func parseHeader(line []byte) (domain.Header, error) {
@@ -268,10 +275,6 @@ func parseHeader(line []byte) (domain.Header, error) {
 		return domain.Header{}, fmt.Errorf("%w: line 1: %w", domain.ErrDamaged, err)
 	}
 	return h, nil
-}
-
-func parseEntry(lineNo int, line []byte, prevSeq int64, prevID string) (domain.Entry, error) {
-	return checkedEntry(lineNo, line, prevSeq, prevID, decodeEntry)
 }
 
 func checkedEntry(lineNo int, line []byte, prevSeq int64, prevID string, decode func([]byte) (domain.Entry, error)) (domain.Entry, error) {
@@ -376,7 +379,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		sum.LastActivity = h.Created
 		return sum
 	}
-	e, err := decodeEntry(last)
+	e, err := entryDecoder(h)(last)
 	if err != nil {
 		sum.Unreadable = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
 		return sum
@@ -524,6 +527,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
 	}
+	if err := s.removeNotesLeftovers(id); err != nil {
+		return false, err
+	}
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
@@ -638,6 +644,10 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 	}
 	var prevSeq int64
 	prevID := ""
+	envelope, full := decodeEnvelope, decodeEntry
+	if h.SchemaVersion < domain.SchemaVersion {
+		envelope, full = decodeOlderEntry, decodeOlderEntry
+	}
 	for lineNo := 2; ; lineNo++ {
 		line, complete, err := readLine(r)
 		if err != nil {
@@ -646,7 +656,7 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if !complete {
 			return j, nil
 		}
-		e, err := checkedEntry(lineNo, line, prevSeq, prevID, decodeEnvelope)
+		e, err := checkedEntry(lineNo, line, prevSeq, prevID, envelope)
 		if err != nil {
 			return j, err
 		}
@@ -654,7 +664,7 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if e.Type != domain.RecordUserMessage {
 			continue
 		}
-		if e, err = parseEntry(lineNo, line, e.Seq-1, e.ParentID); err != nil {
+		if e, err = checkedEntry(lineNo, line, e.Seq-1, e.ParentID, full); err != nil {
 			return j, err
 		}
 		if text := shownPrompt(e); strings.TrimSpace(text) != "" {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
 	"io"
 	"os"
 	"slices"
@@ -41,7 +42,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 		Use:   "acp",
 		Short: "Serve an editor over ACP version 2 on stdin and stdout",
 		Long:  "zest acp is the agent an editor starts: it speaks the Agent Client Protocol\n(ACP), version 2, as newline-delimited JSON-RPC on stdin and stdout, and logs\nto its log file and stderr. Prompts, approvals, sessions, the model, the effort\nand the edit mode come from the editor. zest acp setup is the sign-in an\neditor runs in a terminal.",
-		Args:  cobra.NoArgs,
+		Args:  exactArgs(0, "zest acp takes no arguments other than setup"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.isolateSet = cmd.Flags().Changed("isolate")
 			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
@@ -309,7 +310,11 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	prompts := reviewPrompts()
+	prompts, err := reviewPrompts()
+	if err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acpWorkspace{}, err
+	}
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:      h.lifecycle,
 		Workspaces:    fixedWorkspace(ws),
@@ -321,7 +326,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Reviews:       h.store,
 		Notes:         h.store,
 		ReviewPrompts: prompts,
-	}, agentservices.SessionConfig{ZestVersion: VERSION})
+		MergeTool:     mergedfindings.Tool{},
+		TypedText:     typedText,
+	}, agentservices.SessionConfig{ZestVersion: VERSION, HiddenKeys: hiddenKeys(ctx, cfg)})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh}, nil
 }
 
@@ -422,7 +429,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, h.sanitizer.Reveal(b.CallID), b.Launch.PGID, id)
+		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, h.sanitizer), b.Launch.PGID, id)
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
@@ -495,7 +502,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
 		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, prompts: typedPrompts(w.State)},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID},
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        effort,

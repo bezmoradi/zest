@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
 	"io"
 	"maps"
 	"os"
@@ -47,6 +48,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
+	}
+	prompts, err := reviewPrompts()
+	if err != nil {
+		return agentdomain.ExitError, err
 	}
 	cfg, err := loadConfig(opts.config)
 	if err != nil {
@@ -241,7 +246,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	kills.onForce(ui.ForceQuit, ui.Done())
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.sink = allowlist, ui.Prompter(), ui.Sink()
-	prompts := reviewPrompts()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:      lifecycle,
 		Workspaces:    sessions,
@@ -249,14 +253,17 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Provider:      provider,
 		Sink:          ui.Sink(),
 		Outputs:       store,
-		Tracer:        agentTracerOf(tw),
+		Tracer:        tracerOf(tw),
 		Changes:       newReviewChanges(cfg),
 		Reviews:       store,
 		ReviewPrompts: prompts,
+		MergeTool:     mergedfindings.Tool{},
 		Notes:         store,
+		TypedText:     typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion: VERSION,
 		Autopilot:   opts.auto,
+		HiddenKeys:  hiddenKeys(ctx, cfg),
 	})
 	withRelease := release.showIn(sessions, ui.Sink(), logger)
 	defer withRelease.finish()
@@ -528,7 +535,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, prompts: typedPrompts(started.State)},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
 		Autopilot:     policy,
 		Limits:        runner,
 		Model:         runner,

@@ -10,28 +10,14 @@ import (
 func (rn *run) explore(ctx context.Context, callID, question string) domain.ExploreResult {
 	sink := &exploreSink{outer: rn}
 	limits := rn.budget.HelperLimits()
-	inner := NewRunner(Deps{
-		Provider: rn.deps.Provider,
-		Tools:    rn.deps.ExploreTools,
-		Approver: rn.deps.ExploreApprover,
-		Sink:     sink,
-		Hooks:    rn.deps.Hooks,
-		Tracer:   rn.deps.Tracer,
-	}, Config{
-		Model:                 rn.cfg.Model,
-		System:                domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
-		MaxOutputTokens:       rn.maxOutputTokens,
-		Limits:                limits,
-		SessionID:             rn.cfg.SessionID,
-		SessionRoot:           rn.cfg.SessionRoot,
-		ReadTool:              true,
-		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
-		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
-		ContinueOutputLimit:   rn.cfg.ContinueOutputLimit,
-		SummarizeAtLimit:      true,
-		StopRepeats:           rn.cfg.StopRepeats,
-		ParentCallID:          callID,
-		NeverAsks:             domain.ExploreNeverAsks,
+	inner := rn.helper(helperRun{
+		tools:        rn.deps.ExploreTools,
+		approver:     rn.deps.ExploreApprover,
+		sink:         sink,
+		system:       domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
+		limits:       limits,
+		parentCallID: callID,
+		neverAsks:    domain.ExploreNeverAsks,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: question})
 	switch {

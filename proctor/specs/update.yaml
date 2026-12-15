@@ -440,6 +440,44 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
+  - id: upd-10-takes-no-arguments
+    name: zest update with an argument exits 2 saying it takes none, in Zest's words rather than cobra's unknown command, asks nothing and changes nothing
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u10-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u10-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u10-${run.id}", writable, "u10-extra-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest update takes no arguments\n" }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u10-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
+
 tables:
   - id: upd-08-refused-in-ci
     name: with CI or GITHUB_ACTIONS set, zest update refuses with exit code 2, asks nothing and changes nothing

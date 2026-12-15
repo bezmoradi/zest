@@ -45,7 +45,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 		Use:   "config",
 		Short: "Show, locate, check or change the config file",
 		Long:  "Zest reads one config file: config.toml in its config folder, or the file\n--config names. It never reads config from the project.",
-		Args:  noKeyArgs("zest config takes show, path, check or set"),
+		Args:  exactArgs(0, "zest config takes show, path, check or set"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -53,7 +53,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "show",
 		Short: "Print the effective config, defaults filled in, secrets left out",
-		Args:  noKeyArgs("zest config show takes no arguments"),
+		Args:  exactArgs(0, "zest config show takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return showConfig(cmd.Context(), stdout, exitCode, load)
 		},
@@ -61,7 +61,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "path",
 		Short: "Print the config file and the folders Zest uses",
-		Args:  noKeyArgs("zest config path takes no arguments"),
+		Args:  exactArgs(0, "zest config path takes no arguments"),
 		RunE: func(*cobra.Command, []string) error {
 			return configPaths(stdout, exitCode, locate)
 		},
@@ -70,7 +70,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
 		Long:  "zest config check loads the config file and its theme as starting Zest does,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
-		Args:  noKeyArgs("zest config check takes no arguments"),
+		Args:  exactArgs(0, "zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
 		},
@@ -79,12 +79,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
 		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, and a new ui.theme must load as starting Zest loads it,\nor nothing is written. Put -- before a value that starts with -.",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				return usageError{"zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"}
-			}
-			return nil
-		},
+		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return setConfig(stdout, exitCode, sources(), args[0], args[1])
 		},

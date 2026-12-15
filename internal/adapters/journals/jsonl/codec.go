@@ -243,6 +243,9 @@ func decodeHeader(line []byte) (domain.Header, error) {
 
 func encodeEntry(e domain.Entry) ([]byte, error) {
 	w := wireEntry{Seq: e.Seq, ID: e.ID, ParentID: e.ParentID, Time: formatTime(e.Time), Type: string(e.Type), RunID: e.RunID}
+	if e.Type.CallRecord() {
+		w.ParentCall = e.ParentCallID
+	}
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
@@ -540,6 +543,27 @@ func decodeEnvelope(line []byte) (domain.Entry, error) {
 	return e, nil
 }
 
+func decodeOlderEntry(line []byte) (domain.Entry, error) {
+	if e, err := decodeEntry(line); err == nil {
+		return e, nil
+	}
+	var w wireRecordHead
+	if err := json.Unmarshal(line, &w); err != nil {
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+	}
+	t, err := parseTime("time", w.Time)
+	if err != nil {
+		return domain.Entry{}, err
+	}
+	if w.ID == "" {
+		return domain.Entry{}, errors.New("the record has no id")
+	}
+	if domain.RecordType(w.Type) == domain.RecordUserMessage {
+		return domain.Entry{}, errors.New("a user_message record this Zest can't read")
+	}
+	return domain.Entry{Seq: w.Seq, ID: w.ID, ParentID: w.ParentID, Time: t, Type: domain.RecordType(w.Type)}, nil
+}
+
 func decodeEntry(line []byte) (domain.Entry, error) {
 	var w wireEntry
 	if err := decodeStrict(line, &w); err != nil {
@@ -556,10 +580,13 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 	if e.ID == "" {
 		return domain.Entry{}, errors.New("the record has no id")
 	}
-	if needsCall(e.Type) && w.CallID == "" {
+	if e.Type.CallRecord() && w.CallID == "" {
 		return domain.Entry{}, fmt.Errorf("a %s record without a call_id", e.Type)
 	}
-	e.CallID = w.CallID
+	if w.ParentCall != "" && !e.Type.CallRecord() {
+		return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
+	}
+	e.CallID, e.ParentCallID = w.CallID, w.ParentCall
 	switch e.Type {
 	case domain.RecordUserMessage:
 		if w.Text == nil {
@@ -702,15 +729,6 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 		p.Added = domain.AllowEntry{Words: w.Added.Words, Prefix: w.Added.Prefix}
 	}
 	return p, nil
-}
-
-func needsCall(t domain.RecordType) bool {
-	switch t {
-	case domain.RecordToolRequested, domain.RecordToolRejected, domain.RecordApprovalResolved, domain.RecordToolStarted,
-		domain.RecordToolLaunched, domain.RecordEditWriting, domain.RecordToolCompleted, domain.RecordNotRun, domain.RecordRecovery:
-		return true
-	}
-	return false
 }
 
 func decodeAssistant(w wireEntry) (domain.Assistant, error) {

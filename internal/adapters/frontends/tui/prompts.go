@@ -60,6 +60,8 @@ func (m *model) promptTitle() string {
 func (m *model) actionTitle() string {
 	a := m.approval
 	switch {
+	case a.kind == promptRecovery && a.call.ParentCallID != "":
+		return "A /review reviewer's command from before the crash may still be running"
 	case a.kind == promptRecovery:
 		return "A command from before the crash may still be running"
 	case a.kind == promptDefaults:

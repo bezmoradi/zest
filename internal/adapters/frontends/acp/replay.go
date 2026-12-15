@@ -64,6 +64,9 @@ func (s *sess) replay(entries []session.Entry) {
 	names := map[string]string{}
 	requested := map[string]toolCallUpdate{}
 	for _, e := range entries {
+		if e.ParentCallID != "" {
+			continue
+		}
 		switch e.Type {
 		case session.RecordUserMessage:
 			if !userPrompt(e) {

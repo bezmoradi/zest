@@ -167,7 +167,7 @@ scenarios:
           excludes: { "$.entries[1].body.messages[2].content[0].content": "net=open-${run.id}" }
 
   - id: iso-27-process-limit
-    name: under --isolate a command's container has a process limit of 1024, the pids.max of its cgroup
+    name: under --isolate a command's container has a process limit of 1024, the pids.max of its cgroup, in a cgroup namespace of its own whatever the daemon's default
     steps:
       - id: answer
         do: anthropic.respond
@@ -175,7 +175,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo pids-max=$(cat /sys/fs/cgroup/pids.max) run=${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo pids-max=$(cat /sys/fs/cgroup/pids.max) cgroup=$(cat /proc/self/cgroup) run=${run.id}" } } } }
             - { anthropic: { text: "Read the process limit for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -193,7 +193,45 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          contains: { "$.entries[1].body.messages[2].content[0].content": "stdout:\npids-max=1024 run=${run.id}\n" }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "stdout:\npids-max=1024 cgroup=0::/ run=${run.id}\n" }
+
+  - id: iso-28-probe-leaves-a-fresh-lookalike
+    name: under --isolate, the start-up probe's cleanup of files an interrupted probe left keeps a file named like one that is younger than the probe's timeout, since another Zest may be using it, and so keeps a user's own file of that name
+    steps:
+      - id: lookalike
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.zest-isolate-probe-${run.id}", "mine ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: probe-like
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.zest-isolate-probe-0a1b2c3d", "in use ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Started isolated for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Start isolated for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Started isolated for ${run.id}.\n" }
+      - id: lookalike-kept
+        do: files.read
+        with: { root: project, path: ".zest-isolate-probe-${run.id}" }
+        expect: { equal: { $.exists: true, $.text: "mine ${run.id}\n" } }
+      - id: probe-like-kept
+        do: files.read
+        with: { root: project, path: ".zest-isolate-probe-0a1b2c3d" }
+        expect: { equal: { $.exists: true, $.text: "in use ${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
 
   - id: iso-05-git-read-only
     name: under --isolate a nested repository's .git folder and a worktree's .git file found at startup are read-only, so a command can't plant a hook or repoint the worktree

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"unicode/utf8"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -55,7 +56,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := domain.DecodeToolInput(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Text == nil {

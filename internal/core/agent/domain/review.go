@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	MaxReviewFocus  = 10_000
-	ReviewInlineMax = 256 << 10
+	MaxReviewFocus       = 10_000
+	ReviewInlineMax      = 256 << 10
+	MaxReviewPromptBytes = 32 << 10
 )
 
 type ReviewFile struct {
@@ -18,20 +19,21 @@ type ReviewFile struct {
 }
 
 type ReviewChange struct {
-	Top        string
-	Base       string
-	BaseCommit string
-	Remote     bool
-	Fetched    time.Time
-	FetchKnown bool
-	Head       string
-	NoCommits  bool
-	NoShared   bool
-	Files      []ReviewFile
-	Secret     []string
-	Own        []string
-	Diff       string
-	Hashes     map[string]string
+	Top         string
+	Base        string
+	BaseCommit  string
+	Remote      bool
+	Fetched     time.Time
+	FetchKnown  bool
+	Head        string
+	NoCommits   bool
+	NoShared    bool
+	Uncommitted bool
+	Files       []ReviewFile
+	Secret      []string
+	Own         []string
+	Diff        string
+	Hashes      map[string]string
 }
 
 type ReviewRefusal struct {
@@ -60,6 +62,23 @@ func ReviewFocus(text string) (string, error) {
 	return focus, nil
 }
 
+func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
+	total, start := 0, len(prompts)
+	for start > 0 && total+len(prompts[start-1]) <= maxBytes {
+		start--
+		total += len(prompts[start])
+	}
+	if start == len(prompts) && start > 0 {
+		newest := prompts[start-1]
+		cut := maxBytes
+		for cut > 0 && !utf8.RuneStart(newest[cut]) {
+			cut--
+		}
+		return []string{newest[:cut] + "\n[the rest of this prompt is left out]"}, start - 1
+	}
+	return prompts[start:], start
+}
+
 func ReviewPromptLine(text string, images int) string {
 	switch {
 	case images == 1:
@@ -85,6 +104,8 @@ func (c ReviewChange) MainLine(now time.Time) string {
 func (c ReviewChange) Opening(now time.Time) []string {
 	var lines []string
 	switch {
+	case c.Uncommitted:
+		lines = append(lines, "Only the uncommitted work is reviewed: the edits and the new files not yet committed, against HEAD. The branch's commits aren't; commit everything to review the branch against main.")
 	case c.NoCommits:
 		lines = append(lines, "This repository has no commits yet, so every file is reviewed as new.")
 	case c.NoShared:
@@ -96,8 +117,22 @@ func (c ReviewChange) Opening(now time.Time) []string {
 	return lines
 }
 
+func (c ReviewChange) Holds() string {
+	switch {
+	case c.Uncommitted:
+		return "the uncommitted edits and the new files not yet added to git, against HEAD"
+	case c.NoCommits:
+		return "every file in the repository, as new"
+	case c.NoShared:
+		return "every file this branch's commits hold, as new"
+	}
+	return "the commits since the branch split off main"
+}
+
 func (c ReviewChange) What() string {
 	switch {
+	case c.Uncommitted:
+		return "the uncommitted work"
 	case c.NoCommits:
 		return "every file in a repository with no commits"
 	case c.Base == "":
@@ -125,7 +160,7 @@ func (b ReviewBrief) Text() string {
 	if c.Head != "" {
 		fmt.Fprintf(&s, "HEAD pointed at %s when the review started.\n", c.Head)
 	}
-	s.WriteString("\nThe changed files, with the commits since the branch split off main, the uncommitted edits and the new files not yet added to git:\n")
+	s.WriteString("\nThe changed files, " + c.Holds() + ":\n")
 	for _, f := range c.Files {
 		fmt.Fprintf(&s, "- %s %s\n", f.Status, f.Path)
 	}
@@ -144,11 +179,15 @@ func (b ReviewBrief) Text() string {
 	if len(b.Prompts) == 0 {
 		s.WriteString("The user typed no prompt in this session before /review.\n")
 	}
-	for _, p := range b.Prompts {
+	kept, left := RecentPrompts(b.Prompts, MaxReviewPromptBytes)
+	if left > 0 {
+		fmt.Fprintf(&s, "[%s left out, to keep this brief short]\n", countOf(left, "older prompt", "older prompts"))
+	}
+	for _, p := range kept {
 		s.WriteString("<prompt>\n" + p + "\n</prompt>\n")
 	}
 	if b.DiffFile != "" {
-		fmt.Fprintf(&s, "\nThe diff is %d KiB, more than fits here, so it is saved in %s: read it a part at a time.\n", (len(c.Diff)+1023)/1024, b.DiffFile)
+		fmt.Fprintf(&s, "\nThe diff is %d KiB, more than fits here, so it is saved in %s: read it a part at a time with read, which opens that file without asking; bash on it would ask the user.\n", (len(c.Diff)+1023)/1024, b.DiffFile)
 		return s.String()
 	}
 	s.WriteString("\nThe diff:\n<diff>\n")

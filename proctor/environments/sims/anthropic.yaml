@@ -24,6 +24,12 @@ routes:
   - id: reviewer_web_components
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its web-components reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the web-components reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_ui
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its ui reviewer\\..*", tools_exactly: [read, search, bash] } }
+    respond: { anthropic: { text: "Report of the ui reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_opentelemetry
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its opentelemetry reviewer\\..*", tools_exactly: [read, search, bash] } }
+    respond: { anthropic: { text: "Report of the opentelemetry reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
   - id: reviewer_other
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its [a-z-]+ reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the other reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }

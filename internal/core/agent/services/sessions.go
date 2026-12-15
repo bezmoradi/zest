@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -22,18 +24,21 @@ type SessionDeps struct {
 	Provider     conversationports.Provider
 	Sink         ports.EventSink
 	Outputs      sessionports.OutputStore
-	Tracer       ports.Tracer
+	Tracer       contracts.Tracer
 
 	Changes       ports.ChangeFinder
 	Reviews       sessionports.ReviewStore
 	ReviewPrompts []domain.ReviewerPrompt
+	MergeTool     ports.MergeTool
 	Notes         ports.SessionNotes
+	TypedText     func(message string) string
 }
 
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
 	Autopilot             bool
+	HiddenKeys            []string
 }
 
 type SessionSettings struct {
@@ -157,6 +162,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Changes:       s.deps.Changes,
 		ReviewTools:   sess.workspace.ReviewTools,
 		ReviewPrompts: s.deps.ReviewPrompts,
+		MergeTool:     s.deps.MergeTool,
 		Reviews:       s.deps.Reviews,
 		Notes:         s.deps.Notes,
 	}, Config{
@@ -185,7 +191,35 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
 		PendingReview:         pendingReview(sess.State.PendingReview),
+		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
+		HiddenKeys:            s.cfg.HiddenKeys,
 	}), nil
+}
+
+func typedPrompts(state session.Resumed, typedText func(string) string) []string {
+	var out []string
+	for i, msg := range state.History {
+		if _, ok := state.FromZest[i]; ok || msg.Role != conversation.RoleUser {
+			continue
+		}
+		text, ok := state.Typed[i]
+		if !ok {
+			text = msg.Text()
+			if typedText != nil {
+				text = typedText(text)
+			}
+		}
+		images := 0
+		for _, b := range msg.Blocks {
+			if b.Kind == conversation.BlockImage {
+				images++
+			}
+		}
+		if line := domain.ReviewPromptLine(text, images); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {
@@ -213,7 +247,7 @@ func pendingReview(report string) string {
 	if report == "" {
 		return ""
 	}
-	return domain.ReviewAttachment(report)
+	return domain.ReviewAttachment(report, "")
 }
 
 func newSessionID(now time.Time) (string, error) {

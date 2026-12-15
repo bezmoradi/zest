@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,15 +19,30 @@ type SkippedReviewer struct {
 }
 
 type reviewerRule struct {
-	name    string
-	always  bool
-	code    bool
-	paths   []string
-	content []string
-	topic   string
+	name      string
+	always    bool
+	code      bool
+	paths     []*regexp.Regexp
+	content   []*regexp.Regexp
+	contentIn *regexp.Regexp
+	topic     string
 }
 
 const AdjudicatorName = "adjudicator"
+
+func patterns(exprs ...string) []*regexp.Regexp {
+	out := make([]*regexp.Regexp, len(exprs))
+	for i, e := range exprs {
+		out[i] = regexp.MustCompile(e)
+	}
+	return out
+}
+
+var (
+	scriptFiles = regexp.MustCompile(`(?i)\.([mc]?[jt]sx?|json|html?|vue|svelte)$`)
+	yamlFiles   = regexp.MustCompile(`(?i)\.ya?ml$`)
+	docFiles    = regexp.MustCompile(`(?i)\.(md|markdown|mdx|txt|rst|adoc|asciidoc)$`)
+)
 
 var reviewerRules = []reviewerRule{
 	{name: "adversarial", always: true},
@@ -33,18 +50,18 @@ var reviewerRules = []reviewerRule{
 	{name: "slop", code: true, topic: "code"},
 	{name: "architecture", code: true, topic: "code"},
 	{name: "design-pattern", code: true, topic: "code"},
-	{name: "css", paths: []string{`\.css$`, `\.s[ac]ss$`, `\.less$`}, content: []string{`<style[\s>]`, `\bstyled\.[a-z]+` + "`", `\bcss` + "`", `@emotion/`, `styled-components`}, topic: "stylesheets"},
-	{name: "database", paths: []string{`(^|/)(migrations|migrate|alembic)/`, `\.sql$`, `(^|/)schema\.prisma$`, `(^|/)schema\.rb$`}, content: []string{`database/sql`, `\bsqlx\b`, `\bgorm\b`, `\bpgx\b`, `\bpsycopg`, `\bsqlalchemy\b`, `\bredis\b`, `\bRedis\b`, `\bprisma\b`, `\bknex\b`, `\bsequelize\b`, `\bmongoose\b`, `\bmysql\b`, `\bsqlite3?\b`, `(?i)\bselect\s+.+\s+from\s`, `(?i)\binsert\s+into\s`, `(?i)\bcreate\s+table\s`}, topic: "database code or migrations"},
-	{name: "docker", paths: []string{`(^|/)Dockerfile$`, `(^|/)Containerfile$`, `\.Dockerfile$`, `(^|/)docker-bake\.hcl$`, `(^|/)compose[^/]*\.ya?ml$`, `(^|/)docker-compose[^/]*\.ya?ml$`}, topic: "Docker builds or Compose files"},
-	{name: "go", paths: []string{`(^|/)go\.mod$`, `\.go$`}, topic: "Go code"},
-	{name: "kubernetes", paths: []string{`(^|/)Chart\.yaml$`, `(^|/)kustomization\.yaml$`}, content: []string{`(?m)^\+apiVersion:\s`}, topic: "Kubernetes manifests"},
-	{name: "opentelemetry", content: []string{`(?i)opentelemetry`, `\bOTEL_[A-Z_]+`, `(?m)^\+receivers:\s*$`}, topic: "OpenTelemetry setup"},
-	{name: "python", paths: []string{`(^|/)pyproject\.toml$`, `(^|/)setup\.py$`, `(^|/)requirements[^/]*\.txt$`, `\.py$`}, topic: "Python code"},
-	{name: "react", paths: []string{`\.jsx$`, `\.tsx$`}, content: []string{`"react"\s*:`, `from ['"]react['"]`}, topic: "React code"},
-	{name: "terraform", paths: []string{`\.tf$`, `\.tofu$`, `\.tfvars$`, `\.tftest\.hcl$`, `(^|/)terragrunt\.hcl$`}, topic: "Terraform"},
-	{name: "typescript", paths: []string{`\.ts$`, `\.tsx$`, `\.mts$`, `\.cts$`, `(^|/)tsconfig[^/]*\.json$`}, content: []string{`//\s*@ts-check`, `"checkJs"`, `\.d\.ts\b`}, topic: "TypeScript"},
-	{name: "ui", paths: []string{`\.html?$`, `\.css$`, `\.jsx$`, `\.tsx$`, `\.vue$`, `\.svelte$`, `\.tmpl$`, `\.jinja$`, `\.erb$`}, content: []string{`(?m)^\+\s*<(div|span|button|form|template|section|input)[\s>]`, `\bclassName=`}, topic: "front-end code"},
-	{name: "web-components", content: []string{`customElements\.define`, `from ['"]lit['"]`, `@microsoft/fast`, `@stencil/core`, `\bLitElement\b`}, topic: "custom elements"},
+	{name: "css", paths: patterns(`\.css$`, `\.s[ac]ss$`, `\.less$`), content: patterns(`<style[\s>]`, `\bstyled\.[a-z]+`+"`", `\bcss`+"`", `@emotion/`, `styled-components`), contentIn: scriptFiles, topic: "stylesheets"},
+	{name: "database", paths: patterns(`(^|/)(migrations|migrate|alembic)/`, `\.sql$`, `(^|/)schema\.prisma$`, `(^|/)schema\.rb$`), content: patterns(`database/sql`, `\bsqlx\b`, `\bgorm\b`, `\bpgx\b`, `\bpsycopg`, `\bsqlalchemy\b`, `\bredis\b`, `\bRedis\b`, `\bprisma\b`, `\bknex\b`, `\bsequelize\b`, `\bmongoose\b`, `\bmysql\b`, `\bsqlite3?\b`, `\bSELECT\s+.+\s+FROM\s`, `\bINSERT\s+INTO\s`, `\bCREATE\s+TABLE\s`), topic: "database code or migrations"},
+	{name: "docker", paths: patterns(`(^|/)Dockerfile$`, `(^|/)Containerfile$`, `\.Dockerfile$`, `(^|/)docker-bake\.hcl$`, `(^|/)compose[^/]*\.ya?ml$`, `(^|/)docker-compose[^/]*\.ya?ml$`), topic: "Docker builds or Compose files"},
+	{name: "go", paths: patterns(`(^|/)go\.mod$`, `\.go$`), topic: "Go code"},
+	{name: "kubernetes", paths: patterns(`(^|/)Chart\.yaml$`, `(^|/)kustomization\.yaml$`), content: patterns(`(?m)^apiVersion:\s`), contentIn: yamlFiles, topic: "Kubernetes manifests"},
+	{name: "opentelemetry", paths: patterns(`(?i)(^|/)[^/]*(otel|opentelemetry|collector)[^/]*\.(ya?ml|json|toml)$`), content: patterns(`(?i)opentelemetry`, `\bOTEL_[A-Z_]+`, `(?i)\botlp`, `(?m)^\s*(receivers|exporters):\s*$`), topic: "OpenTelemetry setup"},
+	{name: "python", paths: patterns(`(^|/)pyproject\.toml$`, `(^|/)setup\.py$`, `(^|/)requirements[^/]*\.txt$`, `\.py$`), topic: "Python code"},
+	{name: "react", paths: patterns(`\.jsx$`, `\.tsx$`), content: patterns(`"react"\s*:`, `from ['"]react['"]`), contentIn: scriptFiles, topic: "React code"},
+	{name: "terraform", paths: patterns(`\.tf$`, `\.tofu$`, `\.tfvars$`, `\.tftest\.hcl$`, `(^|/)terragrunt\.hcl$`), topic: "Terraform"},
+	{name: "typescript", paths: patterns(`\.ts$`, `\.tsx$`, `\.mts$`, `\.cts$`, `(^|/)tsconfig[^/]*\.json$`), content: patterns(`//\s*@ts-check`, `"checkJs"`, `\.d\.ts\b`), contentIn: scriptFiles, topic: "TypeScript"},
+	{name: "ui", paths: patterns(`\.html?$`, `\.css$`, `\.jsx$`, `\.tsx$`, `\.vue$`, `\.svelte$`, `\.tmpl$`, `\.jinja$`, `\.erb$`), content: patterns(`(?m)^\s*<(div|span|button|form|template|section|input)[\s>]`, `\bclassName=`), contentIn: scriptFiles, topic: "front-end code"},
+	{name: "web-components", content: patterns(`customElements\.define`, `from ['"]lit['"]`, `@microsoft/fast`, `@stencil/core`, `\bLitElement\b`), contentIn: scriptFiles, topic: "custom elements"},
 }
 
 var codeExtensions = []string{
@@ -56,12 +73,25 @@ var codeExtensions = []string{
 
 var codeNames = []string{"Dockerfile", "Containerfile", "Makefile", "Justfile", "Rakefile", "Gemfile"}
 
-func ReviewerNames() []string {
-	names := make([]string, 0, len(reviewerRules))
-	for _, r := range reviewerRules {
-		names = append(names, r.name)
+func CheckReviewerPrompts(all []ReviewerPrompt) error {
+	var problems []string
+	for _, rule := range reviewerRules {
+		if !slices.ContainsFunc(all, func(p ReviewerPrompt) bool { return p.Name == rule.name }) {
+			problems = append(problems, "no prompt for the "+rule.name+" reviewer")
+		}
 	}
-	return names
+	if !slices.ContainsFunc(all, func(p ReviewerPrompt) bool { return p.Name == AdjudicatorName }) {
+		problems = append(problems, "no prompt for the adjudicator")
+	}
+	for _, p := range all {
+		if p.Name != AdjudicatorName && !slices.ContainsFunc(reviewerRules, func(r reviewerRule) bool { return r.name == p.Name }) {
+			problems = append(problems, "a prompt for "+strconv.Quote(p.Name)+", which no rule picks")
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("/review's reviewers don't match their prompts: %s", strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 func codeFile(path string) bool {
@@ -75,36 +105,85 @@ func codeFile(path string) bool {
 
 func SelectReviewers(all []ReviewerPrompt, change ReviewChange) ([]ReviewerPrompt, []SkippedReviewer) {
 	code := slices.ContainsFunc(change.Files, func(f ReviewFile) bool { return codeFile(f.Path) })
+	added := addedLines(change.Diff)
 	var run []ReviewerPrompt
 	var skipped []SkippedReviewer
 	for _, rule := range reviewerRules {
 		i := slices.IndexFunc(all, func(p ReviewerPrompt) bool { return p.Name == rule.name })
-		if i < 0 {
-			continue
-		}
-		if rule.applies(change, code) {
+		switch {
+		case i < 0:
+			skipped = append(skipped, SkippedReviewer{Name: rule.name, Why: "Zest has no prompt for it"})
+		case rule.applies(change, added, code):
 			run = append(run, all[i])
-			continue
+		default:
+			skipped = append(skipped, SkippedReviewer{Name: rule.name, Why: "no " + rule.topic + " in the change"})
 		}
-		skipped = append(skipped, SkippedReviewer{Name: rule.name, Why: "no " + rule.topic + " in the change"})
 	}
 	return run, skipped
 }
 
-func (r reviewerRule) applies(change ReviewChange, code bool) bool {
+func (r reviewerRule) applies(change ReviewChange, added []fileLines, code bool) bool {
 	if r.always || (r.code && code) {
 		return true
 	}
-	for _, p := range r.paths {
-		re := regexp.MustCompile(p)
+	for _, re := range r.paths {
 		if slices.ContainsFunc(change.Files, func(f ReviewFile) bool { return re.MatchString(f.Path) }) {
 			return true
 		}
 	}
-	for _, p := range r.content {
-		if regexp.MustCompile(p).MatchString(change.Diff) {
-			return true
+	for _, f := range added {
+		if docFiles.MatchString(f.path) || (r.contentIn != nil && !r.contentIn.MatchString(f.path)) {
+			continue
+		}
+		for _, re := range r.content {
+			if re.MatchString(f.text) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+type fileLines struct {
+	path string
+	text string
+}
+
+func addedLines(diff string) []fileLines {
+	var files []fileLines
+	var text strings.Builder
+	path, inHunk := "", false
+	flush := func() {
+		if path != "" && text.Len() > 0 {
+			files = append(files, fileLines{path: path, text: text.String()})
+		}
+		text.Reset()
+	}
+	for line := range strings.Lines(diff) {
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			flush()
+			path, inHunk = "", false
+		case !inHunk && strings.HasPrefix(line, "+++ "):
+			path = diffTarget(strings.TrimRight(strings.TrimPrefix(line, "+++ "), "\n"))
+		case strings.HasPrefix(line, "@@"):
+			inHunk = true
+		case inHunk && strings.HasPrefix(line, "+"):
+			text.WriteString(line[1:])
+		}
+	}
+	flush()
+	return files
+}
+
+func diffTarget(name string) string {
+	if strings.HasPrefix(name, `"`) {
+		if unquoted, err := strconv.Unquote(name); err == nil {
+			name = unquoted
+		}
+	}
+	if name == "/dev/null" {
+		return ""
+	}
+	return strings.TrimPrefix(name, "b/")
 }

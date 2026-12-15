@@ -19,6 +19,7 @@ drivers:
           program: zest
           args: [version]
           kind: observe
+          extra_args: 1
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -260,12 +261,24 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             RETENTION_CONFIG: "${instance.dir}/run/retention-config.toml"
+        sessions-cmd:
+          program: zest
+          args: [sessions]
+          kind: observe
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
         sessions-list:
           program: zest
           args: [sessions, list]
           kind: act
           targets: [model]
-          extra_args: 0
+          extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
@@ -290,7 +303,7 @@ drivers:
           args: [sessions, rm]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
@@ -801,14 +814,14 @@ drivers:
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               d="$UPDATE_DIRS/$1";
               case $2 in
-              writable) exec "$d/zest" update;;
+              writable) shift 2; exec "$d/zest" update "$@";;
               locked) chmod 0500 "$d"; rc=0; "$d/zest" update || rc=$?; chmod 0700 "$d"; exit "$rc";;
               *) echo "update: unknown folder mode $2" >&2; exit 2;;
               esac
             - zest-update
           kind: act
           targets: [releases]
-          extra_args: 2
+          extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -2183,6 +2196,18 @@ drivers:
               rename) g branch -m "$v";;
               orphan) g checkout -q --orphan "$v"; g rm -rq --cached .;;
               origin) g remote add origin "../$v"; g push -q origin HEAD:refs/heads/main; g fetch -q origin; g remote set-head origin main;;
+              signed-tip) t=$(g rev-parse 'HEAD^{tree}'); p=$(g rev-parse HEAD);
+              c=$(printf 'tree %s\nparent %s\nauthor Proctor <proctor@example.invalid> 1700000000 +0000\ncommitter Proctor <proctor@example.invalid> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\nsigned\n' "$t" "$p" | g hash-object -t commit -w --stdin);
+              g update-ref -m signed refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";
+              printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$PWD/$v" >"$name/.git/proctor-gpg"; chmod +x "$name/.git/proctor-gpg";
+              g config log.showSignature true; g config gpg.program "$PWD/$name/.git/proctor-gpg";;
+              many) l=$(printf '%0200d' 0); p="$l/$l"; mkdir -p "$name/$p"; i=0;
+              while [ "$i" -lt "$v" ]; do printf 'one\n' >"$name/$p/f$i-$l"; i=$((i + 1)); done; g add -A; g commit -q -m many; i=0;
+              while [ "$i" -lt "$v" ]; do printf 'two\n' >"$name/$p/f$i-$l"; i=$((i + 1)); done;;
+              submodule) s="$name-sub"; git init -q "$s"; printf 'sub\n' >"$s/sub.txt"; printf '* filter=proctorsub\n' >"$s/.gitattributes";
+              git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
+              g -c protocol.file.allow=always submodule add -q "../$s" sub; g commit -q -m sub;
+              git -C "$name/sub" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$name/sub/sub.txt";;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"

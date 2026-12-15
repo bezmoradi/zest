@@ -5,7 +5,6 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
-	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -22,13 +21,6 @@ func newTraceWriter(on bool, paths configs.Paths) (*trace.Writer, error) {
 }
 
 func tracerOf(w *trace.Writer) contracts.Tracer {
-	if w == nil {
-		return nil
-	}
-	return w
-}
-
-func agentTracerOf(w *trace.Writer) agentports.Tracer {
 	if w == nil {
 		return nil
 	}

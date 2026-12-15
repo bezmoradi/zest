@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,6 +22,8 @@ const (
 	reviewDoneFmt  = "✓ %d done"
 	reviewPickKeys = "Up/Down to pick" + separator + "s to stop" + separator + "Tab or Esc to go back"
 	hintMergeStop  = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
+	reviewGap      = "  "
+	reviewNameMin  = 14
 )
 
 type reviewDoneMsg struct{ end agentdomain.ReviewEnd }
@@ -70,7 +73,34 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 	return tea.Batch(cmd, next, m.notifyRunEnd(end.RunEnd))
 }
 
-func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, doing, cost, elapsed bool) []span {
+type reviewColumns struct {
+	name, cost, elapsed int
+}
+
+func (m *model) reviewColumnsOf(rows []agentdomain.ReviewRow, now time.Time) reviewColumns {
+	var c reviewColumns
+	for _, r := range rows {
+		c.name = max(c.name, cellWidth(m.sanitize(r.Name)))
+		c.cost = max(c.cost, len(agentdomain.FormatMicroUSD(r.CostMicroUSD)))
+		c.elapsed = max(c.elapsed, len(rowElapsed(r, now)))
+	}
+	c.name = min(c.name, max(m.width/3, reviewNameMin))
+	return c
+}
+
+func rowElapsed(r agentdomain.ReviewRow, now time.Time) string {
+	at := now
+	if at.IsZero() {
+		at = r.Ended
+	}
+	return agentdomain.FormatElapsed(r.Elapsed(at))
+}
+
+func padLeft(text string, width int) string {
+	return strings.Repeat(" ", max(width-cellWidth(text), 0)) + text
+}
+
+func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols reviewColumns) []span {
 	th := m.th
 	mark, style := span{glyphRunning + " ", th.accent}, th.plain
 	switch r.State {
@@ -81,19 +111,20 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, doing, co
 	case agentdomain.RowFailed:
 		mark, style = span{glyphError + " ", th.danger}, th.danger
 	}
-	parts := []span{mark, {m.sanitize(r.Name), th.strong}}
-	if result := r.Result(); result != "" && doing {
-		parts = append(parts, span{separator, th.rule}, span{m.sanitize(result), style})
+	name := m.sanitize(r.Name)
+	if cellWidth(name) > cols.name {
+		name = cellTruncate(name, cols.name, ellipsis)
 	}
-	if cost {
-		parts = append(parts, span{separator, th.rule}, span{agentdomain.FormatMicroUSD(r.CostMicroUSD), th.muted})
+	parts := []span{
+		mark,
+		{name, th.strong},
+		{strings.Repeat(" ", cols.name-cellWidth(name)) + reviewGap, th.plain},
+		{padLeft(agentdomain.FormatMicroUSD(r.CostMicroUSD), cols.cost), th.muted},
+		{reviewGap, th.plain},
+		{padLeft(rowElapsed(r, now), cols.elapsed), th.muted},
 	}
-	if elapsed {
-		at := now
-		if at.IsZero() {
-			at = r.Ended
-		}
-		parts = append(parts, span{separator, th.rule}, span{agentdomain.FormatElapsed(r.Elapsed(at)), th.muted})
+	if result := r.Result(); result != "" {
+		parts = append(parts, span{reviewGap, th.plain}, span{m.sanitize(result), style})
 	}
 	return parts
 }
@@ -165,8 +196,9 @@ func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
 	if folded > 0 {
 		out = append(out, spans(span{"  ", m.th.plain}, span{fmt.Sprintf(reviewDoneFmt, folded), m.th.success}))
 	}
+	cols := m.reviewColumnsOf(shown, now)
 	for _, r := range shown {
-		out = append(out, m.reviewRowLine(r, now))
+		out = append(out, m.reviewRowLine(r, now, cols))
 	}
 	if more > 0 {
 		out = append(out, spans(span{fmt.Sprintf("  %s and %d more running", ellipsis, more), m.th.muted}))
@@ -174,18 +206,12 @@ func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
 	return out
 }
 
-func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time) string {
+func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time, cols reviewColumns) string {
 	lead := span{"  ", m.th.plain}
 	if m.picking && r.ID == m.picked {
 		lead = span{glyphUser + " ", m.th.accent}
 	}
-	for _, keep := range [][3]bool{{true, true, true}, {false, true, true}, {false, false, true}} {
-		line := spans(append([]span{lead}, m.reviewRowSpans(r, now, keep[0], keep[1], keep[2])...)...)
-		if cellWidth(line) <= m.width {
-			return line
-		}
-	}
-	return cellTruncate(spans(append([]span{lead}, m.reviewRowSpans(r, now, false, false, false)...)...), max(m.width, 1), ellipsis)
+	return fit(spans(append([]span{lead}, m.reviewRowSpans(r, now, cols)...)...), m.width)
 }
 
 func (m *model) canPick() bool {

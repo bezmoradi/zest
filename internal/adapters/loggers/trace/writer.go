@@ -1,14 +1,17 @@
 package trace
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -43,6 +46,7 @@ type Writer struct {
 	pendingSz int
 	dropped   int
 	err       error
+	earlier   error
 }
 
 var _ contracts.Tracer = (*Writer)(nil)
@@ -73,6 +77,7 @@ func (w *Writer) Start(sessionID string, fields ...any) error {
 	if err := w.closeFile(); err != nil {
 		return err
 	}
+	w.earlier, w.err = errors.Join(w.earlier, w.err), nil
 	path := FilePath(w.folder, sessionID)
 	f, err := os.OpenFile(path, openFlags, fileMode)
 	if err != nil {
@@ -84,7 +89,7 @@ func (w *Writer) Start(sessionID string, fields ...any) error {
 	if err := endLine(f); err != nil {
 		return errors.Join(fmt.Errorf("ending the last line of the trace file %s: %w", path, err), f.Close())
 	}
-	w.file, w.path, w.session, w.seen = f, path, sessionID, map[string]bool{}
+	w.file, w.path, w.session, w.seen = f, path, sessionID, writtenMessages(f)
 	w.write(record{at: time.Now().UTC(), kind: "session", fields: fields})
 	pending := w.pending
 	w.pending, w.pendingSz = nil, 0
@@ -95,7 +100,7 @@ func (w *Writer) Start(sessionID string, fields ...any) error {
 		w.write(record{at: time.Now().UTC(), kind: "trace_dropped", fields: []any{"records", w.dropped, "reason", "more than 4 MiB of records came before the session started"}})
 		w.dropped = 0
 	}
-	return w.err
+	return nil
 }
 
 func (w *Writer) Path() string {
@@ -107,13 +112,13 @@ func (w *Writer) Path() string {
 func (w *Writer) Err() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.err
+	return errors.Join(w.earlier, w.err)
 }
 
 func (w *Writer) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return errors.Join(w.err, w.closeFile())
+	return errors.Join(w.earlier, w.err, w.closeFile())
 }
 
 func (w *Writer) closeFile() error {
@@ -144,6 +149,9 @@ func (w *Writer) write(r record) {
 	}
 	line, err := encode(r, w.session)
 	if err != nil {
+		line, err = encode(record{at: r.at, kind: "trace_error", fields: []any{"error", fmt.Sprintf("a %s record couldn't be written: %v", r.kind, err)}}, w.session)
+	}
+	if err != nil {
 		w.err = fmt.Errorf("encoding a %s trace record: %w", r.kind, err)
 		return
 	}
@@ -165,7 +173,7 @@ func fieldValue(fields []any, key string) string {
 
 func encode(r record, session string) ([]byte, error) {
 	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf)
+	enc := jsontext.NewEncoder(&buf, jsontext.AllowInvalidUTF8(true))
 	tokens := []jsontext.Token{jsontext.BeginObject, jsontext.String("time"), jsontext.String(r.at.Format(time.RFC3339Nano)), jsontext.String("kind"), jsontext.String(r.kind)}
 	if session != "" {
 		tokens = append(tokens, jsontext.String(fieldSession), jsontext.String(session))
@@ -252,6 +260,30 @@ func Remove(folder, sessionID string) error {
 		return fmt.Errorf("deleting the trace file %s: %w", path, err)
 	}
 	return nil
+}
+
+func writtenMessages(f *os.File) map[string]bool {
+	seen := map[string]bool{}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return seen
+	}
+	marker := []byte(`"kind":"` + kindMessage + `"`)
+	r := bufio.NewReader(f)
+	for {
+		line, err := r.ReadBytes('\n')
+		if bytes.Contains(line, marker) {
+			var rec struct {
+				Kind string `json:"kind"`
+				Hash string `json:"hash"`
+			}
+			if json.Unmarshal(line, &rec) == nil && rec.Kind == kindMessage && strings.HasPrefix(rec.Hash, hashPrefix) {
+				seen[rec.Hash] = true
+			}
+		}
+		if err != nil {
+			return seen
+		}
+	}
 }
 
 func endLine(f *os.File) error {

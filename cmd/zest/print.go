@@ -216,12 +216,13 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Provider:     provider,
 		Sink:         sink,
 		Outputs:      store,
-		Tracer:       agentTracerOf(tw),
+		Tracer:       tracerOf(tw),
 		Notes:        store,
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
+		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
 	settings := sessionSettings(cfg, opts.auto, opts.isolateOptions, off)
 	var started agentservices.Session

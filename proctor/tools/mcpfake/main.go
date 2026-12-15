@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--stderr BYTES] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -105,6 +105,7 @@ func serveStdio(args []string) int {
 	start := flags.String("start", "ok", "ok, exit, hang or garbage")
 	toolPath := flags.String("tool", "", "read one tool's definition from this file at each tools/list, a JSON object on one line sent byte for byte, in place of the built-in tool of its name or after the built-in tools")
 	noise := flags.Int("stderr", 0, "write about this many bytes of 64-byte lines to stderr when it starts, at most 64 MiB")
+	invalid := flags.Bool("stderr-invalid", false, "write one line to stderr when it starts that holds a byte that isn't valid UTF-8")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	childPath := flags.String("child", "", "start a child that keeps this server's stderr open, outlives it, and writes term-ended to this file when SIGTERM stops it")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
@@ -122,6 +123,13 @@ func serveStdio(args []string) int {
 			return 1
 		}
 		f.note("wrote %d bytes to stderr", *noise/len(line)*len(line))
+	}
+	if *invalid {
+		if _, err := io.WriteString(os.Stderr, "not utf-8 \xff here\n"); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+			return 1
+		}
+		f.note("wrote a line that isn't valid UTF-8 to stderr")
 	}
 	if *childPath != "" {
 		child := exec.Command("/bin/sh", "-c", `trap 'echo term-ended > "$1"; exit 0' TERM; sleep 30 & wait`, "zest-mcp-fake-child", *childPath)

@@ -9,7 +9,7 @@ Zest is a minimalist coding agent for the terminal, written in Go: one binary, `
 - **Never use a real API key.** Runs under test use a dummy key, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator, and their own `ZEST_HOME`. Never read or use `~/.claude` or the maintainer's key; real-API checks are run by the maintainer by hand.
 - **Never weaken a gate to get a green build**: not `.go-arch-lint.yml`, `.golangci.yml`, the Makefile checks, a Proctor spec, a timeout or an assertion. Fix the code instead, or stop and ask.
 - **The dependency rule**: `cmd → adapters → services → ports ← domain`. The core (`internal/core/**`) uses only the standard library and other core packages. `make arch-check` enforces it.
-- **No serialization tags in the core.** Wire formats belong to adapters; `make arch-check` fails on any struct tag under `internal/core/`.
+- **No serialization tags in the core.** Wire formats belong to adapters; `make arch-check` fails on any struct tag under `internal/core/`, and on a JSON, XML, gob or reflect import there.
 
 ## Commands
 

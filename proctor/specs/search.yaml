@@ -481,7 +481,7 @@ scenarios:
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${off_sid}",.*"eval_off":\["search"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${off_sid}",.*"eval_off":\["search"\].*\}' }
 
   - id: sr-06-long-line
     name: a match far into a long line is found, past the 64 KiB read buffer too, and the result shows the 300 characters around the match, starting with … where the start of the line is left out

@@ -34,7 +34,7 @@ type Session struct {
 	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
 	Reviewer      agentports.Reviewer
-	Autopilot     agentports.AutopilotSwitch
+	Autopilot     permissionports.AutopilotSwitch
 	Resumed       bool
 	History       []conversation.Message
 	Typed         map[int]string
