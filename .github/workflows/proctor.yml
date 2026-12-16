@@ -455,7 +455,7 @@ jobs:
 
   macos:
     name: Proctor on macOS (loopback, not authoritative)
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 20
     permissions:
       contents: read
@@ -472,6 +472,8 @@ jobs:
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Install tmux for the screen specs
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: command -v tmux || brew install tmux
       - name: Build Zest and run the main suite on loopback
         run: make proctor
