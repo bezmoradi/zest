@@ -104,7 +104,7 @@ Container images are pinned by digest:
 | `docker.io/lycheeverse/lychee:0.24.2` | `sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d` | `Makefile` (`make links`) |
 | `ghcr.io/gitleaks/gitleaks:v8.30.1` | `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` | `Makefile` (`make secrets`) |
 | `docker.io/davidanson/markdownlint-cli2:v0.24.2` | `sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889` | `Makefile` (`make markdown`) |
-| `docker.io/library/buildpack-deps:trixie` | `sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb` | `configs/configs.go` (`DefaultIsolateImage`, the default `--isolate` image every user gets; a multi-platform index with `linux/amd64` and `linux/arm64`, checked 2026-12-10) |
+| `docker.io/library/buildpack-deps:trixie` | `sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb` | `configs/configs.go` (`DefaultIsolateImage`, the default `--isolate` image every user gets; a multi-platform index with `linux/amd64` and `linux/arm64`, checked 2026-12-16) |
 
 ## Running the specs
 

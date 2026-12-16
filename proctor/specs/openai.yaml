@@ -1,6 +1,6 @@
 scenarios:
-  - id: oa-01-chat-tools-and-cost
-    name: with provider.name "openai", Zest sends the Chat Completions API a streamed request with the system prompt first, the tools as functions and gpt-6.2-sol as the default model, runs the tool call it streams back, sends the result as a tool message with the call's ID, and prices the usage with OpenAI's rates, cached input apart; the API key goes only in the Authorization header
+  - id: oa-01-responses-tools-and-cost
+    name: with provider.name "openai", Zest sends the Responses API a streamed request with the system prompt in instructions, the tools as functions and gpt-6.2-sol as the default model, runs the tool call it streams back, sends the result as a function_call_output with the same call ID, and prices the usage with OpenAI's rates, cached input apart; the API key goes only in the Authorization header
     steps:
       - id: state
         do: zest.run
@@ -23,10 +23,22 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { tool_calls: [{ name: read, arguments: { path: src/main.txt } }], usage: { prompt_tokens: 1000, completion_tokens: 20 } } }
-            - { openai: { text: "Read it with OpenAI for ${run.id}.", usage: { prompt_tokens: 3000000, completion_tokens: 1000 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa01_1","output_index":0,"delta":"{\"path\":\"src/main.txt\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa01_1","call_id":"call_oa01_1","name":"read","arguments":"{\"path\":\"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":1000,"output_tokens":20,"input_tokens_details":{"cached_tokens":200}}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it with OpenAI for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Read it with OpenAI for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"output_tokens":1000}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -42,34 +54,39 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_result'].status": completed
             "$.stdout_json.records[-2].text": "Read it with OpenAI for ${run.id}."
             "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 800, cache_read_tokens: 200, output_tokens: 20, cost_usd: 0.00182 }
           at_least: { "$.stdout_json.records[-3].run_cost_usd": 6.01 }
           at_most: { "$.stdout_json.records[-3].run_cost_usd": 6.02 }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal:
             $.count: 2
             $.unmatched: 0
+            "$.entries[0].path": /v1/responses
+            "$.entries[0].headers.authorization": ["[redacted]"]
             "$.entries[0].body.model": gpt-6.2-sol
             "$.entries[0].body.stream": true
-            "$.entries[0].body.stream_options.include_usage": true
-            "$.entries[0].body.messages[0].role": system
-            "$.entries[0].body.messages[1].role": user
-            "$.entries[0].body.messages[1].content": "Read the main file for ${run.id}"
+            "$.entries[0].body.store": false
+            "$.entries[0].body.include": [reasoning.encrypted_content]
+            "$.entries[0].body.input[0].role": user
+            "$.entries[0].body.input[0].content": "Read the main file for ${run.id}"
             "$.entries[0].body.tools[0].type": function
-            "$.entries[0].body.tools[0].function.name": bash
-            "$.entries[0].body.tools[2].function.name": read
-            "$.entries[0].body.tools[2].function.parameters.required": [path]
-            "$.entries[1].body.messages[2].role": assistant
-            "$.entries[1].body.messages[2].tool_calls[0].function.name": read
-            "$.entries[1].body.messages[3].role": tool
-            "$.entries[1].body.messages[3].content": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
-          matches:
-            "$.entries[1].body.messages[3].tool_call_id": '^.+$'
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[2].parameters.required": [path]
+            "$.entries[1].body.input[1].type": function_call
+            "$.entries[1].body.input[1].name": read
+            "$.entries[1].body.input[1].call_id": call_oa01_1
+            "$.entries[1].body.input[2].type": function_call_output
+            "$.entries[1].body.input[2].call_id": call_oa01_1
+            "$.entries[1].body.input[2].output": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
           contains:
-            "$.entries[0].body.messages[0].content": "You are running inside Zest"
-          absent: ["$.entries[0].body.tool_choice", "$.entries[0].body.reasoning_effort"]
+            "$.entries[0].body.instructions": "You are running inside Zest"
+          absent: ["$.entries[0].body.tool_choice", "$.entries[0].body.reasoning", "$.entries[0].headers.x-api-key"]
+          excludes: { "$.entries[0].body": proctor-dummy-key-not-a-secret }
 
   - id: oa-02-compaction-by-summary
     name: with OpenAI, a reply whose context passes context.compact_at_tokens makes Zest ask the model for a summary with no tools before the next request, and the requests after it start from that summary instead of the earlier messages
@@ -95,11 +112,29 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { tool_calls: [{ name: read, arguments: { path: src/main.txt } }], usage: { prompt_tokens: 60000, completion_tokens: 20 } } }
-            - { openai: { text: "Summary oa02 for ${run.id}.", usage: { prompt_tokens: 60100, completion_tokens: 50 } } }
-            - { openai: { text: "Done after the summary for ${run.id}.", usage: { prompt_tokens: 500, completion_tokens: 10 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa02_1","output_index":1,"delta":"{\"path\":\"src/main.txt\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_oa02","summary":[],"encrypted_content":"enc-oa02"},{"type":"function_call","id":"fc_oa02_1","call_id":"call_oa02_1","name":"read","arguments":"{\"path\":\"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":45000,"output_tokens":6000,"output_tokens_details":{"reasoning_tokens":5500}}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Summary oa02 for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Summary oa02 for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":60100,"output_tokens":50}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done after the summary for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Done after the summary for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":500,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -113,18 +148,17 @@ scenarios:
             "$.stdout_json.records[-1].reason": finished
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal:
             $.count: 3
-            "$.entries[1].body.tool_choice": none
-            "$.entries[1].body.messages[-1].role": user
-            "$.entries[2].body.messages[0].role": system
-            "$.entries[2].body.messages[1].role": user
-            "$.entries[2].body.messages[1].content": "Summary of the conversation so far, written when it was compacted:\n\nSummary oa02 for ${run.id}."
-          length: { "$.entries[2].body.messages": 3 }
+            "$.entries[1].body.input[-1].role": user
+            "$.entries[2].body.input[0].role": user
+            "$.entries[2].body.input[0].content": "Summary of the conversation so far, written when it was compacted:\n\nSummary oa02 for ${run.id}."
+          absent: ["$.entries[1].body.tools"]
+          length: { "$.entries[2].body.input": 2 }
           contains:
-            "$.entries[1].body.messages[-1].content": ["Write a summary of the conversation so far", "the ID and command of each background shell still running"]
+            "$.entries[1].body.input[-1].content": ["Write a summary of the conversation so far", "the ID and command of each background shell still running"]
 
   - id: oa-03-explore-and-search
     name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer
@@ -150,12 +184,36 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { tool_calls: [{ name: explore, arguments: { question: "Where is gamma for ${run.id}?" } }] } }
-            - { openai: { tool_calls: [{ name: search, arguments: { pattern: "^gamma$" } }] } }
-            - { openai: { text: "gamma is on line 3 of src/main.txt for ${run.id}." } }
-            - { openai: { text: "Explored with OpenAI for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa03_explore","output_index":0,"delta":"{\"question\":\"Where is gamma for ${run.id}?\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa03_explore","call_id":"call_oa03_explore","name":"explore","arguments":"{\"question\":\"Where is gamma for ${run.id}?\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa03_1","output_index":0,"delta":"{\"pattern\":\"^gamma$\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa03_1","call_id":"call_oa03_1","name":"search","arguments":"{\"pattern\":\"^gamma$\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"gamma is on line 3 of src/main.txt for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"gamma is on line 3 of src/main.txt for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Explored with OpenAI for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Explored with OpenAI for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -170,19 +228,19 @@ scenarios:
             "$.stdout_json.records[-1].reason": finished
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal:
             $.count: 4
             "$.entries[1].body.model": gpt-6.2-sol
-            "$.entries[1].body.tools[0].function.name": read
-            "$.entries[1].body.tools[1].function.name": search
-            "$.entries[1].body.messages[1].content": "Where is gamma for ${run.id}?"
-            "$.entries[2].body.messages[3].role": tool
-            "$.entries[3].body.messages[3].content": "gamma is on line 3 of src/main.txt for ${run.id}."
+            "$.entries[1].body.tools[0].name": read
+            "$.entries[1].body.tools[1].name": search
+            "$.entries[1].body.input[0].content": "Where is gamma for ${run.id}?"
+            "$.entries[2].body.input[2].type": function_call_output
+            "$.entries[3].body.input[2].output": "gamma is on line 3 of src/main.txt for ${run.id}."
           length: { "$.entries[1].body.tools": 2 }
           contains:
-            "$.entries[2].body.messages[3].content": "src/main.txt:3: gamma"
+            "$.entries[2].body.input[2].output": "src/main.txt:3: gamma"
 
   - id: oa-04-key-help
     name: zest key --help names both providers' key variables
@@ -218,9 +276,15 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { text: "Answered with the OpenAI key for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered with the OpenAI key for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered with the OpenAI key for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: status
@@ -236,12 +300,12 @@ scenarios:
           excludes: { $.stderr_text: proctor-anthropic-file-key-not-a-secret }
       - id: sent-with-openai-key
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
       - id: never-sent-anthropic-key
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat_wrong_key } }
+        with: { after: "${mark}", where: { $.route: responses_wrong_key } }
         expect:
           equal: { $.count: 0 }
       - id: remove
@@ -272,10 +336,22 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { tool_calls: [{ name: bash, arguments: { command: "env > oa06-${run.id}.out && echo dumped-${run.id}" } }] } }
-            - { openai: { text: "Dumped the environment for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa06_1","output_index":0,"delta":"{\"command\":\"env > oa06-${run.id}.out && echo dumped-${run.id}\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa06_1","call_id":"call_oa06_1","name":"bash","arguments":"{\"command\":\"env > oa06-${run.id}.out && echo dumped-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dumped the environment for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Dumped the environment for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -292,10 +368,10 @@ scenarios:
           excludes: { $.text: [OTHER_PROVIDER_KEY, proctor-other-key-not-a-secret, OPENAI_API_KEY, proctor-dummy-key-not-a-secret] }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[3].role": tool }
-          contains: { "$.entries[1].body.messages[3].content": "dumped-${run.id}" }
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.input[2].type": function_call_output }
+          contains: { "$.entries[1].body.input[2].output": "dumped-${run.id}" }
 
   - id: oa-08-resume-other-provider
     name: --continue and --resume at startup refuse a session that another provider wrote, with exit 2 naming its provider, and send nothing, as /resume does in a session
@@ -343,7 +419,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: oa-09-effort-levels
-    name: an editor session with provider.name "openai" offers every OpenAI effort level, xhigh and max included, and switching to xhigh sends reasoning_effort xhigh
+    name: an editor session with provider.name "openai" offers every OpenAI effort level, xhigh and max included, and switching to xhigh sends reasoning.effort xhigh
     steps:
       - id: state
         do: zest.run
@@ -363,9 +439,15 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { text: "Thought hard for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Thought hard for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Thought hard for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: script
@@ -405,9 +487,9 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[1].options": [{ value: xhigh }, { value: max }]
       - id: sent
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.reasoning_effort": xhigh }
+          equal: { $.count: 1, "$.entries[0].body.reasoning.effort": xhigh }
 
   - id: oa-10-drop-before-text
     name: with OpenAI, a stream that drops right after its headers, before any text, counts as started, so --print sends the request once more and the second answer finishes the run
@@ -429,10 +511,16 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { text: "Never arrives for ${run.id}.", stream: { stop_after: 0, drop: true } } }
-            - { openai: { text: "Answered after the drop for ${run.id}." } }
+            - { openai: { text: "unused", stream: { stop_after: 0, drop: true } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after the drop for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after the drop for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -443,7 +531,7 @@ scenarios:
           contains: { $.stderr_text: "sending the request once more" }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
@@ -475,10 +563,19 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { text: "Some words that break off partway for ${run.id}.", stream: { stop_after: 4, drop: true } } }
-            - { openai: { text: "Whole answer for ${run.id}.", usage: { prompt_tokens: 100, completion_tokens: 1 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Some words that break off partway for ${run.id}."}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Whole answer for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Whole answer for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":1}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -494,7 +591,7 @@ scenarios:
           at_least: { "$.stdout_json.records[-3].run_cost_usd": 0.001 }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
@@ -519,9 +616,12 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { text: "Some words that break off partway for ${run.id}.", stream: { stop_after: 4, drop: true } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Some words that break off partway for ${run.id}."}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: script
@@ -558,7 +658,7 @@ scenarios:
               - { params.update.sessionUpdate: agent_message, params.update.content: [] }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
@@ -582,10 +682,16 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { text: "Silent words for ${run.id}.", stream: { pause: 95s } } }
-            - { openai: { text: "Answered after the silence for ${run.id}." } }
+            - { openai: { text: "unused", stream: { pause: 95s } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after the silence for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after the silence for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -598,7 +704,7 @@ scenarios:
           at_most: { $.duration_ms: 150000 }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 2 }
 
@@ -622,10 +728,16 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
             - { status: 409, json: { error: { message: "Conflict for ${run.id}", type: conflict } } }
-            - { openai: { text: "Answered after the conflict for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after the conflict for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after the conflict for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
             - { status: 400, headers: { Content-Type: text/html }, text: "<html><body>proxy page for ${run.id}</body></html>" }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -643,7 +755,7 @@ scenarios:
           excludes: { $.stderr_text: ["<html>", "proxy page for ${run.id}"] }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 3, "$.entries[0].status": 409, "$.entries[1].status": 200, "$.entries[2].status": 400 }
 
@@ -667,7 +779,7 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
             - { status: 401, headers: { x-request-id: "req-oa15-${run.id}" }, json: { error: { message: "Incorrect API key provided: procto*****************cret.", type: invalid_request_error, code: invalid_api_key } } }
         expect: { equal: { $.active: true } }
@@ -681,7 +793,7 @@ scenarios:
           excludes: { $.stderr_text: "procto****" }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, "$.entries[0].status": 401 }
 
@@ -713,17 +825,15 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
             - headers: { Content-Type: text/event-stream }
               text: |+
-                data: {"id":"chatcmpl-oa16","object":"chat.completion.chunk","model":"gpt-6.2-sol","choices":[{"index":0,"delta":{"role":"assistant","content":"Priced the cache write for ${run.id}."},"finish_reason":null}]}
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Priced the cache write for ${run.id}."}
 
-                data: {"id":"chatcmpl-oa16","object":"chat.completion.chunk","model":"gpt-6.2-sol","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
-
-                data: {"id":"chatcmpl-oa16","object":"chat.completion.chunk","model":"gpt-6.2-sol","choices":[],"usage":{"prompt_tokens":1000000,"completion_tokens":0,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":1000000}}}
-
-                data: [DONE]
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced the cache write for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":1000000}}}}
 
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -739,12 +849,12 @@ scenarios:
             $.stdout_json.records: { type: usage, input_tokens: 1000000, cost_usd: 2.5 }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1 }
 
-  - id: oa-17-reasoning-not-counted-for-compaction
-    name: with OpenAI, the reasoning tokens of a reply don't count toward context.compact_at_tokens, since Chat Completions never sends that reasoning back, so a reply whose context without them is under the trigger isn't followed by a summary request
+  - id: oa-17-encrypted-reasoning-replay
+    name: with OpenAI, the next request replays encrypted reasoning and assistant commentary before the function call and its result
     steps:
       - id: state
         do: zest.run
@@ -771,19 +881,23 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
             - headers: { Content-Type: text/event-stream }
               text: |+
-                data: {"id":"chatcmpl-oa17","object":"chat.completion.chunk","model":"gpt-6.2-sol","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_oa17","type":"function","function":{"name":"read","arguments":"{\"path\":\"missing-oa17.txt\"}"}}]},"finish_reason":null}]}
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"I'll check for the file."}
 
-                data: {"id":"chatcmpl-oa17","object":"chat.completion.chunk","model":"gpt-6.2-sol","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_oa17","summary":[],"encrypted_content":"enc-oa17"},{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"I'll check for the file.","annotations":[]}]},{"type":"function_call","id":"fc_oa17","call_id":"call_oa17","name":"read","arguments":"{\"path\":\"missing-oa17.txt\"}","status":"completed"}],"usage":{"input_tokens":40000,"output_tokens":8000,"output_tokens_details":{"reasoning_tokens":7000}}}}
 
-                data: {"id":"chatcmpl-oa17","object":"chat.completion.chunk","model":"gpt-6.2-sol","choices":[],"usage":{"prompt_tokens":40000,"completion_tokens":20000,"completion_tokens_details":{"reasoning_tokens":15000}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done without a summary for ${run.id}."}
 
-                data: [DONE]
-
-            - { openai: { text: "Done without a summary for ${run.id}." } }
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Done without a summary for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -796,10 +910,17 @@ scenarios:
             "$.stdout_json.records[-2].text": "Done without a summary for ${run.id}."
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
-          equal: { $.count: 2 }
-          absent: ["$.entries[1].body.tool_choice"]
+          equal:
+            $.count: 2
+            "$.entries[1].body.input[1].type": reasoning
+            "$.entries[1].body.input[1].encrypted_content": enc-oa17
+            "$.entries[1].body.input[2].phase": commentary
+            "$.entries[1].body.input[3].id": fc_oa17
+            "$.entries[1].body.input[3].call_id": call_oa17
+            "$.entries[1].body.input[4].type": function_call_output
+            "$.entries[1].body.input[4].call_id": call_oa17
 
   - id: oa-18-retry-after-too-long
     name: with OpenAI, a 429 whose retry-after is longer than 60 seconds ends the run at once with a message saying how long to wait, instead of sending the request again early
@@ -821,10 +942,16 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
             - { status: 429, headers: { retry-after: "61" }, json: { error: { message: "Rate limit reached for ${run.id}", type: requests } } }
-            - { openai: { text: "Never needed for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Never needed for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Never needed for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -836,7 +963,7 @@ scenarios:
           at_most: { $.duration_ms: 20000 }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, "$.entries[0].status": 429 }
 
@@ -864,10 +991,25 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
-            - { openai: { tool_calls: [{ name: read, arguments: { path: dot.png } }, { name: read, arguments: { path: dot.png, limit: 1 } }] } }
-            - { openai: { text: "Two images for ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa19_1","output_index":0,"delta":"{\"path\":\"dot.png\"}"}
+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa19_2","output_index":1,"delta":"{\"path\":\"dot.png\",\"limit\":1}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa19_1","call_id":"call_oa19_1","name":"read","arguments":"{\"path\":\"dot.png\"}","status":"completed"},{"type":"function_call","id":"fc_oa19_2","call_id":"call_oa19_2","name":"read","arguments":"{\"path\":\"dot.png\",\"limit\":1}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Two images for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Two images for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -877,25 +1019,25 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal:
             $.count: 2
-            "$.entries[1].body.messages[5].role": user
-            "$.entries[1].body.messages[5].content[0].text": "Images from the tool results above:"
-            "$.entries[1].body.messages[5].content[1].type": text
-            "$.entries[1].body.messages[5].content[2].type": image_url
-            "$.entries[1].body.messages[5].content[3].type": text
-            "$.entries[1].body.messages[5].content[4].type": image_url
-          length: { "$.entries[1].body.messages[5].content": 5 }
-        save: { first: "$.entries[1].body.messages[3].tool_call_id", second: "$.entries[1].body.messages[4].tool_call_id" }
+            "$.entries[1].body.input[5].role": user
+            "$.entries[1].body.input[5].content[0].text": "Images from the tool results above:"
+            "$.entries[1].body.input[5].content[1].type": input_text
+            "$.entries[1].body.input[5].content[2].type": input_image
+            "$.entries[1].body.input[5].content[3].type": input_text
+            "$.entries[1].body.input[5].content[4].type": input_image
+          length: { "$.entries[1].body.input[5].content": 5 }
+        save: { first: "$.entries[1].body.input[3].call_id", second: "$.entries[1].body.input[4].call_id" }
       - id: labels
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal:
-            "$.entries[1].body.messages[5].content[1].text": "From tool call ${first}:"
-            "$.entries[1].body.messages[5].content[3].text": "From tool call ${second}:"
+            "$.entries[1].body.input[5].content[1].text": "From tool call ${first}:"
+            "$.entries[1].body.input[5].content[3].text": "From tool call ${second}:"
 
 tables:
   - id: oa-07-base-url-refused

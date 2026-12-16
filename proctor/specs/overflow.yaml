@@ -247,7 +247,7 @@ scenarios:
         do: anthropic.respond
         as: answers
         with:
-          route: chat
+          route: responses
           answers:
             - { status: 400, json: { error: { type: invalid_request_error, code: context_length_exceeded, message: "This model's maximum context length is 272000 tokens." } } }
         expect: { equal: { $.active: true } }
@@ -263,7 +263,7 @@ scenarios:
           contains: { "$.stdout_json.records[-1].message": "/compact" }
       - id: requests
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: chat } }
+        with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 

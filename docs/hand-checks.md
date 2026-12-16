@@ -568,7 +568,7 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 
 ### HC-154: OpenAI against the real API
 
-`oa-01` to `oa-04` use Proctor's Chat Completions simulator; only the real API shows that OpenAI accepts the request Zest sends, including `reasoning_effort` and `max_completion_tokens`, and that the cost line matches OpenAI's usage page.
+`oa-01` to `oa-04` use Proctor's Responses fixtures; only the real API shows that OpenAI accepts the request Zest sends, including `reasoning.effort` and `max_output_tokens`, and that the cost line matches OpenAI's usage page.
 
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task

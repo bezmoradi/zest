@@ -119,7 +119,7 @@ func anyText(string) string {
 }
 
 func checkBaseURL(base string) error {
-	_, err := chatEndpoint(base)
+	_, err := responsesEndpoint(base)
 	return err
 }
 

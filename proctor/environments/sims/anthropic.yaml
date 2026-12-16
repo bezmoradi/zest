@@ -42,12 +42,20 @@ routes:
   - id: messages
     match: { method: POST, path: /v1/messages }
     respond: { anthropic: { text: Hello from the Anthropic simulator. } }
-  - id: chat_wrong_key
-    match: { method: POST, path: /v1/chat/completions, headers: { authorization: "Bearer proctor-anthropic-file-key-not-a-secret" } }
+  - id: responses_wrong_key
+    match: { method: POST, path: /v1/responses, headers: { authorization: "Bearer proctor-anthropic-file-key-not-a-secret" } }
     respond: { status: 401, json: { error: { message: "Zest sent the Anthropic key file's key to OpenAI.", type: invalid_request_error, code: invalid_api_key } } }
-  - id: chat
-    match: { method: POST, path: /v1/chat/completions }
-    respond: { openai: { text: Hello from the OpenAI simulator. } }
+  - id: responses
+    match: { method: POST, path: /v1/responses }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.output_text.delta
+        data: {"type":"response.output_text.delta","delta":"Hello from the OpenAI simulator."}
+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the OpenAI simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
   - id: decoy
     match: { method: POST, path: /decoy/v1/messages }
     respond: { anthropic: { text: Hello from the decoy base URL. } }

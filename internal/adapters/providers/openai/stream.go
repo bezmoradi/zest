@@ -4,12 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,74 +27,64 @@ const (
 	contextLengthExceeded = "context_length_exceeded"
 )
 
-type chunk struct {
-	Model   string        `json:"model"`
-	Choices []chunkChoice `json:"choices"`
-	Usage   *chunkUsage   `json:"usage"`
-	Error   *apiError     `json:"error"`
+type streamEvent struct {
+	Type     string       `json:"type"`
+	Delta    string       `json:"delta"`
+	Response *apiResponse `json:"response"`
+	Message  string       `json:"message"`
+	Code     string       `json:"code"`
 }
 
-type chunkChoice struct {
-	Index        int        `json:"index"`
-	Delta        chunkDelta `json:"delta"`
-	FinishReason *string    `json:"finish_reason"`
+type apiResponse struct {
+	Model             string           `json:"model"`
+	Output            []jsontext.Value `json:"output"`
+	Error             *apiError        `json:"error"`
+	Usage             *apiUsage        `json:"usage"`
+	IncompleteDetails struct {
+		Reason string `json:"reason"`
+	} `json:"incomplete_details"`
 }
 
-type chunkDelta struct {
-	Content   *string         `json:"content"`
-	Refusal   *string         `json:"refusal"`
-	ToolCalls []toolCallDelta `json:"tool_calls"`
+type outputItem struct {
+	Type      string `json:"type"`
+	CallID    string `json:"call_id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+	Content   []struct {
+		Type    string `json:"type"`
+		Text    string `json:"text"`
+		Refusal string `json:"refusal"`
+	} `json:"content"`
 }
 
-type toolCallDelta struct {
-	Index    int    `json:"index"`
-	ID       string `json:"id"`
-	Function struct {
-		Name      string `json:"name"`
-		Arguments string `json:"arguments"`
-	} `json:"function"`
-}
-
-type chunkUsage struct {
-	PromptTokens        int64 `json:"prompt_tokens"`
-	CompletionTokens    int64 `json:"completion_tokens"`
-	PromptTokensDetails struct {
+type apiUsage struct {
+	InputTokens        int64 `json:"input_tokens"`
+	OutputTokens       int64 `json:"output_tokens"`
+	InputTokensDetails struct {
 		CachedTokens     int64 `json:"cached_tokens"`
 		CacheWriteTokens int64 `json:"cache_write_tokens"`
-	} `json:"prompt_tokens_details"`
-	CompletionTokensDetails struct {
-		ReasoningTokens int64 `json:"reasoning_tokens"`
-	} `json:"completion_tokens_details"`
+	} `json:"input_tokens_details"`
 }
 
 type apiError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
-	Code    any    `json:"code"`
-}
-
-type pendingCall struct {
-	id, name string
-	args     strings.Builder
+	Code    string `json:"code"`
 }
 
 type assembled struct {
 	model      string
-	text       strings.Builder
-	refusal    strings.Builder
-	calls      map[int]*pendingCall
-	finish     string
-	usage      *chunkUsage
+	terminal   string
+	result     *apiResponse
 	deltaBytes int64
 	forwarded  bool
 }
 
 type attemptResult struct {
-	resp      domain.Response
-	reasoning int64
-	err       *domain.ProviderError
-	retry     bool
-	wait      time.Duration
+	resp  domain.Response
+	err   *domain.ProviderError
+	retry bool
+	wait  time.Duration
 }
 
 var errRequestTimeout = errors.New("the request ran past its time limit")
@@ -130,14 +120,15 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if res.StatusCode != http.StatusOK {
 		return statusError(res, requestID)
 	}
-	asm := &assembled{calls: map[int]*pendingCall{}}
+	asm := &assembled{model: model}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
-		if asm.model != "" {
-			model = asm.model
+		if asm.result != nil && asm.result.Usage != nil {
+			pe.Usage = asm.result.Usage.priced(asm.model)
+		} else {
+			pe.Usage = priced(asm.model, asm.estimatedUsage(body), 0)
 		}
-		pe.Usage = priced(model, asm.estimatedUsage(body), 0)
 		if asm.forwarded && onText != nil {
 			onText(domain.TextDelta{Discard: true})
 		}
@@ -145,8 +136,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	}
 	scanner := bufio.NewScanner(&activityReader{r: res.Body, timer: timer, idle: idleTimeout})
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
-	done := false
-	for !done && scanner.Scan() {
+	for asm.terminal == "" && scanner.Scan() {
 		line := scanner.Text()
 		if !strings.HasPrefix(line, dataPrefix) {
 			continue
@@ -156,14 +146,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 			t.firstEvent = time.Since(t.start)
 		}
 		if data == doneMarker {
-			done = true
-			continue
+			break
 		}
-		if err := asm.add([]byte(data), onText); err != nil {
-			pe := &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()}
-			if _, ok := errors.AsType[*streamError](err); ok {
-				pe.Kind = domain.ErrorServer
-			}
+		if pe := asm.add([]byte(data), onText); pe != nil {
 			return fail(pe)
 		}
 	}
@@ -172,18 +157,14 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: fmt.Sprintf("a stream event is larger than %d bytes", maxLineBytes)})
 	case err != nil:
 		return fail(interrupted(ctx, reqCtx, idle.Load(), err))
-	case !done:
+	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
 	resp, err := asm.response(requestID)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
-	var reasoning int64
-	if asm.usage != nil {
-		reasoning = min(max(asm.usage.CompletionTokensDetails.ReasoningTokens, 0), asm.usage.CompletionTokens)
-	}
-	return attemptResult{resp: resp, reasoning: reasoning}
+	return attemptResult{resp: resp}
 }
 
 type activityReader struct {
@@ -200,115 +181,119 @@ func (r *activityReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-type streamError struct {
-	msg string
-}
-
-func (e *streamError) Error() string {
-	return "the stream reported an error: " + e.msg
-}
-
-func (s *assembled) add(data []byte, onText domain.OnText) error {
-	var c chunk
-	if err := json.Unmarshal(data, &c); err != nil {
-		return fmt.Errorf("a stream event isn't valid JSON: %w", err)
+func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError {
+	var event streamEvent
+	if err := json.Unmarshal(data, &event); err != nil {
+		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: fmt.Sprintf("a stream event isn't valid JSON: %v", err)}
 	}
-	if c.Error != nil {
-		return &streamError{msg: c.Error.Message}
+	if event.Response != nil && event.Response.Model != "" {
+		s.model = event.Response.Model
 	}
-	if c.Model != "" {
-		s.model = c.Model
-	}
-	if c.Usage != nil {
-		s.usage = c.Usage
-	}
-	for _, ch := range c.Choices {
-		if ch.Index != 0 {
-			return fmt.Errorf("the stream sent choice %d; Zest asks for one", ch.Index)
+	switch event.Type {
+	case "response.output_text.delta":
+		s.deltaBytes += int64(len(event.Delta))
+		if onText != nil && event.Delta != "" {
+			s.forwarded = true
+			onText(domain.TextDelta{Text: event.Delta})
 		}
-		if d := ch.Delta.Content; d != nil && *d != "" {
-			s.deltaBytes += int64(len(*d))
-			s.text.WriteString(*d)
-			if onText != nil {
-				s.forwarded = true
-				onText(domain.TextDelta{Text: *d})
+	case "response.function_call_arguments.delta", "response.refusal.delta":
+		s.deltaBytes += int64(len(event.Delta))
+	case "response.completed", "response.incomplete", "response.failed":
+		if event.Response == nil {
+			return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a terminal stream event is missing its response"}
+		}
+		s.terminal, s.result = event.Type, event.Response
+		if event.Type == "response.failed" {
+			if e := s.result.Error; e != nil {
+				return streamFailure(e.Code, e.Message)
 			}
+			return streamFailure("", "the response failed")
 		}
-		if d := ch.Delta.Refusal; d != nil {
-			s.refusal.WriteString(*d)
-		}
-		for _, tc := range ch.Delta.ToolCalls {
-			s.deltaBytes += int64(len(tc.Function.Name) + len(tc.Function.Arguments))
-			p, ok := s.calls[tc.Index]
-			if !ok {
-				p = &pendingCall{}
-				s.calls[tc.Index] = p
-			}
-			if tc.ID != "" {
-				p.id = tc.ID
-			}
-			if tc.Function.Name != "" {
-				p.name += tc.Function.Name
-			}
-			p.args.WriteString(tc.Function.Arguments)
-		}
-		if ch.FinishReason != nil && *ch.FinishReason != "" {
-			s.finish = *ch.FinishReason
-		}
+	case "error":
+		return streamFailure(event.Code, event.Message)
 	}
 	return nil
 }
 
+func streamFailure(code string, message string) *domain.ProviderError {
+	kind := domain.ErrorServer
+	if code == contextLengthExceeded {
+		kind = domain.ErrorContextOverflow
+	}
+	return &domain.ProviderError{Kind: kind, Message: "the stream reported an error: " + message}
+}
+
 func (s *assembled) response(requestID string) (domain.Response, error) {
 	msg := domain.Message{Role: domain.RoleAssistant}
-	if s.text.Len() > 0 {
-		msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockText, Text: s.text.String()})
-	}
-	indexes := make([]int, 0, len(s.calls))
-	for i := range s.calls {
-		indexes = append(indexes, i)
-	}
-	sort.Ints(indexes)
-	for _, i := range indexes {
-		p := s.calls[i]
-		if p.id == "" || p.name == "" {
-			return domain.Response{}, fmt.Errorf("tool call %d came without its ID or name", i)
+	var refusal strings.Builder
+	hasCalls := false
+	for _, raw := range s.result.Output {
+		var item outputItem
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return domain.Response{}, fmt.Errorf("decoding a response item: %w", err)
 		}
-		args := p.args.String()
-		if strings.TrimSpace(args) == "" {
-			args = "{}"
+		provider := domain.ProviderData{Provider: Name, Raw: raw}
+		switch item.Type {
+		case "reasoning":
+			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
+		case "message":
+			var text strings.Builder
+			for _, part := range item.Content {
+				switch part.Type {
+				case "output_text":
+					text.WriteString(part.Text)
+				case "refusal":
+					refusal.WriteString(part.Refusal)
+				}
+			}
+			if text.Len() > 0 {
+				msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockText, Text: text.String(), Provider: provider})
+			} else if len(item.Content) > 0 {
+				msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
+			}
+		case "function_call":
+			if s.terminal != "response.completed" {
+				continue
+			}
+			if item.CallID == "" || item.Name == "" {
+				return domain.Response{}, errors.New("a tool call came without its call ID or name")
+			}
+			hasCalls = true
+			args := item.Arguments
+			if strings.TrimSpace(args) == "" {
+				args = "{}"
+			}
+			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockToolCall, Provider: provider, ToolCall: domain.ToolCall{
+				ID: item.CallID, Name: item.Name, Input: []byte(args),
+			}})
 		}
-		msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockToolCall, ToolCall: domain.ToolCall{ID: p.id, Name: p.name, Input: []byte(args)}})
 	}
-	if s.finish == "" {
-		return domain.Response{}, errors.New("the stream ended without a finish reason")
-	}
-	stop := domain.StopReason{Raw: s.finish}
-	switch s.finish {
-	case "stop":
-		stop.Kind = domain.StopFinished
-	case "tool_calls":
+	stop := domain.StopReason{Kind: domain.StopFinished, Raw: "completed"}
+	if s.terminal == "response.incomplete" {
+		stop.Raw = s.result.IncompleteDetails.Reason
+		switch stop.Raw {
+		case "max_output_tokens":
+			stop.Kind = domain.StopOutputLimit
+		case "content_filter":
+			stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
+		default:
+			stop.Kind, stop.Detail = domain.StopUnexpected, "the response was incomplete"
+		}
+	} else if hasCalls {
 		stop.Kind = domain.StopToolUse
-	case "length":
-		stop.Kind = domain.StopOutputLimit
-	case "content_filter":
-		stop.Kind, stop.Detail = domain.StopRefused, strings.TrimSpace(s.refusal.String())
-	default:
-		stop.Kind = domain.StopUnexpected
+	} else if refusal.Len() > 0 {
+		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	if s.refusal.Len() > 0 && stop.Kind == domain.StopFinished {
-		stop.Kind, stop.Detail = domain.StopRefused, s.refusal.String()
+	return domain.Response{Message: msg, Stop: stop, Usage: s.result.Usage.priced(s.model), RequestID: requestID}, nil
+}
+
+func (u *apiUsage) priced(model string) domain.Usage {
+	if u == nil {
+		return priced(model, domain.Usage{Estimated: true}, 0)
 	}
-	var u domain.Usage
-	var written int64
-	if s.usage != nil {
-		cached := min(max(s.usage.PromptTokensDetails.CachedTokens, 0), s.usage.PromptTokens)
-		u = domain.Usage{InputTokens: s.usage.PromptTokens - cached, CacheReadTokens: cached, OutputTokens: s.usage.CompletionTokens}
-		written = min(max(s.usage.PromptTokensDetails.CacheWriteTokens, 0), u.InputTokens)
-	} else {
-		u.Estimated = true
-	}
-	return domain.Response{Message: msg, Stop: stop, Usage: priced(s.model, u, written), RequestID: requestID}, nil
+	cached := min(max(u.InputTokensDetails.CachedTokens, 0), u.InputTokens)
+	usage := domain.Usage{InputTokens: u.InputTokens - cached, CacheReadTokens: cached, OutputTokens: u.OutputTokens}
+	return priced(model, usage, u.InputTokensDetails.CacheWriteTokens)
 }
 
 func (s *assembled) estimatedUsage(body []byte) domain.Usage {

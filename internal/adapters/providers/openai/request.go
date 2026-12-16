@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -20,58 +19,53 @@ const (
 	compactionMarker = "compaction"
 )
 
-type apiMessage struct {
-	Role       string        `json:"role"`
-	Content    any           `json:"content,omitzero"`
-	ToolCalls  []apiToolCall `json:"tool_calls,omitzero"`
-	ToolCallID string        `json:"tool_call_id,omitzero"`
+type inputMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
 }
 
 type contentPart struct {
-	Type     string    `json:"type"`
-	Text     string    `json:"text,omitzero"`
-	ImageURL *imageURL `json:"image_url,omitzero"`
+	Type     string `json:"type"`
+	Text     string `json:"text,omitzero"`
+	ImageURL string `json:"image_url,omitzero"`
+	Detail   string `json:"detail,omitzero"`
 }
 
-type imageURL struct {
-	URL string `json:"url"`
-}
-
-type apiToolCall struct {
-	ID       string      `json:"id"`
-	Type     string      `json:"type"`
-	Function apiFunction `json:"function"`
-}
-
-type apiFunction struct {
+type functionCall struct {
+	Type      string `json:"type"`
+	CallID    string `json:"call_id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
 }
 
-type apiTool struct {
-	Type     string     `json:"type"`
-	Function apiToolDef `json:"function"`
+type functionOutput struct {
+	Type   string `json:"type"`
+	CallID string `json:"call_id"`
+	Output string `json:"output"`
 }
 
-type apiToolDef struct {
+type apiTool struct {
+	Type        string         `json:"type"`
 	Name        string         `json:"name"`
 	Description string         `json:"description,omitzero"`
 	Parameters  jsontext.Value `json:"parameters"`
+	Strict      bool           `json:"strict"`
 }
 
-type streamOptions struct {
-	IncludeUsage bool `json:"include_usage"`
+type reasoning struct {
+	Effort string `json:"effort"`
 }
 
 type apiRequest struct {
-	Model               string        `json:"model"`
-	Messages            []apiMessage  `json:"messages"`
-	Tools               []apiTool     `json:"tools,omitzero"`
-	ToolChoice          string        `json:"tool_choice,omitzero"`
-	MaxCompletionTokens int           `json:"max_completion_tokens"`
-	ReasoningEffort     string        `json:"reasoning_effort,omitzero"`
-	Stream              bool          `json:"stream"`
-	StreamOptions       streamOptions `json:"stream_options"`
+	Model           string     `json:"model"`
+	Instructions    string     `json:"instructions,omitzero"`
+	Input           []any      `json:"input"`
+	Tools           []apiTool  `json:"tools,omitzero"`
+	MaxOutputTokens int        `json:"max_output_tokens"`
+	Reasoning       *reasoning `json:"reasoning,omitzero"`
+	Include         []string   `json:"include"`
+	Store           bool       `json:"store"`
+	Stream          bool       `json:"stream"`
 }
 
 type compactionData struct {
@@ -79,37 +73,39 @@ type compactionData struct {
 	Summary string `json:"summary"`
 }
 
-func buildBody(req domain.Request, effort string, extra []apiMessage, noTools bool) ([]byte, error) {
+func buildBody(req domain.Request, effort string, extra []inputMessage, noTools bool) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	body := apiRequest{
-		Model:               req.Model,
-		MaxCompletionTokens: req.MaxOutputTokens,
-		ReasoningEffort:     effort,
-		Stream:              true,
-		StreamOptions:       streamOptions{IncludeUsage: true},
-	}
-	if req.System != "" {
-		body.Messages = append(body.Messages, apiMessage{Role: "system", Content: req.System})
-	}
-	messages, err := convert(view(req.Messages))
+	input, err := convert(view(req.Messages))
 	if err != nil {
 		return nil, err
 	}
-	body.Messages = append(append(body.Messages, messages...), extra...)
-	for _, spec := range req.Tools {
-		schema := jsontext.Value(spec.InputSchema)
-		if !schema.IsValid() || schema.Kind() != '{' {
-			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
-		}
-		body.Tools = append(body.Tools, apiTool{Type: "function", Function: apiToolDef{Name: spec.Name, Description: spec.Description, Parameters: schema}})
+	for _, message := range extra {
+		input = append(input, message)
 	}
-	if (req.NoToolUse || noTools) && len(body.Tools) > 0 {
-		body.ToolChoice = "none"
+	body := apiRequest{
+		Model:           req.Model,
+		Instructions:    req.System,
+		Input:           input,
+		MaxOutputTokens: req.MaxOutputTokens,
+		Include:         []string{"reasoning.encrypted_content"},
+		Stream:          true,
+	}
+	if effort != "" {
+		body.Reasoning = &reasoning{Effort: effort}
+	}
+	if !req.NoToolUse && !noTools {
+		for _, spec := range req.Tools {
+			schema := jsontext.Value(spec.InputSchema)
+			if !schema.IsValid() || schema.Kind() != '{' {
+				return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
+			}
+			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
+		}
 	}
 	return json.Marshal(body)
 }
@@ -136,11 +132,11 @@ func summaryOf(m domain.Message) (string, bool) {
 	return "", false
 }
 
-func convert(messages []domain.Message) ([]apiMessage, error) {
-	var out []apiMessage
+func convert(messages []domain.Message) ([]any, error) {
+	out := make([]any, 0, len(messages))
 	for _, m := range messages {
 		if summary, ok := summaryOf(m); ok {
-			out = append(out, apiMessage{Role: "user", Content: summaryLead + summary})
+			out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
 			continue
 		}
 		switch m.Role {
@@ -151,9 +147,7 @@ func convert(messages []domain.Message) ([]apiMessage, error) {
 			}
 			out = append(out, converted...)
 		case domain.RoleAssistant:
-			if a, ok := assistantMessage(m); ok {
-				out = append(out, a)
-			}
+			out = appendAssistant(out, m)
 		default:
 			return nil, fmt.Errorf("a message has an unknown role %d", m.Role)
 		}
@@ -161,14 +155,14 @@ func convert(messages []domain.Message) ([]apiMessage, error) {
 	return out, nil
 }
 
-func userMessages(m domain.Message) ([]apiMessage, error) {
-	var out []apiMessage
+func userMessages(m domain.Message) ([]any, error) {
+	var out []any
 	var parts []contentPart
 	var toolImages []contentPart
 	for _, b := range m.Blocks {
 		switch b.Kind {
 		case domain.BlockText:
-			parts = append(parts, contentPart{Type: "text", Text: b.Text})
+			parts = append(parts, contentPart{Type: "input_text", Text: b.Text})
 		case domain.BlockImage:
 			parts = append(parts, imagePart(b.Image))
 		case domain.BlockToolResult:
@@ -176,9 +170,9 @@ func userMessages(m domain.Message) ([]apiMessage, error) {
 			if b.ToolResult.IsError {
 				content = toolErrorLead + content
 			}
-			out = append(out, apiMessage{Role: "tool", ToolCallID: b.ToolResult.CallID, Content: content})
+			out = append(out, functionOutput{Type: "function_call_output", CallID: b.ToolResult.CallID, Output: content})
 			for _, img := range b.ToolResult.Images {
-				toolImages = append(toolImages, contentPart{Type: "text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}, imagePart(img))
+				toolImages = append(toolImages, contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}, imagePart(img))
 			}
 		case domain.BlockOpaque:
 		default:
@@ -186,42 +180,37 @@ func userMessages(m domain.Message) ([]apiMessage, error) {
 		}
 	}
 	if len(toolImages) > 0 {
-		out = append(out, apiMessage{Role: "user", Content: append([]contentPart{{Type: "text", Text: toolImagesLead}}, toolImages...)})
+		out = append(out, inputMessage{Role: "user", Content: append([]contentPart{{Type: "input_text", Text: toolImagesLead}}, toolImages...)})
 	}
 	if len(parts) > 0 {
-		out = append(out, apiMessage{Role: "user", Content: userContent(parts)})
+		out = append(out, inputMessage{Role: "user", Content: userContent(parts)})
 	}
 	return out, nil
 }
 
 func userContent(parts []contentPart) any {
-	if len(parts) == 1 && parts[0].Type == "text" {
+	if len(parts) == 1 && parts[0].Type == "input_text" {
 		return parts[0].Text
 	}
 	return parts
 }
 
 func imagePart(img domain.Image) contentPart {
-	return contentPart{Type: "image_url", ImageURL: &imageURL{URL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}}
+	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}
 }
 
-func assistantMessage(m domain.Message) (apiMessage, bool) {
-	var text []string
-	var calls []apiToolCall
+func appendAssistant(out []any, m domain.Message) []any {
 	for _, b := range m.Blocks {
+		if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
+			out = append(out, jsontext.Value(b.Provider.Raw))
+			continue
+		}
 		switch b.Kind {
 		case domain.BlockText:
-			text = append(text, b.Text)
+			out = append(out, inputMessage{Role: "assistant", Content: b.Text})
 		case domain.BlockToolCall:
-			calls = append(calls, apiToolCall{ID: b.ToolCall.ID, Type: "function", Function: apiFunction{Name: b.ToolCall.Name, Arguments: string(b.ToolCall.Input)}})
+			out = append(out, functionCall{Type: "function_call", CallID: b.ToolCall.ID, Name: b.ToolCall.Name, Arguments: string(b.ToolCall.Input)})
 		}
 	}
-	if len(text) == 0 && len(calls) == 0 {
-		return apiMessage{}, false
-	}
-	a := apiMessage{Role: "assistant", ToolCalls: calls}
-	if len(text) > 0 {
-		a.Content = strings.Join(text, "")
-	}
-	return a, true
+	return out
 }

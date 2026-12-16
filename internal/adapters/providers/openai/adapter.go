@@ -57,7 +57,7 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Keys == nil {
 		return nil, errors.New("openai provider: no key store")
 	}
-	endpoint, err := chatEndpoint(cfg.BaseURL)
+	endpoint, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
 	}
@@ -71,7 +71,7 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	a := &Adapter{
 		endpoint:  endpoint,
-		models:    strings.TrimSuffix(endpoint, "/chat/completions") + "/models",
+		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
 		keys:      cfg.Keys,
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    cfg.Logger,
@@ -86,12 +86,12 @@ func New(cfg Config) (*Adapter, error) {
 	return a, nil
 }
 
-func chatEndpoint(base string) (string, error) {
+func responsesEndpoint(base string) (string, error) {
 	u, err := domain.Endpoint(base)
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSuffix(u.String(), "/") + "/chat/completions", nil
+	return strings.TrimSuffix(u.String(), "/") + "/responses", nil
 }
 
 func (a *Adapter) Name() string {
@@ -127,7 +127,6 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
 			resp.CompactAt = min(resp.CompactAt, fits)
 		}
-		resp.CompactAt += r.reasoning
 	}
 	return resp, nil
 }
@@ -137,7 +136,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if focus != "" {
 		prompt += focusLead + focus
 	}
-	body, err := buildBody(req, a.Effort(), []apiMessage{{Role: "user", Content: prompt}}, true)
+	body, err := buildBody(req, a.Effort(), []inputMessage{{Role: "user", Content: prompt}}, true)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
