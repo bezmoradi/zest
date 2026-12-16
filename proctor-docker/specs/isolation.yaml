@@ -453,4 +453,4 @@ tables:
       - [iso-26-neither-on-path, none, "neither docker nor podman is on PATH"]
       - [iso-26-runtime-broken, broken, "Cannot connect to the Docker daemon"]
       - [iso-26-probe-fails, silent, "the probe container"]
-      - [iso-26-limit-dropped, unlimited, "dropped the process limit of 1024 (the container's pids.max is \"max\")"]
+      - [iso-26-limit-dropped, wrong-limit, "dropped the process limit of 1024 (the container's pids.max is \"2048\")"]

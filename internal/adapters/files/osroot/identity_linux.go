@@ -17,5 +17,9 @@ func identify(fi fs.FileInfo) identity {
 	if !ok {
 		return identity{}
 	}
-	return identity{device: st.Dev, inode: st.Ino, links: uint64(st.Nlink), group: st.Gid}
+	return identity{device: st.Dev, inode: st.Ino, links: linkCount(st.Nlink), group: st.Gid}
+}
+
+func linkCount[T uint32 | uint64](count T) uint64 {
+	return uint64(count)
 }
