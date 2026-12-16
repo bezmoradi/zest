@@ -3981,6 +3981,11 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "Ctrl+C to stop all" }
+      - id: reviewers-started
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.count: 2 } }
       - id: stop
         do: zest.stdin
         on: zest
@@ -4649,9 +4654,18 @@ scenarios:
       - id: diff-read-with-read
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } }, text_contains: "KiB, more than fits here, so it is saved in " }
-        expect:
-          equal: { $.count: 2 }
-          contains: { "$.entries[0].body.messages[0].content[0].text": ["/review-diff-", ".txt: read it a part at a time with read, which opens that file without asking; bash on it would ask the user.\n"] }
+        expect: { equal: { $.count: 2 } }
+      - id: diff-file-named
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } }, text_contains: "/review-diff-" }
+        expect: { equal: { $.count: 2 } }
+      - id: diff-file-read-instructions
+        do: anthropic.received
+        with:
+          after: "${mark}"
+          where: { $.route: { contains: "reviewer_" } }
+          text_contains: ".txt: read it a part at a time with read, which opens that file without asking; bash on it would ask the user."
+        expect: { equal: { $.count: 2 } }
 
   - id: rv-42-prose-picks-no-reviewer
     name: /review of a change to a README that only mentions OpenTelemetry, Redis, a .d.ts file, customElements.define and a SQL query, and drops a line that named OpenTelemetry, runs only the adversarial and security reviewers, since a reviewer's also-when rule reads only the lines the change adds outside documentation, and names each one it skipped
