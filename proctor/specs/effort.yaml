@@ -92,6 +92,7 @@ scenarios:
           excludes: { $.stdout_text: "▸ " }
       - id: show-enter
         do: zest.run
+        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
