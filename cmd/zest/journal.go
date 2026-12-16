@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -17,7 +17,7 @@ import (
 )
 
 func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(paths.Sessions())
+	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews())
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
@@ -29,12 +29,25 @@ func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr 
 	return store, nil
 }
 
-func droppedNote(opened sessionports.Opened, sanitizer contracts.Sanitizer) (string, bool) {
-	if opened.Loaded.DroppedBytes <= 0 {
-		return "", false
+func resumeNotes(opened sessionports.Opened, sanitizer contracts.Sanitizer) []string {
+	var notes []string
+	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
+	if opened.Loaded.DroppedBytes > 0 {
+		notes = append(notes, fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
+			id, opened.Loaded.DroppedBytes))
 	}
-	return fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
-		sanitizer.Reveal(opened.Loaded.Header.SessionID), opened.Loaded.DroppedBytes), true
+	if hook, ok := opened.Loaded.InterruptedHook(); ok {
+		notes = append(notes, fmt.Sprintf("session %s: the %s hook %s was running when Zest stopped; it may still be running, and what it did is unknown",
+			id, hook.Event, sanitizer.Sanitize(strings.Join(hook.Command, " "))))
+	}
+	return notes
+}
+
+func callLabel(callID, parentCallID string, sanitizer contracts.Sanitizer) string {
+	if parentCallID != "" {
+		return "/review reviewer call " + sanitizer.Reveal(callID)
+	}
+	return "call " + sanitizer.Reveal(callID)
 }
 
 func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {
@@ -44,7 +57,7 @@ func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer c
 		if e.Recovery.Pending {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf("session %s: call %s: %s", id, sanitizer.Reveal(e.CallID), recoveredStatus(e.Recovery.Result)))
+		notes = append(notes, fmt.Sprintf("session %s: %s: %s", id, callLabel(e.CallID, e.ParentCallID, sanitizer), recoveredStatus(e.Recovery.Result)))
 	}
 	return notes
 }
@@ -61,7 +74,7 @@ func printRecovery(h session.Header, report session.RecoveryReport, sanitizer co
 	}
 	id := sanitizer.Reveal(h.SessionID)
 	var msg strings.Builder
-	fmt.Fprintf(&msg, "zest: session %s: the command of call %s may still be running in process group %d:\n", id, sanitizer.Reveal(b.CallID), b.Launch.PGID)
+	fmt.Fprintf(&msg, "zest: session %s: the command of %s may still be running in process group %d:\n", id, callLabel(b.CallID, b.ParentCallID, sanitizer), b.Launch.PGID)
 	for line := range strings.SplitSeq(sanitizer.Reveal(b.Action.Command), "\n") {
 		fmt.Fprintf(&msg, "    %s\n", line)
 	}
@@ -85,45 +98,31 @@ func recoveredStatus(r session.Result) string {
 	return string(r.Status)
 }
 
-func snapshotSettings(cfg configs.Config, yes bool) []session.Setting {
+func snapshotSettings(cfg configs.Config, autopilot bool) []session.Setting {
 	return []session.Setting{
 		{Name: "model", Value: cfg.Model},
 		{Name: "provider", Value: cfg.Provider},
-		{Name: "base_url", Value: redactURL(cfg.BaseURL)},
+		{Name: "base_url", Value: cfg.BaseURL},
 		{Name: "max_output_tokens", Value: strconv.Itoa(cfg.MaxOutputTokens)},
-		{Name: "max_turns", Value: strconv.Itoa(cfg.MaxTurns)},
-		{Name: "max_tool_calls", Value: strconv.Itoa(cfg.MaxToolCalls)},
-		{Name: "max_run_cost_usd", Value: agentdomain.FormatMicroUSD(cfg.MaxRunCostMicroUSD)},
+		{Name: "max_turns", Value: snapshotLimit(cfg.MaxTurns)},
+		{Name: "max_tool_calls", Value: snapshotLimit(cfg.MaxToolCalls)},
+		{Name: "max_run_cost_usd", Value: snapshotCost(cfg.MaxRunCostMicroUSD)},
 		{Name: "shell", Value: cfg.Shell},
 		{Name: "shell_timeout", Value: cfg.ShellTimeout.String()},
 		{Name: "max_output_bytes", Value: strconv.Itoa(cfg.MaxOutputBytes)},
-		{Name: "retention_days", Value: strconv.Itoa(cfg.RetentionDays)},
+		{Name: "retention_days", Value: snapshotRetention(cfg.RetentionDays)},
 		{Name: "compaction", Value: cfg.Compaction},
 		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
 		{Name: "effort", Value: cfg.Effort},
-		{Name: "yes", Value: strconv.FormatBool(yes)},
+		{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
 	}
-}
-
-func redactURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "(not a valid URL)"
-	}
-	if u.User != nil {
-		u.User = url.User("redacted")
-	}
-	if u.RawQuery != "" {
-		u.RawQuery = "redacted"
-	}
-	u.Fragment = ""
-	return u.String()
 }
 
 func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) error {
 	deleted, err := sessions.Retain(keep)
 	for _, id := range deleted {
 		logger.Info(ctx, "session deleted by retention", "session", id, "retention_days", cfg.RetentionDays)
+		err = errors.Join(err, removeTrace(cfg.Paths, id))
 	}
 	if err != nil {
 		return printNotice(stderr, fmt.Sprintf("warning: retention: %v", err))
@@ -131,8 +130,43 @@ func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg con
 	return nil
 }
 
+func withJournalClosed(journal sessionports.Journal, err error) error {
+	if cerr := journal.Close(); cerr != nil {
+		return errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
+	}
+	return err
+}
+
+func closeJournalInto(journal sessionports.Journal, code *int, err *error) {
+	*err = withJournalClosed(journal, *err)
+	if *err != nil && *code == agentdomain.ExitSuccess {
+		*code = agentdomain.ExitError
+	}
+}
+
 func closeJournal(ctx context.Context, journal sessionports.Journal, logger contracts.Logger) {
 	if err := journal.Close(); err != nil {
 		logger.Error(ctx, "closing the session journal failed", "error", err.Error())
 	}
+}
+
+func snapshotLimit(n int) string {
+	if n == 0 {
+		return "off"
+	}
+	return strconv.Itoa(n)
+}
+
+func snapshotCost(microUSD int64) string {
+	if microUSD == 0 {
+		return "off"
+	}
+	return agentdomain.FormatMicroUSD(microUSD)
+}
+
+func snapshotRetention(days int) string {
+	if days == 0 {
+		return "unset"
+	}
+	return strconv.Itoa(days)
 }

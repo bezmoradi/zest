@@ -63,7 +63,7 @@ The model loads a skill with the `skill` tool:
 - With a skill's `name`, it gets the instructions in `SKILL.md` without the front matter, the skill's folder, and the names of up to 50 other files in the folder, which it doesn't read.
 - With `file` as well, a path relative to the skill's folder such as `references/guide.md`, it gets that file.
 
-The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses a path with `..`, an absolute path, and a file whose path, symbolic links followed, leads outside the skill's folder. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
+The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. In a project skill it also refuses a file with a secret-looking name, such as `.env`, and one in Zest's own config and state folders, by its own path or where its symbolic links lead; the model can ask for such a file with the `read` tool, which asks first. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
 
 Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
 
@@ -78,7 +78,7 @@ An [image](images.md) attached to the line, as a chip or a path among the argume
 
 The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends Claude the same text again.
 
-Typing `/` lists the skill commands after Zest's own commands, each with `skill:` and its description. During a run, a skill command waits in the queue like a prompt.
+Typing `/` lists the skill commands after Zest's own commands, each with `Skill:` and its description. During a run, a skill command waits in the queue like a prompt.
 
 A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` sends the text as typed, `/skills` says why, and the model can still load the skill. Neither can a skill whose name breaks the naming rule. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
 
@@ -87,7 +87,7 @@ A skill with `disable-model-invocation: true` is a command only: Zest leaves it 
 ## Symbolic links
 
 - In `~/.agents/skills`, a skill can be a symbolic link to a folder anywhere, such as a clone of a skills repository: `ln -s ~/src/my-skills/write-docs ~/.agents/skills/write-docs`. Zest reads it where the link leads, and shows that folder.
-- In the project, a skill, or `.agents` or `.agents/skills` itself, that is a link leading outside the project is skipped with a notice. A link inside the project is followed.
+- In the project, a skill, or `.agents` or `.agents/skills` itself, that is a link leading outside the project is skipped with a notice. A link inside the project is followed, except one that leads to the project root, which would make every file in the project part of the skill: it is skipped with a notice.
 - Inside a skill's folder, the skill tool follows a link only while it stays inside that folder.
 
 ## Adding a skill
@@ -98,8 +98,8 @@ There is no command for it: put the skill's folder in one of the two places, and
 - [`npx skills add <repository>`](https://github.com/vercel-labs/skills) installs a repository's skills into the project's `.agents/skills/`; with `-g -a codex` it installs them into `~/.agents/skills/`.
 - Ask Zest to write one: it writes `SKILL.md` with the `edit` tool, which asks first.
 
-`/skills` lists the skills the session found, whether each is yours or the project's, its folder, and each notice. With none, it says where to put one.
+`/skills` lists the skills the session found, yours and the project's apart, each with its description, and each notice. With none, it says where to put one.
 
 ## Trust
 
-A project's skills are untrusted content, like its `AGENTS.md`: the model reads them as guidance, and they can steer it, but they can't change what Zest asks you, add to the allowlist or turn on accepted edits. Read a project's `.agents/skills/` before you work in a repository you don't trust, as you would its scripts. Skill files go to the model provider like any file the model reads. See [The security model](../security.md).
+A project's skills are untrusted content, like its `AGENTS.md`: the model reads them as guidance, and they can steer it, but they can't change what Zest asks you, add to the allowlist or turn on autopilot. Read a project's `.agents/skills/` before you work in a repository you don't trust, as you would its scripts. Skill files go to the model provider like any file the model reads. See [The security model](../security.md).

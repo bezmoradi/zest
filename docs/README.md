@@ -3,13 +3,13 @@
 Guides say how to do a task; reference pages list every option for lookup.
 
 - [README](../README.md): what Zest is, supported platforms, the install command, and a quick start.
-- [The security model](security.md): what Zest can do with your permissions, what `--yes` and the allowlist skip, what counts as a security bug, and the one request Zest makes besides the model.
+- [The security model](security.md): what Zest can do with your permissions, what autopilot and the allowlist skip, what counts as a security bug, and which network requests Zest makes.
 - [Changelog](../CHANGELOG.md): what changed for users in each release, breaking changes marked.
 
 ## Guides
 
 - [Installation](guides/install.md): install a release or build from source, check a release's attestation, store the API key, the first run, updates and the release check, and uninstalling.
-- [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, accepted edits, sessions and resuming, `--print`, and isolated commands.
+- [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, autopilot, sessions and resuming, `--print`, and isolated commands.
 
 ## Reference
 
@@ -21,6 +21,10 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.
 - [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
 - [The read tool](reference/read.md): how the model reads files and folders, the line and size limits, images, and which reads ask, which don't and which are refused.
+- [The search tool](reference/search.md): how the model finds files by name and text in files, what it skips, its result limits, and which searches ask.
+- [Background shells](reference/background-shells.md): commands Claude leaves running, such as a dev server, and how their output is read, capped and stopped.
+- [OpenAI](reference/openai.md): using OpenAI's models instead of Claude, their prices, and how compaction and effort work with them.
+- [The explore tool](reference/explore.md): the read-only helper Claude can ask one question about the project, what it can and can't do, its limits, and where it shows.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.
@@ -29,6 +33,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
 - [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
+- [The trace file](reference/trace.md): what `--trace` writes for debugging Zest: the exact requests, timings, retries, decisions and MCP messages.
 
 ## For contributors
 

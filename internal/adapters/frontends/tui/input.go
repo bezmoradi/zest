@@ -2,13 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -19,9 +20,10 @@ const (
 )
 
 type queuedPrompt struct {
-	shown string
-	text  string
-	att   attached
+	shown  string
+	text   string
+	att    attached
+	pastes []pastedText
 }
 
 type pastedText struct {
@@ -50,6 +52,9 @@ func (m *model) menuItems() []slashCommand {
 			items = append(items, c)
 		}
 	}
+	if len(items) == 1 && items[0].name() == typed {
+		return nil
+	}
 	if typed != m.menuFor {
 		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
 	}
@@ -68,11 +73,7 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 	case "esc":
 		m.menuClosed = m.input.Value()
 	case "enter":
-		chosen := items[m.menuSel]
-		m.setInput(chosen.fill)
-		if chosen.needsArgument() {
-			return nil, true
-		}
+		m.setInput(items[m.menuSel].fill)
 		return m.submit(), true
 	default:
 		return nil, false
@@ -90,9 +91,13 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		m.menuTop = m.menuSel - rows + 1
 	}
 	th := m.th
+	keyWidth := 0
+	for _, c := range m.slashItems() {
+		keyWidth = max(keyWidth, cellWidth(c.key))
+	}
 	lines := make([]string, 0, rows+1)
 	if m.run != nil {
-		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when Claude finishes", th.muted}), m.width))
+		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when the model finishes", th.muted}), m.width))
 	}
 	for i := m.menuTop; i < m.menuTop+rows; i++ {
 		c := items[i]
@@ -100,8 +105,8 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		if i == m.menuSel {
 			lead, keyStyle = span{glyphSelected + " ", th.accent}, th.accent
 		}
-		key := fmt.Sprintf("%-*s ", helpKeyWidth-1, c.key)
-		about := fit(c.about, m.width-2-ansi.StringWidth(key))
+		key := c.key + strings.Repeat(" ", keyWidth-cellWidth(c.key)+reportGap)
+		about := fit(c.about, m.width-2-cellWidth(key))
 		lines = append(lines, fit(spans(lead, span{key, keyStyle}, span{about, th.muted}), m.width))
 	}
 	return lines
@@ -139,6 +144,9 @@ func (m *model) remember(text string) {
 		return
 	}
 	m.history = append(m.history, text)
+	if extra := len(m.history) - session.PromptHistoryLimit; extra > 0 {
+		m.history = slices.Delete(m.history, 0, extra)
+	}
 }
 
 func (m *model) recall(older bool) bool {
@@ -159,7 +167,7 @@ func (m *model) recall(older bool) bool {
 	}
 	m.input.SetValue(m.history[len(m.history)-pos])
 	m.menuClosed = m.input.Value()
-	if older {
+	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
 	return true
@@ -175,7 +183,13 @@ func (m *model) onLastRow() bool {
 }
 
 func (m *model) queuePrompt(shown, text string, att attached) {
-	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att})
+	var pastes []pastedText
+	for _, p := range m.pastes {
+		if p.image == nil && strings.Contains(shown, p.label) {
+			pastes = append(pastes, p)
+		}
+	}
+	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: pastes})
 	m.input.Reset()
 	m.pastes = nil
 	m.clearHint()
@@ -184,8 +198,18 @@ func (m *model) queuePrompt(shown, text string, att attached) {
 func (m *model) takeBack() {
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
-	m.setInput(last.text)
+	m.setInput(m.restoreQueued(last, ""))
 	m.pastes = append(m.pastes, last.att.chips...)
+}
+
+func (m *model) restoreQueued(q queuedPrompt, around string) string {
+	for _, p := range q.pastes {
+		if strings.Contains(around, p.label) || m.chipTaken(p.label) {
+			return q.text
+		}
+	}
+	m.pastes = append(m.pastes, q.pastes...)
+	return q.shown
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
@@ -199,7 +223,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	}
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {
-		texts = append(texts, q.text)
+		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
 		m.pastes = append(m.pastes, q.att.chips...)
 	}
 	if rest := m.input.Value(); rest != "" {
@@ -213,7 +237,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 func (m *model) queuedLines() []string {
 	lines := make([]string, 0, len(m.queued))
 	for _, q := range m.queued {
-		first, _, _ := strings.Cut(m.sanitize(q.shown), "\n")
+		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
 		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
 	}
 	return lines
@@ -296,4 +320,27 @@ func (m *model) deleteChip(backward bool) bool {
 		return true
 	}
 	return false
+}
+
+func (m *model) inputView() string {
+	view := m.input.View()
+	word := m.knownCommand()
+	if word == "" {
+		return view
+	}
+	return strings.Replace(view, word, m.th.typed.Render(word), 1)
+}
+
+func (m *model) knownCommand() string {
+	value := m.input.Value()
+	if !strings.HasPrefix(value, "/") {
+		return ""
+	}
+	word := strings.Fields(value)[0]
+	for _, c := range m.slashItems() {
+		if c.name() == word {
+			return word
+		}
+	}
+	return ""
 }

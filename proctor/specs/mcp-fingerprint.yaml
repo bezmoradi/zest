@@ -550,8 +550,8 @@ scenarios:
         expect:
           contains: { $.text: ['call echo {"text":"by hand fp07-${run.id}"}'] }
 
-  - id: mcpfp-08-yes-runs-changed
-    name: under --yes a tool whose fingerprint no longer matches its entry still runs, approved by yes-flag
+  - id: mcpfp-08-autopilot-runs-changed
+    name: under --autopilot a tool whose fingerprint no longer matches its entry still runs, approved by autopilot
     steps:
       - id: state
         do: zest.run
@@ -578,14 +578,14 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-jsonl, args: [--yes, "Echo under yes for ${run.id}"], env: { ZEST_HOME: "${state}/fp08-${run.id}" } }
+        with: { command: mcp-jsonl, args: [--autopilot, "Echo under yes for ${run.id}"], env: { ZEST_HOME: "${state}/fp08-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
             $.stdout_json.invalid: []
           any:
-            $.stdout_json.records: { type: decision, allowed: true, source: yes-flag }
+            $.stdout_json.records: { type: decision, allowed: true, source: autopilot }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

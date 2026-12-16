@@ -5,10 +5,21 @@ import (
 	"syscall"
 )
 
-func identity(fi fs.FileInfo) (uint64, uint64) {
+type identity struct {
+	device uint64
+	inode  uint64
+	links  uint64
+	group  uint32
+}
+
+func identify(fi fs.FileInfo) identity {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		return 0, 0
+		return identity{}
 	}
-	return st.Dev, st.Ino
+	return identity{device: st.Dev, inode: st.Ino, links: linkCount(st.Nlink), group: st.Gid}
+}
+
+func linkCount[T uint32 | uint64](count T) uint64 {
+	return uint64(count)
 }

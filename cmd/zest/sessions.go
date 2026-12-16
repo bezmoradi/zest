@@ -16,7 +16,7 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	cmd := &cobra.Command{
 		Use:   "sessions",
 		Short: "List or delete saved sessions",
-		Args:  cobra.NoArgs,
+		Args:  exactArgs(0, "zest sessions takes list or rm <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -24,7 +24,7 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List saved sessions, the most recent first",
-		Args:  cobra.NoArgs,
+		Args:  exactArgs(0, "zest sessions list takes no arguments"),
 		RunE: func(*cobra.Command, []string) error {
 			return listSessions(stdout, stderr, exitCode, load)
 		},
@@ -32,7 +32,7 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	cmd.AddCommand(&cobra.Command{
 		Use:   "rm <id>",
 		Short: "Delete a saved session",
-		Args:  cobra.ExactArgs(1),
+		Args:  exactArgs(1, "zest sessions rm takes the ID of one session"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return removeSession(args[0], stdout, stderr, exitCode, load)
 		},
@@ -98,8 +98,13 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 	if !session.ValidSessionID(id) {
 		return usageError{fmt.Sprintf("%q is not a valid session ID", newSanitizer().Reveal(id))}
 	}
-	store, err := sessionsStore(stderr, exitCode, load)
+	cfg, err := load()
 	if err != nil {
+		return err
+	}
+	store, err := newJournalStore(cfg.Paths, newSanitizer(), stderr)
+	if err != nil {
+		*exitCode = agentdomain.ExitError
 		return err
 	}
 	if err := store.Remove(id); err != nil {
@@ -108,6 +113,10 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 			return fmt.Errorf("%w; it wasn't deleted", err)
 		}
 		return err
+	}
+	if err := removeTrace(cfg.Paths, id); err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("deleted session %s, but %w", id, err)
 	}
 	_, err = fmt.Fprintf(stdout, "Deleted session %s.\n", id)
 	return err

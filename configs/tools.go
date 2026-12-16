@@ -8,7 +8,7 @@ import (
 
 var (
 	toolName      = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
-	reservedTools = []string{"bash", "edit", "read", "skill"}
+	reservedTools = []string{"bash", "edit", "read", "search", "explore", "shell_output", "shell_stop", "skill"}
 )
 
 type ToolArg struct {
@@ -67,7 +67,7 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 		return Tool{}, err
 	}
 	if strings.TrimSpace(description) == "" {
-		return Tool{}, d.err("%s: description must not be empty; it tells Claude what the tool does", where)
+		return Tool{}, d.err("%s: description must not be empty; it tells the model what the tool does", where)
 	}
 	inputs, err := d.inputs(where, table)
 	if err != nil {

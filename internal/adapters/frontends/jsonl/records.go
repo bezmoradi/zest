@@ -24,8 +24,16 @@ type textRecord struct {
 }
 
 type action struct {
-	Kind    string `json:"kind"`
-	Command string `json:"command"`
+	Kind       string `json:"kind"`
+	Command    string `json:"command"`
+	Background bool   `json:"background,omitzero"`
+}
+
+type shellAction struct {
+	Kind        string `json:"kind"`
+	Operation   string `json:"operation"`
+	ID          string `json:"id"`
+	WaitSeconds int    `json:"wait_seconds,omitzero"`
 }
 
 type editAction struct {
@@ -57,6 +65,24 @@ type readAction struct {
 	Location string `json:"location"`
 	Offset   int    `json:"offset,omitzero"`
 	Limit    int    `json:"limit,omitzero"`
+}
+
+type searchAction struct {
+	Kind     string `json:"kind"`
+	Path     string `json:"path"`
+	Location string `json:"location"`
+	Pattern  string `json:"pattern,omitzero"`
+	Name     string `json:"name,omitzero"`
+}
+
+type notesAction struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+type exploreAction struct {
+	Kind     string `json:"kind"`
+	Question string `json:"question"`
 }
 
 type actionRequestedRecord struct {

@@ -268,14 +268,14 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	gateErr := release(pgid, launched, gateWrite, readErr)
 	waitErr := cmd.Wait()
 	duration := time.Since(started)
-	stopErr := r.stopGroup(pgid, &termAt)
-	if err := errors.Join(gateErr, stopErr, r.finished(pgid)); err != nil {
-		return domain.RunResult{}, err
+	cleanupErr := errors.Join(r.stopGroup(pgid, &termAt), r.finished(pgid))
+	if gateErr != nil {
+		return domain.RunResult{}, errors.Join(gateErr, cleanupErr)
 	}
 
 	state := cmd.ProcessState
 	if state == nil {
-		return domain.RunResult{}, fmt.Errorf("wait for shell: %w", waitErr)
+		return domain.RunResult{}, errors.Join(fmt.Errorf("wait for shell: %w", waitErr), cleanupErr)
 	}
 	result := domain.RunResult{
 		ExitCode: state.ExitCode(),
@@ -296,8 +296,11 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	}
 	if marker != "" {
 		if err := domain.StartFailure(result, marker); err != nil {
-			return domain.RunResult{}, err
+			return domain.RunResult{}, errors.Join(err, cleanupErr)
 		}
+	}
+	if cleanupErr != nil {
+		return result, fmt.Errorf("%w: %w", domain.ErrCleanupFailed, cleanupErr)
 	}
 	return result, nil
 }

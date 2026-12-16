@@ -1,0 +1,1081 @@
+scenarios:
+  - id: oa-01-responses-tools-and-cost
+    name: with provider.name "openai", Zest sends the Responses API a streamed request with the system prompt in instructions, the tools as functions and gpt-6.2-sol as the default model, runs the tool call it streams back, sends the result as a function_call_output with the same call ID, and prices the usage with OpenAI's rates, cached input apart; the API key goes only in the Authorization header
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa01-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "oa-${run.id}-01"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-01/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.text: "alpha\nbeta\ngamma\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa01_1","output_index":0,"delta":"{\"path\":\"src/main.txt\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa01_1","call_id":"call_oa01_1","name":"read","arguments":"{\"path\":\"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":1000,"output_tokens":20,"input_tokens_details":{"cached_tokens":200}}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it with OpenAI for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Read it with OpenAI for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"output_tokens":1000}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-01/proj", "Read the main file for ${run.id}"], env: { ZEST_HOME: "${state}/oa01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[0].provider": openai
+            "$.stdout_json.records[0].model": gpt-6.2-sol
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": read
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[-2].text": "Read it with OpenAI for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 800, cache_read_tokens: 200, output_tokens: 20, cost_usd: 0.00182 }
+          at_least: { "$.stdout_json.records[-3].run_cost_usd": 6.01 }
+          at_most: { "$.stdout_json.records[-3].run_cost_usd": 6.02 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].path": /v1/responses
+            "$.entries[0].headers.authorization": ["[redacted]"]
+            "$.entries[0].body.model": gpt-6.2-sol
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.store": false
+            "$.entries[0].body.include": [reasoning.encrypted_content]
+            "$.entries[0].body.input[0].role": user
+            "$.entries[0].body.input[0].content": "Read the main file for ${run.id}"
+            "$.entries[0].body.tools[0].type": function
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[2].parameters.required": [path]
+            "$.entries[1].body.input[1].type": function_call
+            "$.entries[1].body.input[1].name": read
+            "$.entries[1].body.input[1].call_id": call_oa01_1
+            "$.entries[1].body.input[2].type": function_call_output
+            "$.entries[1].body.input[2].call_id": call_oa01_1
+            "$.entries[1].body.input[2].output": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
+          contains:
+            "$.entries[0].body.instructions": "You are running inside Zest"
+          absent: ["$.entries[0].body.tool_choice", "$.entries[0].body.reasoning", "$.entries[0].headers.x-api-key"]
+          excludes: { "$.entries[0].body": proctor-dummy-key-not-a-secret }
+
+  - id: oa-02-compaction-by-summary
+    name: with OpenAI, a reply whose context passes context.compact_at_tokens makes Zest ask the model for a summary with no tools before the next request, and the requests after it start from that summary instead of the earlier messages
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa02-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[context]\ncompact_at_tokens = 50000\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "oa-${run.id}-02"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-02/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa02_1","output_index":1,"delta":"{\"path\":\"src/main.txt\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_oa02","summary":[],"encrypted_content":"enc-oa02"},{"type":"function_call","id":"fc_oa02_1","call_id":"call_oa02_1","name":"read","arguments":"{\"path\":\"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":45000,"output_tokens":6000,"output_tokens_details":{"reasoning_tokens":5500}}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Summary oa02 for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Summary oa02 for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":60100,"output_tokens":50}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done after the summary for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Done after the summary for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":500,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-02/proj", "Fill the context for ${run.id}"], env: { ZEST_HOME: "${state}/oa02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Done after the summary for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.input[-1].role": user
+            "$.entries[2].body.input[0].role": user
+            "$.entries[2].body.input[0].content": "Summary of the conversation so far, written when it was compacted:\n\nSummary oa02 for ${run.id}."
+          absent: ["$.entries[1].body.tools"]
+          length: { "$.entries[2].body.input": 2 }
+          contains:
+            "$.entries[1].body.input[-1].content": ["Write a summary of the conversation so far", "the ID and command of each background shell still running"]
+
+  - id: oa-03-explore-and-search
+    name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa03-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "oa-${run.id}-03"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-03/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa03_explore","output_index":0,"delta":"{\"question\":\"Where is gamma for ${run.id}?\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa03_explore","call_id":"call_oa03_explore","name":"explore","arguments":"{\"question\":\"Where is gamma for ${run.id}?\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa03_1","output_index":0,"delta":"{\"pattern\":\"^gamma$\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa03_1","call_id":"call_oa03_1","name":"search","arguments":"{\"pattern\":\"^gamma$\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"gamma is on line 3 of src/main.txt for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"gamma is on line 3 of src/main.txt for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Explored with OpenAI for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Explored with OpenAI for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-03/proj", "Explore with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/oa03-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].tool": explore
+            "$.stdout_json.records[?@.type=='action_result'].output": "gamma is on line 3 of src/main.txt for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.model": gpt-6.2-sol
+            "$.entries[1].body.tools[0].name": read
+            "$.entries[1].body.tools[1].name": search
+            "$.entries[1].body.input[0].content": "Where is gamma for ${run.id}?"
+            "$.entries[2].body.input[2].type": function_call_output
+            "$.entries[3].body.input[2].output": "gamma is on line 3 of src/main.txt for ${run.id}."
+          length: { "$.entries[1].body.tools": 2 }
+          contains:
+            "$.entries[2].body.input[2].output": "src/main.txt:3: gamma"
+
+  - id: oa-04-key-help
+    name: zest key --help names both providers' key variables
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: key-help }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["else from the provider's variable:", "$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\"."] }
+
+  - id: oa-05-own-key-file
+    name: with provider.name "openai", Zest never reads the Anthropic key file api-key; it takes the key from OpenAI's own key file openai-api-key or from OPENAI_API_KEY, so the Anthropic key never goes to OpenAI, and zest key status and zest key rm work on OpenAI's file only
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa05-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-key
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/oa05-${run.id}/api-key", proctor-anthropic-file-key-not-a-secret] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-key-private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/oa05-${run.id}/api-key", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered with the OpenAI key for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered with the OpenAI key for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: status
+        do: zest.run
+        with: { command: openai-home, args: [zest, key, status], env: { ZEST_HOME: "${state}/oa05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "The API key comes from $OPENAI_API_KEY.\n" }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Use the OpenAI key for ${run.id}"], env: { ZEST_HOME: "${state}/oa05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered with the OpenAI key for ${run.id}.\n" }
+          excludes: { $.stderr_text: proctor-anthropic-file-key-not-a-secret }
+      - id: sent-with-openai-key
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: never-sent-anthropic-key
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses_wrong_key } }
+        expect:
+          equal: { $.count: 0 }
+      - id: remove
+        do: zest.run
+        with: { command: openai-home, args: [zest, key, rm], env: { ZEST_HOME: "${state}/oa05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Nothing to remove", "oa05-${run.id}/openai-api-key"] }
+      - id: anthropic-key-kept
+        do: files.read
+        with: { root: state, path: "oa05-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: true, $.text: proctor-anthropic-file-key-not-a-secret }
+
+  - id: oa-06-other-provider-key-variable
+    name: with provider.name "openai" and [provider.anthropic] naming its own key variable, an approved command sees neither OPENAI_API_KEY nor that other provider's custom key variable
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa06-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[provider.anthropic]\napi_key_env = "OTHER_PROVIDER_KEY"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa06_1","output_index":0,"delta":"{\"command\":\"env > oa06-${run.id}.out && echo dumped-${run.id}\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa06_1","call_id":"call_oa06_1","name":"bash","arguments":"{\"command\":\"env > oa06-${run.id}.out && echo dumped-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dumped the environment for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Dumped the environment for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, --autopilot, "Dump the environment for ${run.id}"], env: { ZEST_HOME: "${state}/oa06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Dumped the environment for ${run.id}.\n" }
+      - id: child-env
+        do: files.read
+        with: { root: project, path: "oa06-${run.id}.out" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "AGENT=zest" }
+          excludes: { $.text: [OTHER_PROVIDER_KEY, proctor-other-key-not-a-secret, OPENAI_API_KEY, proctor-dummy-key-not-a-secret] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.input[2].type": function_call_output }
+          contains: { "$.entries[1].body.input[2].output": "dumped-${run.id}" }
+
+  - id: oa-08-resume-other-provider
+    name: --continue and --resume at startup refuse a session that another provider wrote, with exit 2 naming its provider, and send nothing, as /resume does in a session
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Anthropic session for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: anthropic-session
+        do: zest.run
+        with: { command: print-home, args: ["Start with Anthropic for ${run.id}"], env: { ZEST_HOME: "${state}/oa08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Anthropic session for ${run.id}.\n" }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa08-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: continue
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, --continue, "Carry on with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/oa08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "uses the provider anthropic" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: oa-09-effort-levels
+    name: an editor session with provider.name "openai" offers every OpenAI effort level, xhigh and max included, and switching to xhigh sends reasoning.effort xhigh
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa09-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Thought hard for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Thought hard for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/oa09-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "xhigh"}}},
+              {"wait": {"id": 3}, "as": "effort"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Think hard for ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "prompted"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "oa09-${run.id}/script.json" }
+        expect: { contains: { $.text: "Think hard for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/oa09-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/oa09-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            "$.stdout_json.got.new.result.configOptions[1].configId": effort
+            "$.stdout_json.got.effort.result.configOptions[1].currentValue": xhigh
+          any:
+            "$.stdout_json.got.new.result.configOptions[1].options": [{ value: xhigh }, { value: max }]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.reasoning.effort": xhigh }
+
+  - id: oa-10-drop-before-text
+    name: with OpenAI, a stream that drops right after its headers, before any text, counts as started, so --print sends the request once more and the second answer finishes the run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa10-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai: { text: "unused", stream: { stop_after: 0, drop: true } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after the drop for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after the drop for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Survive a drop for ${run.id}"], env: { ZEST_HOME: "${state}/oa10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after the drop for ${run.id}.\n" }
+          contains: { $.stderr_text: "sending the request once more" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: oa-11-broken-stream-cost
+    name: with OpenAI, a stream that breaks after some text reports an estimated usage record for what it cost, and the run's cost counts it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa11-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa11-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Some words that break off partway for ${run.id}."}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Whole answer for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Whole answer for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":1}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa11-${run.id}", "Break a stream for ${run.id}"], env: { ZEST_HOME: "${state}/oa11-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, estimated: true }
+          at_least: { "$.stdout_json.records[-3].run_cost_usd": 0.001 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: oa-12-editor-discards-broken-text
+    name: with OpenAI, when a stream breaks after some text, an editor gets an empty agent_message that takes back the text it was shown
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa12-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Some words that break off partway for ${run.id}."}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/oa12-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Break off for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "prompted"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "oa12-${run.id}/script.json" }
+        expect: { contains: { $.text: "Break off for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/oa12-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/oa12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+          any:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: agent_message_chunk }
+              - { params.update.sessionUpdate: agent_message, params.update.content: [] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: oa-13-silence
+    name: with OpenAI, a stream that sends nothing for 90 seconds is dropped as a broken connection, and --print sends the request once more
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa13-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa13-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai: { text: "unused", stream: { pause: 95s } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after the silence for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after the silence for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Survive the silence for ${run.id}"], env: { ZEST_HOME: "${state}/oa13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after the silence for ${run.id}.\n" }
+          contains: { $.stderr_text: "no data from the API for 1m30s" }
+          at_least: { $.duration_ms: 90000 }
+          at_most: { $.duration_ms: 150000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: oa-14-retry-rules
+    name: with OpenAI, a 409 is sent again as with Anthropic, and an error answer that isn't JSON, such as a proxy's HTML page, is reported by its status, not its body
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa14-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa14-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 409, json: { error: { message: "Conflict for ${run.id}", type: conflict } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after the conflict for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after the conflict for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+            - { status: 400, headers: { Content-Type: text/html }, text: "<html><body>proxy page for ${run.id}</body></html>" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: conflict
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Retry a conflict for ${run.id}"], env: { ZEST_HOME: "${state}/oa14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after the conflict for ${run.id}.\n" }
+      - id: html
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a proxy for ${run.id}"], env: { ZEST_HOME: "${state}/oa14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "Bad Request" }
+          excludes: { $.stderr_text: ["<html>", "proxy page for ${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 3, "$.entries[0].status": 409, "$.entries[1].status": 200, "$.entries[2].status": 400 }
+
+  - id: oa-15-refused-key-message
+    name: with OpenAI, a 401 is reported with a fixed message and the request ID, never the API's own text, which repeats part of the key it got
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa15-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 401, headers: { x-request-id: "req-oa15-${run.id}" }, json: { error: { message: "Incorrect API key provided: procto*****************cret.", type: invalid_request_error, code: invalid_api_key } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Use a refused key for ${run.id}"], env: { ZEST_HOME: "${state}/oa15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: ["the API refused the API key", "req-oa15-${run.id}"] }
+          excludes: { $.stderr_text: "procto****" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].status": 401 }
+
+  - id: oa-16-cache-write-price
+    name: with OpenAI, input tokens the API reports as written to its cache are priced at 1.25 times the input price
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa16-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa16-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa16-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa16-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Priced the cache write for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced the cache write for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":1000000}}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa16-${run.id}", "Price a cache write for ${run.id}"], env: { ZEST_HOME: "${state}/oa16-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 1000000, cost_usd: 2.5 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: oa-17-encrypted-reasoning-replay
+    name: with OpenAI, the next request replays encrypted reasoning and assistant commentary before the function call and its result
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa17-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa17-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[context]\ncompact_at_tokens = 50000\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa17-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"I'll check for the file."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_oa17","summary":[],"encrypted_content":"enc-oa17"},{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"I'll check for the file.","annotations":[]}]},{"type":"function_call","id":"fc_oa17","call_id":"call_oa17","name":"read","arguments":"{\"path\":\"missing-oa17.txt\"}","status":"completed"}],"usage":{"input_tokens":40000,"output_tokens":8000,"output_tokens_details":{"reasoning_tokens":7000}}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done without a summary for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Done without a summary for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa17-${run.id}", "Reason a lot for ${run.id}"], env: { ZEST_HOME: "${state}/oa17-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Done without a summary for ${run.id}."
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.input[1].type": reasoning
+            "$.entries[1].body.input[1].encrypted_content": enc-oa17
+            "$.entries[1].body.input[2].phase": commentary
+            "$.entries[1].body.input[3].id": fc_oa17
+            "$.entries[1].body.input[3].call_id": call_oa17
+            "$.entries[1].body.input[4].type": function_call_output
+            "$.entries[1].body.input[4].call_id": call_oa17
+
+  - id: oa-18-retry-after-too-long
+    name: with OpenAI, a 429 whose retry-after is longer than 60 seconds ends the run at once with a message saying how long to wait, instead of sending the request again early
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa18-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa18-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 429, headers: { retry-after: "61" }, json: { error: { message: "Rate limit reached for ${run.id}", type: requests } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Never needed for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Never needed for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Wait too long for ${run.id}"], env: { ZEST_HOME: "${state}/oa18-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "asks to wait 1m1s before trying again" }
+          at_most: { $.duration_ms: 20000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].status": 429 }
+
+  - id: oa-19-tool-images-labelled
+    name: with OpenAI, the images of several tool results in one turn go in one later user message, and each image follows a line naming the tool call it came from, so the model can tell them apart
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa19-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "oa-${run.id}-19"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "oa-${run.id}-19/proj/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa19_1","output_index":0,"delta":"{\"path\":\"dot.png\"}"}
+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa19_2","output_index":1,"delta":"{\"path\":\"dot.png\",\"limit\":1}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa19_1","call_id":"call_oa19_1","name":"read","arguments":"{\"path\":\"dot.png\"}","status":"completed"},{"type":"function_call","id":"fc_oa19_2","call_id":"call_oa19_2","name":"read","arguments":"{\"path\":\"dot.png\",\"limit\":1}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Two images for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Two images for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa-${run.id}-19/proj", "Look at the images for ${run.id}"], env: { ZEST_HOME: "${state}/oa19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.input[5].role": user
+            "$.entries[1].body.input[5].content[0].text": "Images from the tool results above:"
+            "$.entries[1].body.input[5].content[1].type": input_text
+            "$.entries[1].body.input[5].content[2].type": input_image
+            "$.entries[1].body.input[5].content[3].type": input_text
+            "$.entries[1].body.input[5].content[4].type": input_image
+          length: { "$.entries[1].body.input[5].content": 5 }
+        save: { first: "$.entries[1].body.input[3].call_id", second: "$.entries[1].body.input[4].call_id" }
+      - id: labels
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            "$.entries[1].body.input[5].content[1].text": "From tool call ${first}:"
+            "$.entries[1].body.input[5].content[3].text": "From tool call ${second}:"
+
+tables:
+  - id: oa-07-base-url-refused
+    name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, and the password never appears in the message
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/oa07-${run.id}-${row.key}/config.toml", "${row.toml}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa07-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Never sent with ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/oa07-${run.id}-${row.key}", OPENAI_BASE_URL: "${row.env}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${row.names}", "${row.problem}"] }
+          excludes: { $.stderr_text: proctor-url-secret }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, key, env, names, problem, toml]
+    rows:
+      - [oa-07-file-http-remote, file-http, "", provider.openai.base_url, "http is allowed only for", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://example.invalid/v1\"\n"]
+      - [oa-07-env-http-remote, env-http, "http://example.invalid/v1", OPENAI_BASE_URL, "http is allowed only for", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]
+      - [oa-07-file-password, file-password, "", provider.openai.base_url, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"https://user:proctor-url-secret@example.invalid/v1\"\n"]
+      - [oa-07-env-password, env-password, "https://user:proctor-url-secret@example.invalid/v1", OPENAI_BASE_URL, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]
+      - [oa-07-anthropic-file-password, anthropic-password, "", provider.anthropic.base_url, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.anthropic]\nbase_url = \"https://user:proctor-url-secret@example.invalid\"\n"]

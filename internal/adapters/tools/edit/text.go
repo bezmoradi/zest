@@ -7,6 +7,24 @@ func usesCRLF(text string) bool {
 	return i > 0 && text[i-1] == '\r'
 }
 
+func match(text, oldText, newText string) (string, string, int) {
+	type form struct{ old, replacement string }
+	given, crlf := form{oldText, newText}, form{toCRLF(oldText), toCRLF(newText)}
+	forms := []form{given, crlf}
+	if usesCRLF(text) {
+		forms = []form{crlf, given}
+	}
+	if !strings.Contains(text, "\r\n") {
+		forms = forms[:1]
+	}
+	for _, f := range forms {
+		if countMatches(text, f.old) == 1 {
+			return f.old, f.replacement, 1
+		}
+	}
+	return oldText, newText, countMatches(text, forms[0].old)
+}
+
 func toCRLF(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + strings.Count(s, "\n"))

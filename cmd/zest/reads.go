@@ -6,19 +6,27 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/tools/read"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 type savedOutputFolder struct {
-	mu     sync.Mutex
-	folder string
+	mu      sync.Mutex
+	folder  string
+	session string
 }
 
-func (s *savedOutputFolder) set(folder string) {
+func (s *savedOutputFolder) set(folder, session string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.folder = folder
+	s.folder, s.session = folder, session
+}
+
+func (s *savedOutputFolder) sessionID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.session
 }
 
 func (s *savedOutputFolder) get() string {
@@ -27,17 +35,55 @@ func (s *savedOutputFolder) get() string {
 	return s.folder
 }
 
-func newReadTool(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Tool, error) {
+const (
+	readIsolated   = "under --isolate the read tool reads only inside it"
+	searchIsolated = "under --isolate the search tool searches only inside it"
+	exploreInside  = "the explore helper reads only inside it"
+	exploreAsks    = agentdomain.ExploreNeverAsks
+)
+
+type readScope struct {
+	insideOnly string
+	neverAsks  string
+	searchTool bool
+}
+
+func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
+	if err != nil {
+		return nil, err
+	}
+	return read.New(readCfg)
+}
+
+func newSearchTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
+	if err != nil {
+		return nil, err
+	}
+	return read.NewSearch(readCfg)
+}
+
+func isolatedOnly(sh shell, reason string) string {
+	if sh.isolated {
+		return reason
+	}
+	return ""
+}
+
+func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (read.Config, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
-		return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
+		return read.Config{}, fmt.Errorf("unknown provider %q", cfg.Provider)
 	}
-	return read.New(read.Config{
+	return read.Config{
 		Sanitizer:   sanitizer,
 		SessionRoot: root,
 		Guarded:     zestFolders(cfg.Paths),
 		SavedOutput: saved.get,
-		InsideOnly:  sh.isolated,
+		InsideOnly:  scope.insideOnly,
+		NeverAsks:   scope.neverAsks,
+		SearchTool:  scope.searchTool,
 		Images:      wiring.images(),
-	})
+	}, nil
 }

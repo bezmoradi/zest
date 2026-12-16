@@ -31,7 +31,8 @@ const (
 	maxListed     = 500
 	maxScanned    = 100_000
 	dirBatch      = 1024
-	cutMarker     = "… [line cut at 2000 characters]"
+	cutMarker     = "…"
+	cutNote       = "; lines ending in … were cut at 2000 characters"
 	rangeNote     = " (offset and limit apply only to text files)"
 )
 
@@ -193,6 +194,9 @@ func (w window) describe(body string, offset int) (string, string) {
 		}
 		footer += fmt.Sprintf("; to read on, call read with offset %d", w.last+1)
 	}
+	if w.cutLines {
+		footer += cutNote
+	}
 	return body + "\n[" + footer + "]", lines
 }
 
@@ -310,6 +314,9 @@ func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead
 		footer = fmt.Sprintf("the first %d of %d entries by name; %d more not shown; folders end with /", maxListed, total, total-maxListed)
 	default:
 		footer = fmt.Sprintf("%d of %d entries, sorted among the first %d read; %d more not shown; folders end with /", maxListed, total, maxScanned, total-maxListed)
+	}
+	if total > maxListed {
+		footer += t.cfg.searchHint("; search with name and path finds the rest")
 	}
 	if read.Offset > 0 || read.Limit > 0 {
 		footer += rangeNote

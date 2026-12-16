@@ -18,7 +18,7 @@ import (
 
 type printPrompt struct {
 	text  string
-	typed bool
+	typed string
 }
 
 func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
@@ -44,12 +44,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	attached, err := printImages(attach, opts.images, prompt.text, prompt.typed)
+	attached, err := printImages(attach, opts.images, prompt.typed)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
+	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
 	}
 	logger, closeLog, err := newLogger(cfg.Paths, stderr)
 	if err != nil {
@@ -91,8 +94,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return code, err
 		}
-		defer closeJournal(ctx, opened.Journal, logger)
+		defer closeJournalInto(opened.Journal, &code, &err)
 		h := opened.Loaded.Header
+		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
+			return agentdomain.ExitUsage, err
+		}
 		if h.Root != root {
 			moved := fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 				sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root), sanitizer.Reveal(root))
@@ -102,7 +108,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		root = h.Root
 		cfg.Model = opened.Loaded.Model()
-		cfg.Provider = h.Provider
 		if opts.model != "" {
 			cfg.Model = opts.model
 		}
@@ -110,8 +115,13 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		cfg.Model = opts.model
 	}
 	home := rootHoldsHome(root)
-	if opts.accept && home {
-		return agentdomain.ExitUsage, acceptEditsRefused()
+	if opts.auto && home {
+		return agentdomain.ExitUsage, autopilotRefused()
+	}
+	if text, ok := zestHomeNotice(cfg.Paths, root); ok {
+		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header)
 	if err != nil {
@@ -126,7 +136,19 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := newProvider(cfg, keys, logger, sanitizer, stderr)
+	tw, err := newTraceWriter(opts.trace, cfg.Paths)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if terr := finishTrace(tw); terr != nil {
+			err = errors.Join(err, terr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
+	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -134,16 +156,18 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	shell = shell.withBackground(kills)
+	shell.reserveShellIDs(opened.Loaded.Entries)
 	saved := &savedOutputFolder{}
 	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
 	userCfg := newUserConfig(cfg)
-	policy := newApprover(opts.yes, sanitizer, userCfg, cfg, home)
+	policy := newApprover(sanitizer, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
-	if opts.yes {
-		if err := printNotice(stderr, yesNotice); err != nil {
+	if opts.auto {
+		if err := printNotice(stderr, autopilotNotice); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -153,12 +177,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if off.keeps(switchSkills) && !opts.clean {
-		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
-		client := connectMCP(ctx, cfg, root, sanitizer)
+		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw))
 		defer closeMCP(ctx, client, logger)
 		if err := emitNotices(sink, mcpNotices(client)); err != nil {
 			return agentdomain.ExitError, err
@@ -167,23 +191,43 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
+	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved, off); err != nil {
+		return agentdomain.ExitError, err
+	}
+	if workspace, err = withShells(workspace, shell, sanitizer); err != nil {
+		return agentdomain.ExitError, err
+	}
+	if workspace, err = withNotes(workspace, store, saved); err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer func() {
+		if serr := shell.stopBackground(); serr != nil {
+			err = errors.Join(err, serr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   fixedWorkspace(workspace),
-		Instructions: instructionsFor{sink: sink},
+		Instructions: instructionsFor{sink: sink, rules: newInstructionRules(cfg.Paths)},
 		Provider:     provider,
 		Sink:         sink,
 		Outputs:      store,
+		Tracer:       tracerOf(tw),
+		Notes:        store,
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
-		AcceptEditsFlag:       opts.accept,
+		Autopilot:             opts.auto,
+		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
-	settings := sessionSettings(cfg, opts.yes, opts.isolateOptions, off)
+	settings := sessionSettings(cfg, opts.auto, opts.isolateOptions, off)
 	var started agentservices.Session
 	if resuming {
-		if note, ok := droppedNote(opened, sanitizer); ok {
+		for _, note := range resumeNotes(opened, sanitizer) {
 			if err := printNotice(stderr, note); err != nil {
 				return agentdomain.ExitError, err
 			}
@@ -200,7 +244,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		defer closeJournal(ctx, started.Journal, logger)
+		defer closeJournalInto(started.Journal, &code, &err)
 	}
 	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
 		return agentdomain.ExitError, err
@@ -209,7 +253,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	saved.set(folder)
+	saved.set(folder, started.Header.SessionID)
 
 	info := started.Info
 	switchNote, switching := modelFlagSwitch(info, opts.model)
@@ -222,14 +266,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 	}
-	if err := announceEditMode(sink, started.State.AcceptEdits && !home); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
+		return agentdomain.ExitError, err
 	}
+	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	policy.UseEditMode(runner)
+	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resuming {
 		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
@@ -253,7 +298,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
 	end := runner.Run(ctx, run)
-	logger.Info(ctx, "run ended", "session", info.ID, "exit_code", end.ExitCode, "reason", int(end.Reason), "limit", string(end.Limit))
+	logRunEnd(ctx, logger, "run ended", info.ID, end)
 	return end.ExitCode, nil
 }
 

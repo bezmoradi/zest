@@ -41,6 +41,13 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.
 		return domain.Content{}, err
 	}
 	defer closeChecked(root, loc.Base, &err)
+	exact, err := hasExactName(root, loc.Rel)
+	if err != nil {
+		return domain.Content{}, err
+	}
+	if !exact {
+		return domain.Content{}, domain.ErrNotFound
+	}
 	info, err := root.Lstat(loc.Rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.Content{}, domain.ErrNotFound
@@ -70,14 +77,38 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.
 	if !st.Mode().IsRegular() {
 		return domain.Content{}, domain.ErrNotRegular
 	}
+	real, err := filepath.EvalSymlinks(loc.Path())
+	if err != nil {
+		return domain.Content{}, err
+	}
+	if now, err := os.Stat(real); err != nil || !os.SameFile(now, st) {
+		return domain.Content{}, errors.New("it changed while it was read")
+	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return domain.Content{}, err
 	}
 	if len(data) > limit {
-		return domain.Content{Data: data[:limit], Truncated: true}, nil
+		return domain.Content{Data: data[:limit], Truncated: true, Real: real}, nil
 	}
-	return domain.Content{Data: data}, nil
+	return domain.Content{Data: data, Real: real}, nil
+}
+
+func hasExactName(root *os.Root, rel string) (bool, error) {
+	entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Dir(rel)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	name := filepath.Base(rel)
+	for _, e := range entries {
+		if e.Name() == name {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func closeChecked(c io.Closer, what string, err *error) {

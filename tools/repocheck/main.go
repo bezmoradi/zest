@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,8 +89,8 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 		if path == "" {
 			continue
 		}
-		kind := commentKind(path)
-		if kind == kindNone {
+		check, known := commentCheck(path)
+		if known && check == nil {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, path))
@@ -99,12 +100,12 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 			}
 			return nil, err
 		}
-		checked++
-		if kind == kindGo {
-			problems = append(problems, goComments(path, data)...)
-		} else {
-			problems = append(problems, hashComments(path, data, kind == kindQuoted)...)
+		if !known {
+			problems = append(problems, fmt.Sprintf("%s: the comment check doesn't know this file type; list it in commentCheck in tools/repocheck/main.go, as a format to check or one that can't carry comments", path))
+			continue
 		}
+		problems = append(problems, check(path, data)...)
+		checked++
 	}
 	if err := lines.Err(); err != nil {
 		return nil, err
@@ -116,26 +117,48 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 	return problems, nil
 }
 
-type kind int
+type hashSyntax struct {
+	quotes   string
+	escapes  string
+	markers  string
+	anywhere bool
+	triple   bool
+}
 
-const (
-	kindNone kind = iota
-	kindGo
-	kindHash
-	kindQuoted
+var (
+	plainSyntax     = hashSyntax{markers: "#"}
+	yamlSyntax      = hashSyntax{quotes: `"'`, escapes: `"`, markers: "#"}
+	tomlSyntax      = hashSyntax{quotes: `"'`, escapes: `"`, markers: "#", anywhere: true}
+	awkSyntax       = hashSyntax{quotes: `"`, escapes: `"`, markers: "#", anywhere: true}
+	gitConfigSyntax = hashSyntax{quotes: `"`, escapes: `"`, markers: "#;", anywhere: true}
+	pythonSyntax    = hashSyntax{quotes: `"'`, escapes: `"'`, markers: "#", anywhere: true, triple: true}
 )
 
-func commentKind(path string) kind {
+func commentCheck(path string) (func(string, []byte) []string, bool) {
 	base := filepath.Base(path)
+	ext := filepath.Ext(base)
 	switch {
-	case strings.HasSuffix(base, ".go"):
-		return kindGo
-	case base == "Makefile", base == ".gitignore", base == ".dockerignore", strings.HasPrefix(base, "Dockerfile"), strings.HasSuffix(base, ".sh"):
-		return kindHash
-	case strings.HasSuffix(base, ".yml"), strings.HasSuffix(base, ".yaml"), strings.HasSuffix(base, ".toml"):
-		return kindQuoted
+	case ext == ".go":
+		return goComments, true
+	case ext == ".md":
+		return markdownComments, true
+	case ext == ".py":
+		return pythonSyntax.comments, true
+	case ext == ".awk":
+		return awkSyntax.comments, true
+	case ext == ".yml", ext == ".yaml":
+		return yamlSyntax.comments, true
+	case ext == ".toml":
+		return tomlSyntax.comments, true
+	case base == ".gitmodules", base == ".lfsconfig":
+		return gitConfigSyntax.comments, true
+	case base == "Makefile", base == ".gitignore", base == ".dockerignore", strings.HasPrefix(base, "Dockerfile"), ext == ".sh",
+		base == "CODEOWNERS", base == ".gitattributes", strings.HasPrefix(base, "requirements") && ext == ".txt":
+		return plainSyntax.comments, true
+	case ext == ".json", ext == ".mod", ext == ".sum", ext == ".gz", base == "LICENSE", base == "SHA256SUMS":
+		return nil, true
 	}
-	return kindNone
+	return nil, false
 }
 
 func goComments(path string, data []byte) []string {
@@ -158,37 +181,131 @@ func goComments(path string, data []byte) []string {
 	return problems
 }
 
-func hashComments(path string, data []byte, quoted bool) []string {
+var pythonDocstring = regexp.MustCompile(`^[ \t]*[rRuUbBfF]{0,2}(?:"""|''')`)
+
+func (s hashSyntax) comments(path string, data []byte) []string {
 	var problems []string
+	open := ""
 	for i, line := range strings.Split(string(data), "\n") {
 		if i == 0 && strings.HasPrefix(line, "#!") {
 			continue
 		}
-		if col := hashColumn(line, quoted); col >= 0 {
+		col := -1
+		if s.triple && open == "" && pythonDocstring.MatchString(line) {
+			col = len(line) - len(strings.TrimLeft(line, " \t"))
+		}
+		var marker int
+		marker, open = s.scan(line, open)
+		if col < 0 {
+			col = marker
+		}
+		if col >= 0 {
 			problems = append(problems, fmt.Sprintf("%s:%d:%d: comment", path, i+1, col+1))
 		}
 	}
 	return problems
 }
 
-func hashColumn(line string, quoted bool) int {
-	var quote rune
+func (s hashSyntax) scan(line, open string) (int, string) {
+	var quote byte
 	prevSpace := true
-	for i, r := range line {
+	for i := 0; i < len(line); i++ {
+		c := line[i]
 		switch {
+		case open != "":
+			if c == '\\' {
+				i++
+			} else if strings.HasPrefix(line[i:], open) {
+				i += len(open) - 1
+				open = ""
+			}
 		case quote != 0:
-			if r == quote {
+			if c == '\\' && strings.IndexByte(s.escapes, quote) >= 0 {
+				i++
+			} else if c == quote {
 				quote = 0
 			}
-		case quoted && (r == '"' || r == '\''):
-			quote = r
-		case r == '#' && prevSpace:
+		case s.triple && (strings.HasPrefix(line[i:], `"""`) || strings.HasPrefix(line[i:], `'''`)):
+			open = line[i : i+3]
+			i += 2
+		case strings.IndexByte(s.quotes, c) >= 0:
+			quote = c
+		case strings.IndexByte(s.markers, c) >= 0 && (s.anywhere || prevSpace):
+			return i, open
+		}
+		prevSpace = c == ' ' || c == '\t'
+	}
+	return -1, open
+}
+
+func markdownComments(path string, data []byte) []string {
+	var problems []string
+	fence := ""
+	for i, line := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimLeft(line, " \t")
+		if fence != "" {
+			if run := leadingRun(trimmed, fence[0]); len(run) >= len(fence) && strings.TrimSpace(trimmed[len(run):]) == "" {
+				fence = ""
+			}
+			continue
+		}
+		if run := leadingRun(trimmed, '`'); len(run) >= 3 && !strings.Contains(trimmed[len(run):], "`") {
+			fence = run
+			continue
+		}
+		if run := leadingRun(trimmed, '~'); len(run) >= 3 {
+			fence = run
+			continue
+		}
+		if col := htmlCommentColumn(line); col >= 0 {
+			problems = append(problems, fmt.Sprintf("%s:%d:%d: comment", path, i+1, col+1))
+		}
+	}
+	return problems
+}
+
+func htmlCommentColumn(line string) int {
+	for i := 0; i < len(line); i++ {
+		switch {
+		case line[i] == '\\':
+			i++
+		case line[i] == '`':
+			run := leadingRun(line[i:], '`')
+			i += len(run) - 1
+			if end := closingRun(line[i+1:], run); end >= 0 {
+				i += end + len(run)
+			}
+		case strings.HasPrefix(line[i:], "<!--"):
 			return i
 		}
-		prevSpace = r == ' ' || r == '\t'
 	}
 	return -1
 }
+
+func leadingRun(s string, c byte) string {
+	n := 0
+	for n < len(s) && s[n] == c {
+		n++
+	}
+	return s[:n]
+}
+
+func closingRun(s, run string) int {
+	for j := 0; j < len(s); {
+		if s[j] != '`' {
+			j++
+			continue
+		}
+		r := leadingRun(s[j:], '`')
+		if len(r) == len(run) {
+			return j
+		}
+		j += len(r)
+	}
+	return -1
+}
+
+var wireImports = []string{"encoding/json", "encoding/json/v2", "encoding/json/jsontext", "encoding/xml", "encoding/gob", "reflect"}
 
 func checkTags(dir string) ([]string, error) {
 	var problems []string
@@ -206,6 +323,11 @@ func checkTags(dir string) ([]string, error) {
 			return err
 		}
 		checked++
+		for _, imp := range file.Imports {
+			if p := strings.Trim(imp.Path.Value, `"`); slices.Contains(wireImports, p) {
+				problems = append(problems, fmt.Sprintf("%s: imports %s, which decodes or encodes a wire format", fset.Position(imp.Pos()), p))
+			}
+		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			if field, ok := n.(*ast.Field); ok && field.Tag != nil {
 				problems = append(problems, fmt.Sprintf("%s: struct tag %s", fset.Position(field.Tag.Pos()), field.Tag.Value))

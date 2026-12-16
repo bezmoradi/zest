@@ -49,14 +49,24 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordToolLaunched: true, domain.RecordToolCompleted: true, domain.RecordNotRun: true,
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
-	domain.RecordEditWriting: true, domain.RecordEditModeChanged: true, domain.RecordCompaction: true,
+	domain.RecordEditWriting: true, domain.RecordCompaction: true,
 	domain.RecordPolicyChanged: true,
 	domain.RecordModelChanged:  true,
 	domain.RecordHookRun:       true,
 	domain.RecordLimitSummary:  true,
+	domain.RecordUsage:         true,
+	domain.RecordHookStarted:   true,
+	domain.RecordReview:        true,
 }
 
-var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "accept_edits": true}
+var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
+
+var discardReasons = map[domain.DiscardReason]bool{
+	domain.DiscardOutputLimit: true, domain.DiscardRefused: true, domain.DiscardContextLimit: true,
+	domain.DiscardUnexpectedStop: true, domain.DiscardRepeatedCallID: true, domain.DiscardCompaction: true,
+}
+
+var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "autopilot": true}
 
 var callStates = map[domain.CallState]bool{
 	domain.StateNone: true, domain.StateToolRequested: true, domain.StateApprovalResolved: true,
@@ -194,6 +204,9 @@ func decodeHeader(line []byte) (domain.Header, error) {
 	if w.SessionID == "" || w.Root == "" || w.Model == "" || w.Provider == "" {
 		return domain.Header{}, errors.New("the header lacks its session ID, root, model or provider")
 	}
+	if problem := conversation.ModelProblem(w.Model); problem != "" {
+		return domain.Header{}, fmt.Errorf("the header's model %s", problem)
+	}
 	runner := w.ShellRunner
 	if runner == "" {
 		runner = domain.RunnerLocal
@@ -230,6 +243,9 @@ func decodeHeader(line []byte) (domain.Header, error) {
 
 func encodeEntry(e domain.Entry) ([]byte, error) {
 	w := wireEntry{Seq: e.Seq, ID: e.ID, ParentID: e.ParentID, Time: formatTime(e.Time), Type: string(e.Type), RunID: e.RunID}
+	if e.Type.CallRecord() {
+		w.ParentCall = e.ParentCallID
+	}
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
@@ -256,9 +272,6 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordEditWriting:
 		before := e.Hashes.Before
 		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
-	case domain.RecordEditModeChanged:
-		on := e.AcceptEdits
-		w.AcceptEdits = &on
 	case domain.RecordModelChanged:
 		w.Model = e.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
@@ -282,9 +295,19 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
+	case domain.RecordHookStarted:
+		encodeHookStart(&w, e)
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		text := e.Text
 		w.Text = &text
+	case domain.RecordUsage:
+		w.Usage = encodeUsage(e.Usage)
+	case domain.RecordReview:
+		if !reviewOutcomes[e.Review.Outcome] {
+			return nil, fmt.Errorf("a review record with an unknown outcome %q", e.Review.Outcome)
+		}
+		text := e.Text
+		w.Text, w.Outcome, w.Path = &text, e.Review.Outcome, e.Review.Path
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -314,7 +337,10 @@ func decodeImages(images []wireImage, owner string) ([]conversation.Image, error
 }
 
 func encodeAction(a domain.Action) *wireAction {
-	w := &wireAction{Kind: a.Kind, Command: a.Command}
+	w := &wireAction{Kind: a.Kind, Command: a.Command, Background: a.Background}
+	if a.Kind == domain.ActionShell {
+		w.Operation, w.ShellID, w.WaitSeconds = a.Operation, a.ShellID, a.WaitSeconds
+	}
 	if a.Kind == domain.ActionSkill {
 		w.Skill, w.File = a.Skill, a.File
 	}
@@ -324,6 +350,12 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionRead {
 		w.Path, w.Location, w.Offset, w.Limit = a.Path, a.Location, a.Offset, a.Limit
 	}
+	if a.Kind == domain.ActionSearch {
+		w.Path, w.Location, w.Pattern, w.Name = a.Path, a.Location, a.Pattern, a.Name
+	}
+	if a.Kind == domain.ActionExplore {
+		w.Question = a.Question
+	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
 		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
@@ -332,7 +364,17 @@ func encodeAction(a domain.Action) *wireAction {
 }
 
 func decodeAction(w *wireAction, tool string) (domain.Action, error) {
-	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Path: w.Path, Location: w.Location, Create: w.Create}
+	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Background: w.Background, Path: w.Path, Location: w.Location, Create: w.Create}
+	if w.Kind == domain.ActionShell {
+		if w.Operation == "" || w.ShellID == "" {
+			return domain.Action{}, errors.New("a shell action without its operation or id")
+		}
+		if w.WaitSeconds < 0 {
+			return domain.Action{}, fmt.Errorf("a shell action with a negative wait_seconds %d", w.WaitSeconds)
+		}
+		a.Operation, a.ShellID, a.WaitSeconds = w.Operation, w.ShellID, w.WaitSeconds
+		return a, nil
+	}
 	if w.Kind == domain.ActionSkill {
 		if w.Skill == "" {
 			return domain.Action{}, errors.New("a skill action without its skill")
@@ -354,6 +396,20 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 		a.Offset, a.Limit = w.Offset, w.Limit
 		return a, nil
 	}
+	if w.Kind == domain.ActionExplore {
+		if w.Question == "" {
+			return domain.Action{}, errors.New("an explore action without its question")
+		}
+		a.Question = w.Question
+		return a, nil
+	}
+	if w.Kind == domain.ActionSearch {
+		if w.Path == "" || w.Location == "" || w.Pattern == "" && w.Name == "" {
+			return domain.Action{}, errors.New("a search action without its path, location, or a pattern or name")
+		}
+		a.Pattern, a.Name = w.Pattern, w.Name
+		return a, nil
+	}
 	if w.Kind != domain.ActionEdit {
 		return a, nil
 	}
@@ -362,6 +418,30 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	}
 	a.OldText, a.NewText = *w.OldText, *w.NewText
 	return a, nil
+}
+
+func encodeUsage(u conversation.Usage) *wireUsage {
+	return &wireUsage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
+
+		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
+		CompactionCacheReadTokens: u.CompactionCacheReadTokens, CompactionCacheWriteTokens: u.CompactionCacheWriteTokens,
+	}
+}
+
+func decodeUsage(u wireUsage) conversation.Usage {
+	return conversation.Usage{
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		ContextTokens: u.ContextTokens,
+
+		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
+		CompactionCacheReadTokens: u.CompactionCacheReadTokens, CompactionCacheWriteTokens: u.CompactionCacheWriteTokens,
+	}
 }
 
 func encodeAssistant(w *wireEntry, a domain.Assistant) error {
@@ -396,11 +476,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 	}
 	w.Stop = &wireStop{Kind: kind, Raw: a.Stop.Raw, Detail: a.Stop.Detail}
 	u := a.Usage
-	w.Usage = &wireUsage{
-		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
-	}
+	w.Usage = encodeUsage(u)
 	w.Disposition = dispositionKept
 	if !a.Kept {
 		w.Disposition, w.Reason = dispositionDrop, string(a.Discard)
@@ -440,6 +516,54 @@ func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	return nil
 }
 
+type wireRecordHead struct {
+	Seq      int64  `json:"seq"`
+	ID       string `json:"id"`
+	ParentID string `json:"parent_id"`
+	Time     string `json:"time"`
+	Type     string `json:"type"`
+}
+
+func decodeEnvelope(line []byte) (domain.Entry, error) {
+	var w wireRecordHead
+	if err := json.Unmarshal(line, &w); err != nil {
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+	}
+	t, err := parseTime("time", w.Time)
+	if err != nil {
+		return domain.Entry{}, err
+	}
+	e := domain.Entry{Seq: w.Seq, ID: w.ID, ParentID: w.ParentID, Time: t, Type: domain.RecordType(w.Type)}
+	if !recordTypes[e.Type] {
+		return domain.Entry{}, fmt.Errorf("unknown record type %q", w.Type)
+	}
+	if e.ID == "" {
+		return domain.Entry{}, errors.New("the record has no id")
+	}
+	return e, nil
+}
+
+func decodeOlderEntry(line []byte) (domain.Entry, error) {
+	if e, err := decodeEntry(line); err == nil {
+		return e, nil
+	}
+	var w wireRecordHead
+	if err := json.Unmarshal(line, &w); err != nil {
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+	}
+	t, err := parseTime("time", w.Time)
+	if err != nil {
+		return domain.Entry{}, err
+	}
+	if w.ID == "" {
+		return domain.Entry{}, errors.New("the record has no id")
+	}
+	if domain.RecordType(w.Type) == domain.RecordUserMessage {
+		return domain.Entry{}, errors.New("a user_message record this Zest can't read")
+	}
+	return domain.Entry{Seq: w.Seq, ID: w.ID, ParentID: w.ParentID, Time: t, Type: domain.RecordType(w.Type)}, nil
+}
+
 func decodeEntry(line []byte) (domain.Entry, error) {
 	var w wireEntry
 	if err := decodeStrict(line, &w); err != nil {
@@ -456,10 +580,13 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 	if e.ID == "" {
 		return domain.Entry{}, errors.New("the record has no id")
 	}
-	if needsCall(e.Type) && w.CallID == "" {
+	if e.Type.CallRecord() && w.CallID == "" {
 		return domain.Entry{}, fmt.Errorf("a %s record without a call_id", e.Type)
 	}
-	e.CallID = w.CallID
+	if w.ParentCall != "" && !e.Type.CallRecord() {
+		return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
+	}
+	e.CallID, e.ParentCallID = w.CallID, w.ParentCall
 	switch e.Type {
 	case domain.RecordUserMessage:
 		if w.Text == nil {
@@ -503,14 +630,9 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("an edit_writing record without its before_sha256 or after_sha256")
 		}
 		e.Hashes = domain.EditHashes{Before: *w.Before, After: w.After}
-	case domain.RecordEditModeChanged:
-		if w.AcceptEdits == nil {
-			return domain.Entry{}, errors.New("an edit_mode_changed record without accept_edits")
-		}
-		e.AcceptEdits = *w.AcceptEdits
 	case domain.RecordModelChanged:
-		if w.Model == "" {
-			return domain.Entry{}, errors.New("a model_changed record without model")
+		if problem := conversation.ModelProblem(w.Model); problem != "" {
+			return domain.Entry{}, fmt.Errorf("a model_changed record's model %s", problem)
 		}
 		e.Model = w.Model
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
@@ -544,11 +666,25 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err := decodeHook(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
+	case domain.RecordHookStarted:
+		if err := decodeHookStart(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
 		if w.Text == nil || *w.Text == "" || w.CallID != "" {
 			return domain.Entry{}, fmt.Errorf("a %s record whose text is missing or empty, or that names a tool call", e.Type)
 		}
 		e.Text = *w.Text
+	case domain.RecordUsage:
+		if w.Usage == nil {
+			return domain.Entry{}, errors.New("a usage record without its usage")
+		}
+		e.Usage = decodeUsage(*w.Usage)
+	case domain.RecordReview:
+		if w.Text == nil || !reviewOutcomes[w.Outcome] || w.CallID != "" {
+			return domain.Entry{}, errors.New("a review record without its text or a known outcome, or that names a tool call")
+		}
+		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path}
 	}
 	return e, nil
 }
@@ -558,8 +694,8 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 	for _, a := range p.Allowlist {
 		allow = append(allow, wireAllow{Words: a.Words, Prefix: a.Prefix})
 	}
-	accept, yes := p.AcceptEdits, p.Yes
-	w.Trigger, w.Allow, w.AcceptEdits, w.Yes = p.Trigger, &allow, &accept, &yes
+	autopilot := p.Autopilot
+	w.Trigger, w.Allow, w.Autopilot = p.Trigger, &allow, &autopilot
 	if len(p.Added.Words) > 0 {
 		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
 	}
@@ -570,8 +706,8 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if !policyTriggers[w.Trigger] {
 		return domain.Policy{}, fmt.Errorf("a policy_changed record with an unknown trigger %q", w.Trigger)
 	}
-	if w.Allow == nil || w.AcceptEdits == nil || w.Yes == nil {
-		return domain.Policy{}, errors.New("a policy_changed record without allow, accept_edits or yes")
+	if w.Allow == nil || w.Autopilot == nil {
+		return domain.Policy{}, errors.New("a policy_changed record without allow or autopilot")
 	}
 	if (w.Added != nil || w.AddedMCP != "") != (w.Trigger == "always_allow") || (w.Added != nil && w.AddedMCP != "") {
 		return domain.Policy{}, errors.New("a policy_changed record has one of added and added_mcp_tool only when its trigger is always_allow, and always then")
@@ -579,7 +715,7 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.AddedMCP != "" && !slices.Contains(w.MCPTools, w.AddedMCP) {
 		return domain.Policy{}, errors.New("a policy_changed record whose added_mcp_tool isn't in its allow_mcp_tools")
 	}
-	p := domain.Policy{Trigger: w.Trigger, AcceptEdits: *w.AcceptEdits, Yes: *w.Yes, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
+	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")
@@ -593,15 +729,6 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 		p.Added = domain.AllowEntry{Words: w.Added.Words, Prefix: w.Added.Prefix}
 	}
 	return p, nil
-}
-
-func needsCall(t domain.RecordType) bool {
-	switch t {
-	case domain.RecordToolRequested, domain.RecordToolRejected, domain.RecordApprovalResolved, domain.RecordToolStarted,
-		domain.RecordToolLaunched, domain.RecordEditWriting, domain.RecordToolCompleted, domain.RecordNotRun, domain.RecordRecovery:
-		return true
-	}
-	return false
 }
 
 func decodeAssistant(w wireEntry) (domain.Assistant, error) {
@@ -618,15 +745,14 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		a.Kept = true
 	case dispositionDrop:
 		a.Discard = domain.DiscardReason(w.Reason)
+		if !discardReasons[a.Discard] {
+			return domain.Assistant{}, fmt.Errorf("unknown discard reason %q", w.Reason)
+		}
 	default:
 		return domain.Assistant{}, fmt.Errorf("unknown disposition %q", w.Disposition)
 	}
-	if u := w.Usage; u != nil {
-		a.Usage = conversation.Usage{
-			InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-			CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-			CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
-		}
+	if w.Usage != nil {
+		a.Usage = decodeUsage(*w.Usage)
 	}
 	a.Message.Role = conversation.RoleAssistant
 	for _, wb := range w.Blocks {

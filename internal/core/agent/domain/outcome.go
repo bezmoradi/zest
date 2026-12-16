@@ -1,6 +1,12 @@
 package domain
 
-import conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+import (
+	"strings"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const HiddenKey = "[Zest's API key, hidden]"
 
 type OutcomeStatus int
 
@@ -34,6 +40,17 @@ type Outcome struct {
 	Images      []conversation.Image
 	Summary     string
 	SavedNote   string
+}
+
+func (o Outcome) WithoutKeys(keys []string) Outcome {
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		o.Content = strings.ReplaceAll(o.Content, key, HiddenKey)
+		o.Summary = strings.ReplaceAll(o.Summary, key, HiddenKey)
+	}
+	return o
 }
 
 func (o Outcome) WithSavedNote() Outcome {

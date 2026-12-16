@@ -1,0 +1,99 @@
+scenarios:
+  - id: split-01-tiny-reads
+    name: a long reply with a bash call, sent to zest in writes of 1 to 7 bytes, arrives whole, its call runs once, and the follow-up carries the same text and input
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "Split reply for ${run.id}: the quick brown fox jumps over the lazy dog while the café owner counts naïve coins, 日本語 text and a fox 🦊 sit beside plain words so each byte boundary lands somewhere new; one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty." }
+                  - { tool_use: { name: bash, input: { command: 'printf "%s\n" "ran-${run.id} café 🦊" >> msplit-${run.id}' } } }
+            - anthropic:
+                text: "Done splitting for ${run.id}: twenty-one twenty-two twenty-three twenty-four twenty-five, déjà vu, 日本語 and 🦊 once more, then thirty words of plain text so the last answer is long too, alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: split-print-auto, args: ["split-${run.id}.json", "Split the stream for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "Done splitting for ${run.id}: twenty-one twenty-two twenty-three twenty-four twenty-five, déjà vu, 日本語 and 🦊 once more, then thirty words of plain text so the last answer is long too, alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\n"
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "msplit-${run.id}", format: lines }
+        expect:
+          equal: { $.lines: ["ran-${run.id} café 🦊"] }
+      - id: tiny-writes
+        do: files.read
+        with: { root: project, path: "split-${run.id}.json", format: json }
+        expect:
+          equal: { $.json.largest_write: 7 }
+          at_least: { $.json.writes: 1000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[1].role": assistant
+            "$.entries[1].body.messages[1].content[0].type": text
+            "$.entries[1].body.messages[1].content[0].text": "Split reply for ${run.id}: the quick brown fox jumps over the lazy dog while the café owner counts naïve coins, 日本語 text and a fox 🦊 sit beside plain words so each byte boundary lands somewhere new; one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty."
+            "$.entries[1].body.messages[1].content[1].type": tool_use
+            "$.entries[1].body.messages[1].content[1].id": "toolu_sim_${first}_1"
+            "$.entries[1].body.messages[1].content[1].input": { command: 'printf "%s\n" "ran-${run.id} café 🦊" >> msplit-${run.id}' }
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_1"
+          length: { "$.entries[1].body.messages": 3, "$.entries[1].body.messages[1].content": 2, "$.entries[1].body.messages[2].content": 1 }
+
+  - id: split-02-cut-tool-input
+    name: a stream cut in the middle of a bash call's input, sent to zest in writes of 1 to 7 bytes, runs nothing, is sent once more, and ends the run with exit code 1
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch mcut-${run.id} && echo the rest of a long command that the cut leaves unfinished for ${run.id}" } }
+                stream: { stop_after: 5, drop: true }
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch mcut-${run.id} && echo the rest of a long command that the cut leaves unfinished for ${run.id}" } }
+                stream: { stop_after: 5, drop: true }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: split-print-auto, args: ["cut-${run.id}.json", "Cut the stream for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "mcut-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: tiny-writes
+        do: files.read
+        with: { root: project, path: "cut-${run.id}.json", format: json }
+        expect:
+          equal: { $.json.largest_write: 7 }
+          at_least: { $.json.writes: 100 }
+      - id: sent-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "Cut the stream for ${run.id}"
+          length: { "$.entries[1].body.messages": 1 }

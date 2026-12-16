@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
 	"io"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -14,15 +18,15 @@ import (
 type options struct {
 	config string
 	print  bool
-	yes    bool
+	auto   bool
 	output string
 	model  string
 	resume string
 	cont   bool
-	accept bool
 	clean  bool
 	effort string
 	images []string
+	trace  bool
 	isolateOptions
 	evalOff evalOff
 }
@@ -31,11 +35,20 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
+func exactArgs(n int, msg string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) != n {
+			return usageError{msg}
+		}
+		return nil
+	}
+}
+
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
 	var opts options
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
-		Short:         "A small coding agent for the terminal",
+		Short:         "A minimalist coding agent for the terminal",
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -51,6 +64,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			if cmd.Flags().Changed("resume") && opts.resume == "" {
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--resume needs a session ID; zest sessions list shows them"}
+			}
+			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
+				*exitCode = agentdomain.ExitUsage
+				return err
 			}
 			if !opts.print {
 				if cmd.Flags().Changed("output") {
@@ -79,16 +96,19 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				*exitCode = code
 				return err
 			}
-			prompt, err := readPrompt(args, stdin)
+			prompt, err := readPrintPrompt(args, stdin, stderr)
 			if err != nil {
 				return err
 			}
-			code, err := runPrint(cmd.Context(), opts, printPrompt{text: prompt, typed: len(args) > 0}, stdout, stderr, kills)
+			code, err := runPrint(cmd.Context(), opts, prompt, stdout, stderr, kills)
 			*exitCode = code
 			return err
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.Version = VERSION
+	root.SetVersionTemplate("zest {{.Version}}\n")
+	root.Flags().Bool("version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -97,13 +117,13 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
-	flags.BoolVar(&opts.yes, "yes", false, "approve every call; the model can run any command as you")
+	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
 	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
-	flags.StringVar(&opts.model, "model", "", "model to use (default claude-opus-5-5)")
+	flags.StringVar(&opts.model, "model", "", "model to use (default: the config's model.id)")
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")
 	flags.BoolVar(&opts.cont, "continue", false, "resume this folder's latest session")
-	flags.BoolVar(&opts.accept, "accept-edits", false, acceptEditsUsage)
 	flags.BoolVar(&opts.clean, "clean", false, cleanUsage)
+	flags.BoolVar(&opts.trace, "trace", false, traceUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
@@ -116,43 +136,140 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	sources := func() configs.Sources { return configSources(opts.config) }
 	root.AddCommand(newKeyCommand(stdout, exitCode, load))
 	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate, sources))
-	root.AddCommand(newSetupCommand(exitCode, load, sources))
 	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, load))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
+	root.SetHelpCommand(newHelpCommand())
 	return root, nil
+}
+
+func newHelpCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "help [command]",
+		Short: "Help about any command",
+		Long:  "zest help config set prints the help of zest config set, the same text as\nzest config set --help. A name that isn't a command is an error (exit code 2).",
+		Args:  cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			topic, rest, err := cmd.Root().Find(args)
+			if err != nil || len(rest) > 0 {
+				return usageError{fmt.Sprintf("unknown help topic %q", strings.Join(args, " "))}
+			}
+			topic.InitDefaultHelpFlag()
+			return topic.Help()
+		},
+	}
 }
 
 const maxPromptBytes = 1 << 20
 
-var errPromptNotUTF8 = usageError{"the prompt isn't valid UTF-8 text"}
+var (
+	errPromptNotUTF8 = usageError{"the prompt isn't valid UTF-8 text"}
+	errNoPrompt      = usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+)
 
 func readPrompt(args []string, stdin io.Reader) (string, error) {
 	if len(args) > 0 {
-		prompt := strings.Join(args, " ")
-		if strings.TrimSpace(prompt) == "" {
-			return "", usageError{"the prompt is empty"}
-		}
-		if !utf8.ValidString(prompt) {
-			return "", errPromptNotUTF8
-		}
-		return prompt, nil
+		return typedPrompt(args)
 	}
 	if isTerminal(stdin) {
-		return "", usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+		return "", errNoPrompt
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, maxPromptBytes+1))
+	data, err := readPiped(stdin, "the prompt on stdin")
 	if err != nil {
 		return "", err
 	}
-	if len(data) > maxPromptBytes {
-		return "", usageError{"the prompt on stdin is larger than 1 MiB"}
+	if !utf8.Valid(data) {
+		return "", errPromptNotUTF8
 	}
 	prompt := strings.TrimSpace(string(data))
 	if prompt == "" {
-		return "", usageError{"no prompt: pass it as an argument, or pipe it on stdin"}
+		return "", errNoPrompt
+	}
+	return prompt, nil
+}
+
+func readPrintPrompt(args []string, stdin io.Reader, stderr io.Writer) (printPrompt, error) {
+	if len(args) == 0 {
+		text, err := readPrompt(args, stdin)
+		return printPrompt{text: text}, err
+	}
+	typed, err := typedPrompt(args)
+	if err != nil {
+		return printPrompt{}, err
+	}
+	prompt := printPrompt{text: typed, typed: typed}
+	if isTerminal(stdin) {
+		return prompt, nil
+	}
+	input, arrived := firstInput(stdin, pipedInputWait)
+	if !arrived {
+		return prompt, printNotice(stderr, fmt.Sprintf("no input arrived on stdin within %d s; sending the prompt alone", int(pipedInputWait/time.Second)))
+	}
+	data, err := readPiped(input, "the input on stdin")
+	if err != nil {
+		return printPrompt{}, err
+	}
+	if !utf8.Valid(data) {
+		return printPrompt{}, usageError{"the input on stdin isn't valid UTF-8 text"}
+	}
+	if piped := strings.TrimRightFunc(string(data), unicode.IsSpace); strings.TrimSpace(piped) != "" {
+		prompt.text = typed + "\n\n" + piped
+	}
+	return prompt, nil
+}
+
+const pipedInputWait = 3 * time.Second
+
+type firstRead struct {
+	data []byte
+	err  error
+}
+
+func firstInput(stdin io.Reader, wait time.Duration) (io.Reader, bool) {
+	got := make(chan firstRead, 1)
+	go func() {
+		buf := make([]byte, 1)
+		for {
+			n, err := stdin.Read(buf)
+			if n > 0 || err != nil {
+				got <- firstRead{data: buf[:n], err: err}
+				return
+			}
+		}
+	}()
+	select {
+	case r := <-got:
+		rest := stdin
+		if r.err != nil {
+			rest = failedReader{err: r.err}
+		}
+		return io.MultiReader(bytes.NewReader(r.data), rest), true
+	case <-time.After(wait):
+		return nil, false
+	}
+}
+
+type failedReader struct{ err error }
+
+func (f failedReader) Read([]byte) (int, error) { return 0, f.err }
+
+func typedPrompt(args []string) (string, error) {
+	prompt := strings.Join(args, " ")
+	if strings.TrimSpace(prompt) == "" {
+		return "", usageError{"the prompt is empty"}
 	}
 	if !utf8.ValidString(prompt) {
 		return "", errPromptNotUTF8
 	}
 	return prompt, nil
+}
+
+func readPiped(stdin io.Reader, what string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(stdin, maxPromptBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", what, err)
+	}
+	if len(data) > maxPromptBytes {
+		return nil, usageError{what + " is larger than 1 MiB"}
+	}
+	return data, nil
 }

@@ -30,6 +30,7 @@ var (
 	ErrOutsideProject = errors.New("it is a symbolic link that leads outside the project")
 	errNotText        = errors.New("it isn't UTF-8 text")
 	ErrDangling       = errors.New("it is a symbolic link to something that doesn't exist")
+	ErrProjectRoot    = errors.New("it is a symbolic link to the project root, which would make every file in the project part of the skill")
 	errAbsoluteFile   = errors.New("give a path relative to the skill's folder, such as references/guide.md")
 	errSkillItself    = errors.New("it names the skill's folder itself; leave file out to load the skill")
 )

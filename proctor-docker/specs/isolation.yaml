@@ -1,6 +1,6 @@
 scenarios:
   - id: iso-01-runs-in-container-without-prompt
-    name: under --isolate a bash call runs without a prompt and with no terminal or --yes, in a new container with an init process, recorded with decision source isolated, and a file it creates in the project belongs to the host user
+    name: under --isolate the bash tool offers no background option, and a bash call runs without a prompt and with no terminal or --autopilot, in a new container with an init process, recorded with decision source isolated, and a file it creates in the project belongs to the host user
     steps:
       - id: answer
         do: anthropic.respond
@@ -47,6 +47,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[0].body.tools[0].input_schema.properties.background"]
+          excludes: { "$.entries[0].body.tools[0].description": background }
 
   - id: iso-02-no-key-in-container
     name: under --isolate the container's environment holds no API key, no ZEST_ variable and none of the host's other variables, only the fixed ones
@@ -163,6 +165,73 @@ scenarios:
         expect:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["routes=0 v6=0\n", "net=closed-${run.id}"] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "net=open-${run.id}" }
+
+  - id: iso-27-process-limit
+    name: under --isolate a command's container has a process limit of 1024, the pids.max of its cgroup, in a cgroup namespace of its own whatever the daemon's default
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo pids-max=$(cat /sys/fs/cgroup/pids.max) cgroup=$(cat /proc/self/cgroup) run=${run.id}" } } } }
+            - { anthropic: { text: "Read the process limit for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Read the process limit for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read the process limit for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[1].body.messages[2].content[0].content": "stdout:\npids-max=1024 cgroup=0::/ run=${run.id}\n" }
+
+  - id: iso-28-probe-leaves-a-fresh-lookalike
+    name: under --isolate, the start-up probe's cleanup of files an interrupted probe left keeps a file named like one that is younger than the probe's timeout, since another Zest may be using it, and so keeps a user's own file of that name
+    steps:
+      - id: lookalike
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.zest-isolate-probe-${run.id}", "mine ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: probe-like
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.zest-isolate-probe-0a1b2c3d", "in use ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Started isolated for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Start isolated for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Started isolated for ${run.id}.\n" }
+      - id: lookalike-kept
+        do: files.read
+        with: { root: project, path: ".zest-isolate-probe-${run.id}" }
+        expect: { equal: { $.exists: true, $.text: "mine ${run.id}\n" } }
+      - id: probe-like-kept
+        do: files.read
+        with: { root: project, path: ".zest-isolate-probe-0a1b2c3d" }
+        expect: { equal: { $.exists: true, $.text: "in use ${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
 
   - id: iso-05-git-read-only
     name: under --isolate a nested repository's .git folder and a worktree's .git file found at startup are read-only, so a command can't plant a hook or repoint the worktree
@@ -316,7 +385,7 @@ scenarios:
         on: tty
         eventually: { within: 90s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba10-${run.id}/a.txt", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / accept [e]dits in the project / [n]o:"] }
+          contains: { $.stdout_text: ["ba10-${run.id}/a.txt", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -361,7 +430,7 @@ scenarios:
 
 tables:
   - id: iso-26-no-runtime
-    name: under --isolate without a working Docker or Podman, zest refuses to start isolated, says why, sends nothing and runs nothing on the host
+    name: under --isolate without a working Docker or Podman, or with one that drops the process limit, zest refuses to start isolated, says why, sends nothing and runs nothing on the host
     steps:
       - id: before
         do: anthropic.received
@@ -384,3 +453,4 @@ tables:
       - [iso-26-neither-on-path, none, "neither docker nor podman is on PATH"]
       - [iso-26-runtime-broken, broken, "Cannot connect to the Docker daemon"]
       - [iso-26-probe-fails, silent, "the probe container"]
+      - [iso-26-limit-dropped, wrong-limit, "dropped the process limit of 1024 (the container's pids.max is \"2048\")"]

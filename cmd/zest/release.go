@@ -99,6 +99,7 @@ func startReleaseCheck(ctx context.Context, getenv func(string) string, configFi
 	}
 	ctx, check.cancel = context.WithTimeout(ctx, github.Timeout)
 	go func() {
+		defer restoreTerminalOnPanic()
 		defer close(check.done)
 		defer close(check.result)
 		outcome, err := releaseservices.NewChecker(source, current).Check(ctx)
@@ -157,6 +158,7 @@ func (s *releaseNoticeSessions) Open(ctx context.Context) (tui.Session, error) {
 	s.once.Do(func() {
 		s.running = make(chan struct{})
 		go func() {
+			defer restoreTerminalOnPanic()
 			defer close(s.running)
 			r, ok := <-s.result
 			if !ok {

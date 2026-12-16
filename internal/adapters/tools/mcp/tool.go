@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -30,10 +31,15 @@ type Tool struct {
 	server      Server
 	remote      string
 	spec        conversation.ToolSpec
-	session     *sdk.ClientSession
+	link        *link
 	cfg         Config
 	describe    string
 	fingerprint string
+}
+
+type link struct {
+	session *sdk.ClientSession
+	broken  atomic.Bool
 }
 
 type toolIdentity struct {
@@ -47,7 +53,7 @@ type toolIdentity struct {
 
 var _ ports.Tool = (*Tool)(nil)
 
-func (c *Client) newTool(server Server, session *sdk.ClientSession, t *sdk.Tool) (*Tool, string) {
+func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	name, problem := ToolName(server.Name, t.Name)
 	if problem != "" {
 		return nil, problem
@@ -77,11 +83,11 @@ func (c *Client) newTool(server Server, session *sdk.ClientSession, t *sdk.Tool)
 		return nil, "its fingerprint can't be computed: " + err.Error()
 	}
 	return &Tool{
-		name:    name,
-		server:  server,
-		remote:  t.Name,
-		session: session,
-		cfg:     c.cfg,
+		name:   name,
+		server: server,
+		remote: t.Name,
+		link:   l,
+		cfg:    c.cfg,
 		spec: conversation.ToolSpec{
 			Name:        name,
 			Description: fmt.Sprintf("Tool %s of the MCP server %s, which the user set up. %s", t.Name, server.Name, description),
@@ -155,14 +161,20 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if a.Kind != permission.ActionMCP || a.Tool != t.name || a.MCP.Server != t.server.Name || a.MCP.Tool != t.remote {
 		return domain.Outcome{}, fmt.Errorf("mcp tool %s: call %s is not a call of this tool", t.name, call.CallID)
 	}
+	if t.link.broken.Load() {
+		return domain.Outcome{Status: domain.StatusFailed, Content: fmt.Sprintf("not sent: the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name), IsError: true}, nil
+	}
 	callCtx, cancel := context.WithTimeout(ctx, t.server.CallTimeout)
 	defer cancel()
-	res, err := t.session.CallTool(callCtx, &sdk.CallToolParams{Name: t.remote, Arguments: jsontext.Value(a.MCP.Arguments)})
+	res, err := t.link.session.CallTool(callCtx, &sdk.CallToolParams{Name: t.remote, Arguments: jsontext.Value(a.MCP.Arguments)})
 	switch {
 	case err != nil && ctx.Err() != nil:
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, seconds(t.server.CallTimeout)), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
+	case errors.Is(err, sdk.ErrConnectionClosed):
+		t.link.broken.Store(true)
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (the server stopped, or sent a reply too long to read), so it may have carried the call out; the server is off for the rest of the session: %v", t.server.Name, t.remote, err)), IsError: true}, nil
 	case err != nil:
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the MCP server %s failed the call to %s: %v", t.server.Name, t.remote, err)), IsError: true}, nil
 	}

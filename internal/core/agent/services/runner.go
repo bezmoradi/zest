@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,7 +18,10 @@ import (
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-const resendBackoff = 2 * time.Second
+const (
+	resendBackoff  = 2 * time.Second
+	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
+)
 
 type Deps struct {
 	Provider conversationports.Provider
@@ -26,6 +31,17 @@ type Deps struct {
 	Journal  sessionports.Journal
 	Hooks    ports.HookRunner
 	Outputs  sessionports.OutputStore
+
+	ExploreTools    ports.ToolRegistry
+	ExploreApprover permissionports.Approver
+	Tracer          contracts.Tracer
+
+	Changes       ports.ChangeFinder
+	ReviewTools   ports.ToolRegistry
+	MergeTool     ports.MergeTool
+	ReviewPrompts []domain.ReviewerPrompt
+	Reviews       sessionports.ReviewStore
+	Notes         ports.SessionNotes
 }
 
 type Config struct {
@@ -47,12 +63,17 @@ type Config struct {
 	Instructions          string
 	Skills                string
 	ResendBlocks          bool
-	AcceptEdits           bool
-	AcceptEditsFlag       bool
+	ResendNotes           bool
+	Autopilot             bool
 	LastEnd               string
 	StopRepeats           bool
 	ContextUsed           int64
 	ContextFrom           int
+	ParentCallID          string
+	NeverAsks             string
+	PendingReview         string
+	EarlierPrompts        []string
+	HiddenKeys            []string
 }
 
 type Runner struct {
@@ -61,26 +82,34 @@ type Runner struct {
 	tools            []conversation.ToolSpec
 	messages         []conversation.Message
 	priceNoticeShown bool
-	compactDue       bool
+	overheadChecked  bool
+	compactAt        int64
+	measuredLen      int
 	resendBlocks     bool
+	resendNotes      bool
+	notesNudged      bool
 
 	mu              sync.Mutex
-	acceptEdits     bool
-	acceptFlag      bool
+	autopilot       bool
 	activeRun       string
 	lastEnd         string
+	lastResendable  bool
 	maxOutputTokens int
 	limits          domain.Limits
 	recordedModel   string
 	contextUsed     int64
-	contextFrom     int
+	compacted       bool
+	review          *reviewRun
+	pendingReview   string
+	typed           []string
 }
 
 var (
-	_ ports.Runner         = (*Runner)(nil)
-	_ ports.EditModeSwitch = (*Runner)(nil)
-	_ ports.LimitsSwitch   = (*Runner)(nil)
-	_ ports.ContextView    = (*Runner)(nil)
+	_ ports.Runner                   = (*Runner)(nil)
+	_ permissionports.AutopilotStore = (*Runner)(nil)
+	_ ports.LimitsSwitch             = (*Runner)(nil)
+	_ ports.ContextView              = (*Runner)(nil)
+	_ ports.Reviewer                 = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -92,16 +121,18 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		deps:            deps,
 		cfg:             cfg,
 		tools:           tools,
-		messages:        append([]conversation.Message(nil), cfg.History...),
-		acceptEdits:     cfg.AcceptEdits,
-		acceptFlag:      cfg.AcceptEditsFlag,
+		messages:        slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
+		measuredLen:     len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
+		autopilot:       cfg.Autopilot,
 		lastEnd:         cfg.LastEnd,
 		resendBlocks:    cfg.ResendBlocks,
+		resendNotes:     cfg.ResendNotes,
 		maxOutputTokens: cfg.MaxOutputTokens,
 		limits:          cfg.Limits,
 		recordedModel:   cfg.Model,
 		contextUsed:     cfg.ContextUsed,
-		contextFrom:     cfg.ContextFrom,
+		compacted:       cfg.ContextFrom > 0,
+		pendingReview:   cfg.PendingReview,
 	}
 }
 
@@ -117,6 +148,8 @@ type run struct {
 	sentBack        int
 	continued       int
 	textErr         error
+	asked           []string
+	notesWarning    string
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -137,15 +170,19 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	}
 	defer r.setActiveRun("")
 	end := rn.summarize(body(rn))
-	r.setLastEnd(end.Reason.String())
+	r.setLastEnd(end)
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.ExitCode = domain.ExitCodeFor(end)
-	if err := rn.record(endRecord(end)); err != nil && end.Reason != domain.EndCancelled && end.Reason != domain.EndError {
-		end = journalEnd(err)
-		end.NoChannelDenials = rn.noChannel
-		end.Unasked = rn.unasked
-		end.ExitCode = domain.ExitCodeFor(end)
+	if err := rn.record(endRecord(end)); err != nil {
+		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
+			end.Message += "; " + err.Error()
+		} else {
+			end = journalEnd(err)
+			end.NoChannelDenials = rn.noChannel
+			end.Unasked = rn.unasked
+			end.ExitCode = domain.ExitCodeFor(end)
+		}
 	}
 	if err := r.emit(domain.Event{Kind: domain.EventRunEnd, End: end}); err != nil && end.Reason != domain.EndCancelled {
 		end = domain.RunEnd{
@@ -160,21 +197,32 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 }
 
 func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
+	if err := rn.warnOverhead(); err != nil {
+		return outputError(err)
+	}
 	if end, ok := rn.compactIfDue(); !ok {
 		return end
 	}
-	sent := prompt.Text
-	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(rn.cfg.Instructions, rn.cfg.Skills, prompt.Text)
+	rn.compactAt = 0
+	sent, typed := prompt.Text, prompt.Typed
+	if attached := rn.takeReview(); attached != "" {
+		sent, typed = attached+"\n\n"+prompt.Text, prompt.Shown()
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: prompt.Typed, Images: prompt.Images}); err != nil {
+	if len(rn.messages) == 0 || rn.resendBlocks {
+		sent = domain.WithBlocks(sent, rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock())
+	} else if rn.resendNotes {
+		sent = domain.WithBlocks(sent, rn.notesBlock())
+	}
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(sent, prompt.Images))
-	rn.resendBlocks = false
+	rn.resendBlocks, rn.resendNotes = false, false
+	rn.asked = append(rn.asked[:0], prompt.Text)
+	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	return rn.turns()
 }
 
@@ -186,9 +234,20 @@ func (rn *run) turns() domain.RunEnd {
 		if err := rn.sendBlocksIfDue(); err != nil {
 			return journalEnd(err)
 		}
+		if err := rn.nudgeNotesIfDue(); err != nil {
+			return journalEnd(err)
+		}
+		if err := rn.warnNotes(); err != nil {
+			return outputError(err)
+		}
 		resp, end, ok := rn.request(turnRequest)
 		if !ok {
 			return end
+		}
+		if resp.CompactionFailed {
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: autoCompactionFailedNotice}); err != nil {
+				return outputError(err)
+			}
 		}
 		switch resp.Stop.Kind {
 		case conversation.StopFinished:
@@ -202,11 +261,11 @@ func (rn *run) turns() domain.RunEnd {
 			if id, repeated := domain.RepeatedCallID(resp.Message); repeated {
 				return rn.discard(resp, session.DiscardRepeatedCallID, domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("the model's response repeats tool call ID %q; no tool ran", id)})
 			}
+			if len(resp.Message.ToolCalls()) == 0 {
+				return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model stopped for tool use but asked for no tool; its reply was discarded"})
+			}
 			if end, ok := rn.keep(resp); !ok {
 				return end
-			}
-			if len(resp.Message.ToolCalls()) == 0 {
-				return domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model stopped for tool use but asked for no tool"}
 			}
 			if end, stop := rn.runCalls(resp); stop {
 				return end
@@ -219,8 +278,6 @@ func (rn *run) turns() domain.RunEnd {
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
 			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(resp.Stop.Detail)})
-		case conversation.StopCompactionFailed:
-			return rn.discard(resp, session.DiscardCompaction, domain.RunEnd{Reason: domain.EndContextLimit, Message: autoCompactionMessage(resp.Stop)})
 		default:
 			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}
@@ -232,7 +289,12 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
-	rn.messages = append(rn.messages, resp.Message)
+	if resp.Usage.Compactions > 0 {
+		rn.startAt(resp.Message)
+	} else {
+		rn.messages = append(rn.messages, resp.Message)
+		rn.measuredLen = len(rn.messages)
+	}
 	err := rn.emitKept(resp)
 	if err == nil {
 		return domain.RunEnd{}, true
@@ -251,7 +313,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 		return rn.textErr
 	}
 	if resp.Usage.Compactions > 0 {
-		rn.resendBlocks = true
+		rn.resendBlocks, rn.notesNudged = true, false
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
 			return err
 		}
@@ -265,6 +327,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
 	err := rn.record(assistantRecord(resp, reason))
 	rn.measure(resp.Usage, false)
+	rn.measuredLen = len(rn.messages)
 	rn.emitText(conversation.TextDelta{Discard: true})
 	if err != nil {
 		return journalEnd(err)
@@ -300,10 +363,11 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Messages:        append([]conversation.Message(nil), rn.messages...),
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
+			Trace:           rn.scope(),
 		}
 		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
 		if err == nil {
-			rn.compactDue = resp.CompactBeforeNext
+			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
@@ -313,8 +377,8 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		var perr *conversation.ProviderError
 		isProvider := errors.As(err, &perr)
 		if isProvider && perr.Usage != (conversation.Usage{}) {
-			if err := rn.countUsage(perr.Usage); err != nil {
-				return conversation.Response{}, outputError(err), false
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return conversation.Response{}, end, false
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
@@ -322,6 +386,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
+			rn.trace("resend", "error", err.Error(), "wait_ms", resendBackoff.Milliseconds())
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
 				return conversation.Response{}, outputError(err), false
 			}
@@ -335,11 +400,17 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 }
 
 func providerEnd(err error, perr *conversation.ProviderError, resent bool) domain.RunEnd {
-	reason := domain.EndError
-	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
-		reason = domain.EndResponseInterrupted
+	if perr != nil && perr.DoesNotFit() {
+		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
 	}
-	return domain.RunEnd{Reason: reason, Message: err.Error()}
+	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
+		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: err.Error()}
+	}
+	msg := err.Error()
+	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
+		msg += keyRefusedHint
+	}
+	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}
 }
 
 func (rn *run) wait(d time.Duration) bool {
@@ -364,6 +435,20 @@ func (rn *run) countUsage(u conversation.Usage) error {
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
 	}
 	return nil
+}
+
+func (rn *run) countUnjournaled(u conversation.Usage) (domain.RunEnd, bool) {
+	if err := rn.recordUsage(u); err != nil {
+		return journalEnd(err), false
+	}
+	if err := rn.countUsage(u); err != nil {
+		return outputError(err), false
+	}
+	return domain.RunEnd{}, true
+}
+
+func (rn *run) recordUsage(u conversation.Usage) error {
+	return rn.record(session.Entry{Type: session.RecordUsage, Usage: u})
 }
 
 func (rn *run) limitEnd(kind domain.LimitKind) domain.RunEnd {

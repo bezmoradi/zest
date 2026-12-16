@@ -11,6 +11,8 @@ specifications:
     path: specs/stops.yaml
   - id: streams
     path: specs/streams.yaml
+  - id: sse-split
+    path: specs/sse-split.yaml
   - id: errors
     path: specs/errors.yaml
   - id: processes
@@ -51,8 +53,12 @@ specifications:
     path: specs/eval-off.yaml
   - id: compaction
     path: specs/compaction.yaml
+  - id: notes
+    path: specs/notes.yaml
   - id: compaction-auto-on-demand
     path: specs/compaction-auto-on-demand.yaml
+  - id: overflow
+    path: specs/overflow.yaml
   - id: retry
     path: specs/retry.yaml
   - id: themes
@@ -87,8 +93,10 @@ specifications:
     path: specs/model-switch.yaml
   - id: config-set
     path: specs/config-set.yaml
-  - id: setup
-    path: specs/setup.yaml
+  - id: welcome
+    path: specs/welcome.yaml
+  - id: settings
+    path: specs/settings.yaml
   - id: pricing
     path: specs/pricing.yaml
   - id: screen
@@ -131,12 +139,24 @@ specifications:
     path: specs/skill-commands.yaml
   - id: read
     path: specs/read.yaml
+  - id: search
+    path: specs/search.yaml
+  - id: explore
+    path: specs/explore.yaml
+  - id: trace
+    path: specs/trace.yaml
+  - id: shells
+    path: specs/shells.yaml
+  - id: openai
+    path: specs/openai.yaml
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint
     path: specs/mcp-fingerprint.yaml
   - id: denylist
     path: specs/denylist.yaml
+  - id: autopilot
+    path: specs/autopilot.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start
@@ -145,3 +165,9 @@ specifications:
     path: specs/full-output.yaml
   - id: acp
     path: specs/acp.yaml
+  - id: input-screen
+    path: specs/input-screen.yaml
+  - id: no-limits
+    path: specs/no-limits.yaml
+  - id: review
+    path: specs/review.yaml

@@ -2,6 +2,19 @@ scenarios:
   - id: s29-cost-budget
     name: a reply whose usage crosses the run's cost budget runs none of its calls, gives the call one not-run (limit) result, gets Claude's summary from one request that allows no tool, names the budget in run_end and exits 4
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/m29-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "m29-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -16,7 +29,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Spend past the budget for ${run.id}"] }
+        with: { command: jsonl-home, args: [--autopilot, "Spend past the budget for ${run.id}"], env: { ZEST_HOME: "${state}/m29-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4
@@ -47,6 +60,19 @@ scenarios:
   - id: s28-call-limit-mid-reply
     name: when the tool-call limit is reached partway through a reply, the calls before it run in order and every later call gets one not-run (limit) result, and after Claude's summary from one request that allows no tool the run ends at the limit with exit code 4
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/m28-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 100\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "m28-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_tool_calls = 100" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -162,7 +188,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Make more calls than the limit for ${run.id}"] }
+        with: { command: jsonl-home, args: [--autopilot, "Make more calls than the limit for ${run.id}"], env: { ZEST_HOME: "${state}/m28-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4

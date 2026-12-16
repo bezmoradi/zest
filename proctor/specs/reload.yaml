@@ -146,7 +146,7 @@ scenarios:
             "$.entries[2].body.tools[0].description": "${bash}"
             "$.entries[1].body.tools[1].description": "${edit}"
             "$.entries[2].body.tools[1].description": "${edit}"
-          length: { "$.entries[1].body.tools": 3, "$.entries[2].body.tools": 3 }
+          length: { "$.entries[1].body.tools": 8, "$.entries[2].body.tools": 8 }
           absent: ["$.entries[2].body.messages[2].content[0].is_error"]
 
   - id: rl-02-reload-invalid
@@ -477,7 +477,7 @@ scenarios:
         expect:
           equal:
             $.count: 1
-            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
       - id: exit
         do: zest.stdin
         on: zest

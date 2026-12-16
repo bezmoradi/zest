@@ -1,6 +1,6 @@
 # Themes and `/reload`
 
-A theme sets the colors of Zest's terminal UI (CFG-06). It changes colors only: every kind of line keeps its glyph or label (`›`, `◆`, `$`, `↳`, `✗`, `!`), so the UI reads the same without color, with `NO_COLOR=1` or in a monochrome terminal.
+A theme sets the colors of Zest's terminal UI. It changes colors only: every kind of line keeps its glyph or label (`›`, `◆`, `$`, `↳`, `✗`, `!`), so the UI reads the same without color, with `NO_COLOR=1` or in a monochrome terminal.
 
 ## Choosing a theme
 
@@ -9,13 +9,21 @@ A theme sets the colors of Zest's terminal UI (CFG-06). It changes colors only: 
 theme = "default"
 ```
 
-`ui.theme` in `config.toml` names the theme Zest uses when the UI opens. `default` is the built-in theme; any other name is a file in Zest's config folder:
+`ui.theme` in `config.toml` names the theme Zest uses when the UI opens. Three themes are built in, each with a dark and a light variant that Zest picks from the terminal's background:
+
+| Theme | Colors |
+|---|---|
+| `default` | Zest's own colors. |
+| `calm` | Softer, less saturated colors, each text color at least 4.5:1 against a black, white or near-black or near-white background (WCAG AA for text), and the rules at least 3:1. |
+| `high-contrast` | Brighter colors on a dark background and darker ones on a light background, each text color at least 7:1 (WCAG AAA) and the rules at least 3:1 against the same backgrounds. |
+
+Any other name is a file in Zest's config folder:
 
 ```text
 <config folder>/themes/<name>.json
 ```
 
-The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` or `~/.config/zest` on Linux and `~/Library/Application Support/zest` on macOS. `/theme` prints the exact folder.
+The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` when that is set, on Linux and macOS, else `~/.config/zest` on Linux and `~/Library/Application Support/zest` on macOS. The `/theme` picker names the exact folder. A theme file named like a built-in theme, such as `calm.json`, is never read.
 
 Zest never reads a theme from the project: a `themes/` or `.zest/themes/` folder in the project is ignored.
 
@@ -25,17 +33,17 @@ When `ui.theme` names a theme that can't be used, `zest` stops before the UI ope
 zest: ui.theme: theme ocean: /home/me/.config/zest/themes/ocean.json: colors.rule is missing
 ```
 
-It doesn't fall back to the default, so a mistake in a theme is seen at once rather than hidden behind the default colors. `zest --print` doesn't use themes and never reads one.
+It doesn't fall back to the default, so a mistake in a theme is seen at once rather than hidden behind the default colors. `zest config check` loads the theme the same way and fails with the same message, and `zest config set ui.theme <name>` refuses such a theme with that message and writes nothing. `zest --print` doesn't use themes and never reads one.
 
 ## In a session
 
 ```text
-/theme           list the built-in theme and each theme file, with its appearance or its problem, and mark the current one
-/theme <name>    use that theme for this session, at once
+/theme           pick a theme from the built-in one and each theme file, with its appearance or its problem
+/theme <name>    switch to that theme at once
 /reload          read config.toml and the theme it names again
 ```
 
-`/theme <name>` doesn't change `config.toml`; set `ui.theme` there to keep the theme. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already in the terminal's scrollback keep the colors they were drawn with.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does. `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
 ## The format
 
@@ -73,9 +81,9 @@ A theme is one JSON object with exactly these keys:
 | `user` | The `›` before your prompts, function, class and other names in code in Claude's answers |
 | `assistant` | The `◆` before the model's replies |
 | `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in Claude's answers |
-| `muted` | Labels, hints, command output, the input's placeholder; in Claude's answers, list markers, the `│` of block quotes, link addresses and comments in code |
+| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in Claude's answers, list markers, the `│` of block quotes, link addresses and comments in code |
 | `success` | A command that exited 0, lines an edit adds, strings and added lines in code in Claude's answers |
-| `warning` | Notices (`!`), stops, `--yes` and accepted edits in the status line, numbers in code in Claude's answers |
+| `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in Claude's answers |
 | `error` | Denials, errors and failed results (`✗`), removed lines in code in Claude's answers |
 | `rule` | Horizontal rules and separators, horizontal rules in Claude's answers |
 
@@ -108,15 +116,15 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 
 ## `/reload`
 
-`/reload` reads `config.toml` and the theme `ui.theme` names, both in full and strictly, as at startup (CFG-05). If either can't be used, nothing changes, and Zest says why. Otherwise each changed setting applies at the time below, and Zest lists the changed settings under the time they apply:
+`/reload` reads `config.toml` and the theme `ui.theme` names, both in full and strictly, as at startup. If either can't be used, nothing changes, and Zest says why. Otherwise each changed setting applies at the time below, and Zest lists the changed settings under the time they apply:
 
 | When | Settings |
 |---|---|
-| applied now | the theme (`ui.theme`, or a changed theme file) |
+| applied now | the theme (`ui.theme`, or a changed theme file) and `ui.notify` ([Desktop notifications](config.md#desktop-notifications)) |
 | from the next request | `permissions.allow`, `permissions.deny`, `permissions.allow_mcp_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
 | with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
 | when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers` and the provider's settings |
 
-The system prompt and the tools of a session never change during it (CTX-01): the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead (D-19). Hooks and command tools are set up when a session opens, so a changed list leaves the session you're in as it was: the session `/new` opens runs the new hooks and offers the new tools, and a session you `/resume` runs the new hooks and offers the tools it was created with ([command tools](command-tools.md)). With `--clean`, hooks and command tools stay off, so `/reload` doesn't list them. `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
+The system prompt and the tools of a session never change during it: the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead. Hooks and command tools are set up when a session opens, so a changed list leaves the session you're in as it was: the session `/new` opens runs the new hooks and offers the new tools, and a session you `/resume` runs the new hooks and offers the tools it was created with ([command tools](command-tools.md)). With `--clean`, hooks and command tools stay off, so `/reload` doesn't list them. `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
 
 `/reload` isn't accepted while a run is active: like every slash command, it stays in the input box with a hint until the run ends.

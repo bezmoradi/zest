@@ -3,6 +3,8 @@ package services
 import (
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -25,6 +27,16 @@ var notRunText = map[domain.NotRunReason]string{
 
 func notRun(reason domain.NotRunReason) domain.Outcome {
 	return domain.Outcome{Status: domain.StatusNotRun, NotRun: reason, Content: notRunText[reason], IsError: true}
+}
+
+func (rn *run) noChannelCall(detail string) domain.Outcome {
+	out := notRun(domain.NotRunNoChannel)
+	if rn.cfg.NeverAsks != "" {
+		out.Content = "Not run (no-approval-channel): this call needed approval, and " + rn.cfg.NeverAsks + ", so it never ran."
+	} else if hold, ok := permission.AutopilotHold(detail); ok {
+		out.Content = "Not run (no-approval-channel): " + hold + ", and nobody could approve it in this non-interactive run, so it never ran."
+	}
+	return out
 }
 
 func refusedByRule(detail string) domain.Outcome {
@@ -67,6 +79,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			rn.noteRepeat(call, out)
 			out = out.WithSavedNote()
 		}
+		out = out.WithoutKeys(rn.cfg.HiddenKeys)
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
@@ -83,6 +96,15 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	return domain.RunEnd{}, false
 }
 
+func (rn *run) toolNames() string {
+	specs := rn.deps.Tools.Specs()
+	names := make([]string, 0, len(specs))
+	for _, s := range specs {
+		names = append(names, s.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
 func (rn *run) call(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (domain.Outcome, *halt) {
 	if rn.ctx.Err() != nil {
 		return cancelledCall()
@@ -97,7 +119,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
 	if !ok {
-		return rejected(fmt.Sprintf("unknown tool %q: no tool with that name is available, so nothing ran", call.Name)), nil
+		return rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {
@@ -114,11 +136,13 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
-	mode := rn.editMode()
-	if out, h, blocked := rn.beforeTool(call, prepared, mode); blocked {
+	autopilot := rn.Autopilot()
+	if out, h, blocked := rn.beforeTool(call, prepared); blocked {
 		return out, h
 	}
-	decision, err := rn.decide(call.ID, prepared, mode, later)
+	asked := time.Now()
+	decision, err := rn.decide(call.ID, prepared, autopilot, later)
+	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
@@ -126,7 +150,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
 		CallID:   call.ID,
-		Approval: session.Approval{Allowed: decision.Allowed, Source: domain.JournalSource(decision, mode), Detail: decision.Detail},
+		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -138,7 +162,7 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		switch decision.Source {
 		case permission.SourceNoChannel:
 			rn.noChannel++
-			return notRun(domain.NotRunNoChannel), nil
+			return rn.noChannelCall(decision.Detail), nil
 		case permission.SourceCancelled:
 			return cancelledCall()
 		case permission.SourceDenyRule:
@@ -161,8 +185,13 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	}
 	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: call.ID}
 	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID), SaveOutput: saved.save}
+	if rn.deps.ExploreTools != nil && rn.deps.ExploreApprover != nil {
+		hooks.Explore = rn.explore
+	}
 	prepared.HardenGit = decision.HardenGit
+	started := time.Now()
 	out, err := tool.Execute(rn.ctx, prepared, hooks)
+	rn.trace("tool", "call_id", call.ID, "tool", prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(started))
 	if h := rn.noteSaved(call.ID, saved, &out); h != nil {
 		return out, h
 	}
@@ -194,15 +223,15 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 	return nil
 }
 
-func (rn *run) decide(callID string, prepared domain.PreparedCall, mode permission.EditMode, later []conversation.ToolCall) (permission.Decision, error) {
+func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot bool, later []conversation.ToolCall) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
-		EditMode:             mode,
-		Batch:                rn.lookahead(later, mode),
+		Autopilot:            autopilot,
+		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, autopilot) },
 	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {

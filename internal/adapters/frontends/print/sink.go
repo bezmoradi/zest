@@ -66,8 +66,20 @@ func (s *Sink) requested(a permission.Action) string {
 		return "⚙ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
 	case permission.ActionRead:
 		return "» read " + s.exact(a.Read.Shown)
+	case permission.ActionShell:
+		return "» " + a.Tool + " " + s.exact(a.Shell.ID)
+	case permission.ActionExplore:
+		return "» explore " + strings.ReplaceAll(s.exact(a.Question), "\n", " ")
+	case permission.ActionNotes:
+		return "» notes"
+	case permission.ActionSearch:
+		return "» search " + s.exact(a.Search.Describe(a.Read.Shown))
 	}
-	return "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
+	line := "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
+	if a.Background {
+		line += "\n  (in the background)"
+	}
+	return line
 }
 
 func (s *Sink) end(end domain.RunEnd) error {
@@ -91,7 +103,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 	if s.final == "" {
 		return nil
 	}
-	answer := s.cfg.Sanitizer.Sanitize(s.final)
+	answer := s.cfg.Sanitizer.Prose(s.final)
 	if !strings.HasSuffix(answer, "\n") {
 		answer += "\n"
 	}

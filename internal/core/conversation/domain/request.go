@@ -22,14 +22,29 @@ type Request struct {
 	Messages        []Message
 	MaxOutputTokens int
 	NoToolUse       bool
+	Trace           TraceScope
+}
+
+type TraceScope struct {
+	RunID        string
+	ParentCallID string
+}
+
+func (s TraceScope) Fields() []any {
+	fields := []any{"run_id", s.RunID}
+	if s.ParentCallID != "" {
+		fields = append(fields, "parent_call_id", s.ParentCallID)
+	}
+	return fields
 }
 
 type Response struct {
-	Message           Message
-	Stop              StopReason
-	Usage             Usage
-	RequestID         string
-	CompactBeforeNext bool
+	Message          Message
+	Stop             StopReason
+	Usage            Usage
+	RequestID        string
+	CompactAt        int64
+	CompactionFailed bool
 }
 
 type TextDelta struct {

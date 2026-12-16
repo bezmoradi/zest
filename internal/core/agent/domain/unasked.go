@@ -18,8 +18,7 @@ var unaskedReasons = []struct {
 	label  string
 }{
 	{permission.SourceAllowlist, "allowlist"},
-	{permission.SourceAcceptEdits, "accept edits"},
-	{permission.SourceYesFlag, "--yes"},
+	{permission.SourceAutopilot, "autopilot"},
 	{permission.SourceIsolated, "--isolate"},
 }
 
@@ -30,6 +29,7 @@ var unaskedKinds = []struct {
 	{permission.ActionCommand, "command", "commands"},
 	{permission.ActionEdit, "edit", "edits"},
 	{permission.ActionRead, "read", "reads"},
+	{permission.ActionSearch, "search", "searches"},
 	{permission.ActionMCP, "MCP call", "MCP calls"},
 }
 

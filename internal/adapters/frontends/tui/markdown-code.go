@@ -3,16 +3,14 @@ package tui
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 const codeIndent = "  "
 
-func codeRows(lang string, lines []string, th theme, width int) []string {
+func codeRows(lang string, lines []string, final bool, th theme, width int) []string {
 	room := max(width-len(codeIndent), 1)
 	var out []string
-	for _, line := range codeLines(lang, lines, th) {
+	for _, line := range codeLines(lang, lines, final, th) {
 		for _, row := range hardWrap(line, room) {
 			if row == "" {
 				out = append(out, "")
@@ -24,8 +22,8 @@ func codeRows(lang string, lines []string, th theme, width int) []string {
 	return out
 }
 
-func codeLines(lang string, lines []string, th theme) [][]span {
-	if highlighted, ok := highlightedLines(lang, lines, th); ok {
+func codeLines(lang string, lines []string, final bool, th theme) [][]span {
+	if highlighted, ok := highlightedLines(lang, lines, final, th); ok {
 		return highlighted
 	}
 	out := make([][]span, len(lines))
@@ -48,8 +46,8 @@ func hardWrap(line []span, width int) []string {
 		text := s.text
 		for text != "" {
 			head := text
-			if ansi.StringWidth(text) > width-used {
-				head = ansi.Truncate(text, width-used, "")
+			if cellWidth(text) > width-used {
+				head = cellTruncate(text, width-used, "")
 				if head == "" || !strings.HasPrefix(text, head) {
 					if used > 0 {
 						endRow()
@@ -60,7 +58,7 @@ func hardWrap(line []span, width int) []string {
 				}
 			}
 			b.WriteString(s.style.Render(head))
-			used += ansi.StringWidth(head)
+			used += cellWidth(head)
 			text = text[len(head):]
 			if text != "" {
 				endRow()

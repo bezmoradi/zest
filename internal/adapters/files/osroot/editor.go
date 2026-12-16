@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -19,7 +20,9 @@ import (
 const (
 	folderPerm = 0o777
 	newFile    = 0o666
-	keptBits   = fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
+	keptBits   = fs.ModePerm | fs.ModeSticky
+	tempSuffix = ".tmp"
+	tempRandom = 12
 )
 
 type Editor struct{}
@@ -34,7 +37,10 @@ func (e *Editor) Locate(root, path string) (_ domain.FileLocation, err error) {
 	loc := domain.FileLocation{Root: root, Path: filepath.Clean(path)}
 	rel, relErr := filepath.Rel(root, loc.Path)
 	if relErr != nil || !filepath.IsLocal(rel) {
-		return loc, nil
+		var ok bool
+		if rel, ok = relByIdentity(root, loc.Path); !ok {
+			return loc, nil
+		}
 	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
@@ -58,6 +64,23 @@ func (e *Editor) Locate(root, path string) (_ domain.FileLocation, err error) {
 		loc.Resolved = resolved
 	}
 	return loc, nil
+}
+
+func relByIdentity(root, path string) (string, bool) {
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return "", false
+	}
+	rest := ""
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
+			return rest, rest != "" && filepath.IsLocal(rest)
+		}
+		if filepath.Dir(dir) == dir {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
 }
 
 func deepestExisting(r *os.Root, dir string) (string, bool) {
@@ -118,38 +141,79 @@ func removeTemp(r *os.Root, tmp string) error {
 	return nil
 }
 
-func (e *Editor) Write(plan domain.EditPlan) (err error) {
+func (e *Editor) Write(plan domain.EditPlan) (notes []string, err error) {
 	create := plan.Expect.Kind == domain.FileMissing
 	if !create && plan.Expect.Kind != domain.FileRegular {
-		return errors.New("only a regular file or a new file can be written")
+		return nil, errors.New("only a regular file or a new file can be written")
 	}
 	r, name, err := open(plan.Location, create)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer closeRoot(r, &err)
+	written := false
+	defer func() {
+		cerr := r.Close()
+		switch {
+		case cerr == nil:
+		case written:
+			notes = append(notes, fmt.Sprintf("the file was written, but closing its folder failed: %v", cerr))
+		default:
+			err = errors.Join(err, fmt.Errorf("closing the folder %s: %w", r.Name(), cerr))
+		}
+	}()
 	dir := filepath.Dir(name)
 	if create {
 		if err := r.MkdirAll(dir, folderPerm); err != nil {
-			return fmt.Errorf("creating the parent folders: %w", err)
+			return nil, fmt.Errorf("creating the parent folders: %w", err)
 		}
 	}
-	tmp, err := writeTemp(r, name, plan)
+	tmp, notes, err := writeTemp(r, name, plan)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	current, err := readState(r, name, plan.Expect.Size)
 	if err != nil {
-		return errors.Join(err, removeTemp(r, tmp))
+		return nil, errors.Join(err, removeTemp(r, tmp))
 	}
 	if !current.Same(plan.Expect) {
-		return errors.Join(domain.ErrFileChanged, removeTemp(r, tmp))
+		return nil, errors.Join(domain.ErrFileChanged, removeTemp(r, tmp))
 	}
 	if err := r.Rename(tmp, name); err != nil {
-		return errors.Join(fmt.Errorf("replacing the file: %w", err), removeTemp(r, tmp))
+		return nil, errors.Join(fmt.Errorf("replacing the file: %w", err), removeTemp(r, tmp))
 	}
+	written = true
 	if err := syncDir(r, dir); err != nil {
-		return fmt.Errorf("the file was written, but %w", err)
+		notes = append(notes, fmt.Sprintf("the file was written, but %v, so the change may not survive a crash of the computer", err))
+	}
+	return notes, nil
+}
+
+func (e *Editor) RemoveLeftovers(path string) (err error) {
+	dir, base := filepath.Dir(path), filepath.Base(path)
+	r, err := os.OpenRoot(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("opening %s to remove an interrupted edit's temporary file: %w", dir, err)
+	}
+	defer closeRoot(r, &err)
+	pattern := tempPrefix(base) + "*" + tempSuffix
+	matches, err := fs.Glob(r.FS(), pattern)
+	if err != nil {
+		return fmt.Errorf("looking for an interrupted edit's temporary file in %s: %w", dir, err)
+	}
+	for _, m := range matches {
+		info, err := r.Lstat(m)
+		if err != nil {
+			return fmt.Errorf("checking %s: %w", filepath.Join(dir, m), err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if err := removeTemp(r, m); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -209,8 +273,8 @@ func readState(r *os.Root, name string, limit int64) (_ domain.FileState, err er
 	if !fi.Mode().IsRegular() {
 		return domain.FileState{Kind: domain.FileOther, Mode: fi.Mode()}, nil
 	}
-	dev, ino := identity(fi)
-	state := domain.FileState{Kind: domain.FileRegular, Mode: fi.Mode(), Size: fi.Size(), Device: dev, Inode: ino}
+	id := identify(fi)
+	state := domain.FileState{Kind: domain.FileRegular, Mode: fi.Mode(), Size: fi.Size(), Device: id.device, Inode: id.inode, Links: id.links, Group: id.group}
 	if fi.Size() > limit {
 		state.TooLarge = true
 		return state, nil
@@ -228,38 +292,67 @@ func readState(r *os.Root, name string, limit int64) (_ domain.FileState, err er
 	return state, nil
 }
 
-func writeTemp(r *os.Root, name string, plan domain.EditPlan) (string, error) {
-	var suffix [6]byte
-	_, _ = rand.Read(suffix[:])
-	tmp := filepath.Join(filepath.Dir(name), "."+filepath.Base(name)+".zest-"+hex.EncodeToString(suffix[:])+".tmp")
+func tempPrefix(base string) string {
+	return "." + base + ".zest-"
+}
+
+func writeTemp(r *os.Root, name string, plan domain.EditPlan) (string, []string, error) {
+	tmp := filepath.Join(filepath.Dir(name), tempPrefix(filepath.Base(name))+strings.ToLower(rand.Text()[:tempRandom])+tempSuffix)
 	perm := fs.FileMode(newFile)
 	if plan.Expect.Kind == domain.FileRegular {
 		perm = plan.Expect.Mode & keptBits
 	}
 	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, perm&fs.ModePerm)
 	if err != nil {
-		return "", fmt.Errorf("creating a temporary file: %w", err)
+		return "", nil, fmt.Errorf("creating a temporary file in the file's folder, which must be writable: %w", err)
 	}
-	err = fill(f, plan, perm)
+	notes, err := fill(f, plan, perm)
 	if cerr := f.Close(); cerr != nil {
 		err = errors.Join(err, cerr)
 	}
 	if err != nil {
-		return "", errors.Join(fmt.Errorf("writing a temporary file: %w", err), removeTemp(r, tmp))
+		return "", nil, errors.Join(fmt.Errorf("writing a temporary file: %w", err), removeTemp(r, tmp))
 	}
-	return tmp, nil
+	return tmp, notes, nil
 }
 
-func fill(f *os.File, plan domain.EditPlan, perm fs.FileMode) error {
+func fill(f *os.File, plan domain.EditPlan, perm fs.FileMode) ([]string, error) {
 	if _, err := f.Write(plan.Content); err != nil {
-		return err
+		return nil, err
 	}
+	var notes []string
 	if plan.Expect.Kind == domain.FileRegular {
+		note, err := keepGroup(f, plan.Expect.Group)
+		if err != nil {
+			return nil, err
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
 		if err := f.Chmod(perm); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return f.Sync()
+	return notes, f.Sync()
+}
+
+func keepGroup(f *os.File, group uint32) (string, error) {
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	now := identify(info).group
+	if now == group {
+		return "", nil
+	}
+	err = f.Chown(-1, int(group))
+	switch {
+	case err == nil:
+		return "", nil
+	case errors.Is(err, fs.ErrPermission):
+		return fmt.Sprintf("its group is now %d instead of %d, since the system doesn't let you give a file group %d", now, group, group), nil
+	}
+	return "", fmt.Errorf("keeping the file's group %d: %w", group, err)
 }
 
 func syncDir(r *os.Root, dir string) error {

@@ -24,6 +24,7 @@ const (
 	jobPrompt = iota
 	jobCompact
 	jobRetry
+	jobReview
 )
 
 type outcome struct {
@@ -80,6 +81,9 @@ type sess struct {
 	stream    contracts.SanitizerStream
 	streamed  bool
 	tools     map[string]*toolCall
+	reviews   int
+	review    *agentdomain.ReviewProgress
+	rows      map[int]sentRow
 }
 
 func newSess(a *Agent, root string, servers []MCPServer) *sess {
@@ -105,6 +109,8 @@ func (s *sess) attach(id string, host Session) {
 			s.titled = true
 		case e.Type == session.RecordAssistantMessage, e.Type == session.RecordCompaction:
 			s.responses++
+		case e.Type == session.RecordReview:
+			s.reviews++
 		}
 	}
 }
@@ -280,7 +286,8 @@ func (s *sess) run(ctx context.Context, j *job) {
 	} else {
 		s.insertCommand(j)
 		s.setState(stateRunning)
-		if j.kind == jobCompact {
+		switch j.kind {
+		case jobCompact:
 			end = s.host.Runner.Compact(ctx, j.focus)
 			if end.Reason == agentdomain.EndFinished {
 				s.mu.Lock()
@@ -288,7 +295,9 @@ func (s *sess) run(ctx context.Context, j *job) {
 				s.mu.Unlock()
 				s.send(compactionUpdate{SessionUpdate: "compaction_update", CompactionID: id, Status: "completed"})
 			}
-		} else {
+		case jobReview:
+			end = s.runReview(ctx, j.focus)
+		default:
 			end = s.host.Runner.Retry(ctx)
 		}
 	}

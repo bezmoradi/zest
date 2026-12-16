@@ -21,13 +21,17 @@ import (
 
 const (
 	approvalGuard   = 400 * time.Millisecond
+	minWidth        = 20
+	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
+	tooNarrow       = "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
 	frameInterval   = 150 * time.Millisecond
+	liveRedraw      = 50 * time.Millisecond
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
 	inputMaxContent = 10_000
-	placeholder     = "Ask Zest to do something. /help lists commands"
+	placeholder     = "Ask Zest to do something"
 )
 
 type (
@@ -39,12 +43,14 @@ type (
 		err     error
 	}
 	printedMsg        struct{}
+	resizedMsg        struct{ gen int }
 	frameMsg          struct{ gen int }
 	backgroundTimeout struct{}
-	guardMsg          struct{ id uint64 }
 	repaintMsg        struct{ id uint64 }
 	hintMsg           struct{ gen int }
 	contextDoneMsg    struct{}
+	suspendMsg        struct{}
+	resumedMsg        struct{ err error }
 	graceMsg          struct{}
 )
 
@@ -54,6 +60,8 @@ type activeRun struct {
 	started  time.Time
 	stopping bool
 	label    string
+
+	startCostMicroUSD int64
 }
 
 type promptKind int
@@ -72,7 +80,6 @@ type pendingApproval struct {
 	call    session.RunningCall
 	choose  chan<- session.RecoveryChoice
 	shown   time.Time
-	armed   bool
 	scroll  int
 	seenAll bool
 	always  *alwaysChoice
@@ -86,8 +93,19 @@ type alwaysChoice struct {
 }
 
 type liveText struct {
-	stream contracts.SanitizerStream
-	text   strings.Builder
+	stream     contracts.SanitizerStream
+	text       strings.Builder
+	shown      liveRender
+	done       int
+	doneBlocks int
+}
+
+type liveRender struct {
+	lines   []string
+	bytes   int
+	width   int
+	at      time.Time
+	settled [][]string
 }
 
 type model struct {
@@ -99,26 +117,35 @@ type model struct {
 	chosen   bool
 	home     string
 
-	width, height int
-	haveSize      bool
-	haveProfile   bool
-	haveColors    bool
-	ready         bool
-	dark          bool
-	convert       func(color.Color) color.Color
-	unstyled      bool
-	theme         Theme
-	th            theme
+	width, height   int
+	narrowWidth     int
+	stops           chan os.Signal
+	releaseTerminal func() error
+	restoreTerminal func() error
+	haveSize        bool
+	haveProfile     bool
+	haveColors      bool
+	ready           bool
+	dark            bool
+	convert         func(color.Color) color.Color
+	unstyled        bool
+	theme           Theme
+	th              theme
 
 	input textarea.Model
 
 	queue    []func() string
 	printing bool
+	poll     *shellPoll
 
 	usage    conversation.Usage
 	run      *activeRun
+	review   *agentdomain.ReviewProgress
+	picking  bool
+	picked   int
 	live     *liveText
 	approval *pendingApproval
+	panel    *settingsPanel
 	opening  *openingSession
 
 	hint     string
@@ -133,14 +160,21 @@ type model struct {
 	quitAfterRun bool
 	exitCode     int
 
-	drawn drawnFrame
-	focus focusState
+	printed    []func() string
+	folder     folderLabel
+	resizeGen  int
+	focus      focusState
+	shiftEnter bool
 
 	edits       map[string]permission.EditChange
 	skillReads  map[string]permission.SkillRead
+	notesCalls  map[string]int
 	mcpCalls    map[string]permission.MCPCall
 	fileReads   map[string]permission.FileRead
-	editsOn     bool
+	searches    map[string]permission.Action
+	explores    map[string]exploreStart
+	shellCalls  map[string]permission.Action
+	autopilotOn bool
 	localPrompt uint64
 
 	menuFor    string
@@ -170,7 +204,11 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		home:       homeDir(),
 		edits:      map[string]permission.EditChange{},
 		skillReads: map[string]permission.SkillRead{},
+		notesCalls: map[string]int{},
 		fileReads:  map[string]permission.FileRead{},
+		searches:   map[string]permission.Action{},
+		explores:   map[string]exploreStart{},
+		shellCalls: map[string]permission.Action{},
 		width:      80,
 		height:     24,
 		dark:       true,
@@ -260,12 +298,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		reflow := m.drawn.reflowedRows(msg.Width)
-		m.width, m.height = max(msg.Width, 20), max(msg.Height, 1)
+		width := max(msg.Width, minWidth)
+		m.narrowWidth = 0
+		if msg.Width < minWidth {
+			m.narrowWidth = max(msg.Width, 1)
+		}
+		var redraw tea.Cmd
+		if m.haveSize && width != m.width {
+			m.resizeGen++
+			gen := m.resizeGen
+			redraw = tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
+		}
+		m.width, m.height = width, max(msg.Height, 1)
 		m.markApprovalSeen()
 		m.haveSize = true
 		m.input.SetWidth(m.width)
-		return tea.Batch(m.checkReady(), reflow)
+		return tea.Batch(m.checkReady(), redraw)
 	case tea.ColorProfileMsg:
 		profile := msg.Profile
 		m.convert = profile.Convert
@@ -283,10 +331,26 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case backgroundTimeout:
 		m.haveColors = true
 		return m.checkReady()
+	case tea.ModeReportMsg:
+		measureLikeTerminal(msg)
+		if m.live != nil {
+			m.live.shown = liveRender{}
+		}
+		return nil
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:
+		if m.approval != nil {
+			m.approval.shown = time.Now()
+		}
 		if m.approval != nil || m.quitting {
+			return nil
+		}
+		if m.panel != nil {
+			if m.panel.editing && m.panel.text {
+				m.panel.field.insert(msg.Content)
+				m.limitEdited()
+			}
 			return nil
 		}
 		if m.dropImages(msg.Content) || m.paste(msg.Content) {
@@ -317,11 +381,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.closeApproval()
 		}
 		return nil
-	case guardMsg:
-		if m.approval != nil && m.approval.id == msg.id {
-			m.approval.armed = true
-		}
-		return nil
 	case repaintMsg:
 		if m.approval != nil && m.approval.id == msg.id {
 			m.approval.repaint = false
@@ -336,6 +395,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
 	case skillFailedMsg:
 		return m.onSkillFailed(msg)
+	case tea.KeyboardEnhancementsMsg:
+		m.shiftEnter = msg.SupportsKeyDisambiguation()
+		return nil
 	case tea.FocusMsg:
 		m.onFocus(true)
 		return nil
@@ -344,6 +406,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+	case reviewDoneMsg:
+		return m.onReviewDone(msg.end)
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil
@@ -355,6 +419,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case printedMsg:
 		m.printing = false
 		return nil
+	case resizedMsg:
+		return m.reprint(msg.gen)
 	case frameMsg:
 		if msg.gen != m.frameGen || (m.run == nil && m.opening == nil) {
 			return nil
@@ -366,6 +432,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.hint = ""
 		}
 		return nil
+	case suspendMsg:
+		return m.suspend()
+	case resumedMsg:
+		if msg.err != nil {
+			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
+		}
+		return nil
 	case contextDoneMsg:
 		return m.onContextDone()
 	case graceMsg:
@@ -375,7 +448,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	}
-	if m.approval == nil && !m.quitting {
+	if m.approval == nil && m.panel == nil && !m.quitting {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 		return cmd
@@ -385,6 +458,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 
 func (m *model) restyle() {
 	m.th = newTheme(m.theme, m.dark, m.convert)
+	if m.live != nil {
+		m.live.shown = liveRender{}
+	}
 	m.styleInput()
 	m.input.SetWidth(m.width)
 }
@@ -412,6 +488,7 @@ func (m *model) flush() tea.Cmd {
 	for _, render := range m.queue {
 		if b := render(); b != "" {
 			blocks = append(blocks, b)
+			m.printed = append(m.printed, render)
 		}
 	}
 	m.queue = nil
@@ -427,6 +504,7 @@ func (m *model) flush() tea.Cmd {
 }
 
 func (m *model) commit(render func() string) {
+	m.settlePoll()
 	m.queue = append(m.queue, render)
 }
 
@@ -444,6 +522,7 @@ func (m *model) clearHint() {
 }
 
 func (m *model) quit(code int) tea.Cmd {
+	m.settlePoll()
 	m.quitting = true
 	m.exitCode = code
 	m.input.Blur()
@@ -460,7 +539,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.parent)
 	done := make(chan struct{})
-	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label}
+	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
 	m.frameGen++
 	run := func() tea.Msg {
 		defer close(done)
@@ -485,6 +564,7 @@ func (m *model) stopRun() {
 }
 
 func (m *model) onRunDone() tea.Cmd {
+	m.settlePoll()
 	m.commitInterrupted()
 	m.closeApproval()
 	if m.run != nil {

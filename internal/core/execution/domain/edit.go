@@ -32,6 +32,8 @@ type FileState struct {
 	TooLarge   bool
 	Device     uint64
 	Inode      uint64
+	Links      uint64
+	Group      uint32
 	SHA256     string
 	Content    []byte
 }
@@ -50,4 +52,8 @@ type EditPlan struct {
 	Location FileLocation
 	Expect   FileState
 	Content  []byte
+}
+
+func (p EditPlan) Planned() bool {
+	return p.Expect.Kind != 0
 }

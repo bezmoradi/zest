@@ -12,6 +12,7 @@ const (
 	glyphCommand   = "$"
 	glyphResult    = "↳"
 	glyphError     = "✗"
+	glyphDone      = "✓"
 	glyphNotice    = "!"
 	glyphSelected  = "▸"
 	ruleChar       = "─"
@@ -56,13 +57,63 @@ var lightPalette = palette{
 	rule:      mustHex("#C8CBC0"),
 }
 
+var highContrastDark = palette{
+	accent:    mustHex("#B4FF3C"),
+	user:      mustHex("#FFB86B"),
+	assistant: mustHex("#FFE873"),
+	command:   mustHex("#7DE3FF"),
+	muted:     mustHex("#CFCFCF"),
+	success:   mustHex("#6CFF9A"),
+	warning:   mustHex("#FFD84D"),
+	danger:    mustHex("#FFA8A8"),
+	rule:      mustHex("#9A9A9A"),
+}
+
+var highContrastLight = palette{
+	accent:    mustHex("#2C4F00"),
+	user:      mustHex("#843800"),
+	assistant: mustHex("#5E4A00"),
+	command:   mustHex("#004A6E"),
+	muted:     mustHex("#3A3A3A"),
+	success:   mustHex("#0F5419"),
+	warning:   mustHex("#5F4200"),
+	danger:    mustHex("#9A1810"),
+	rule:      mustHex("#5A5A5A"),
+}
+
+var calmDark = palette{
+	accent:    mustHex("#AFC38A"),
+	user:      mustHex("#D8AE8C"),
+	assistant: mustHex("#D3C795"),
+	command:   mustHex("#98BCCB"),
+	muted:     mustHex("#A0A29C"),
+	success:   mustHex("#9CC4A1"),
+	warning:   mustHex("#D6BF86"),
+	danger:    mustHex("#D99A91"),
+	rule:      mustHex("#7A7D76"),
+}
+
+var calmLight = palette{
+	accent:    mustHex("#536B37"),
+	user:      mustHex("#8F5634"),
+	assistant: mustHex("#6E6131"),
+	command:   mustHex("#3A6475"),
+	muted:     mustHex("#62655F"),
+	success:   mustHex("#3D6844"),
+	warning:   mustHex("#755C2A"),
+	danger:    mustHex("#99463E"),
+	rule:      mustHex("#7F827B"),
+}
+
 type theme struct {
 	plain     lipgloss.Style
 	strong    lipgloss.Style
 	accent    lipgloss.Style
+	model     lipgloss.Style
 	user      lipgloss.Style
 	assistant lipgloss.Style
 	command   lipgloss.Style
+	typed     lipgloss.Style
 	muted     lipgloss.Style
 	faint     lipgloss.Style
 	success   lipgloss.Style
@@ -99,9 +150,11 @@ func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
 		plain:     lipgloss.NewStyle(),
 		strong:    lipgloss.NewStyle().Bold(true),
 		accent:    paint(p.accent).Bold(true),
+		model:     paint(p.accent),
 		user:      paint(p.user).Bold(true),
 		assistant: paint(p.assistant).Bold(true),
 		command:   paint(p.command),
+		typed:     paint(p.accent),
 		muted:     paint(p.muted),
 		faint:     paint(p.muted).Faint(true),
 		success:   paint(p.success),

@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"context"
+
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -23,6 +25,7 @@ type ExecHooks struct {
 	Launched   func(execution.Launch) error
 	Writing    func(EditHashes) error
 	SaveOutput func([]byte)
+	Explore    func(ctx context.Context, callID, question string) ExploreResult
 }
 
 type RejectedError struct {

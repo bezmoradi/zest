@@ -52,6 +52,8 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.notice("info", ev.Text)
 	case agentdomain.EventHookRun:
 		s.hookRun(ev.Hook)
+	case agentdomain.EventReview:
+		s.reviewProgress(ev.Review)
 	case agentdomain.EventOutputLimitContinue:
 		s.notice("warning", ev.Continue.Notice())
 	case agentdomain.EventSessionStarted, agentdomain.EventRunEnd:
@@ -131,7 +133,14 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	switch action.Kind {
 	case permission.ActionCommand:
 		u.Kind, u.Title = "execute", reveal(firstLine(action.Command))
-		u.RawInput = map[string]string{"command": reveal(action.Command)}
+		u.RawInput = map[string]any{"command": reveal(action.Command)}
+		if action.Background {
+			u.Title = "In the background: " + u.Title
+			u.RawInput = map[string]any{"command": reveal(action.Command), "background": true}
+		}
+	case permission.ActionShell:
+		u.Kind, u.Title = "execute", action.Tool+" "+reveal(action.Shell.ID)
+		u.RawInput = map[string]string{"id": reveal(action.Shell.ID)}
 	case permission.ActionEdit:
 		e := action.Edit
 		u.Kind, u.Title = "edit", "Edit "+reveal(e.Path)
@@ -149,6 +158,17 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
 		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
 		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionNotes:
+		u.Kind, u.Title = "think", "Update the session notes"
+		u.RawInput = map[string]string{"text": reveal(action.Notes)}
+	case permission.ActionExplore:
+		u.Kind, u.Title = "read", "Explore: "+firstLine(reveal(action.Question))
+		u.RawInput = map[string]string{"question": reveal(action.Question)}
+	case permission.ActionSearch:
+		r := action.Read
+		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))
+		u.Locations = []location{{Path: r.Path}}
+		u.RawInput = searchInput{Pattern: reveal(action.Search.Pattern), Name: reveal(action.Search.Name), Path: reveal(r.Path)}
 	case permission.ActionMCP:
 		m := action.MCP
 		u.Kind, u.Title = "other", "Call "+reveal(m.Tool)+" on MCP server "+reveal(m.Server)
@@ -314,6 +334,12 @@ type readInput struct {
 	Path   string `json:"path"`
 	Offset *int   `json:"offset,omitzero"`
 	Limit  *int   `json:"limit,omitzero"`
+}
+
+type searchInput struct {
+	Pattern string `json:"pattern,omitzero"`
+	Name    string `json:"name,omitzero"`
+	Path    string `json:"path"`
 }
 
 func positive(n int) *int {

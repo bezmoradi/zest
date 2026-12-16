@@ -6,7 +6,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var networkFilesystems = map[string]bool{"nfs": true, "smbfs": true, "afpfs": true, "webdav": true, "cifs": true}
+var networkFilesystems = map[string]bool{"nfs": true, "smbfs": true, "afpfs": true, "webdav": true, "cifs": true, "macfuse": true, "osxfuse": true, "fusefs": true}
 
 func networkFilesystem(path string) (string, bool) {
 	var st unix.Statfs_t

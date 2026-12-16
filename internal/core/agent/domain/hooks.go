@@ -86,7 +86,7 @@ func (r HookRun) Describe() string {
 }
 
 func (r HookRun) Warning() string {
-	return fmt.Sprintf("warning: %s %s, so Claude wasn't sent back to work; fix the hook or its config", r.Hook, r.Describe())
+	return fmt.Sprintf("warning: %s %s, so the model wasn't sent back to work; fix the hook or its config", r.Hook, r.Describe())
 }
 
 func (r HookRun) SendBack(try int) string {
@@ -105,7 +105,7 @@ func (r HookRun) Detail() string {
 func HookLimitEnd(h Hook) RunEnd {
 	return RunEnd{
 		Reason:  EndError,
-		Message: fmt.Sprintf("%s still failed after Zest sent Claude back %d times, so the run stops here", h, MaxHookSendBacks),
+		Message: fmt.Sprintf("%s still failed after Zest sent the model back %d times, so the run stops here", h, MaxHookSendBacks),
 	}
 }
 

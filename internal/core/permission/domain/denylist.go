@@ -1,6 +1,10 @@
 package domain
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
 
 const MaxShellDepth = 4
 
@@ -11,10 +15,14 @@ type Denylist struct {
 }
 
 func (d Denylist) Match(calls [][]string) (Entry, bool) {
+	return matchCalls(d.Entries, calls)
+}
+
+func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
 	for _, words := range calls {
-		named := withProgramName(words)
-		for _, e := range d.Entries {
-			if (Entry{Words: withProgramName(e.Words), Prefix: e.Prefix}).Matches(named) {
+		named := withFoldedProgram(words)
+		for _, e := range entries {
+			if (Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}).Matches(named) {
 				return e, true
 			}
 		}
@@ -22,9 +30,30 @@ func (d Denylist) Match(calls [][]string) (Entry, bool) {
 	return Entry{}, false
 }
 
-func withProgramName(words []string) []string {
+func withFoldedProgram(words []string) []string {
 	if len(words) == 0 {
 		return words
 	}
-	return append([]string{programName(words[0])}, words[1:]...)
+	program := FoldName(programName(words[0]))
+	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
+		program = trimmed
+	}
+	rest := words[1:]
+	if program == "git" {
+		rest = gitSubcommand(rest)
+	}
+	return append([]string{program}, rest...)
+}
+
+var gitOptionsWithValue = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
+
+func gitSubcommand(words []string) []string {
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
+		option := words[0]
+		words = words[1:]
+		if slices.Contains(gitOptionsWithValue, option) && len(words) > 0 {
+			words = words[1:]
+		}
+	}
+	return words
 }

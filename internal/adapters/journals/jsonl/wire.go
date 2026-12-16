@@ -30,49 +30,52 @@ type wireEnvelope struct {
 }
 
 type wireEntry struct {
-	Seq         int64         `json:"seq"`
-	ID          string        `json:"id"`
-	ParentID    string        `json:"parent_id"`
-	Time        string        `json:"time"`
-	Type        string        `json:"type"`
-	RunID       string        `json:"run_id,omitzero"`
-	Trigger     string        `json:"trigger,omitzero"`
-	Allow       *[]wireAllow  `json:"allow,omitzero"`
-	Added       *wireAllow    `json:"added,omitzero"`
-	MCPTools    []string      `json:"allow_mcp_tools,omitzero"`
-	AddedMCP    string        `json:"added_mcp_tool,omitzero"`
-	Text        *string       `json:"text,omitzero"`
-	Typed       string        `json:"typed,omitzero"`
-	Images      []wireImage   `json:"images,omitzero"`
-	Blocks      []wireBlock   `json:"blocks,omitzero"`
-	Stop        *wireStop     `json:"stop,omitzero"`
-	Usage       *wireUsage    `json:"usage,omitzero"`
-	Disposition string        `json:"disposition,omitzero"`
-	CallID      string        `json:"call_id,omitzero"`
-	Tool        string        `json:"tool,omitzero"`
-	Action      *wireAction   `json:"action,omitzero"`
-	Allowed     *bool         `json:"allowed,omitzero"`
-	Source      string        `json:"source,omitzero"`
-	Detail      string        `json:"detail,omitzero"`
-	PGID        int           `json:"pgid,omitzero"`
-	StartTime   string        `json:"start_time,omitzero"`
-	Before      *string       `json:"before_sha256,omitzero"`
-	After       string        `json:"after_sha256,omitzero"`
-	AcceptEdits *bool         `json:"accept_edits,omitzero"`
-	State       string        `json:"state,omitzero"`
-	Pending     *bool         `json:"pending,omitzero"`
-	Identity    string        `json:"identity,omitzero"`
-	DecidedBy   string        `json:"decided_by,omitzero"`
-	Choice      string        `json:"choice,omitzero"`
-	Result      *wireResult   `json:"result,omitzero"`
-	Reason      string        `json:"reason,omitzero"`
-	Limit       string        `json:"limit,omitzero"`
-	ExitCode    *int          `json:"exit_code,omitzero"`
-	Message     string        `json:"message,omitzero"`
-	Config      []wireSetting `json:"config,omitzero"`
-	Yes         *bool         `json:"yes,omitzero"`
-	Model       string        `json:"model,omitzero"`
-	Hook        *wireHook     `json:"hook,omitzero"`
+	Seq         int64          `json:"seq"`
+	ID          string         `json:"id"`
+	ParentID    string         `json:"parent_id"`
+	Time        string         `json:"time"`
+	Type        string         `json:"type"`
+	RunID       string         `json:"run_id,omitzero"`
+	Trigger     string         `json:"trigger,omitzero"`
+	Allow       *[]wireAllow   `json:"allow,omitzero"`
+	Added       *wireAllow     `json:"added,omitzero"`
+	MCPTools    []string       `json:"allow_mcp_tools,omitzero"`
+	AddedMCP    string         `json:"added_mcp_tool,omitzero"`
+	Text        *string        `json:"text,omitzero"`
+	Typed       string         `json:"typed,omitzero"`
+	Images      []wireImage    `json:"images,omitzero"`
+	Blocks      []wireBlock    `json:"blocks,omitzero"`
+	Stop        *wireStop      `json:"stop,omitzero"`
+	Usage       *wireUsage     `json:"usage,omitzero"`
+	Disposition string         `json:"disposition,omitzero"`
+	CallID      string         `json:"call_id,omitzero"`
+	ParentCall  string         `json:"parent_call_id,omitzero"`
+	Tool        string         `json:"tool,omitzero"`
+	Action      *wireAction    `json:"action,omitzero"`
+	Allowed     *bool          `json:"allowed,omitzero"`
+	Source      string         `json:"source,omitzero"`
+	Detail      string         `json:"detail,omitzero"`
+	PGID        int            `json:"pgid,omitzero"`
+	StartTime   string         `json:"start_time,omitzero"`
+	Before      *string        `json:"before_sha256,omitzero"`
+	After       string         `json:"after_sha256,omitzero"`
+	Autopilot   *bool          `json:"autopilot,omitzero"`
+	State       string         `json:"state,omitzero"`
+	Pending     *bool          `json:"pending,omitzero"`
+	Identity    string         `json:"identity,omitzero"`
+	DecidedBy   string         `json:"decided_by,omitzero"`
+	Choice      string         `json:"choice,omitzero"`
+	Result      *wireResult    `json:"result,omitzero"`
+	Reason      string         `json:"reason,omitzero"`
+	Limit       string         `json:"limit,omitzero"`
+	ExitCode    *int           `json:"exit_code,omitzero"`
+	Message     string         `json:"message,omitzero"`
+	Config      []wireSetting  `json:"config,omitzero"`
+	Model       string         `json:"model,omitzero"`
+	Hook        *wireHook      `json:"hook,omitzero"`
+	HookStart   *wireHookStart `json:"started,omitzero"`
+	Outcome     string         `json:"outcome,omitzero"`
+	Path        string         `json:"path,omitzero"`
 }
 
 type wireAllow struct {
@@ -116,23 +119,35 @@ type wireUsage struct {
 	PriceAssumed       bool  `json:"price_assumed,omitzero"`
 	Estimated          bool  `json:"estimated,omitzero"`
 	Compactions        int64 `json:"compactions,omitzero"`
+	ContextTokens      int64 `json:"context_tokens,omitzero"`
+
+	CompactionInputTokens      int64 `json:"compaction_input_tokens,omitzero"`
+	CompactionOutputTokens     int64 `json:"compaction_output_tokens,omitzero"`
+	CompactionCacheReadTokens  int64 `json:"compaction_cache_read_tokens,omitzero"`
+	CompactionCacheWriteTokens int64 `json:"compaction_cache_write_tokens,omitzero"`
 }
 
 type wireAction struct {
-	Kind     string  `json:"kind"`
-	Command  string  `json:"command,omitzero"`
-	Path     string  `json:"path,omitzero"`
-	Location string  `json:"location,omitzero"`
-	Create   bool    `json:"create,omitzero"`
-	OldText  *string `json:"old_text,omitzero"`
-	NewText  *string `json:"new_text,omitzero"`
-	Skill    string  `json:"skill,omitzero"`
-	File     string  `json:"file,omitzero"`
-	Server   string  `json:"server,omitzero"`
-	Name     string  `json:"name,omitzero"`
-	Args     string  `json:"arguments,omitzero"`
-	Offset   int     `json:"offset,omitzero"`
-	Limit    int     `json:"limit,omitzero"`
+	Kind        string  `json:"kind"`
+	Command     string  `json:"command,omitzero"`
+	Path        string  `json:"path,omitzero"`
+	Location    string  `json:"location,omitzero"`
+	Pattern     string  `json:"pattern,omitzero"`
+	Question    string  `json:"question,omitzero"`
+	Background  bool    `json:"background,omitzero"`
+	Operation   string  `json:"operation,omitzero"`
+	ShellID     string  `json:"id,omitzero"`
+	WaitSeconds int     `json:"wait_seconds,omitzero"`
+	Create      bool    `json:"create,omitzero"`
+	OldText     *string `json:"old_text,omitzero"`
+	NewText     *string `json:"new_text,omitzero"`
+	Skill       string  `json:"skill,omitzero"`
+	File        string  `json:"file,omitzero"`
+	Server      string  `json:"server,omitzero"`
+	Name        string  `json:"name,omitzero"`
+	Args        string  `json:"arguments,omitzero"`
+	Offset      int     `json:"offset,omitzero"`
+	Limit       int     `json:"limit,omitzero"`
 }
 
 type wireResult struct {
@@ -148,6 +163,11 @@ type wireResult struct {
 type wireSetting struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+type wireHookStart struct {
+	Event   string   `json:"event"`
+	Command []string `json:"command"`
 }
 
 type wireHook struct {

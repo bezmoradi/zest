@@ -2,17 +2,15 @@ package domain
 
 import "errors"
 
-const (
-	HomeRootReason      = "the session root is your home folder or holds it, so accepted edits could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
-	AcceptEditsOnNotice = "accept edits: on. Edits inside the project now apply without asking, except protected paths, and can't be undone, so commit or stash first."
-)
+const AutopilotOnNotice = "autopilot: on. Commands and edits now run without asking, except the few autopilot still asks for, and can't be undone, so commit first."
 
-var ErrAcceptEditsAtHome = errors.New("accept edits can't be turned on here: " + HomeRootReason)
+const HomeRootReason = "the session root is your home folder or holds it, so autopilot could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
+
+var ErrAutopilotAtHome = errors.New("autopilot can't be turned on here: " + HomeRootReason)
 
 type Offer struct {
 	AlwaysAllow   bool
 	AllowlistPath string
-	AcceptEdits   bool
 }
 
 type EffectKind int
@@ -21,8 +19,6 @@ const (
 	EffectAllowlistAdded EffectKind = iota + 1
 	EffectAllowlistHad
 	EffectAllowlistFailed
-	EffectAcceptEditsOn
-	EffectAcceptEditsFailed
 	EffectAllowlistUpdated
 )
 
@@ -47,10 +43,6 @@ func (e Effect) Describe(path, reason string) string {
 		return e.Entry.String() + " is already in the allowlist in " + path
 	case EffectAllowlistFailed:
 		return "couldn't add to the allowlist: " + reason + "; running it once"
-	case EffectAcceptEditsOn:
-		return AcceptEditsOnNotice
-	case EffectAcceptEditsFailed:
-		return "couldn't turn on accept edits, so only this edit applies: " + reason
 	}
 	return ""
 }

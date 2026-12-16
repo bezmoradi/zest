@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
@@ -27,18 +28,20 @@ const (
 )
 
 type Store struct {
-	dir  string
-	real string
+	dir     string
+	real    string
+	reviews string
 }
 
 var (
 	_ ports.JournalStore = (*Store)(nil)
 	_ ports.OutputStore  = (*Store)(nil)
+	_ ports.ReviewStore  = (*Store)(nil)
 )
 
-func NewStore(dir string) (*Store, error) {
-	if !filepath.IsAbs(dir) {
-		return nil, fmt.Errorf("the sessions folder %q is not an absolute path", dir)
+func NewStore(dir, reviews string) (*Store, error) {
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
+		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the sessions folder: %w", err)
@@ -59,7 +62,10 @@ func NewStore(dir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve the sessions folder: %w", err)
 	}
-	return &Store{dir: dir, real: real}, nil
+	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
+		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
+	}
+	return &Store{dir: dir, real: real, reviews: reviews}, nil
 }
 
 func (s *Store) Dir() string {
@@ -233,55 +239,91 @@ func parse(data []byte) (domain.Loaded, int, error) {
 
 func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
 	if lineNo == 1 {
-		h, err := decodeHeader(line)
+		h, err := parseHeader(line)
 		if err != nil {
-			if errors.Is(err, domain.ErrNewerSchema) {
-				return err
-			}
-			return fmt.Errorf("%w: line 1: %w", domain.ErrDamaged, err)
+			return err
 		}
 		loaded.Header = h
 		return nil
-	}
-	e, err := decodeEntry(line)
-	if err != nil {
-		return fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
 	}
 	var prevSeq int64
 	prevID := ""
 	if n := len(loaded.Entries); n > 0 {
 		prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
 	}
-	if e.Seq != prevSeq+1 {
-		return fmt.Errorf("%w: line %d: sequence number %d follows %d, so a record is missing or out of order", domain.ErrDamaged, lineNo, e.Seq, prevSeq)
-	}
-	if e.ParentID != prevID {
-		return fmt.Errorf("%w: line %d: parent_id %q doesn't name the previous record %q", domain.ErrDamaged, lineNo, e.ParentID, prevID)
+	e, err := checkedEntry(lineNo, line, prevSeq, prevID, entryDecoder(loaded.Header))
+	if err != nil {
+		return err
 	}
 	loaded.Entries = append(loaded.Entries, e)
 	return nil
 }
 
+func entryDecoder(h domain.Header) func([]byte) (domain.Entry, error) {
+	if h.SchemaVersion < domain.SchemaVersion {
+		return decodeOlderEntry
+	}
+	return decodeEntry
+}
+
+func parseHeader(line []byte) (domain.Header, error) {
+	h, err := decodeHeader(line)
+	if err != nil {
+		if errors.Is(err, domain.ErrNewerSchema) {
+			return domain.Header{}, err
+		}
+		return domain.Header{}, fmt.Errorf("%w: line 1: %w", domain.ErrDamaged, err)
+	}
+	return h, nil
+}
+
+func checkedEntry(lineNo int, line []byte, prevSeq int64, prevID string, decode func([]byte) (domain.Entry, error)) (domain.Entry, error) {
+	e, err := decode(line)
+	if err != nil {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
+	}
+	if e.Seq != prevSeq+1 {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: sequence number %d follows %d, so a record is missing or out of order", domain.ErrDamaged, lineNo, e.Seq, prevSeq)
+	}
+	if e.ParentID != prevID {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: parent_id %q doesn't name the previous record %q", domain.ErrDamaged, lineNo, e.ParentID, prevID)
+	}
+	return e, nil
+}
+
 func (s *Store) List() ([]domain.Summary, error) {
+	ids, err := s.journalIDs()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Summary, len(ids))
+	eachInParallel(len(ids), func(i int) { out[i] = s.summarize(ids[i]) })
+	sort.Slice(out, func(i, j int) bool {
+		return newerActivity(out[i].LastActivity, out[i].ID, out[j].LastActivity, out[j].ID)
+	})
+	return out, nil
+}
+
+func (s *Store) journalIDs() ([]string, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return nil, fmt.Errorf("read the sessions folder: %w", err)
 	}
-	var out []domain.Summary
+	var ids []string
 	for _, entry := range entries {
 		id, ok := strings.CutSuffix(entry.Name(), journalSuffix)
-		if !ok || !domain.ValidSessionID(id) || !entry.Type().IsRegular() {
-			continue
+		if ok && domain.ValidSessionID(id) && entry.Type().IsRegular() {
+			ids = append(ids, id)
 		}
-		out = append(out, s.summarize(id))
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].LastActivity.Equal(out[j].LastActivity) {
-			return out[i].LastActivity.After(out[j].LastActivity)
-		}
-		return out[i].ID > out[j].ID
-	})
-	return out, nil
+	return ids, nil
+}
+
+func newerActivity(at time.Time, id string, otherAt time.Time, otherID string) bool {
+	if !at.Equal(otherAt) {
+		return at.After(otherAt)
+	}
+	return id > otherID
 }
 
 func (s *Store) summarize(id string) (sum domain.Summary) {
@@ -337,7 +379,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		sum.LastActivity = h.Created
 		return sum
 	}
-	e, err := decodeEntry(last)
+	e, err := entryDecoder(h)(last)
 	if err != nil {
 		sum.Unreadable = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
 		return sum
@@ -479,6 +521,15 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
 		return false, fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
 	}
+	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
+		return false, fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
+	}
+	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
+	}
+	if err := s.removeNotesLeftovers(id); err != nil {
+		return false, err
+	}
 	if err := os.Remove(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
@@ -501,8 +552,6 @@ func syncDir(dir string) error {
 	return errors.Join(syncErr, closeErr)
 }
 
-const maxPrompts = 1000
-
 func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	if !domain.ValidSessionID(id) {
 		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
@@ -514,31 +563,44 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	return loaded, nil
 }
 
+type historyPrompt struct {
+	at   time.Time
+	text string
+}
+
+type historyJournal struct {
+	id           string
+	root         string
+	lastActivity time.Time
+	prompts      []historyPrompt
+}
+
 func (s *Store) Prompts(root string) ([]string, []error, error) {
-	sums, err := s.List()
+	ids, err := s.journalIDs()
 	if err != nil {
 		return nil, nil, err
 	}
+	read := make([]historyJournal, len(ids))
+	errs := make([]error, len(ids))
+	eachInParallel(len(ids), func(i int) { read[i], errs[i] = s.readPrompts(ids[i], root) })
 	var skipped []error
-	type prompt struct {
-		at   time.Time
-		text string
+	var journals []historyJournal
+	for i, id := range ids {
+		j, err := read[i], errs[i]
+		switch {
+		case j.root != root:
+		case err != nil:
+			skipped = append(skipped, fmt.Errorf("session %s: %w", id, err))
+		default:
+			journals = append(journals, j)
+		}
 	}
-	var all []prompt
-	for _, sum := range sums {
-		if sum.Root != root || sum.Unreadable != "" {
-			continue
-		}
-		loaded, err := s.readStripped(filepath.Join(s.dir, sum.ID+journalSuffix))
-		if err != nil {
-			skipped = append(skipped, fmt.Errorf("session %s: %w", sum.ID, err))
-			continue
-		}
-		for _, e := range loaded.Entries {
-			if e.Type == domain.RecordUserMessage && strings.TrimSpace(shownPrompt(e)) != "" {
-				all = append(all, prompt{at: e.Time, text: shownPrompt(e)})
-			}
-		}
+	sort.Slice(journals, func(i, k int) bool {
+		return newerActivity(journals[i].lastActivity, journals[i].id, journals[k].lastActivity, journals[k].id)
+	})
+	var all []historyPrompt
+	for _, j := range journals {
+		all = append(all, j.prompts...)
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
 	var out []string
@@ -547,10 +609,68 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 			out = append(out, p.text)
 		}
 	}
-	if len(out) > maxPrompts {
-		out = out[len(out)-maxPrompts:]
+	if len(out) > domain.PromptHistoryLimit {
+		out = out[len(out)-domain.PromptHistoryLimit:]
 	}
 	return out, skipped, nil
+}
+
+func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
+	j.id = id
+	f, _, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
+	if err != nil {
+		return j, err
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close %s: %w", f.Name(), cerr))
+		}
+	}()
+	r := bufio.NewReader(f)
+	line, complete, err := readLine(r)
+	if err != nil {
+		return j, err
+	}
+	if !complete {
+		return j, incompleteHeader(line)
+	}
+	h, err := parseHeader(line)
+	if err != nil {
+		return j, err
+	}
+	j.root, j.lastActivity = h.Root, h.Created
+	if h.Root != root {
+		return j, nil
+	}
+	var prevSeq int64
+	prevID := ""
+	envelope, full := decodeEnvelope, decodeEntry
+	if h.SchemaVersion < domain.SchemaVersion {
+		envelope, full = decodeOlderEntry, decodeOlderEntry
+	}
+	for lineNo := 2; ; lineNo++ {
+		line, complete, err := readLine(r)
+		if err != nil {
+			return j, err
+		}
+		if !complete {
+			return j, nil
+		}
+		e, err := checkedEntry(lineNo, line, prevSeq, prevID, envelope)
+		if err != nil {
+			return j, err
+		}
+		prevSeq, prevID, j.lastActivity = e.Seq, e.ID, e.Time
+		if e.Type != domain.RecordUserMessage {
+			continue
+		}
+		if e, err = checkedEntry(lineNo, line, e.Seq-1, e.ParentID, full); err != nil {
+			return j, err
+		}
+		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
+		}
+	}
 }
 
 func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
@@ -573,13 +693,32 @@ func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
 	}
 	for i, e := range loaded.Entries {
 		if e.Type == domain.RecordUserMessage {
-			loaded.Entries[i].Text = instructionsdomain.StripBlocks(e.Text)
+			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
 		}
 	}
 	return loaded, nil
 }
 
 func shownPrompt(e domain.Entry) string {
-	e.Text = instructionsdomain.StripBlocks(e.Text)
+	e.Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
 	return e.Prompt()
+}
+
+const parallelReads = 8
+
+func eachInParallel(n int, read func(int)) {
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(n, parallelReads) {
+		wg.Go(func() {
+			for i := range next {
+				read(i)
+			}
+		})
+	}
+	for i := range n {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
 }

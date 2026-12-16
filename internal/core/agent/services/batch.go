@@ -7,7 +7,7 @@ import (
 
 const batchLookahead = 9
 
-func (rn *run) lookahead(later []conversation.ToolCall, mode permission.EditMode) []permission.ApprovalRequest {
+func (rn *run) lookahead(later []conversation.ToolCall, autopilot bool) []permission.ApprovalRequest {
 	var out []permission.ApprovalRequest
 	for _, call := range later {
 		if len(out) == batchLookahead || rn.ctx.Err() != nil {
@@ -26,7 +26,7 @@ func (rn *run) lookahead(later []conversation.ToolCall, mode permission.EditMode
 			Action:               prepared.Action,
 			SessionRoot:          rn.cfg.SessionRoot,
 			OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
-			EditMode:             mode,
+			Autopilot:            autopilot,
 		})
 	}
 	return out

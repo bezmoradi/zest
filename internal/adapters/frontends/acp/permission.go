@@ -27,9 +27,16 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 		snapshot = tc.snapshot
 	}
 	s.mu.Unlock()
+	title := askTitle(req.Action)
+	if req.Asker != "" {
+		title = "The " + req.Asker + " asks: " + title
+		if !ok {
+			snapshot = s.describe(req.CallID, req.Action)
+		}
+	}
 	params := permissionParams{
 		SessionID:   s.id,
-		Title:       askTitle(req.Action),
+		Title:       title,
 		Description: s.askDescription(req),
 		Subject:     permissionSubject{Type: "tool_call", ToolCall: snapshot},
 		Options:     s.options(req),
@@ -58,8 +65,6 @@ func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
 		return permission.Answer{Choice: permission.ChoiceAllowOnce}
 	case optionAllowAlways:
 		switch {
-		case req.Action.Kind == permission.ActionEdit && req.Offer.AcceptEdits:
-			return permission.Answer{Choice: permission.ChoiceAcceptEdits}
 		case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: permission.ExactEntry(req.Shell.Words...)}
 		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
@@ -85,12 +90,6 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), mcpAllowKey, reveal(req.Offer.AllowlistPath)),
 			Kind:     "allow_always",
 		})
-	case req.Action.Kind == permission.ActionEdit && req.Offer.AcceptEdits:
-		opts = append(opts, permissionOption{
-			OptionID: optionAllowAlways,
-			Name:     "Always allow: accept edits inside the project for the rest of this session, except protected paths",
-			Kind:     "allow_always",
-		})
 	}
 	return append(opts, permissionOption{OptionID: optionReject, Name: "Reject", Kind: "reject_once"})
 }
@@ -98,6 +97,9 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 func askTitle(a permission.Action) string {
 	switch a.Kind {
 	case permission.ActionCommand:
+		if a.Background {
+			return "Run this command in the background?"
+		}
 		return "Run this command?"
 	case permission.ActionEdit:
 		if a.Edit.Create {
@@ -108,6 +110,11 @@ func askTitle(a permission.Action) string {
 		return "Call this MCP tool?"
 	case permission.ActionRead:
 		return "Read this file?"
+	case permission.ActionSearch:
+		if a.Read.Location != permission.LocationOutside {
+			return "Search inside the project?"
+		}
+		return "Search outside the project?"
 	}
 	return "Allow this tool call?"
 }
@@ -140,6 +147,13 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		r := a.Read
 		b.WriteString(fenced(reveal(r.Shown)))
 		fmt.Fprintf(&b, "\n%s, %s.", r.Range(), r.Where())
+		if r.Linked {
+			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+		}
+	case permission.ActionSearch:
+		r := a.Read
+		b.WriteString(fenced(reveal(r.Shown)))
+		fmt.Fprintf(&b, "\n%s, %s.", reveal(a.Search.Describe("")), r.Where())
 		if r.Linked {
 			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
 		}
@@ -182,7 +196,7 @@ func (s *sess) Report(_ context.Context, effect permission.Effect) error {
 		return nil
 	}
 	severity := "info"
-	if effect.Kind == permission.EffectAllowlistFailed || effect.Kind == permission.EffectAcceptEditsFailed {
+	if effect.Kind == permission.EffectAllowlistFailed {
 		severity = "warning"
 	}
 	s.notice(severity, text)

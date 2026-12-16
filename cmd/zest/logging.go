@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/slog"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -23,7 +26,7 @@ func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() 
 		return off("can't create the log folder", err)
 	}
 	path := filepath.Join(paths.Logs(), "zest.log")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return off("can't open the log file", err)
 	}
@@ -39,4 +42,12 @@ func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() 
 		}
 		return nil
 	}, nil
+}
+
+func logRunEnd(ctx context.Context, logger contracts.Logger, what, session string, end agentdomain.RunEnd) {
+	args := []any{"session", session, "exit_code", end.ExitCode, "reason", end.Reason.String()}
+	if end.Limit != agentdomain.LimitNone {
+		args = append(args, "limit", string(end.Limit))
+	}
+	logger.Info(ctx, what, args...)
 }

@@ -110,6 +110,9 @@
                 },
                 "command": {
                   "type": "string"
+                },
+                "background": {
+                  "const": true
                 }
               },
               "required": [
@@ -231,6 +234,112 @@
                 "location"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "search"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "location": {
+                  "enum": [
+                    "inside",
+                    "outside",
+                    "protected"
+                  ]
+                },
+                "pattern": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "location"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "pattern"
+                  ]
+                },
+                {
+                  "required": [
+                    "name"
+                  ]
+                }
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "notes"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "explore"
+                },
+                "question": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "question"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "shell"
+                },
+                "operation": {
+                  "enum": [
+                    "output",
+                    "stop"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "wait_seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                }
+              },
+              "required": [
+                "kind",
+                "operation",
+                "id"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -263,8 +372,7 @@
           "enum": [
             "user",
             "allowlist",
-            "accept-edits",
-            "yes-flag",
+            "autopilot",
             "no-approval-channel",
             "cancelled",
             "isolated",
@@ -272,7 +380,9 @@
             "hook",
             "inside-project",
             "deny-rule",
-            "saved-output"
+            "saved-output",
+            "own-shell",
+            "own-notes"
           ]
         },
         "detail": {
@@ -334,6 +444,7 @@
         "type",
         "action_id",
         "status",
+        "truncated",
         "output"
       ],
       "additionalProperties": false

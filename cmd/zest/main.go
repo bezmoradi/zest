@@ -17,20 +17,37 @@ import (
 const (
 	stoppingNotice      = "stopping running commands and removing their containers..."
 	stoppingNoticeAfter = time.Second
+	goroutineDumpExit   = 2
+	uiStopWait          = 2 * time.Second
 )
 
 type killSwitch struct {
 	mu      sync.Mutex
-	kills   []func() error
+	kills   []*killEntry
 	force   func()
+	forced  <-chan struct{}
 	pending []chan struct{}
 	failed  []error
 }
 
-func (k *killSwitch) onForce(force func()) {
+func (k *killSwitch) onForce(force func(), forced <-chan struct{}) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.force = force
+	k.forced = forced
+}
+
+func (k *killSwitch) forceQuitAndWait(limit time.Duration) {
+	k.mu.Lock()
+	forced := k.forced
+	k.mu.Unlock()
+	if !k.forceQuit() {
+		return
+	}
+	select {
+	case <-forced:
+	case <-time.After(limit):
+	}
 }
 
 func (k *killSwitch) forceQuit() bool {
@@ -44,10 +61,20 @@ func (k *killSwitch) forceQuit() bool {
 	return true
 }
 
-func (k *killSwitch) add(kill func() error) {
+type killEntry struct {
+	kill func() error
+}
+
+func (k *killSwitch) add(kill func() error) func() {
+	entry := &killEntry{kill: kill}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.kills = append(k.kills, kill)
+	k.kills = append(k.kills, entry)
+	return func() {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		k.kills = slices.DeleteFunc(k.kills, func(e *killEntry) bool { return e == entry })
+	}
 }
 
 func (k *killSwitch) fire() {
@@ -57,9 +84,10 @@ func (k *killSwitch) fire() {
 	k.pending = append(k.pending, done)
 	k.mu.Unlock()
 	go func() {
+		defer restoreTerminalOnPanic()
 		defer close(done)
-		for _, kill := range kills {
-			if err := kill(); err != nil {
+		for _, entry := range kills {
+			if err := entry.kill(); err != nil {
 				k.mu.Lock()
 				k.failed = append(k.failed, err)
 				k.mu.Unlock()
@@ -112,8 +140,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	brokenPipes := make(chan os.Signal, 1)
 	signal.Notify(brokenPipes, syscall.SIGPIPE)
 	defer signal.Stop(brokenPipes)
-	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	if err := saveTerminal(stdin, stdout); err != nil {
+		return exitWith(agentdomain.ExitError, stderr, err.Error())
+	}
+	signals := make(chan os.Signal, 3)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	defer signal.Stop(signals)
 	kills := &killSwitch{}
 	defer func() {
@@ -122,21 +153,28 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		}
 	}()
 	go func() {
+		defer restoreTerminalOnPanic()
 		received := 0
-		for range signals {
+		for s := range signals {
+			if s == syscall.SIGQUIT {
+				kills.forceQuitAndWait(uiStopWait)
+				quitWithDump(stderr)
+			}
 			received++
-			if received > 1 {
+			switch received {
+			case 1:
+				cancel()
+				continue
+			case 2:
 				kills.fire()
 				if kills.forceQuit() {
 					continue
 				}
-				interrupted := agentdomain.ExitInterrupted
-				if err := kills.wait(stderr); err == nil {
-					interrupted = exitWith(interrupted, stderr, "interrupted")
+				if err := kills.wait(stderr); err != nil {
+					exitRestored(stderr, agentdomain.ExitInterrupted, "")
 				}
-				os.Exit(interrupted)
 			}
-			cancel()
+			exitRestored(stderr, agentdomain.ExitInterrupted, "interrupted")
 		}
 	}()
 
@@ -154,4 +192,25 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return exitWith(failed, stderr, newSanitizer().Reveal(err.Error()))
 	}
 	return exitCode
+}
+
+func exitRestored(stderr io.Writer, code int, text string) {
+	if err := restoreTerminal(); err != nil {
+		code = exitWith(code, stderr, err.Error())
+	}
+	if text != "" {
+		code = exitWith(code, stderr, text)
+	}
+	os.Exit(code)
+}
+
+func quitWithDump(stderr io.Writer) {
+	if err := restoreTerminal(); err != nil {
+		exitWith(agentdomain.ExitError, stderr, err.Error())
+	}
+	signal.Reset(syscall.SIGQUIT)
+	if err := syscall.Kill(os.Getpid(), syscall.SIGQUIT); err != nil {
+		os.Exit(exitWith(goroutineDumpExit, stderr, "SIGQUIT: "+err.Error()))
+	}
+	select {}
 }

@@ -85,13 +85,21 @@ type tail struct {
 }
 
 func (t *tail) Write(p []byte) (int, error) {
+	t.add(p)
+	return len(p), nil
+}
+
+func (t *tail) notef(format string, args ...any) {
+	t.add(fmt.Appendf(nil, format, args...))
+}
+
+func (t *tail) add(p []byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf = append(t.buf, p...)
 	if over := len(t.buf) - maxStderrBytes; over > 0 {
 		t.buf = t.buf[over:]
 	}
-	return len(p), nil
 }
 
 func (t *tail) String() string {
@@ -210,7 +218,10 @@ func (c *client) receive(msg any) {
 }
 
 func (c *client) cancelled(m map[string]any) any {
-	params, _ := m["params"].(map[string]any)
+	params, ok := m["params"].(map[string]any)
+	if !ok {
+		return nil
+	}
 	id, ok := params["requestId"]
 	if !ok {
 		return nil
@@ -290,7 +301,7 @@ func (c *client) await(s step, request bool, vars map[string]any) (map[string]an
 	if request {
 		match = s.Answer
 	}
-	match, _ = substitute(match, vars).(map[string]any)
+	match = substituteMap(match, vars)
 	within := defaultWithin
 	if s.WithinMS > 0 {
 		within = time.Duration(s.WithinMS) * time.Millisecond
@@ -377,14 +388,18 @@ func lookup(v any, path string) (any, bool) {
 	return v, true
 }
 
+func substituteMap(m, vars map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, item := range m {
+		out[k] = substitute(item, vars)
+	}
+	return out
+}
+
 func substitute(v any, vars map[string]any) any {
 	switch node := v.(type) {
 	case map[string]any:
-		out := make(map[string]any, len(node))
-		for k, item := range node {
-			out[k] = substitute(item, vars)
-		}
-		return out
+		return substituteMap(node, vars)
 	case []any:
 		out := make([]any, len(node))
 		for i, item := range node {
@@ -416,8 +431,11 @@ func (c *client) answer(req map[string]any, choose string) error {
 	if choose == "cancelled" {
 		return c.write(map[string]any{"jsonrpc": jsonrpcVersion, "id": req["id"], "result": map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}})
 	}
-	options, _ := lookup(req, "params.options")
-	list, _ := options.([]any)
+	options, ok := lookup(req, "params.options")
+	list, isList := options.([]any)
+	if !ok || !isList {
+		return errors.New("answer: the request has no params.options list")
+	}
 	for _, o := range list {
 		option, ok := o.(map[string]any)
 		if ok && option["kind"] == choose {
@@ -437,7 +455,7 @@ func (c *client) write(msg any) error {
 
 func (c *client) writeQuietly(msg any) {
 	if err := c.write(msg); err != nil {
-		fmt.Fprintf(c.stderr, "zest-acp-client: answering a cancelled request: %v\n", err)
+		c.stderr.notef("zest-acp-client: answering a cancelled request: %v\n", err)
 	}
 }
 
@@ -474,17 +492,17 @@ func (c *client) signal(name string) error {
 
 func (c *client) finish() int {
 	if err := c.closeStdin(); err != nil {
-		fmt.Fprintf(c.stderr, "zest-acp-client: closing zest's stdin: %v\n", err)
+		c.stderr.notef("zest-acp-client: closing zest's stdin: %v\n", err)
 	}
 	if c.readDone(exitWithin) {
 		return exitCode(c.cmd.Wait())
 	}
 	if err := c.cmd.Process.Kill(); err != nil {
-		fmt.Fprintf(c.stderr, "zest-acp-client: killing zest: %v\n", err)
+		c.stderr.notef("zest-acp-client: killing zest: %v\n", err)
 	}
 	c.readDone(exitWithin)
 	if err := c.cmd.Wait(); err != nil {
-		fmt.Fprintf(c.stderr, "zest-acp-client: zest was killed after %s: %v\n", exitWithin, err)
+		c.stderr.notef("zest-acp-client: zest was killed after %s: %v\n", exitWithin, err)
 	}
 	return -1
 }

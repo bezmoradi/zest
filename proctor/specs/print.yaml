@@ -37,12 +37,14 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
             "$.entries[0].headers.anthropic-version": ["2026-10-21"]
             "$.entries[0].headers.x-api-key": ["[redacted]"]
-          length: { "$.entries[0].body.tools": 3, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 8, "$.entries[0].body.messages": 1 }
           contains:
             "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01
             "$.entries[0].body.system[0].text": "Most calls need approval before they run. "
           excludes: { "$.entries[0].body.system[0].text": "Each bash and edit call needs approval" }
           absent:
+            - "$.entries[0].body.cache_control.ttl"
+            - "$.entries[0].body.system[-1].cache_control.ttl"
             - "$.entries[0].body.temperature"
             - "$.entries[0].body.top_p"
             - "$.entries[0].body.top_k"
@@ -98,3 +100,156 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: prt-02-prompt-and-piped-input
+    name: with a prompt argument and input piped on stdin, --print sends the prompt, a blank line and the input, keeping its leading spaces and dropping its trailing blank lines
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Message for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Write a commit message for ${run.id}"], stdin: "  context-${run.id}\n+added-${run.id}\n\n" }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Message for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Write a commit message for ${run.id}\n\n  context-${run.id}\n+added-${run.id}"
+          length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1 }
+
+  - id: prt-03-prompt-and-blank-stdin
+    name: with a prompt argument and only blank lines on stdin, --print sends the prompt alone
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Blank input for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Only the prompt for ${run.id}"], stdin: " \n\t\n" }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Blank input for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Only the prompt for ${run.id}"
+
+  - id: prt-05-prompt-and-silent-stdin
+    name: with a prompt argument and stdin left open with nothing written, --print waits 3 seconds for input, says so on stderr and sends the prompt alone
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No input for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-auto-start, args: ["Answer without input ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "No input for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: no input arrived on stdin within 3 s; sending the prompt alone\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "Answer without input ${run.id}"
+
+  - id: prt-06-log-run-lines
+    name: zest.log names how a run ended, leaves out an empty limit, and writes its times in UTC like the session file names
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Logged answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["p06-${run.id}", "0600", proctor-file-key-not-a-secret] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: key-print-new-york, args: ["p06-${run.id}", "Log this run ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Logged answer for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Log this run ${run.id}" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/p06-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\ntime=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z level=INFO msg="run ended" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} exit_code=0 reason=finished\n.*' }
+          excludes: { $.text: ["reason=1", "limit=\"\"", "-05:00", "-04:00"] }
+
+tables:
+  - id: prt-04-piped-input-refused
+    name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["${row.op}", "project/p04-${run.id}-${row.key}.txt", "${row.content}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: input
+        do: files.read
+        with: { root: project, path: "p04-${run.id}-${row.key}.txt" }
+        expect: { equal: { $.type: file } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-stdin-file, args: ["Never sent ${run.id}", "p04-${run.id}-${row.key}.txt"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "${row.error}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, key, op, content, error]
+    rows:
+      - [stdin-too-large, too-large, fill, "1048577", "the input on stdin is larger than 1 MiB"]
+      - [stdin-invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "isn't valid UTF-8 text"]

@@ -16,8 +16,9 @@ const (
 	betaCompactAuto = "compact-2026-01-12"
 	betaCompactNow  = "compact-2026-09-04"
 
-	summaryTask     = "Summarize the transcript inside <summary></summary> tags. Include relevant information in the summary for continuing the task in the next context window."
-	summaryKeeps    = "Summaries tend to lose the following, so keep each of them: the results of commands and tests, with their numbers and error messages; each cause found and each decision made, with its reason; the files created or changed; how the user asked for the work to be done; and the last question you asked the user that is still open, word for word."
+	summaryTask     = "Summarize the transcript inside <summary></summary> tags, so the work can continue in the next context window from the summary alone."
+	summaryKeeps    = "Summaries tend to lose the following, so keep each of them, with exact values: the results of commands and tests, with their numbers and error messages; each cause found and each decision made, with its reason; the approaches tried or rejected, and why; the absolute paths of the files created, changed or saved, such as reports and plans; how the user asked for the work to be done, in their own words; the ID and command of each background shell still running; and the last question you asked the user that is still open, word for word, with any numbered options and their numbers, since the user may answer with just a number."
+	summaryLayout   = "Start the summary with this line: \"Written at a compaction: compare it with the files and git before acting on it, and trust them where they differ.\" Then use these headings, in this order, leaving out any that would be empty: ## Goal, ## How the user asked for the work to be done, ## Done, ## In progress, ## Background shells, ## Next steps, ## Decisions, ## Open questions, ## Gotchas, ## Workspace. Be honest: say what is broken, untested or uncertain. Your session notes, kept with the notes tool, are sent again after the summary, so leave out what they already hold."
 	summaryFocus    = "The user asked for this summary with the request below. Where it differs from the list above, follow the request.\n<focus>\n%s\n</focus>"
 	summaryTextOnly = "Do not call any tools while writing this summary; respond with text only."
 
@@ -72,17 +73,51 @@ func view(messages []domain.Message) []domain.Message {
 	return messages
 }
 
-func carriesOnDemandBlock(messages []domain.Message) bool {
-	v := view(messages)
-	return len(v) > 0 && onDemandBlock(v[0])
+type viewStart struct {
+	holds    bool
+	onDemand bool
 }
 
-func (a *Adapter) compactDue(req domain.Request, u domain.Usage) bool {
-	return !a.autoOff && carriesOnDemandBlock(req.Messages) && contextTokens(u) >= int64(a.compactAt)
+func readView(messages []domain.Message) viewStart {
+	for _, m := range slices.Backward(messages) {
+		if holdsCompaction(m) {
+			return viewStart{holds: true, onDemand: onDemandBlock(m)}
+		}
+	}
+	return viewStart{}
 }
 
-func contextTokens(u domain.Usage) int64 {
-	return u.InputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.OutputTokens
+func (a *Adapter) trigger(model string) int {
+	p, _ := modelPriceFor(model)
+	if p.longOver > 0 && p.longOver < int64(a.compactAt) {
+		return int(p.longOver)
+	}
+	return a.compactAt
+}
+
+func (a *Adapter) CompactionTrigger(model string) int64 {
+	if a.autoOff || a.compactionOff.Load() {
+		return 0
+	}
+	return int64(a.trigger(model))
+}
+
+func (a *Adapter) onDemandAt(req domain.Request, onDemand bool) int64 {
+	if a.autoOff || a.compactionOff.Load() {
+		return 0
+	}
+	var fits int64
+	if window := a.ContextWindow(req.Model); window > 0 {
+		fits = window - int64(req.MaxOutputTokens)
+	}
+	if !onDemand {
+		return max(fits, 0)
+	}
+	at := int64(a.trigger(req.Model))
+	if fits > 0 {
+		at = min(at, fits)
+	}
+	return at
 }
 
 func failedCompaction(m domain.Message) bool {
@@ -112,7 +147,7 @@ func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
 }
 
 func summaryInstructions(focus string) string {
-	parts := []string{summaryTask + " " + summaryKeeps}
+	parts := []string{summaryTask + " " + summaryKeeps, summaryLayout}
 	if focus != "" {
 		parts = append(parts, fmt.Sprintf(summaryFocus, focus))
 	}
@@ -120,7 +155,7 @@ func summaryInstructions(focus string) string {
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	resp, err := a.send(ctx, req, bodyOptions{effort: a.Effort(), summarize: true, focus: focus}, betaHeader(betaCompactNow), nil)
+	resp, err := a.send(ctx, req, bodyOptions{cache: a.cache, effort: a.Effort(), summarize: true, focus: focus}, betaHeader(betaCompactNow), nil)
 	if err != nil {
 		return domain.Response{}, err
 	}

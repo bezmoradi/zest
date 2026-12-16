@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
@@ -15,8 +14,11 @@ var frames = []string{"▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱�
 
 func (m *model) View() tea.View {
 	v := tea.View{ReportFocus: m.cfg.Notify.on()}
-	m.drawn = drawnFrame{}
 	if m.quitting || !m.ready {
+		return v
+	}
+	if m.narrowWidth > 0 {
+		v.SetContent(fit(tooNarrow, m.narrowWidth))
 		return v
 	}
 	if m.approval != nil {
@@ -26,20 +28,27 @@ func (m *model) View() tea.View {
 		v.SetContent(strings.Join(lines, "\n"))
 		return v
 	}
+	if m.panel != nil {
+		lines := append([]string{""}, m.panelLines()...)
+		lines = append(lines, m.approvalBottom()...)
+		v.SetContent(strings.Join(lines, "\n"))
+		return v
+	}
 	bottom := m.bottomLines()
+	poll := m.pollLine()
 	var top []string
 	if m.live != nil {
-		top = m.liveLines(m.height - len(bottom) - 2)
+		top = m.liveLines(m.height - len(bottom) - len(poll) - 2)
 	}
 	lines := []string{""}
 	lines = append(lines, top...)
+	lines = append(lines, poll...)
 	above := len(lines) + m.inputOffset()
 	lines = append(lines, bottom...)
 	v.SetContent(strings.Join(lines, "\n"))
-	if c := m.input.Cursor(); c != nil {
+	if c := m.input.Cursor(); c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
 		v.Cursor = c
-		m.drawn = newDrawnFrame(lines, c.Y)
 	}
 	return v
 }
@@ -48,21 +57,59 @@ func (m *model) liveLines(room int) []string {
 	if room < 1 {
 		return nil
 	}
-	text := strings.Trim(m.live.text.String(), "\n")
+	text := strings.Trim(m.live.text.String()[m.live.done:], "\n")
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	lines := renderMarkdown(closeOpenMarks(text), m.th, m.width-2)
-	if len(lines) > room {
-		lines = lines[len(lines)-room:]
-		return gutter(span{"  ", m.th.plain}, "  ", lines, m.th.plain)
+	shown := &m.live.shown
+	grown := shown.bytes != m.live.text.Len()
+	if shown.lines == nil || shown.width != m.width || grown && time.Since(shown.at) >= liveRedraw {
+		if shown.width != m.width {
+			shown.settled = nil
+		}
+		shown.lines = m.renderLive(text, shown)
+		shown.bytes, shown.width, shown.at = m.live.text.Len(), m.width, time.Now()
 	}
-	return gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", lines, m.th.plain)
+	lines := shown.lines
+	if len(lines) > room {
+		return m.answerGutter(false, lines[len(lines)-room:])
+	}
+	return m.answerGutter(m.live.doneBlocks == 0, lines)
+}
+
+func (m *model) renderLive(text string, shown *liveRender) []string {
+	src := strings.Split(expandTabs(closeOpenMarks(text)), "\n")
+	blocks, starts := parseBlocksAt(src)
+	width := max(m.width-2, 1)
+	if len(shown.settled) > len(blocks) {
+		shown.settled = nil
+	}
+	for i := len(shown.settled); i+1 < len(blocks) && starts[i+1] < len(src)-1; i++ {
+		shown.settled = append(shown.settled, blocks[i].render(m.th, width))
+	}
+	var lines []string
+	for i, rows := range shown.settled {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, rows...)
+	}
+	rest := blocks[len(shown.settled):]
+	for i, b := range rest {
+		if i > 0 || len(shown.settled) > 0 {
+			lines = append(lines, "")
+		}
+		if t, ok := b.(*tableBlock); ok && i == len(rest)-1 && !strings.HasSuffix(text, "\n") && len(t.lines) > 2 {
+			b = &tableBlock{lines: t.lines[:len(t.lines)-1]}
+		}
+		lines = append(lines, b.render(m.th, width)...)
+	}
+	return lines
 }
 
 func (m *model) approvalBottom() []string {
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
-	return []string{rule, m.statusLine()}
+	return []string{rule, m.statusLine(false)}
 }
 
 func (m *model) approvalRoom() int {
@@ -77,16 +124,13 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 		identity = "Zest can't confirm it is the same process: its leader is gone or was started at another time, so it won't terminate it"
 	}
 	return []string{
-		bar + ansi.Truncate(spans(span{"process group ", th.muted}, span{fmt.Sprintf("%d", call.Launch.PGID), th.plain}, span{separator + "Zest stopped while it ran, so its result wasn't recorded", th.muted}), inner, ellipsis),
+		bar + cellTruncate(spans(span{"process group ", th.muted}, span{fmt.Sprintf("%d", call.Launch.PGID), th.plain}, span{separator + "Zest stopped while it ran, so its result wasn't recorded", th.muted}), inner, ellipsis),
 		bar + th.muted.Render(fit(identity, inner)),
 	}
 }
 
 func (m *model) bottomLines() []string {
-	var lines []string
-	if m.run != nil || m.opening != nil {
-		lines = append(lines, m.activityLine())
-	}
+	lines := m.activityLines()
 	if m.hint != "" {
 		style := m.th.muted
 		lead := span{"  ", m.th.plain}
@@ -99,23 +143,30 @@ func (m *model) bottomLines() []string {
 	lines = append(lines, m.queuedLines()...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
-	lines = append(lines, strings.Split(m.input.View(), "\n")...)
+	lines = append(lines, strings.Split(m.inputView(), "\n")...)
 	if items := m.menuItems(); len(items) > 0 {
 		lines = append(lines, m.menuLines(items, m.height-len(lines)-3)...)
 	}
-	lines = append(lines, rule, m.statusLine())
+	lines = append(lines, rule, m.statusLine(m.input.Value() == ""))
 	return lines
 }
 
 func (m *model) inputOffset() int {
-	n := 1 + len(m.queued)
-	if m.run != nil || m.opening != nil {
-		n++
-	}
+	n := 1 + len(m.queued) + len(m.activityLines())
 	if m.hint != "" {
 		n++
 	}
 	return n
+}
+
+func (m *model) activityLines() []string {
+	switch {
+	case m.run != nil && m.run.label == reviewLabel:
+		return m.reviewLines(frames[m.frame%len(frames)])
+	case m.run != nil || m.opening != nil:
+		return []string{m.activityLine()}
+	}
+	return nil
 }
 
 func (m *model) activityLine() string {
@@ -127,60 +178,143 @@ func (m *model) activityLine() string {
 	if m.run.stopping {
 		return spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})
 	}
-	label := m.run.label
-	if m.approval != nil {
-		frame = frames[0]
-		label = "waiting for your answer"
-	}
-	elapsed := int(time.Since(m.run.started) / time.Second)
 	return fit(spans(
 		span{frame + " ", th.accent},
-		span{label + " ", th.plain},
-		span{fmt.Sprintf("%ds", elapsed), th.muted},
+		span{m.run.label + " ", th.plain},
+		span{elapsedSince(m.run.started), th.muted},
 		span{separator, th.rule},
 		span{"Ctrl+C to stop", th.muted},
 	), m.width)
 }
 
-func (m *model) statusLine() string {
+const (
+	commandsHint     = "/ for commands"
+	autopilotOnText  = "autopilot on"
+	autopilotOffText = "autopilot off"
+	autopilotOffKey  = " (Shift+Tab to turn off)"
+	autopilotOnKey   = " (Shift+Tab to turn on)"
+	hintGap          = 2
+)
+
+type statusLeft struct {
+	commands, autopilot, key bool
+}
+
+func (m *model) statusLine(empty bool) string {
 	th := m.th
 	info := m.session.Info
-	mode, modeStyle := "ask", th.muted
-	if m.cfg.Yes {
-		mode, modeStyle = "--yes", th.warning
-	}
-	modelID := m.reveal(info.Model)
-	if m.next != "" {
-		modelID += " → " + m.reveal(m.next)
-	}
-	tokens := shortCount(m.usage.Tokens()) + " tok"
-	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
-	edits := "edits " + m.editsLabel()
-	editsStyle := th.muted
-	if m.editsOn {
-		editsStyle = th.warning
-	}
-	fill, fillSep := m.contextLabel(), span{}
-	if fill != "" {
-		fillSep = span{separator, th.rule}
-	}
-	fixed := ansi.StringWidth(modelID) + ansi.StringWidth(mode) + ansi.StringWidth(edits) + ansi.StringWidth(tokens) + ansi.StringWidth(fillSep.text+fill) + ansi.StringWidth(cost) + 5*ansi.StringWidth(separator) + 1
-	root := shortPath(m.reveal(info.Root), m.home)
-	if room := m.width - fixed; ansi.StringWidth(root) > room {
-		root = ansi.TruncateLeft(root, ansi.StringWidth(root)-max(room-1, 1), ellipsis)
-	}
 	sep := span{separator, th.rule}
-	line := spans(
-		span{" ", th.plain},
-		span{modelID, th.accent},
-		sep, span{root, th.muted},
-		sep, span{mode, modeStyle},
-		sep, span{edits, editsStyle},
-		sep, span{tokens, th.muted},
-		fillSep, span{fill, th.muted},
-		sep, span{cost, th.muted},
-	)
-	return ansi.Truncate(line, max(m.width, 1), ellipsis)
+	name := m.friendlyModel(info.Model)
+	if m.next != "" {
+		name += " → " + m.friendlyModel(m.next)
+	}
+	cost := m.costItem()
+	root := m.reveal(m.folderLabel(info.Root))
+	fill, fillOn := m.contextFlag()
+	shells := m.shellsItem()
+	right := cellWidth(name) + 2*cellWidth(separator) + cellWidth(cost) + 1
+	if fillOn {
+		right += cellWidth(separator) + cellWidth(fill.text)
+	}
+	if shells != "" {
+		right += cellWidth(separator) + cellWidth(shells)
+	}
+	choices := []statusLeft{
+		{commands: empty, autopilot: true, key: true},
+		{commands: empty, autopilot: true},
+		{autopilot: true},
+		{autopilot: m.autopilotOn},
+	}
+	left := m.statusLeftItems(choices[len(choices)-1])
+	for _, c := range choices {
+		items := m.statusLeftItems(c)
+		if m.width >= leftWidth(items)+right+cellWidth(root) {
+			left = items
+			break
+		}
+	}
+	if m.picking {
+		left = []span{{reviewPickKeys, th.accent}}
+	}
+	fixed := leftWidth(left) + right
+	if room := m.width - fixed; cellWidth(root) > room {
+		root = cellTruncateLeft(root, cellWidth(root)-max(room-1, 1), ellipsis)
+	}
+	leftSpans := []span{{" ", th.plain}}
+	for i, item := range left {
+		if i > 0 {
+			leftSpans = append(leftSpans, sep)
+		}
+		leftSpans = append(leftSpans, item)
+	}
+	parts := []span{{name, th.model}, sep, {root, th.muted}}
+	if fillOn {
+		parts = append(parts, sep, fill)
+	}
+	if shells != "" {
+		parts = append(parts, sep, span{shells, th.accent})
+	}
+	rightText := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
+	leftText := spans(leftSpans...)
+	pad := max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)
+	line := leftText + strings.Repeat(" ", pad) + rightText
+	return cellTruncate(line, max(m.width, 1), ellipsis)
+}
+
+func (m *model) statusLeftItems(c statusLeft) []span {
+	th := m.th
+	var items []span
+	if c.commands {
+		items = append(items, span{commandsHint, th.muted})
+	}
+	if !c.autopilot {
+		return items
+	}
+	text, key, style := autopilotOffText, autopilotOnKey, th.muted
+	if m.autopilotOn {
+		text, key, style = autopilotOnText, autopilotOffKey, th.warning
+	}
+	if c.key {
+		text += key
+	}
+	return append(items, span{text, style})
+}
+
+func leftWidth(items []span) int {
+	if len(items) == 0 {
+		return 1
+	}
+	width := 1 + hintGap + (len(items)-1)*cellWidth(separator)
+	for _, item := range items {
+		width += cellWidth(item.text)
+	}
+	return width
+}
+
+func (m *model) contextFlag() (span, bool) {
+	fill, warn := m.contextStatus()
+	if fill == "" {
+		return span{}, false
+	}
+	if warn {
+		return span{fill, m.th.warning}, true
+	}
+	return span{fill, m.th.muted}, true
+}
+
+func (m *model) costItem() string {
+	limit := m.cfg.MaxRunCostMicroUSD
+	if m.run == nil || limit <= 0 {
+		return agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
+	}
+	return "run " + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + limitUSD(limit)
+}
+
+func limitUSD(microUSD int64) string {
+	if microUSD%1_000_000 == 0 {
+		return fmt.Sprintf("$%d", microUSD/1_000_000)
+	}
+	return agentdomain.FormatMicroUSD(microUSD)
 }
 
 const execSame = "same"
@@ -195,11 +329,10 @@ func (m *model) openingLine(frame string) string {
 	if o.waiting != "" {
 		label = o.waiting
 	}
-	elapsed := int(time.Since(o.started) / time.Second)
 	return fit(spans(
 		span{frame + " ", th.accent},
 		span{label + " ", th.plain},
-		span{fmt.Sprintf("%ds", elapsed), th.muted},
+		span{elapsedSince(o.started), th.muted},
 		span{separator, th.rule},
 		span{"Ctrl+C to stop", th.muted},
 	), m.width)

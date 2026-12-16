@@ -17,6 +17,7 @@ type Skills struct {
 	Notices       []string
 	UserFolder    string
 	ProjectFolder string
+	rules         ports.FileRules
 }
 
 func (s Skills) Block() string {
@@ -36,8 +37,8 @@ func (s Skills) Names() []string {
 	return names
 }
 
-func FindSkills(ctx context.Context, src ports.SkillSource, home, project string) Skills {
-	var out Skills
+func FindSkills(ctx context.Context, src ports.SkillSource, rules ports.FileRules, home, project string) Skills {
+	out := Skills{rules: rules}
 	var user, proj []domain.Skill
 	if home != "" {
 		out.UserFolder = domain.SkillsFolder(home)
@@ -53,7 +54,7 @@ func FindSkills(ctx context.Context, src ports.SkillSource, home, project string
 	}
 	for _, s := range proj {
 		if mine, ok := byName[s.Name]; ok {
-			out.Notices = append(out.Notices, fmt.Sprintf("two skills are named %s: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
+			out.Notices = append(out.Notices, fmt.Sprintf("%s: two skills have this name: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
 			continue
 		}
 		byName[s.Name] = s
@@ -96,7 +97,7 @@ func (s *Skills) scan(ctx context.Context, src ports.SkillSource, scope domain.S
 			continue
 		}
 		if first, dup := seen[skill.Name]; dup {
-			s.note("two skills in %s are named %s: Zest uses the one in %s and ignores the one in %s", dir, skill.Name, first.Found, skill.Found)
+			s.note("%s: two skills in %s have this name: Zest uses the one in %s and ignores the one in %s", skill.Name, dir, first.Found, skill.Found)
 			continue
 		}
 		seen[skill.Name] = skill
@@ -106,10 +107,7 @@ func (s *Skills) scan(ctx context.Context, src ports.SkillSource, scope domain.S
 }
 
 func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.SkillScope, f domain.SkillFolder) (domain.Skill, bool) {
-	c, err := src.Read(ctx, f.Real, domain.SkillFileName, domain.MaxSkillBytes)
-	if err == nil {
-		c, err = domain.TextContent(c)
-	}
+	c, err := s.readText(ctx, src, domain.Skill{Scope: scope, Folder: f.Real, Found: f.Found}, domain.SkillFileName)
 	if err != nil {
 		s.note("skipped the skill in %s: its %s: %v", f.Found, domain.SkillFileName, err)
 		return domain.Skill{}, false
@@ -125,21 +123,21 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 	}
 	description, cut := domain.ListedDescription(fm.Description)
 	if description == "" {
-		s.note("skipped the skill in %s: its %s has no description", f.Found, domain.SkillFileName)
+		s.note("%s: skipped the skill in %s: its %s has no description", fm.Name, f.Found, domain.SkillFileName)
 		return domain.Skill{}, false
 	}
 	if problem := domain.NameProblem(fm.Name); problem != "" {
-		s.note("the skill in %s: %s; loaded anyway", f.Found, problem)
+		s.note("%s: the skill in %s: %s; loaded anyway", fm.Name, f.Found, problem)
 	}
 	if folder := filepath.Base(f.Found); fm.Name != folder {
-		s.note("the skill in %s is named %s, not %s like its folder; loaded anyway", f.Found, fm.Name, folder)
+		s.note("%s: the skill in %s isn't named %s like its folder; loaded anyway", fm.Name, f.Found, folder)
 	}
 	if cut {
-		s.note("the skill in %s has a description longer than %d characters, so the list gives only the first %d", f.Found, domain.MaxDescription, domain.MaxDescription)
+		s.note("%s: the skill in %s has a description longer than %d characters, so the list gives only the first %d", fm.Name, f.Found, domain.MaxDescription, domain.MaxDescription)
 	}
 	commandOnly, err := domain.CommandOnly(fm.DisableModelInvocation)
 	if err != nil {
-		s.note("the skill in %s: %v", f.Found, err)
+		s.note("%s: the skill in %s: %v", fm.Name, f.Found, err)
 	}
 	return domain.Skill{Name: fm.Name, Description: description, Scope: scope, Folder: f.Real, Found: f.Found, CommandOnly: commandOnly}, true
 }
@@ -165,15 +163,15 @@ func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file stri
 		return "", fmt.Errorf("only the user can start the skill %s, as /%s", name, name)
 	}
 	if file == "" {
-		return instructionsText(ctx, src, skill, func(body string) string { return body })
+		return s.instructionsText(ctx, src, skill, func(body string) string { return body })
 	}
 	rel, err := domain.SkillFile(file)
 	if err != nil {
 		return "", fmt.Errorf("refused %s: %w", file, err)
 	}
-	c, err := readText(ctx, src, skill, rel)
+	c, err := s.readText(ctx, src, skill, rel)
 	switch {
-	case errors.Is(err, domain.ErrOutsideSkill):
+	case errors.Is(err, domain.ErrOutsideSkill), errors.Is(err, domain.ErrSecretName), errors.Is(err, domain.ErrZestFolder):
 		return "", fmt.Errorf("refused %s: %w", rel, err)
 	case err != nil:
 		return "", fmt.Errorf("couldn't read %s: %w", rel, err)
@@ -181,10 +179,16 @@ func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file stri
 	return domain.SkillFileText(skill, rel, c), nil
 }
 
-func readText(ctx context.Context, src ports.SkillSource, skill domain.Skill, file string) (domain.Content, error) {
+func (s Skills) readText(ctx context.Context, src ports.SkillSource, skill domain.Skill, file string) (domain.Content, error) {
 	c, err := src.Read(ctx, skill.Folder, file, domain.MaxSkillBytes)
 	if err != nil {
 		return domain.Content{}, err
+	}
+	if skill.Scope == domain.ScopeProject {
+		local := filepath.FromSlash(file)
+		if err := refusal(s.rules, filepath.Join(skill.Found, local), filepath.Join(skill.Folder, local), c.Real); err != nil {
+			return domain.Content{}, err
+		}
 	}
 	return domain.TextContent(c)
 }
@@ -194,11 +198,11 @@ func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, argume
 	if err != nil {
 		return "", err
 	}
-	return instructionsText(ctx, src, skill, func(body string) string { return domain.CommandBody(body, arguments) })
+	return s.instructionsText(ctx, src, skill, func(body string) string { return domain.CommandBody(body, arguments) })
 }
 
-func instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
-	c, err := readText(ctx, src, skill, domain.SkillFileName)
+func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
+	c, err := s.readText(ctx, src, skill, domain.SkillFileName)
 	if err != nil {
 		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)
 	}

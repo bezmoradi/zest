@@ -26,14 +26,31 @@ session() {
 	esac
 	pane=$1
 }
+fresh() {
+	tries=0
+	until t list-sessions >/dev/null 2>&1; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 100 ] || fail "the tmux server $name didn't answer within 10 s; start it with the server step first"
+		sleep 0.1
+	done
+	if t has-session -t "=$pane" 2>/dev/null; then
+		t kill-session -t "=$pane"
+	fi
+}
 op=${1:-}
 [ $# -gt 0 ] && shift
-if [ "$op" != server ]; then
+if [ "$op" != server ] && [ "$op" != hold ]; then
 	[ $# -ge 1 ] || fail "usage: $op SESSION ..."
 	session "$1"
 	shift
 fi
 case $op in
+hold)
+	status=0
+	zest "$@" || status=$?
+	sleep 2
+	exit "$status"
+	;;
 server)
 	[ $# -eq 0 ] || fail "usage: server"
 	t kill-server >/dev/null 2>&1 || true
@@ -45,16 +62,77 @@ start)
 	cols=$1
 	rows=$2
 	shift 2
-	tries=0
-	until t list-sessions >/dev/null 2>&1; do
-		tries=$((tries + 1))
-		[ "$tries" -lt 100 ] || fail "the tmux server $name didn't answer within 10 s; start it with the server step first"
-		sleep 0.1
-	done
-	if t has-session -t "=$pane" 2>/dev/null; then
-		t kill-session -t "=$pane"
-	fi
+	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- zest "$@"
+	;;
+start-in)
+	[ $# -ge 3 ] || fail "usage: start-in SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the project folder, not '$3'" ;;
+	esac
+	dir="$PWD/$3"
+	[ -d "$dir" ] || fail "no folder $3"
+	shift 3
+	fresh
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- zest "$@"
+	;;
+start-in-home)
+	[ $# -ge 4 ] || fail "usage: start-in-home SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the project folder, not '$3'" ;;
+	esac
+	case $4 in
+	'' | *[!A-Za-z0-9_-]*) fail "a home name is letters, digits, - and _, not '$4'" ;;
+	esac
+	dir="$PWD/$3"
+	[ -d "$dir" ] || fail "no folder $3"
+	home="${ZEST_HOME:?ZEST_HOME is not set}/keys/$4"
+	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+	shift 4
+	mkdir -p "$home"
+	fresh
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	;;
+start-under-home)
+	[ $# -ge 3 ] || fail "usage: start-under-home SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the home folder, not '$3'" ;;
+	esac
+	dir="${HOME:?HOME is not set}/$3"
+	mkdir -p "$dir"
+	shift 3
+	fresh
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- zest "$@"
+	;;
+start-home | start-nokey | start-truecolor)
+	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | *[!A-Za-z0-9_-]*) fail "a folder name is letters, digits, - and _, not '$3'" ;;
+	esac
+	home="${ZEST_HOME:?ZEST_HOME is not set}/keys/$3"
+	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+	shift 3
+	mkdir -p "$home"
+	fresh
+	if [ "$op" = start-nokey ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
+	elif [ "$op" = start-truecolor ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
+	else
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	fi
 	;;
 type)
 	[ $# -eq 1 ] || fail "usage: type SESSION TEXT"
@@ -69,6 +147,31 @@ repeat)
 	number "$1" count
 	t send-keys -t "$pane" -N "$1" -- "$2"
 	;;
+hex)
+	[ $# -ge 1 ] || fail "usage: hex SESSION BYTE..."
+	for byte in "$@"; do
+		case $byte in
+		[0-9a-f][0-9a-f]) ;;
+		*) fail "a byte is two lowercase hex digits, not '$byte'" ;;
+		esac
+	done
+	t send-keys -t "$pane" -H -- "$@"
+	;;
+hex-string)
+	[ $# -eq 1 ] || fail "usage: hex-string SESSION HEX"
+	case $1 in
+	'' | *[!0-9a-f]*) fail "a hex string is lowercase hex digits, not '$1'" ;;
+	esac
+	[ $((${#1} % 2)) -eq 0 ] || fail "a hex string has an even number of digits"
+	hex=$1
+	set --
+	while [ -n "$hex" ]; do
+		rest=${hex#??}
+		set -- "$@" "${hex%"$rest"}"
+		hex=$rest
+	done
+	t send-keys -t "$pane" -H -- "$@"
+	;;
 paste)
 	[ $# -eq 1 ] || fail "usage: paste SESSION TEXT"
 	t set-buffer -b zest-paste -- "$1"
@@ -80,18 +183,27 @@ resize)
 	;;
 screen)
 	[ $# -eq 0 ] || fail "usage: screen SESSION"
-	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status}')
-	IFS=, read -r x y dead status <<STATE
+	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status},#{cursor_flag}')
+	IFS=, read -r x y dead status visible <<STATE
 $state
 STATE
 	printf 'cursor=%s,%s\n' "$x" "$y"
-	printf 'cursor-row=%s\n' "$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | expand)"
+	printf 'cursor-row=%s\n' "$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | LC_ALL=C.UTF-8 expand)"
 	printf 'exited=%s\n' "$dead"
 	printf 'exit-code=%s\n' "$status"
+	printf 'cursor-visible=%s\n' "$visible"
 	printf 'screen:\n'
-	t capture-pane -p -t "$pane" | expand
+	t capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand
+	;;
+colors)
+	[ $# -eq 0 ] || fail "usage: colors SESSION"
+	t capture-pane -p -e -t "$pane" | LC_ALL=C.UTF-8 expand
+	;;
+history)
+	[ $# -eq 0 ] || fail "usage: history SESSION"
+	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

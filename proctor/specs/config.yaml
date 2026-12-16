@@ -48,7 +48,9 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
           contains:
             "$.entries[0].body.tools[0].description": ["over 2 KiB keeps only its head and tail", "still running after 7 s is stopped"]
-            "$.entries[0].body.system[0].text": "Command output is capped at 4096 bytes"
+            "$.entries[0].body.system[0].text": "don't try the same thing another way"
+          excludes:
+            "$.entries[0].body.system[0].text": [capped at, "4096", fresh shell]
 
   - id: cfg-02-compaction-off
     name: context.compaction = "off" leaves the automatic compaction edit off the request, while the rest of the request is unchanged
@@ -237,7 +239,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-06-cost-off
-    name: agent.max_run_cost_usd = 0 turns the spending limit off, so a reply far past the default budget doesn't stop the run, and zest config show says the limit is off
+    name: agent.max_run_cost_usd = 0 turns the spending limit off, so a reply that costs far more than $20 doesn't stop the run, and zest config show says the limit is off
     steps:
       - id: state
         do: zest.run
@@ -246,7 +248,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/cfg/c06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0\n"] }
+        with: { command: fixture, args: [write, "zest-home/cfg/c06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0\n\n[context]\ncompaction = \"off\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -287,7 +289,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: cfg-07-config-flag
-    name: --config <path> reads that file instead of the default config.toml, zest config path names it, and a --config file that doesn't exist stops zest with exit 2 before any request
+    name: --config <path> reads that file instead of the default config.toml, zest config path names it with every path in one aligned column, and a --config file that doesn't exist stops zest with exit 2 before any request
     steps:
       - id: state
         do: zest.run
@@ -332,8 +334,9 @@ scenarios:
         do: zest.run
         with: { command: config-home, args: [path, --config, "${state}/cfg/c07-${run.id}/other.toml"], env: { ZEST_HOME: "${state}/cfg/c07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "config file: ${state}/cfg/c07-${run.id}/other.toml\n" }
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "config file:          ${state}/cfg/c07-${run.id}/other.toml\nconfig folder:        ${state}/cfg/c07-${run.id}\nkey file (anthropic): ${state}/cfg/c07-${run.id}/api-key\nkey file (openai):    ${state}/cfg/c07-${run.id}/openai-api-key\nthemes:               ${state}/cfg/c07-${run.id}/themes\nstate folder:         ${state}/cfg/c07-${run.id}\nsessions:             ${state}/cfg/c07-${run.id}/sessions\nlogs:                 ${state}/cfg/c07-${run.id}/logs\n"
       - id: mark-missing
         do: anthropic.received
         expect: { present: [$.last_seq] }
@@ -376,7 +379,7 @@ scenarios:
               - "/cfg/c08-${run.id}/config.toml\n"
               - "model.id = \"claude-cfg-c08\"\n"
               - "model.max_output_tokens = 64000\n"
-              - "agent.max_run_cost_usd = 20\n"
+              - "agent.max_run_cost_usd = 0 (off: no spending limit per run)\n"
               - "shell.timeout_seconds = 30\n"
               - "shell.runner = \"local\"\n"
               - "context.compaction = \"auto\"\n"
@@ -432,18 +435,48 @@ scenarios:
           contains: { $.stdout_text: ["c10-${run.id}-none/config.toml", "built-in defaults"] }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/cfg/c10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 0\n"] }
+        with: { command: fixture, args: [write, "zest-home/cfg/c10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
         with: { root: state, path: "cfg/c10-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 0" } }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = -1" } }
       - id: check
         do: zest.run
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c10-${run.id}" } }
         expect:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: ["c10-${run.id}/config.toml", "agent.max_turns"] }
+
+  - id: cfg-18-check-missing-theme
+    name: zest config check refuses a ui.theme with no theme file, as starting the terminal UI does, and its help says it asks the provider for the model list
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c13-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"ghost${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/c13-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"ghost${run.id}\"" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.theme", "ghost${run.id}"] }
+      - id: help
+        do: zest.run
+        with: { command: help-for, args: [config, check] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "one request for the provider's model list" }
 
   - id: cfg-12-base-url-from-config
     name: provider.anthropic.base_url in the config sets the endpoint when ANTHROPIC_BASE_URL is unset, and the startup notice names the config file as its source
@@ -560,7 +593,7 @@ scenarios:
         with: { command: print-home, args: ["Never sent without a key file for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/c15-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["c15-${run.id}/api-key", "zest key set"] }
+          contains: { $.stderr_text: ["c15-${run.id}/api-key", "zest key set", "run plain zest, which opens the welcome screen"] }
           excludes: { $.stderr_text: ["$ANTHROPIC_API_KEY", proctor-dummy-key-not-a-secret] }
       - id: status
         do: zest.run
@@ -601,6 +634,86 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: cfg-17-check-mode-and-bom
+    name: zest config check warns when the config file can be read by other users and names chmod 600, says nothing when it is private, and loads a file that starts with a byte order mark, as Windows editors write it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c17-${run.id}/config.toml", "\ufeffschema_version = 1\n\n[agent]\nmax_turns = 7\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/cfg/c17-${run.id}/config.toml", "0644"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/c17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.mode: "0644" }, contains: { $.text: "max_turns = 7" } }
+      - id: check-open
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["c17-${run.id}/config.toml is valid", "warning: ", "other users can read", "chmod 600"] }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/c17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "agent.max_turns = 7\n" }
+      - id: private-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/cfg/c17-${run.id}/config.toml", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private-written
+        do: files.read
+        with: { root: state, path: "cfg/c17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.mode: "0600" } }
+      - id: check-private
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "${state}/cfg/c17-${run.id}/config.toml is valid.\n" }
+
+  - id: cfg-19-zest-home-in-project
+    name: with ZEST_HOME set to a folder inside the session root, zest --print warns on stderr at startup, naming the folder and that its key file, config and sessions are in the project, and still runs; the same run with ZEST_HOME outside the project gives no such warning
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Home inside for ${run.id}." } }
+            - { anthropic: { text: "Home outside for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: inside
+        do: zest.run
+        with: { command: print-own-home, args: [home, "c19-${run.id}", "Start with the home inside ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: "Home inside for ${run.id}."
+            $.stderr_text: ["zest: ZEST_HOME is ", "/c19-${run.id}, inside the session root", "key file, config and sessions", "outside the project"]
+      - id: outside
+        do: zest.run
+        with: { command: print, args: ["Start with the home outside ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Home outside for ${run.id}." }
+          excludes: { $.stderr_text: [ZEST_HOME, inside the session root] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request
@@ -635,7 +748,7 @@ tables:
           equal: { $.count: 0, $.unmatched: 0 }
     columns: [case, key, names, toml]
     rows:
-      - [cfg-11-turns-zero, turns-zero, 'agent\.max_turns', "schema_version = 1\n\n[agent]\nmax_turns = 0\n"]
+      - [cfg-11-turns-negative, turns-negative, 'agent\.max_turns', "schema_version = 1\n\n[agent]\nmax_turns = -1\n"]
       - [cfg-11-turns-huge, turns-huge, 'agent\.max_turns', "schema_version = 1\n\n[agent]\nmax_turns = 1000000\n"]
       - [cfg-11-calls-negative, calls-negative, 'agent\.max_tool_calls', "schema_version = 1\n\n[agent]\nmax_tool_calls = -1\n"]
       - [cfg-11-calls-float, calls-float, 'agent\.max_tool_calls', "schema_version = 1\n\n[agent]\nmax_tool_calls = 2.5\n"]
@@ -643,6 +756,7 @@ tables:
       - [cfg-11-cost-string, cost-string, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = \"20\"\n"]
       - [cfg-11-cost-nan, cost-nan, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = nan\n"]
       - [cfg-11-tokens-zero, tokens-zero, 'model\.max_output_tokens', "schema_version = 1\n\n[model]\nmax_output_tokens = 0\n"]
+      - [cfg-11-tokens-over-api, tokens-over-api, 'model\.max_output_tokens', "schema_version = 1\n\n[model]\nmax_output_tokens = 128001\n"]
       - [cfg-11-model-empty, model-empty, 'model\.id', "schema_version = 1\n\n[model]\nid = \"\"\n"]
       - [cfg-11-model-spaced, model-spaced, 'model\.id', "schema_version = 1\n\n[model]\nid = \"claude opus\"\n"]
       - [cfg-11-timeout-zero, timeout-zero, 'shell\.timeout_seconds', "schema_version = 1\n\n[shell]\ntimeout_seconds = 0\n"]

@@ -16,20 +16,19 @@ import (
 )
 
 const (
-	Name            = "api-key"
-	maxBytes        = 4096
-	private         = 0o600
-	leftoverPattern = "." + Name + "-*"
+	maxBytes = 4096
+	private  = 0o600
 )
 
 type Store struct {
-	path string
+	path     string
+	leftover string
 }
 
 var _ ports.KeyWriter = (*Store)(nil)
 
-func New(dir string) *Store {
-	return &Store{path: filepath.Join(dir, Name)}
+func New(dir, name string) *Store {
+	return &Store{path: filepath.Join(dir, name), leftover: "." + name + "-*"}
 }
 
 func (s *Store) Source() string {
@@ -106,7 +105,7 @@ func (s *Store) Save(_ context.Context, key domain.Key) error {
 	if _, err := s.RemoveLeftovers(); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, leftoverPattern)
+	tmp, err := os.CreateTemp(dir, s.leftover)
 	if err != nil {
 		return fmt.Errorf("writing the key file: %w", err)
 	}
@@ -159,7 +158,7 @@ func (s *Store) Remove(context.Context) error {
 
 func (s *Store) RemoveLeftovers() (int, error) {
 	dir := s.Folder()
-	names, err := filepath.Glob(filepath.Join(dir, leftoverPattern))
+	names, err := filepath.Glob(filepath.Join(dir, s.leftover))
 	if err != nil {
 		return 0, fmt.Errorf("looking for leftover copies of the key: %w", err)
 	}

@@ -30,7 +30,7 @@ for name in $switches; do
 	set -- "$@" --eval-off "$name"
 done
 date +%s >"$logs/zest.started"
-sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$dir/pid" "$dir/zest" --print --yes --output jsonl --model "$model" "$@" <"$dir/instruction.txt" 2>"$logs/zest.stderr" |
+sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$dir/pid" "$dir/zest" --print --autopilot --output jsonl --model "$model" "$@" <"$dir/instruction.txt" 2>"$logs/zest.stderr" |
 	awk ${awk_mode:+-W "$awk_mode"} -v cap="$cap" -v pidfile="$dir/pid" -v capfile="$logs/token-cap.json" -f "$dir/cap.awk" >"$logs/zest.jsonl"
 rm -f "$dir/pid"
 date +%s >"$logs/zest.finished"

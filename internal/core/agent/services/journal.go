@@ -10,6 +10,7 @@ import (
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
 var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
@@ -21,10 +22,12 @@ var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
 	domain.StatusNotRun:    session.ResultNotRun,
 }
 
-func newRunID() string {
+func newRunID() (string, error) {
 	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("making a run ID: %w", err)
+	}
+	return hex.EncodeToString(b[:]), nil
 }
 
 func (rn *run) record(e session.Entry) error {
@@ -46,6 +49,31 @@ func (rn *run) recordSync(e session.Entry) error {
 	if err := rn.deps.Journal.AppendSync(e); err != nil {
 		return fmt.Errorf("recording the session journal: %w", err)
 	}
+	return nil
+}
+
+type toolJournal struct {
+	inner      sessionports.Journal
+	parentCall string
+}
+
+func (j toolJournal) Append(e session.Entry) error {
+	if !e.Type.CallRecord() {
+		return nil
+	}
+	e.ParentCallID = j.parentCall
+	return j.inner.Append(e)
+}
+
+func (j toolJournal) AppendSync(e session.Entry) error {
+	if !e.Type.CallRecord() {
+		return nil
+	}
+	e.ParentCallID = j.parentCall
+	return j.inner.AppendSync(e)
+}
+
+func (toolJournal) Close() error {
 	return nil
 }
 
@@ -109,7 +137,9 @@ var locationNames = map[permission.Location]string{
 func actionRecord(a permission.Action) session.Action {
 	switch a.Kind {
 	case permission.ActionCommand:
-		return session.Action{Kind: session.ActionCommand, Tool: a.Tool, Command: a.Command}
+		return session.Action{Kind: session.ActionCommand, Tool: a.Tool, Command: a.Command, Background: a.Background}
+	case permission.ActionShell:
+		return session.Action{Kind: session.ActionShell, Tool: a.Tool, Operation: a.Shell.Operation, ShellID: a.Shell.ID, WaitSeconds: a.Shell.WaitSeconds()}
 	case permission.ActionEdit:
 		return session.Action{
 			Kind:     session.ActionEdit,
@@ -127,6 +157,12 @@ func actionRecord(a permission.Action) session.Action {
 	case permission.ActionRead:
 		r := a.Read
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
+	case permission.ActionExplore:
+		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question}
+	case permission.ActionNotes:
+		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
+	case permission.ActionSearch:
+		return session.Action{Kind: session.ActionSearch, Tool: a.Tool, Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
 }

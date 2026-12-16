@@ -18,7 +18,7 @@ func (l Loaded) Block() string {
 	return domain.Block(l.Files)
 }
 
-func Load(ctx context.Context, src ports.InstructionSource, home, sessionRoot string) Loaded {
+func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, home, sessionRoot string) Loaded {
 	var out Loaded
 	project, err := src.ProjectRoot(ctx, sessionRoot)
 	if err != nil {
@@ -37,6 +37,9 @@ func Load(ctx context.Context, src ports.InstructionSource, home, sessionRoot st
 	for i, loc := range chain {
 		path := loc.Path()
 		c, err := src.Read(ctx, loc, left)
+		if err == nil {
+			err = refusal(rules, path, c.Real)
+		}
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
 			continue

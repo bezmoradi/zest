@@ -17,7 +17,7 @@ func SummarizesAt(end RunEnd) bool {
 }
 
 func LimitSummaryNotice(kind LimitKind) string {
-	return fmt.Sprintf("the run reached its %s limit; asking Claude for a short summary, with no tools", kind)
+	return fmt.Sprintf("the run reached its %s limit; asking the model for a short summary, with no tools", kind)
 }
 
 func NoSummaryNotice(why string) string {

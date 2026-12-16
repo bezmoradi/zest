@@ -14,7 +14,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Use a missing tool for ${run.id}"] }
+        with: { command: print-auto, args: ["Use a missing tool for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Unknown tool handled for ${run.id}.\n" }
       - id: no-marker
@@ -54,7 +54,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Decode ${row.marker} for ${run.id}"] }
+        with: { command: print-auto, args: ["Decode ${row.marker} for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Rejected ${row.marker} for ${run.id}.\n" }
       - id: no-marker

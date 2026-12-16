@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -19,6 +21,16 @@ const (
 )
 
 var errModelList = errors.New("the model list answer isn't valid")
+
+type modelListStatusError int
+
+func (e modelListStatusError) Error() string {
+	return fmt.Sprintf("the model list request failed with status %d", int(e))
+}
+
+func (e modelListStatusError) Is(target error) bool {
+	return target == domain.ErrKeyRejected && int(e) == http.StatusUnauthorized
+}
 
 type modelPage struct {
 	Data    *[]modelInfo `json:"data"`
@@ -35,10 +47,9 @@ func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
 	}
-	endpoint := strings.TrimSuffix(a.endpoint, "/messages") + "/models"
 	after := ""
 	for range maxModelPages {
-		page, err := a.modelPage(ctx, endpoint, key.Reveal(), after)
+		page, err := a.modelPage(ctx, key.Reveal(), after)
 		if err != nil {
 			return false, err
 		}
@@ -58,7 +69,17 @@ func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
 	return false, fmt.Errorf("the model list has more than %d pages", maxModelPages)
 }
 
-func (a *Adapter) modelPage(ctx context.Context, endpoint, key, after string) (_ modelPage, err error) {
+func (a *Adapter) ChecksKey(ctx context.Context) error {
+	key, err := a.keys.Load(ctx)
+	if err != nil {
+		return fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
+	}
+	_, err = a.modelPage(ctx, key.Reveal(), "")
+	return err
+}
+
+func (a *Adapter) modelPage(ctx context.Context, key, after string) (_ modelPage, err error) {
+	endpoint := strings.TrimSuffix(a.endpoint, "/messages") + "/models"
 	query := url.Values{"limit": {strconv.Itoa(modelPageSize)}}
 	if after != "" {
 		query.Set("after_id", after)
@@ -83,7 +104,7 @@ func (a *Adapter) modelPage(ctx context.Context, endpoint, key, after string) (_
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return modelPage{}, fmt.Errorf("the model list request failed with status %d", res.StatusCode)
+		return modelPage{}, modelListStatusError(res.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
 	if err != nil {

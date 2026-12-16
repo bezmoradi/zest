@@ -10,14 +10,13 @@ scenarios:
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains:
             $.stdout_text:
-              - "--accept-edits    apply edits without asking (protected paths still ask)\n"
+              - "--autopilot       run commands and edits without asking (risky ones ask)\n"
               - "--config string   use this config file instead of the default one\n"
               - "--continue        resume this folder's latest session\n"
               - "--effort string   effort level, such as low, medium or high\n"
               - "--isolate         auto-run commands in an offline container of this folder\n"
-              - "--model string    model to use (default claude-opus-5-5)\n"
+              - "--model string    model to use (default: the config's model.id)\n"
               - "--output string   --print output format: text or jsonl (default \"text\")\n"
-              - "--yes             approve every call; the model can run any command as you\n"
 
   - id: hlp-002-subcommand-lines
     name: every line of each subcommand's --help fits 80 columns
@@ -73,11 +72,11 @@ scenarios:
           contains: { $.stdout_text: ["  list        ", "  rm          "] }
       - id: setup
         do: zest.run
-        with: { command: help-for, args: [setup] }
+        with: { command: help-for, args: [acp, setup] }
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
-          contains: { $.stdout_text: "Usage:\n  zest setup" }
+          contains: { $.stdout_text: "Usage:\n  zest acp setup" }
       - id: version
         do: zest.run
         with: { command: help-for, args: [version] }
@@ -85,3 +84,49 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains: { $.stdout_text: "Usage:\n  zest version" }
+
+  - id: hlp-003-unknown-topic
+    name: zest help with an unknown topic names it on stderr and exits 2, with nothing on stdout
+    steps:
+      - id: bogus
+        do: zest.run
+        with: { command: help-topic, args: [bogus] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: unknown help topic \"bogus\"\n" }
+      - id: config-bogus
+        do: zest.run
+        with: { command: help-topic, args: [config, bogus] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: unknown help topic \"config bogus\"\n" }
+
+  - id: hlp-004-known-topics
+    name: zest help, zest help config, zest help config set and zest help help print their help and exit 0
+    steps:
+      - id: root
+        do: zest.run
+        with: { command: help-topic }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Usage:\n  zest [flags] [prompt]\n  zest [command]\n", "  help        Help about any command\n"] }
+      - id: config
+        do: zest.run
+        with: { command: help-topic, args: [config] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Usage:\n  zest config [flags]\n  zest config [command]\n", "  set         Set one key in the config file\n", "  -h, --help   help for config\n"] }
+      - id: config-set
+        do: zest.run
+        with: { command: help-topic, args: [config, set] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Usage:\n  zest config set <key> <value> [flags]\n", "  -h, --help   help for set\n"] }
+      - id: help-help
+        do: zest.run
+        with: { command: help-topic, args: [help] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: ["zest help config set prints the help of zest config set, the same text as\nzest config set --help. A name that isn't a command is an error (exit code 2).\n", "Usage:\n  zest help [command] [flags]\n"] }
+          excludes: { $.stdout_text: "Simply type" }

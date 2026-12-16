@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
+
+const executeAccess = 1
 
 func pathTrap(name, pathList, root string) string {
 	if name == "" || strings.Contains(name, "/") {
@@ -40,7 +43,7 @@ func pathTrap(name, pathList, root string) string {
 
 func executable(path string) bool {
 	info, err := os.Stat(path)
-	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
+	return err == nil && !info.IsDir() && syscall.Access(path, executeAccess) == nil
 }
 
 func under(path string, root fs.FileInfo) bool {

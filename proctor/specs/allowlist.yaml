@@ -827,7 +827,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something\. /help lists commands.*' }
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
       - id: not-offered-again
         do: zest.output
         on: again
@@ -995,7 +995,7 @@ tables:
           equal: { $.count: 0, $.unmatched: 0 }
     columns: [case, key, toml]
     rows:
-      - [unknown-key, unknown-key, "schema_version = 1\n\n[permissions]\nallow = []\nask = []\n"]
+      - [unknown-key, unknown-key, "schema_version = 1\n\n[permissions]\nallow = []\nconfirm = []\n"]
       - [unknown-table, unknown-table, "schema_version = 1\n\n[sandbox]\nmode = \"off\"\n"]
       - [case-variant-table, case-variant-table, "schema_version = 1\n\n[Permissions]\nallow = []\n"]
       - [case-variant-key, case-variant-key, "schema_version = 1\n\n[permissions]\nAllow = []\n"]
@@ -1008,5 +1008,7 @@ tables:
       - [spaced-word, spaced-word, "schema_version = 1\n\n[permissions]\nallow = [[\"git status\"]]\n"]
       - [accept-edits-key, accept-edits-key, "schema_version = 1\n\n[permissions]\nallow = []\naccept_edits = true\n"]
       - [yes-key, yes-key, "schema_version = 1\nyes = true\n"]
+      - [autopilot-key, autopilot-key, "schema_version = 1\n\n[permissions]\nallow = []\nautopilot = true\n"]
+      - [autopilot-top-key, autopilot-top-key, "schema_version = 1\nautopilot = true\n"]
       - [schema-version-2, schema-version-2, "schema_version = 2\n\n[permissions]\nallow = []\n"]
       - [bad-toml, bad-toml, "schema_version = 1\n\n[permissions]\nallow = [\n"]

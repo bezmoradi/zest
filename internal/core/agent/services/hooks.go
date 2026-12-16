@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -35,7 +36,13 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, sendBack func(doma
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", hook)}
 			return nil, &halt{end: end, rest: domain.NotRunInterrupted}
 		}
+		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
+		if err := rn.recordSync(start); err != nil {
+			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+		}
+		started := time.Now()
 		res, err := rn.deps.Hooks.Run(rn.ctx, hook, in)
+		rn.trace("hook", "call_id", in.CallID, "event", string(hook.Event), "command", hook.Command, "status", hookStatuses[res.Status], "duration_ms", since(started))
 		if err != nil {
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running %s: %v", hook, err)}
 			return nil, &halt{end: end, rest: domain.NotRunInterrupted}
@@ -89,7 +96,7 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 	return domain.RunEnd{}, true
 }
 
-func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall, mode permission.EditMode) (domain.Outcome, *halt, bool) {
+func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, bool) {
 	in := rn.hookInput(domain.HookBeforeTool)
 	in.CallID, in.Tool, in.ToolInput, in.Action = call.ID, prepared.Tool, call.Input, prepared.Action
 	failed, h := rn.runHooks(in, true, func(domain.HookRun) string { return "" })
@@ -103,7 +110,7 @@ func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCa
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
 		CallID:   call.ID,
-		Approval: session.Approval{Allowed: false, Source: domain.JournalSource(decision, mode), Detail: decision.Detail},
+		Approval: session.Approval{Allowed: false, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
 		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}, true

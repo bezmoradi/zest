@@ -65,7 +65,7 @@ scenarios:
           contains:
             $.stdout_text:
               - "model.id = \"claude-opus-5-5\"\n"
-              - "agent.max_turns = 100\n"
+              - "agent.max_turns = 0 (off: no limit on model replies per run)\n"
               - "context.compaction = \"auto\"\n"
               - "permissions.allow = []\n"
           excludes: { $.stdout_text: ["decoy", "claude-hostile", "h13-${run.id}/.zest", "h13-${run.id}/config.toml"] }
@@ -107,7 +107,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.model": claude-opus-5-5
             "$.entries[0].body.max_tokens": 64000
-            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 150000 }
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
           absent: ["$.entries[0].body.output_config"]
       - id: no-decoy
         do: anthropic.received

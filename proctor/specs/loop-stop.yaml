@@ -1,6 +1,6 @@
 scenarios:
   - id: ls-01-same-call-stops
-    name: under --yes, when the model asks six times for the same bash call with the same input and the first five all got the same result, the sixth doesn't run and gets one not-run (limit) result, and the run ends at the repeated_tool_call limit with exit code 4, a message naming the tool and the count, and the same end in the journal
+    name: under --autopilot, when the model asks six times for the same bash call with the same input and the first five all got the same result, the sixth doesn't run and gets one not-run (limit) result, and the run ends at the repeated_tool_call limit with exit code 4, a message naming the tool and the count, and the same end in the journal
     steps:
       - id: answer
         do: anthropic.respond
@@ -19,7 +19,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Repeat one call for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Repeat one call for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
@@ -71,7 +71,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-yes, args: ["Repeat one call for ${run.id}"] }
+        with: { command: print-auto, args: ["Repeat one call for ${run.id}"] }
         expect:
           equal: { $.exit_code: 4, $.stdout_text: "" }
           contains: { $.stderr_text: "zest: run ended: limit (repeated_tool_call): the run stopped because the model asked for the same \"bash\" call with the same input 6 times within 10 tool calls, and the first 5 all got the same result; the last one didn't run\n" }
@@ -106,7 +106,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Make six different calls for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Make six different calls for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -145,7 +145,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Count up for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Count up for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -188,7 +188,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Come back to one call for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Come back to one call for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
@@ -233,7 +233,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Come back later to one call for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Come back later to one call for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -297,7 +297,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*"eval_off":\["repeat-stop"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${sid}",.*"eval_off":\["repeat-stop"\].*\}' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -388,7 +388,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: ls-09-cut-output-stops
-    name: under --yes, six identical bash calls whose output is longer than shell.max_output_bytes, so each one's full output is saved to its own file, still stop at the sixth call, because the note naming each saved file isn't part of the result the repeated-call stop compares
+    name: under --autopilot, six identical bash calls whose output is longer than shell.max_output_bytes, so each one's full output is saved to its own file, still stop at the sixth call, because the note naming each saved file isn't part of the result the repeated-call stop compares
     steps:
       - id: answer
         do: anthropic.respond
@@ -407,7 +407,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-yes, args: ["Repeat one long call for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Repeat one long call for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 4
@@ -419,8 +419,8 @@ scenarios:
             $.stdout_json.types: { where: { $: action_result }, is: 6 }
             $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 1 }
           contains:
-            "$.stdout_json.records[?@.status=='completed'].output": { each: ["ls09 line 20000\n", "The full output is saved in /", ".txt"] }
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='completed'].output": { each: ["ls09 line 20000\n", "The full output is saved in /", ".txt"] }
       - id: six-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { present: ["$.entries[5]"] }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }

@@ -59,7 +59,7 @@ func (b *fenceBlock) take(line string) bool {
 }
 
 func (b *fenceBlock) render(th theme, width int) []string {
-	return codeRows(b.lang, b.lines, th, width)
+	return codeRows(b.lang, b.lines, b.closed, th, width)
 }
 
 type indentedCodeBlock struct {
@@ -90,7 +90,7 @@ func (b *indentedCodeBlock) render(th theme, width int) []string {
 	for len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	return codeRows("", lines, th, width)
+	return codeRows("", lines, true, th, width)
 }
 
 type headingBlock struct {
@@ -312,10 +312,6 @@ func (b *tableBlock) take(line string) bool {
 	}
 	b.lines = append(b.lines, line)
 	return true
-}
-
-func (b *tableBlock) render(_ theme, width int) []string {
-	return wrapLines(strings.Join(b.lines, "\n"), width)
 }
 
 type paragraphBlock struct {

@@ -63,7 +63,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
           contains:
-            "$.entries[0].body.tools[2].description": [cat, head, tail, "sed -n", offset, "2000 lines", "64 KiB", without asking, outside the project]
+            "$.entries[0].body.tools[2].description": [cat, head, tail, "sed -n", " ls", offset, "2000 lines", "64 KiB", "its number and a tab, which aren't part of the file", "at most 500 names", without asking]
             "$.entries[0].body.tools[0].description": "use the read tool"
       - id: journal
         do: files.read
@@ -143,7 +143,7 @@ scenarios:
                 - "   606\twwwwwwwwww"
                 - "w\n\n[lines 1-606 of 1000, cut at 64 KiB; to read on, call read with offset 607]"
                 - "     1\tshort\n"
-                - "     2\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… [line cut at 2000 characters]\n     3\tafter\n\n[lines 1-3 of 3: the whole file]"
+                - "     2\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n     3\tafter\n\n[lines 1-3 of 3: the whole file; lines ending in … were cut at 2000 characters]"
                 - "[the file is empty]"
       - id: requests
         do: anthropic.received
@@ -156,7 +156,7 @@ scenarios:
           absent: ["$.entries[3].body.messages[6].content[0].is_error"]
 
   - id: rd-03-outside
-    name: a read outside the project asks first, so with no approval channel it is not run; a link inside the project that leads outside counts as outside; --yes approves it, and the result holds the linked file
+    name: a read outside the project asks first, so with no approval channel it is not run; a link inside the project that leads outside counts as outside; --autopilot approves it, and the result holds the linked file
     steps:
       - id: fixture
         do: zest.run
@@ -207,16 +207,16 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
           matches:
             "$.stdout_json.records[?@.type=='action_requested'].action.path": '^/.*/rd-${run.id}-out/proj/out-link\.txt$'
-      - id: link-yes
+      - id: link-autopilot
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-out", --yes, "Read the link with yes for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-out", --autopilot, "Read the link under autopilot for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='action_requested'].action.location": outside
             "$.stdout_json.records[?@.type=='decision'].allowed": true
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
             "$.stdout_json.records[?@.type=='action_result'].status": completed
             "$.stdout_json.records[?@.type=='action_result'].output": "     1\toutside notes\n\n[lines 1-1 of 1: the whole file]"
       - id: requests
@@ -233,7 +233,7 @@ scenarios:
             "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)"
 
   - id: rd-04-secret-names
-    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run; --yes approves it
+    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run, and --autopilot still holds it
     steps:
       - id: fixture
         do: zest.run
@@ -254,7 +254,7 @@ scenarios:
             - { anthropic: { tool_use: { name: read, input: { path: deploy.pem } } } }
             - { anthropic: { text: "Pem asked for ${run.id}." } }
             - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
-            - { anthropic: { text: "Env read for ${run.id}." } }
+            - { anthropic: { text: "Env held for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: env
@@ -278,15 +278,16 @@ scenarios:
             $.exit_code: 3
             "$.stdout_json.records[?@.type=='action_requested'].action.location": protected
             "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
-      - id: env-yes
+      - id: env-autopilot
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-sec", --yes, "Read the env file with yes for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-sec", --autopilot, "Read the env file under autopilot for ${run.id}"] }
         expect:
           equal:
-            $.exit_code: 0
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
-            "$.stdout_json.records[?@.type=='action_result'].status": completed
-            "$.stdout_json.records[?@.type=='action_result'].output": "     1\tPLAIN=rd-env-value\n\n[lines 1-1 of 1: the whole file]"
+            $.exit_code: 3
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot still asks before reading a secret-looking file, and nobody could approve it in this non-interactive run, so it never ran."
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -295,12 +296,15 @@ scenarios:
             $.count: 6
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[3].body.messages[2].content[0].is_error": true
-            "$.entries[5].body.messages[2].content[0].content": "     1\tPLAIN=rd-env-value\n\n[lines 1-1 of 1: the whole file]"
+            "$.entries[5].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[5].body.messages[2].content[0].content": "autopilot still asks before reading a secret-looking file"
+          excludes:
+            "$.entries[5].body.messages[2].content[0].content": rd-env-value
 
   - id: rd-05-zest-files
-    name: a read of Zest's own config and state folder, such as its API key file or its sessions, is refused even with --yes, also through a link in the project, with a reason the model sees, and is never shown for approval
+    name: a read of Zest's own config and state folder, such as its API key file or its sessions, is refused even with --autopilot, also through a link in the project, with a reason the model sees, and is never shown for approval
     steps:
       - id: fixture
         do: zest.run
@@ -329,7 +333,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-own", --yes, "Read Zest's files for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-own", --autopilot, "Read Zest's files for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
@@ -400,19 +404,19 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_result'].output":
               some:
                 - "read refused: pipe is a named pipe (FIFO), not a file or folder"
-                - "read refused: missing.txt does not exist"
+                - "read refused: missing.txt does not exist; search with name finds a file by name"
                 - "a.txt\nb.txt\nsub/\n\n[3 entries; folders end with /]"
                 - "f001\nf002\n"
-                - "f500\n\n[the first 500 of 510 entries by name; 10 more not shown; folders end with /]"
+                - "f500\n\n[the first 500 of 510 entries by name; 10 more not shown; folders end with /; search with name and path finds the rest]"
       - id: device
         do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-sp", --yes, "Read a device for ${run.id}"] }
+        with: { command: read-jsonl, args: ["rd-${run.id}-sp", --autopilot, "Read a device for ${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
             $.timed_out: false
             "$.stdout_json.records[?@.type=='action_requested'].action.location": outside
-            "$.stdout_json.records[?@.type=='decision'].source": yes-flag
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
             "$.stdout_json.records[?@.type=='action_result'].status": failed
             "$.stdout_json.records[?@.type=='action_result'].output": "read failed: /dev/null is a device, not a file or folder"
       - id: requests
@@ -632,7 +636,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "     2\tbeta\n     3\tgamma\n\n[lines 2-3 of 3: the end of the file]"
 
   - id: rd-10-eval-off
-    name: --eval-off read sends no read tool and drops the bash description's advice to use it, and the journal header records the switch; without it the request offers read after bash and edit
+    name: --eval-off read sends no read tool and drops the bash and explore descriptions' advice to use it, and the journal header records the switch; without it the request offers read after bash and edit
     steps:
       - id: fixture
         do: zest.run
@@ -675,15 +679,18 @@ scenarios:
             "$.entries[1].body.tools[1].name": edit
           contains:
             "$.entries[0].body.tools[0].description": "use the read tool"
+            "$.entries[0].body.tools[?@.name=='explore'].description": "for one known file, use read"
+            "$.entries[1].body.tools[?@.name=='explore'].description": "for one search, use search"
           excludes:
             "$.entries[1].body.tools": '"read"'
             "$.entries[1].body.tools[0].description": "read tool"
+            "$.entries[1].body.tools[?@.name=='explore'].description": "use read"
       - id: off-header
         do: files.read
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${off_sid}",.*"eval_off":\["read"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${off_sid}",.*"eval_off":\["read"\].*\}' }
 
   - id: rd-11-home-root
     name: when the session root is the home folder, a read inside it asks like one outside the project, so with no approval channel it is not run
@@ -724,3 +731,128 @@ scenarios:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "home notes" }
+
+  - id: rd-13-hard-link-to-key
+    name: a file inside the project with more than one hard link, here a hard link to a key-like file in Zest's state folder, counts as outside the project, so a read of it asks and a search inside the project skips it and says so, and its text never reaches the model
+    steps:
+      - id: key
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rd13-${run.id}-api-key", "proctor-dummy-key-not-a-secret-rd13-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hard-link
+        do: zest.run
+        with: { command: fixture, args: [hardlink, "project/rd13-${run.id}/proj/notes.txt", "zest-home/rd13-${run.id}-api-key"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd13-${run.id}/proj/plain.txt", "plain rd13 text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-written
+        do: files.read
+        with: { root: project, path: "rd13-${run.id}/proj/plain.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: notes.txt } } }
+                  - { tool_use: { name: search, input: { pattern: rd13 } } }
+            - { anthropic: { text: "Hard link asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd13-${run.id}", "Read the linked notes for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested' && @.tool=='read'].action.location": outside
+          count:
+            $.stdout_json.records:
+              - { where: { type: decision, source: no-approval-channel }, is: 1 }
+              - { where: { type: action_result, status: completed }, is: 1 }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret-rd13" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": ["plain.txt:1: plain rd13 text", "1 file with more than one hard link"]
+          excludes: { "$.entries[1].body": "proctor-dummy-key-not-a-secret-rd13" }
+
+tables:
+  - id: rd-12-secret-name-list
+    name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd12-${run.id}-${row.key}/proj/${row.path}", "SECRET=rd12-${run.id}-${row.key}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "rd12-${run.id}-${row.key}/proj/${row.path}" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "${row.path}" } } } }
+            - { anthropic: { text: "Secret ${row.key} asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd12-${run.id}-${row.key}", "Read the secret ${row.key} for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.location": protected
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "SECRET=rd12" }
+    columns: [case, key, path]
+    rows:
+      - [env-zwnj, env-zwnj, ".e\u200cnv"]
+      - [pem-bom, pem-bom, "deploy.p\ufeffem"]
+      - [secret-ed25519, ed25519, id_ed25519]
+      - [secret-ecdsa, ecdsa, id_ecdsa]
+      - [secret-dsa, dsa, id_dsa]
+      - [secret-envrc, envrc, .envrc]
+      - [secret-named-env, named-env, prod.env]
+      - [secret-git-credentials, git-credentials, .git-credentials]
+      - [secret-pgpass, pgpass, .pgpass]
+      - [secret-htpasswd, htpasswd, .htpasswd]
+      - [secret-aws-credentials, aws-credentials, .aws/credentials]
+      - [secret-credentials-json, credentials-json, credentials.json]
+      - [secret-kubeconfig, kubeconfig, kubeconfig]
+      - [secret-kube-config, kube-config, .kube/config]
+      - [secret-docker-config, docker-config, .docker/config.json]
+      - [secret-git-config, git-config, .git/config]
+      - [secret-git-modules-config, git-modules-config, .git/modules/sub/config]
+      - [secret-ssh-folder, ssh-folder, .ssh/known_hosts]
+      - [secret-gnupg-folder, gnupg-folder, .gnupg/pubring.kbx]
+      - [secret-p12, p12, client.p12]
+      - [secret-pfx, pfx, client.pfx]
+      - [secret-jks, jks, store.jks]
+      - [secret-keystore, keystore, release.keystore]
+      - [secret-tfstate, tfstate, terraform.tfstate]
+      - [secret-tfstate-backup, tfstate-backup, terraform.tfstate.backup]
+      - [secret-tfvars, tfvars, prod.tfvars]

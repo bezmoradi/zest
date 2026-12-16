@@ -22,6 +22,7 @@ const (
 	waitStep       = 100 * time.Millisecond
 	maxAnswerBytes = 64
 	invalidAnswer  = "\x00"
+	minBlankRun    = 3
 )
 
 var errAnswerTooLong = errors.New("answer too long")
@@ -59,14 +60,17 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	if err := l.write(intro); err != nil {
 		return domain.Answer{}, err
 	}
+	if note := l.tooTall(strings.Count(intro, "\n")); note != "" {
+		if err := l.write(note); err != nil {
+			return domain.Answer{}, err
+		}
+	}
 	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
 	switch {
 	case req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP:
 		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o: ", "Please answer y, a or n.\n"
 	case req.Offer.AlwaysAllow:
 		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
-	case req.Offer.AcceptEdits:
-		question, retry = "Allow? [y]es once / accept [e]dits in the project / [n]o: ", "Please answer y, e or n.\n"
 	}
 	if len(req.Batch) > 0 {
 		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
@@ -94,10 +98,6 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 					return domain.Answer{Choice: domain.ChoiceAlwaysAllow, Entry: entry}, nil
 				}
 				continue
-			}
-		case "e":
-			if req.Offer.AcceptEdits {
-				return domain.Answer{Choice: domain.ChoiceAcceptEdits}, nil
 			}
 		case "b":
 			if len(req.Batch) > 0 {
@@ -177,6 +177,17 @@ type ttyLine struct {
 	ctx context.Context
 	tty *os.File
 	fd  int
+}
+
+func (l ttyLine) tooTall(lines int) string {
+	size, err := unix.IoctlGetWinsize(l.fd, unix.TIOCGWINSZ)
+	if err != nil {
+		return fmt.Sprintf("(the request above is %d lines, and the window's size can't be read: %v; scroll up to read all of it before you answer)\n", lines, err)
+	}
+	if size.Row == 0 || lines < int(size.Row)-1 {
+		return ""
+	}
+	return fmt.Sprintf("(the request above is %d lines, more than this window's %d rows: scroll up to read all of it before you answer)\n", lines, size.Row)
 }
 
 func (l ttyLine) write(text string) error {
@@ -308,6 +319,11 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 		return "\nZest needs your approval to call an MCP tool.\n" + p.body(req)
 	case domain.ActionRead:
 		return "\nZest needs your approval to read a file.\n" + p.body(req)
+	case domain.ActionSearch:
+		return "\nZest needs your approval to search a folder.\n" + p.body(req)
+	}
+	if req.Action.Background {
+		return "\nZest needs your approval to run a command in the background: it " + domain.BackgroundLifetime + ".\n" + p.body(req)
 	}
 	return "\nZest needs your approval to run a command.\n" + p.body(req)
 }
@@ -320,14 +336,13 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 		return p.describeMCP(req)
 	case domain.ActionRead:
 		return p.describeRead(req.Action.Read)
+	case domain.ActionSearch:
+		return p.describeSearch(req.Action)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
 	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.SessionRoot))
-	b.WriteString("  command:\n")
-	for cmdLine := range strings.SplitSeq(p.exact(req.Action.Command), "\n") {
-		fmt.Fprintf(&b, "    %s\n", cmdLine)
-	}
+	p.block(&b, "command", req.Action.Command)
 	if len(req.Shell.Hints) > 0 {
 		hints := make([]string, len(req.Shell.Hints))
 		for i, h := range req.Shell.Hints {
@@ -350,14 +365,11 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
 	if change.Location == domain.LocationOutside || change.Diff == "" {
-		b.WriteString("  old text:\n")
-		p.indent(&b, change.OldText)
-		b.WriteString("  new text:\n")
-		p.indent(&b, change.NewText)
+		p.block(&b, "old text", change.OldText)
+		p.block(&b, "new text", change.NewText)
 		return b.String()
 	}
-	b.WriteString("  diff:\n")
-	p.indent(&b, strings.TrimSuffix(change.Diff, "\n"))
+	p.block(&b, "diff", strings.TrimSuffix(change.Diff, "\n"))
 	return b.String()
 }
 
@@ -366,8 +378,7 @@ func (p *Prompter) describeMCP(req domain.ApprovalRequest) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "  server:  %s\n", p.exact(call.Server))
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(call.Tool))
-	b.WriteString("  arguments:\n")
-	p.indent(&b, call.Arguments)
+	p.block(&b, "arguments", call.Arguments)
 	return b.String()
 }
 
@@ -382,9 +393,36 @@ func (p *Prompter) describeRead(read domain.FileRead) string {
 	return b.String()
 }
 
-func (p *Prompter) indent(b *strings.Builder, text string) {
-	for line := range strings.SplitSeq(p.exact(text), "\n") {
-		fmt.Fprintf(b, "    %s\n", line)
+func (p *Prompter) describeSearch(a domain.Action) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "  folder:  %s\n", p.exact(a.Read.Path))
+	if a.Read.Linked {
+		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(a.Read.Real))
+	}
+	fmt.Fprintf(&b, "  where:   %s\n", a.Read.Where())
+	fmt.Fprintf(&b, "  finds:   %s\n", p.exact(a.Search.Describe("")))
+	return b.String()
+}
+
+func (p *Prompter) block(b *strings.Builder, label, text string) {
+	lines := strings.Split(p.exact(text), "\n")
+	if len(lines) > 1 {
+		fmt.Fprintf(b, "  %s (%d lines):\n", label, len(lines))
+	} else {
+		fmt.Fprintf(b, "  %s:\n", label)
+	}
+	for i := 0; i < len(lines); {
+		blank := i
+		for blank < len(lines) && strings.TrimSpace(lines[blank]) == "" {
+			blank++
+		}
+		if run := blank - i; run >= minBlankRun {
+			fmt.Fprintf(b, "    [%d blank lines]\n", run)
+			i = blank
+			continue
+		}
+		fmt.Fprintf(b, "    %s\n", lines[i])
+		i++
 	}
 }
 

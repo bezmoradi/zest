@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	PricesCheckedOn = "2026-12-11"
+	PricesCheckedOn = "2026-12-16"
 	microUSD        = 1_000_000
 )
 
@@ -99,17 +99,20 @@ type ModelChoice struct {
 	Name     string
 	Strength string
 	Price    string
+	Rates    string
 }
 
 func ModelChoices() []ModelChoice {
 	choices := []ModelChoice{
-		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "the most capable"},
-		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "balanced"},
-		{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5", Strength: "the fastest and cheapest"},
+		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable, at twice Opus's price"},
+		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "Very capable"},
+		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "Balanced"},
+		{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5", Strength: "The fastest and cheapest"},
 	}
 	for i, c := range choices {
 		m := priceTable[c.ID]
 		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(m.standard.input), dollars(m.standard.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", dollars(m.standard.input), dollars(m.standard.output))
 		if m.longOver > 0 {
 			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", dollars(m.longPrompt.input), dollars(m.longPrompt.output), domain.GroupDigits(m.longOver))
 		}

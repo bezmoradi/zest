@@ -20,6 +20,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$checkout" -trimpath -o "$c
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/jsonlcheck" -trimpath -o "$ctx/zest-jsonl-check" .
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/mcpfake" -trimpath -o "$ctx/zest-mcp-fake" .
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/acpclient" -trimpath -o "$ctx/zest-acp-client" .
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/splitproxy" -trimpath -o "$ctx/zest-split-proxy" .
 cp "$here/../environments/image/Dockerfile" "$ctx/Dockerfile"
 docker build --quiet --tag "$tag" "$ctx" >/dev/null
 docker image inspect --format '{{.Id}}' "$tag"

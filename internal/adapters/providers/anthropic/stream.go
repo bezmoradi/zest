@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -17,45 +16,54 @@ import (
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
 type attemptResult struct {
-	resp      domain.Response
-	err       *domain.ProviderError
-	errorCode string
-	retry     bool
-	wait      time.Duration
+	resp       domain.Response
+	err        *domain.ProviderError
+	errorCode  string
+	retry      bool
+	wait       time.Duration
+	firstByte  time.Duration
+	firstEvent time.Duration
+	took       time.Duration
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
-	auto := !a.compactionOff.Load() && (!a.autoOff || slices.ContainsFunc(view(req.Messages), holdsCompaction))
-	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto), a.streamBetas(req, auto), onText)
+	vs := readView(req.Messages)
+	auto := !a.compactionOff.Load() && (!a.autoOff || vs.holds)
+	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
 	var pe *domain.ProviderError
-	if err != nil && auto && !carriesOnDemandBlock(req.Messages) && errors.As(err, &pe) && compactionRejected(pe, code) {
+	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
 		a.compactionOff.Store(true)
+		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint rejected compaction", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint rejected compaction; sending the request again without it", "status", pe.Status, "request_id", pe.RequestID)
-		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false), a.streamBetas(req, false), onText)
+		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false, vs.onDemand), a.streamBetas(false, vs.onDemand), onText)
 	}
 	if err != nil {
+		if errors.As(err, &pe) && pe.DoesNotFit() && a.compactionOff.Load() {
+			pe.Message += "; " + rejectedDetail
+		}
 		return domain.Response{}, err
 	}
 	if failedCompaction(resp.Message) {
-		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: resp.Stop.Detail}
+		resp.CompactionFailed = true
+		resp.Usage.Compactions = 0
 	}
 	if resp.Stop.Kind == domain.StopContextLimit && a.compactionOff.Load() {
 		resp.Stop.Detail = rejectedDetail
 	}
-	resp.CompactBeforeNext = a.compactDue(req, resp.Usage)
+	resp.CompactAt = a.onDemandAt(req, vs.onDemand)
 	return resp, nil
 }
 
-func (a *Adapter) streamOptions(req domain.Request, auto bool) bodyOptions {
-	return bodyOptions{effort: a.Effort(), compactAt: a.compactAt, autoEdit: auto && !carriesOnDemandBlock(req.Messages)}
+func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOptions {
+	return bodyOptions{cache: a.cache, effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
 }
 
-func (a *Adapter) streamBetas(req domain.Request, auto bool) string {
+func (a *Adapter) streamBetas(auto, onDemand bool) string {
 	var features []string
-	if a.streamOptions(req, auto).autoEdit {
+	if auto && !onDemand {
 		features = append(features, betaCompactAuto)
 	}
-	if carriesOnDemandBlock(req.Messages) {
+	if onDemand {
 		features = append(features, betaCompactNow)
 	}
 	return betaHeader(features...)
@@ -81,14 +89,22 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	reqCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
 	defer cancel()
 	for attempt := 0; ; attempt++ {
+		a.traceRequest(req.Trace, attempt+1, body)
 		r := a.attempt(ctx, reqCtx, body, betas, key.Reveal(), req.Model, onText)
 		if r.err == nil {
+			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
 		}
+		if r.retry && r.wait > maxRetryAfter {
+			r.retry = false
+			r.err.Message += fmt.Sprintf("; the API asks to wait %s before trying again", r.wait.Round(time.Second))
+		}
 		if !r.retry || attempt >= maxRetries {
+			a.trace(req.Trace, "request_failed", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "first_byte_ms", r.firstByte.Milliseconds(), "duration_ms", r.took.Milliseconds(), "error", r.err.Message)
 			return domain.Response{}, r.errorCode, r.err
 		}
 		wait := backoff(attempt, r.wait)
+		a.trace(req.Trace, "retry", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "wait_ms", wait.Milliseconds(), "error", r.err.Message)
 		a.logger.Warn(ctx, "retrying the model request", "kind", r.err.Kind.String(), "status", r.err.Status, "request_id", r.err.RequestID, "wait", wait.String())
 		if err := sleep(reqCtx, wait); err != nil {
 			return domain.Response{}, "", waitError(ctx)
@@ -97,6 +113,19 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 }
 
 func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, model string, onText domain.OnText) attemptResult {
+	t := &timing{start: time.Now()}
+	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, model, onText)
+	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
+	return r
+}
+
+type timing struct {
+	start      time.Time
+	firstByte  time.Duration
+	firstEvent time.Duration
+}
+
+func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas, key, model string, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
@@ -117,6 +146,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, 
 	httpReq.Header.Set("accept", "text/event-stream")
 
 	res, err := a.client.Do(httpReq)
+	t.firstByte = time.Since(t.start)
 	if err != nil {
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
@@ -135,6 +165,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, 
 	events := newSSEReader(&activityReader{r: res.Body, timer: timer, idle: idleTimeout})
 	for !asm.stopped {
 		ev, err := events.next()
+		if t.firstEvent == 0 {
+			t.firstEvent = time.Since(t.start)
+		}
 		if err == nil {
 			err = asm.handle(ev)
 		}

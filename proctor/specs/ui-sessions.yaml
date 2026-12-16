@@ -46,9 +46,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
         save:
-          sid: { from: $.stdout_text, capture: 'session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+          sid: { from: $.stdout_text, capture: 'Session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
@@ -57,7 +57,7 @@ scenarios:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           length: { $.lines: 5 }
           matches:
-            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${sid}",.*"model":"claude-opus-5-5",.*'
+            "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${sid}",.*"model":"claude-opus-5-5",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Journal the UI ${run.id}".*'
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message",.*Journaled answer for ${run.id}\..*'
@@ -65,7 +65,7 @@ scenarios:
           excludes: { $.lines: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY] }
       - id: locked
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "Not while the UI holds it ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "Not while the UI holds it ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: [in use by another Zest process] }
@@ -82,7 +82,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
       - id: resume
         do: zest.run
-        with: { command: print-yes-resume, args: ["${sid}", "After the UI ${run.id}"] }
+        with: { command: print-auto-resume, args: ["${sid}", "After the UI ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed from the UI journal for ${run.id}.\n" }
       - id: requests
@@ -305,7 +305,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 5 }
 
   - id: uis-04-sessions-and-resume
-    name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, and /help lists both commands
+    name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, /resume of a missing or invalid ID names it once and points to /sessions, and /help lists both commands
     steps:
       - id: answer
         do: anthropic.respond
@@ -339,7 +339,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/sessions(?:\x1b\[[0-9;:]*m|[ ])+list .*/resume <id>(?:\x1b\[[0-9;:]*m|[ ])+.*' }
+          matches: { $.stdout_text: '(?s).*/sessions(?:\x1b\[[0-9;:]*m|[ ])+List .*/resume \[<id>\](?:\x1b\[[0-9;:]*m|[ ])+Switch .*' }
       - id: sessions
         do: zest.stdin
         on: zest
@@ -361,13 +361,13 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*sessions in .*fui-switch-b.*Fixture prompt for fui-switch-b\..*' }
+          matches: { $.stdout_text: '(?s).*Sessions in /[^\n]*/run/project.*fui-switch-b(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+Fixture prompt for fui-switch-b\..*' }
       - id: listed-current
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*fui-switch-a.*Fixture prompt for fui-switch-a\..*this session.*' }
-          excludes: { $.stdout_text: [fui-elsewhere] }
+          matches: { $.stdout_text: '(?s).*→(?:\x1b\[[0-9;:]*m|[ ])+fui-switch-a(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+Fixture prompt for fui-switch-a\..*/resume <id> switches to one.*' }
+          excludes: { $.stdout_text: [fui-elsewhere, newest first, (this session), /resume <id> opens one] }
       - id: resume-missing
         do: zest.stdin
         on: zest
@@ -378,7 +378,20 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*couldn.t resume fui-missing-${run.id}.*no such session.*' }
+          contains: { $.stdout_text: "no such session fui-missing-${run.id} · /sessions lists them" }
+          excludes: { $.stdout_text: "resume fui-missing-${run.id}:" }
+      - id: resume-invalid
+        do: zest.stdin
+        on: zest
+        with: { text: "/resume bad..${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: invalid-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: '"bad..${run.id}" is not a valid session ID · /sessions lists them' }
+          excludes: { $.stdout_text: "resume bad..${run.id}:" }
       - id: resume-b
         do: zest.stdin
         on: zest
@@ -454,7 +467,7 @@ scenarios:
             "$.lines[5]": '\{"seq":5,.*"type":"user_message",.*"text":"Talk in switch b ${run.id}".*'
 
   - id: uis-05-crash-terminate
-    name: after a crash, an interactive resume shows the still-running command with its process group, terminating it means its marker never appears, and the model gets outcome unknown
+    name: after a crash, an interactive resume shows the still-running command with its process group, terminating it means its marker never appears, /retry says the last run was interrupted before it ended and sends nothing, and the model gets outcome unknown
     steps:
       - id: answer
         do: anthropic.respond
@@ -468,7 +481,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash before the terminate choice ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash before the terminate choice ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
@@ -507,9 +520,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
         save:
-          sid: { from: $.stdout_text, capture: 'session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+          sid: { from: $.stdout_text, capture: 'Session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
       - id: recovery-recorded
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
@@ -525,6 +538,17 @@ scenarios:
         consistently: { for: 14s, every: 500ms }
         expect:
           equal: { $.exists: false }
+      - id: retry
+        do: zest.stdin
+        on: zest
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: retry-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: the last run was interrupted before it ended" }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -565,8 +589,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: uis-06-crash-carry-on-yes
-    name: keys typed before the recovery prompt can't answer it; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --yes, so it never runs twice
+  - id: uis-06-crash-carry-on-autopilot
+    name: keys typed before the recovery prompt can't answer it; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --autopilot, so it never runs twice
     steps:
       - id: answer
         do: anthropic.respond
@@ -581,14 +605,14 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash before carrying on ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash before carrying on ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-yes-continue }
+        with: { command: ui-auto-continue }
         expect: { equal: { $.started: true } }
       - id: early-t
         do: zest.stdin
@@ -627,7 +651,7 @@ scenarios:
         wait: 500ms
         with: { text: "Try it again ${run.id}\r" }
         expect: { equal: { $.closed: false } }
-      - id: asked-under-yes
+      - id: asked-under-autopilot
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }
@@ -667,9 +691,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
         save:
-          sid: { from: $.stdout_text, capture: 'session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+          sid: { from: $.stdout_text, capture: 'Session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
       - id: recovery-recorded
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
@@ -728,7 +752,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-yes-sh, args: ["Crash before waiting ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash before waiting ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
@@ -854,9 +878,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
         save:
-          first: { from: $.stdout_text, capture: 'session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+          first: { from: $.stdout_text, capture: 'Session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
       - id: new
         do: zest.stdin
         on: zest
@@ -917,11 +941,11 @@ scenarios:
           equal: { $.exists: true, $.mode: "0600" }
           length: { $.lines: 5 }
           matches:
-            "$.lines[0]": '\{"schema_version":2,"type":"header","session_id":"${second}",.*'
+            "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${second}",.*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message",.*"text":"Second session prompt ${run.id}".*'
       - id: continue
         do: zest.run
-        with: { command: print-yes-continue, args: ["Continue the newer session ${run.id}"] }
+        with: { command: print-auto-continue, args: ["Continue the newer session ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Continued the second session for ${run.id}.\n" }
       - id: requests
@@ -981,9 +1005,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
         save:
-          sid: { from: $.stdout_text, capture: 'session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
+          sid: { from: $.stdout_text, capture: 'Session(?:\x1b\[[0-9;:]*m|[ ])+([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1128,7 +1152,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-home, args: [--yes, "Fix things uis16 for ${run.id}"], env: { ZEST_HOME: "${state}/uis16-${run.id}" } }
+        with: { command: jsonl-home, args: [--autopilot, "Fix things uis16 for ${run.id}"], env: { ZEST_HOME: "${state}/uis16-${run.id}" } }
         expect:
           equal:
             $.exit_code: 4
@@ -1162,7 +1186,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Fix things uis16 for ${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*reply cut off at the output limit and discarded; asking Claude to continue in smaller steps \(1 of 2\).*◆(?:\x1b\[[0-9;:]*m|[ ])*First pass uis16 for ${run.id}\..*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*!(?:\x1b\[[0-9;:]*m|[ ])*the run reached its max_turns limit; asking Claude for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Summary uis16 for ${run.id}: one pass done.*' }
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Fix things uis16 for ${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*reply cut off at the output limit and discarded; asking the model to continue in smaller steps \(1 of 2\).*◆(?:\x1b\[[0-9;:]*m|[ ])*First pass uis16 for ${run.id}\..*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*!(?:\x1b\[[0-9;:]*m|[ ])*the run reached its max_turns limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Summary uis16 for ${run.id}: one pass done.*' }
       - id: quit
         do: zest.stdin
         on: zest
@@ -1185,3 +1209,195 @@ scenarios:
             "$.entries[1].body.messages[1].role": user
             "$.entries[2].body.messages[3].role": user
             "$.entries[3].body.tool_choice": { type: none }
+
+  - id: uis-17-resume-picker
+    name: /resume with no ID, typed or chosen in the / list, opens a picker of this folder's sessions, newest first, each with its ID, last activity, model and first prompt, scrolling in a short window; Esc closes it and changes nothing, Return/Enter switches to the selected session, and /resume with more than one ID shows the usage
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Older picker answer for ${run.id}." } }
+            - { anthropic: { text: "Newer picker answer for ${run.id}." } }
+            - { anthropic: { text: "Back in the older session for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: older
+        do: zest.run
+        with: { command: jsonl-home, args: ["Older picker prompt ${run.id}"], env: { ZEST_HOME: "${state}/keys/rp-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { older: "$.stdout_json.records[0].session_id" }
+      - id: newer
+        do: zest.run
+        with: { command: jsonl-home, args: ["Newer picker prompt ${run.id}"], env: { ZEST_HOME: "${state}/keys/rp-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { newer: "$.stdout_json.records[0].session_id" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "rp-${run.id}", "160", "40", "rp-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "rp-${run.id}", /res] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /res\n", "\n▸ /resume [<id>] "] }
+      - id: slash-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nSessions · ↑↓ to move · Return/Enter to switch · Esc to close\n› ${newer} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +Opus 5\.5 +Newer picker prompt ${run.id}\n  ${older} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +Opus 5\.5 +Older picker prompt ${run.id}\nsessions started in [^\n]*/run/project\n.*' }
+      - id: esc
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          excludes: { $.stdout_text: [Esc to close, resumed session] }
+      - id: two-ids
+        do: zest.run
+        with: { command: tmux, args: [type, "rp-${run.id}", "/resume ${older} ${newer}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-ids-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-ids-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✗ usage: /resume [<id>], with at most one session ID; /sessions lists them\n" }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "rp-${run.id}", /resume] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Return/Enter to switch · Esc to close\n", "\n› ${newer} "] }
+      - id: shrink
+        do: zest.run
+        with: { command: tmux, args: [resize, "rp-${run.id}", "160", "6"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Sessions · ↑↓ to move · Return/Enter to switch · Esc to close\n› ${newer} ", "\nsessions started in "] }
+          excludes: { $.stdout_text: "${older}" }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: scrolled
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Sessions · ↑↓ to move · Return/Enter to switch · Esc to close\n› ${older} ", "\nsessions started in "] }
+          excludes: { $.stdout_text: "${newer}" }
+      - id: grow
+        do: zest.run
+        with: { command: tmux, args: [resize, "rp-${run.id}", "160", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session ${older} · model claude-opus-5-5", "Older picker prompt ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: Esc to close }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "rp-${run.id}", "Carry on in the older one ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Back in the older session for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content[0].text": "Older picker prompt ${run.id}"
+            "$.entries[2].body.messages[2].content[0].text": "Carry on in the older one ${run.id}"
+          length: { "$.entries[2].body.messages": 3 }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "rp-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["rp-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: older-journal
+        do: files.read
+        with: { root: state, path: "keys/rp-${run.id}/sessions/${older}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "Carry on in the older one ${run.id}" }

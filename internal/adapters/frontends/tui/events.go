@@ -2,17 +2,22 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 func (m *model) sanitize(text string) string {
 	return m.cfg.Sanitizer.Sanitize(text)
+}
+
+func (m *model) prose(text string) string {
+	return m.cfg.Sanitizer.Prose(text)
 }
 
 func (m *model) reveal(text string) string {
@@ -28,8 +33,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventTextDelta:
 		m.onDelta(ev)
 	case agentdomain.EventAssistantText:
+		skip := m.liveDoneBlocks()
 		m.dropLive()
-		m.commitAssistant(m.sanitize(ev.Text), false)
+		m.commitAssistant(m.prose(ev.Text), "", skip)
 	case agentdomain.EventActionRequested:
 		switch ev.Action.Kind {
 		case permission.ActionEdit:
@@ -41,7 +47,18 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitMCPCall(ev.CallID, ev.Action.MCP)
 		case permission.ActionRead:
 			m.fileReads[ev.CallID] = ev.Action.Read
+		case permission.ActionSearch:
+			m.searches[ev.CallID] = ev.Action
+		case permission.ActionExplore:
+			m.commitExploreCall(ev.CallID, ev.Action.Question)
+		case permission.ActionShell:
+			m.shellCalls[ev.CallID] = ev.Action
+		case permission.ActionNotes:
+			m.notesCalls[ev.CallID] = utf8.RuneCountInString(ev.Action.Notes)
 		default:
+			if ev.Action.Background {
+				m.shellCalls[ev.CallID] = ev.Action
+			}
 			m.commitCommand(ev.Action.Command)
 		}
 	case agentdomain.EventDecision:
@@ -64,6 +81,24 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitFileRead(ev.Outcome, read)
 			return nil
 		}
+		if search, ok := m.searches[ev.CallID]; ok {
+			delete(m.searches, ev.CallID)
+			m.commitSearch(ev.Outcome, search)
+			return nil
+		}
+		if call, ok := m.shellCalls[ev.CallID]; ok {
+			delete(m.shellCalls, ev.CallID)
+			m.commitShellResult(ev.Outcome, call)
+			return nil
+		}
+		if chars, ok := m.notesCalls[ev.CallID]; ok {
+			delete(m.notesCalls, ev.CallID)
+			m.commitNotesResult(ev.Outcome, chars)
+			return nil
+		}
+		if m.takeExploreResult(ev.CallID, ev.Outcome) {
+			return nil
+		}
 		if m.takeMCPResult(ev.CallID, ev.Outcome) {
 			return nil
 		}
@@ -73,9 +108,11 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventHookRun:
 		m.commitHook(ev.Hook)
 	case agentdomain.EventNotice:
-		m.commitNotice(m.sanitize(ev.Text))
+		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())
+	case agentdomain.EventReview:
+		m.onReviewProgress(ev.Review)
 	case agentdomain.EventRunEnd:
 		m.commitInterrupted()
 		m.commitEnd(ev.End)
@@ -85,20 +122,73 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 
 func (m *model) onDelta(ev agentdomain.Event) {
 	if ev.Discard {
-		if m.run != nil && m.run.stopping {
+		switch {
+		case m.run != nil && m.run.stopping:
 			m.commitInterrupted()
-			return
+		case m.liveDoneBlocks() > 0:
+			m.commitLiveRest(answerDiscarded)
+		default:
+			m.dropLive()
 		}
-		m.dropLive()
 		return
 	}
 	if ev.Text == "" {
 		return
 	}
 	if m.live == nil {
-		m.live = &liveText{stream: m.cfg.Sanitizer.NewStream()}
+		m.live = &liveText{stream: m.cfg.Sanitizer.NewProseStream()}
 	}
 	m.live.text.WriteString(m.live.stream.Write([]byte(ev.Text)))
+	if strings.Contains(ev.Text, "\n") {
+		m.settleLive()
+	}
+}
+
+func (m *model) liveDoneBlocks() int {
+	if m.live == nil {
+		return 0
+	}
+	return m.live.doneBlocks
+}
+
+func (m *model) settleLive() {
+	live := m.live
+	tail := live.text.String()[live.done:]
+	raw := strings.Split(tail, "\n")
+	blocks, starts := parseBlocksAt(strings.Split(expandTabs(tail), "\n"))
+	settled := 0
+	for settled+1 < len(blocks) && starts[settled+1] < len(raw)-1 {
+		settled++
+	}
+	if settled == 0 {
+		return
+	}
+	room := m.height - len(m.bottomLines()) - len(m.pollLine()) - 2
+	if len(renderBlocks(blocks, m.th, max(m.width-2, 1), true)) <= room {
+		return
+	}
+	for _, b := range blocks[:settled] {
+		m.commitAnswerPart(b, live.doneBlocks == 0)
+		live.doneBlocks++
+	}
+	for _, line := range raw[:starts[settled]] {
+		live.done += len(line) + 1
+	}
+	live.shown = liveRender{}
+}
+
+func (m *model) commitAnswerPart(b mdBlock, first bool) {
+	m.commit(func() string {
+		return "\n" + strings.Join(m.answerGutter(first, b.render(m.th, max(m.width-2, 1))), "\n")
+	})
+}
+
+func (m *model) answerGutter(first bool, lines []string) []string {
+	lead := span{"  ", m.th.plain}
+	if first {
+		lead = span{glyphAssistant + " ", m.th.assistant}
+	}
+	return gutter(lead, "  ", lines, m.th.plain)
 }
 
 func (m *model) dropLive() {
@@ -108,16 +198,26 @@ func (m *model) dropLive() {
 	m.live = nil
 }
 
+const (
+	answerInterrupted = "(interrupted)"
+	answerDiscarded   = "(discarded)"
+)
+
 func (m *model) commitInterrupted() {
+	m.commitLiveRest(answerInterrupted)
+}
+
+func (m *model) commitLiveRest(mark string) {
 	if m.live == nil {
 		return
 	}
 	text := m.live.text.String() + m.live.stream.Flush()
+	skip := m.live.doneBlocks
 	m.live = nil
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	m.commitAssistant(text, true)
+	m.commitAssistant(text, mark, skip)
 }
 
 func (m *model) commitHeader() {
@@ -132,24 +232,29 @@ func (m *model) commitHeader() {
 }
 
 func (m *model) commitUser(text string) {
-	clean := m.sanitize(text)
+	clean := m.prose(text)
 	m.commit(func() string {
 		lines := wrapLines(clean, m.width-2)
 		return "\n" + strings.Join(gutter(span{glyphUser + " ", m.th.user}, "  ", lines, m.th.strong), "\n")
 	})
 }
 
-func (m *model) commitAssistant(text string, interrupted bool) {
+func (m *model) commitAssistant(text, mark string, skip int) {
 	text = strings.Trim(text, "\n")
-	if strings.TrimSpace(text) == "" && !interrupted {
+	if strings.TrimSpace(text) == "" && mark == "" {
+		return
+	}
+	blocks := parseBlocks(strings.Split(expandTabs(text), "\n"))
+	rest := blocks[min(skip, len(blocks)):]
+	if len(rest) == 0 && mark == "" {
 		return
 	}
 	m.commit(func() string {
-		lines := gutter(span{glyphAssistant + " ", m.th.assistant}, "  ", renderMarkdown(text, m.th, m.width-2), m.th.plain)
-		if interrupted {
-			lines = append(lines, spans(span{"  ", m.th.plain}, span{"(interrupted)", m.th.warning}))
+		lines := renderBlocks(rest, m.th, max(m.width-2, 1), true)
+		if mark != "" {
+			lines = append(lines, spans(span{mark, m.th.warning}))
 		}
-		return "\n" + strings.Join(lines, "\n")
+		return "\n" + strings.Join(m.answerGutter(skip == 0, lines), "\n")
 	})
 }
 
@@ -217,6 +322,11 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 	})
 }
 
+func (m *model) shortFolders(text string) string {
+	known := agentdomain.Skills{UserFolder: instructions.SkillsFolder(m.home), ProjectFolder: instructions.SkillsFolder(m.cfg.Root)}
+	return skillFolders(known, m.home).Replace(text)
+}
+
 func (m *model) commitNotice(text string) {
 	m.commit(func() string { return strings.Join(m.noticeLines(text), "\n") })
 }
@@ -262,12 +372,37 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 	}
 }
 
+func (m *model) commitDone(lines ...[]span) {
+	m.commit(func() string {
+		out := make([]string, 0, len(lines))
+		for i, parts := range lines {
+			lead := span{"  ", m.th.plain}
+			if i == 0 {
+				lead = span{glyphDone + " ", m.th.success.Bold(true)}
+			}
+			out = append(out, gutter(lead, "  ", wrapLines(spans(parts...), m.width-2), m.th.plain)...)
+		}
+		return strings.Join(out, "\n")
+	})
+}
+
+func (m *model) commitRefused(parts ...span) {
+	m.commit(func() string {
+		row := spans(append([]span{{glyphError + " ", m.th.danger.Bold(true)}}, parts...)...)
+		return cellTruncate(row, max(m.width, 1), ellipsis)
+	})
+}
+
+func (m *model) commitUsage(text string) {
+	m.commitRefused(span{text, m.th.danger})
+}
+
 func (m *model) commitInfo(lines ...[]span) {
 	m.commit(func() string {
 		out := make([]string, 0, len(lines))
 		for _, parts := range lines {
 			row := spans(append([]span{{"  ", m.th.plain}}, parts...)...)
-			out = append(out, ansi.Truncate(row, max(m.width, 1), ellipsis))
+			out = append(out, cellTruncate(row, max(m.width, 1), ellipsis))
 		}
 		return strings.Join(out, "\n")
 	})

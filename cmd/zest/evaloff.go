@@ -14,15 +14,17 @@ import (
 const (
 	switchAgentsMD            = "agents-md"
 	switchEdit                = "edit"
+	switchExplore             = "explore"
 	switchLimitSummary        = "limit-summary"
 	switchOutputLimitContinue = "output-limit-continue"
 	switchRead                = "read"
 	switchRepeatStop          = "repeat-stop"
+	switchSearch              = "search"
 	switchSkills              = "skills"
 )
 
 func modelMechanisms() []string {
-	return []string{switchAgentsMD, switchEdit, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSkills}
+	return []string{switchAgentsMD, switchEdit, switchExplore, switchLimitSummary, switchOutputLimitContinue, switchRead, switchRepeatStop, switchSearch, switchSkills}
 }
 
 type evalOff struct {
@@ -91,4 +93,11 @@ func evalSessionRefused(h session.Header, sanitizer contracts.Sanitizer) error {
 	}
 	id := sanitizer.Reveal(h.SessionID)
 	return usageError{fmt.Sprintf("session %s was started with --eval-off for an eval, which only zest --print keeps; resume it with zest --print --resume %s", id, id)}
+}
+
+func providerRefused(h session.Header, provider string, sanitizer contracts.Sanitizer) error {
+	if h.Provider == provider {
+		return nil
+	}
+	return usageError{fmt.Sprintf("session %s uses the provider %s, which this Zest isn't set up for", sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Provider))}
 }

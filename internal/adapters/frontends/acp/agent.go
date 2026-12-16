@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"sync"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -24,6 +26,7 @@ const (
 	setupArgument  = "setup"
 	authStateOK    = "authenticated"
 	authStateNone  = "unauthenticated"
+	maxKeys        = 1024
 )
 
 type KeyState struct {
@@ -63,7 +66,8 @@ type Session struct {
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
 	Runner        agentports.Runner
-	EditMode      permissionports.EditModeSwitch
+	Reviewer      agentports.Reviewer
+	Autopilot     permissionports.AutopilotSwitch
 	Model         agentports.ModelSwitch
 	Effort        EffortSwitch
 	Entries       []session.Entry
@@ -102,6 +106,7 @@ type Config struct {
 	Version      string
 	Models       []Model
 	EffortLevels []string
+	Provider     string
 }
 
 type InvalidError struct {
@@ -126,14 +131,15 @@ type Agent struct {
 	loggedOut bool
 	lastAuth  string
 	sessions  map[string]*sess
-	keys      map[string]map[string]string
+	keys      map[promptKey]string
+	keyOrder  []promptKey
 	handlers  map[string]handler
 }
 
 type handler func(ctx context.Context, params jsontext.Value) (any, error)
 
 func New(cfg Config) *Agent {
-	a := &Agent{cfg: cfg, sessions: map[string]*sess{}, keys: map[string]map[string]string{}}
+	a := &Agent{cfg: cfg, sessions: map[string]*sess{}, keys: map[promptKey]string{}}
 	a.conn = newConn(cfg.Out, func(err error) {
 		cfg.Logger.Error(context.Background(), "acp connection", "error", err.Error())
 	})
@@ -331,14 +337,14 @@ func (a *Agent) initialize(params jsontext.Value) (any, error) {
 		Type:        "agent",
 		MethodID:    methodKey,
 		Name:        "Zest's API key",
-		Description: "Checks that Zest has an Anthropic API key, from its key file (`zest key set`) or its environment variable.",
+		Description: "Checks that Zest has " + article(a.cfg.Provider) + " " + a.cfg.Provider + " API key, from its key file (`zest key set`) or its environment variable.",
 	}}
 	if a.terminalAuth {
 		methods = append(methods, authMethod{
 			Type:        "terminal",
 			MethodID:    methodTerminal,
 			Name:        "Set up Zest in a terminal",
-			Description: "Runs `zest acp setup`, which asks for the API key, the model, the spending limit and the effort level, as `zest setup` does.",
+			Description: "Runs `zest acp setup`, which opens Zest's welcome screen to ask for the API key and the model.",
 			Args:        []string{setupArgument},
 		})
 	}
@@ -357,7 +363,7 @@ func (a *Agent) authState(ctx context.Context) authStatus {
 	if !key.Present || a.loggedOut {
 		return authStatus{State: authStateNone}
 	}
-	return authStatus{State: authStateOK, Accounts: []authAccount{{Label: "Anthropic API key", Description: "Zest reads it from " + key.Source, Active: true}}}
+	return authStatus{State: authStateOK, Accounts: []authAccount{{Label: a.cfg.Provider + " API key", Description: "Zest reads it from " + key.Source, Active: true}}}
 }
 
 func (a *Agent) status(ctx context.Context, _ jsontext.Value) (any, error) {
@@ -376,7 +382,7 @@ func (a *Agent) login(ctx context.Context, params jsontext.Value) (any, error) {
 	}
 	key := a.cfg.Host.Key(ctx)
 	if !key.Present {
-		return nil, newError(codeAuthRequired, "Authentication required: %s; run zest setup in a terminal to set one up", key.Problem)
+		return nil, newError(codeAuthRequired, "Authentication required: %s; run zest acp setup in a terminal to set one up", key.Problem)
 	}
 	a.mu.Lock()
 	a.loggedOut = false
@@ -412,7 +418,7 @@ func (a *Agent) requireAuth(ctx context.Context) error {
 		return newError(codeAuthRequired, "Authentication required: this connection signed out; sign in again with auth/login")
 	}
 	if key := a.cfg.Host.Key(ctx); !key.Present {
-		return newError(codeAuthRequired, "Authentication required: %s; run zest setup in a terminal to set one up", key.Problem)
+		return newError(codeAuthRequired, "Authentication required: %s; run zest acp setup in a terminal to set one up", key.Problem)
 	}
 	return nil
 }
@@ -426,21 +432,44 @@ func (a *Agent) active(id string) *sess {
 func (a *Agent) recallKey(id, key string) (string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	messageID, ok := a.keys[id][key]
+	messageID, ok := a.keys[promptKey{session: id, key: key}]
 	return messageID, ok
 }
 
 func (a *Agent) rememberKey(id, key, messageID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.keys[id] == nil {
-		a.keys[id] = map[string]string{}
+	k := promptKey{session: id, key: key}
+	if _, known := a.keys[k]; !known {
+		a.keyOrder = append(a.keyOrder, k)
 	}
-	a.keys[id][key] = messageID
+	a.keys[k] = messageID
+	if len(a.keyOrder) > maxKeys {
+		delete(a.keys, a.keyOrder[0])
+		a.keyOrder = slices.Delete(a.keyOrder, 0, 1)
+	}
 }
 
 func (a *Agent) forgetKeys(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	delete(a.keys, id)
+	a.keyOrder = slices.DeleteFunc(a.keyOrder, func(k promptKey) bool {
+		if k.session != id {
+			return false
+		}
+		delete(a.keys, k)
+		return true
+	})
+}
+
+type promptKey struct {
+	session string
+	key     string
+}
+
+func article(word string) string {
+	if word != "" && strings.ContainsRune("AEIOU", rune(word[0])) {
+		return "an"
+	}
+	return "a"
 }

@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 
 	toml "github.com/pelletier/go-toml/v2"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -26,7 +28,7 @@ const (
 	maxUserFileBytes   = 1 << 20
 	newUserFileMode    = 0o600
 	maxCompactAtTokens = 100_000_000
-	MaxOutputTokens    = 1_000_000
+	MaxOutputTokens    = 128_000
 	MaxTurns           = 10_000
 	MaxToolCalls       = 10_000
 	MaxRunCostUSD      = 10_000
@@ -34,7 +36,6 @@ const (
 	MinOutputBytes     = 1024
 	MaxOutputBytes     = 1 << 20
 	MaxRetentionDays   = 100_000
-	maxModelBytes      = 256
 	maxExecutableBytes = 4096
 	maxImageBytes      = 512
 )
@@ -42,6 +43,7 @@ const (
 type User struct {
 	Allow              []permission.Entry
 	Deny               []permission.Entry
+	Ask                []permission.Entry
 	CompactAtTokens    int
 	Theme              string
 	Notify             string
@@ -65,7 +67,6 @@ type User struct {
 	Hooks              []Hook
 	MCPServers         []MCPServer
 	AllowMCPTools      []permission.MCPAllowEntry
-	Ignored            []string
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -74,6 +75,10 @@ func (u User) Allowlist() permission.Allowlist {
 
 func (u User) Denylist() permission.Denylist {
 	return permission.Denylist{Entries: append([]permission.Entry(nil), u.Deny...)}
+}
+
+func (u User) Asklist() permission.Asklist {
+	return permission.Asklist{Entries: append([]permission.Entry(nil), u.Ask...)}
 }
 
 func (p Paths) UserConfig() string {
@@ -95,8 +100,6 @@ func (e *UserConfigError) Error() string {
 func userError(path, format string, args ...any) error {
 	return &UserConfigError{Path: path, Problem: fmt.Sprintf(format, args...)}
 }
-
-var removedKeys = map[string]string{}
 
 func LoadUser(path string) (User, error) {
 	return loadUserFile(path, false)
@@ -156,9 +159,11 @@ func DecodeUser(path string, data []byte) (User, error) {
 	return validateUser(path, doc)
 }
 
+var byteOrderMark = []byte("\ufeff")
+
 func decodeDoc(path string, data []byte) (map[string]any, error) {
 	var doc map[string]any
-	if err := toml.Unmarshal(data, &doc); err != nil {
+	if err := toml.Unmarshal(bytes.TrimPrefix(data, byteOrderMark), &doc); err != nil {
 		if de, ok := errors.AsType[*toml.DecodeError](err); ok {
 			row, col := de.Position()
 			return nil, userError(path, "line %d, column %d: %s", row, col, de.Error())
@@ -205,11 +210,6 @@ func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...strin
 		if slices.Contains(allowed, k) {
 			continue
 		}
-		full := join(prefix, k)
-		if _, ok := removedKeys[full]; ok {
-			d.user.Ignored = append(d.user.Ignored, full)
-			continue
-		}
 		where := ""
 		if prefix != "" {
 			where = " in [" + prefix + "]"
@@ -251,6 +251,18 @@ func (d *userDecoder) whole(table map[string]any, key string, min, max int64, un
 	return int(n), nil
 }
 
+func (d *userDecoder) limit(table map[string]any, key string, max int64, unit string) (int, error) {
+	raw, ok := table[key]
+	if !ok {
+		return 0, nil
+	}
+	n, isInt := raw.(int64)
+	if !isInt || n < 0 || n > max {
+		return 0, d.err("%s must be a whole number of %s from 0 (no limit) to %d, got %s", key, unit, max, show(raw))
+	}
+	return int(n), nil
+}
+
 func (d *userDecoder) text(table map[string]any, key string) (string, bool, error) {
 	raw, ok := table[key]
 	if !ok {
@@ -284,7 +296,7 @@ func (d *userDecoder) model(doc map[string]any) error {
 		return prefixed(err, "model.")
 	}
 	if ok {
-		if problem := modelProblem(id); problem != "" {
+		if problem := conversation.ModelProblem(id); problem != "" {
 			return d.err("model.id %s, got %q", problem, id)
 		}
 		d.user.Model = id
@@ -295,21 +307,6 @@ func (d *userDecoder) model(doc map[string]any) error {
 	}
 	d.user.MaxOutputTokens = n
 	return nil
-}
-
-func modelProblem(id string) string {
-	if id == "" {
-		return "must not be empty"
-	}
-	if len(id) > maxModelBytes {
-		return fmt.Sprintf("must be at most %d bytes", maxModelBytes)
-	}
-	for _, r := range id {
-		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
-			return "must have no spaces or control characters"
-		}
-	}
-	return ""
 }
 
 func (d *userDecoder) provider(doc map[string]any) error {
@@ -353,31 +350,37 @@ func (d *userDecoder) agent(doc map[string]any) error {
 	if err != nil || t == nil {
 		return err
 	}
-	if d.user.MaxTurns, err = d.whole(t, "max_turns", 1, MaxTurns, "model replies"); err != nil {
+	if d.user.MaxTurns, err = d.limit(t, "max_turns", MaxTurns, "model replies"); err != nil {
 		return prefixed(err, "agent.")
 	}
-	if d.user.MaxToolCalls, err = d.whole(t, "max_tool_calls", 1, MaxToolCalls, "tool calls"); err != nil {
+	if d.user.MaxToolCalls, err = d.limit(t, "max_tool_calls", MaxToolCalls, "tool calls"); err != nil {
 		return prefixed(err, "agent.")
 	}
 	raw, ok := t["max_run_cost_usd"]
 	if !ok {
 		return nil
 	}
-	var usd float64
-	switch v := raw.(type) {
-	case int64:
-		usd = float64(v)
-	case float64:
-		usd = v
-	default:
-		usd = math.NaN()
-	}
-	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
-		return d.err("agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to %d, got %s", MaxRunCostUSD, show(raw))
+	usd := dollarAmount(raw)
+	if !runCostAllowed(usd) {
+		return d.err("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, show(raw))
 	}
 	micro := int64(math.Round(usd * microUSDPerUSD))
 	d.user.MaxRunCostMicroUSD = &micro
 	return nil
+}
+
+func dollarAmount(v any) float64 {
+	switch v := v.(type) {
+	case int64:
+		return float64(v)
+	case float64:
+		return v
+	}
+	return math.NaN()
+}
+
+func runCostAllowed(usd float64) bool {
+	return !math.IsNaN(usd) && usd >= 0 && usd <= MaxRunCostUSD
 }
 
 func (d *userDecoder) shell(doc map[string]any) error {
@@ -460,7 +463,7 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "allow", "deny", "allow_mcp_tools")
+	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools")
 	if err != nil || t == nil {
 		return err
 	}
@@ -470,7 +473,10 @@ func (d *userDecoder) permissions(doc map[string]any) error {
 	if d.user.Allow, err = d.permissionEntries(t, "allow"); err != nil {
 		return err
 	}
-	d.user.Deny, err = d.permissionEntries(t, "deny")
+	if d.user.Deny, err = d.permissionEntries(t, "deny"); err != nil {
+		return err
+	}
+	d.user.Ask, err = d.permissionEntries(t, "ask")
 	return err
 }
 
@@ -571,13 +577,6 @@ func show(v any) string {
 		return "an array"
 	}
 	return fmt.Sprintf("%v", v)
-}
-
-func join(prefix, key string) string {
-	if prefix == "" {
-		return key
-	}
-	return prefix + "." + key
 }
 
 func plainList(items []string) string {

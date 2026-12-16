@@ -16,6 +16,10 @@ var recordedKinds = map[string]permission.ActionKind{
 	session.ActionSkill:   permission.ActionSkill,
 	session.ActionMCP:     permission.ActionMCP,
 	session.ActionRead:    permission.ActionRead,
+	session.ActionSearch:  permission.ActionSearch,
+	session.ActionExplore: permission.ActionExplore,
+	session.ActionShell:   permission.ActionShell,
+	session.ActionNotes:   permission.ActionNotes,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -26,13 +30,17 @@ var recordedLocations = map[string]permission.Location{
 
 func recordedAction(a session.Action) permission.Action {
 	return permission.Action{
-		Kind:    recordedKinds[a.Kind],
-		Tool:    a.Tool,
-		Command: a.Command,
-		Edit:    permission.EditChange{Path: a.Path, Create: a.Create, OldText: a.OldText, NewText: a.NewText},
-		Skill:   permission.SkillRead{Name: a.Skill, File: a.File},
-		MCP:     permission.MCPCall{Server: a.Server, Tool: a.Name, Arguments: a.Args},
-		Read:    permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
+		Kind:       recordedKinds[a.Kind],
+		Tool:       a.Tool,
+		Command:    a.Command,
+		Background: a.Background,
+		Shell:      permission.ShellOp{Operation: a.Operation, ID: a.ShellID},
+		Edit:       permission.EditChange{Path: a.Path, Create: a.Create, OldText: a.OldText, NewText: a.NewText},
+		Skill:      permission.SkillRead{Name: a.Skill, File: a.File},
+		MCP:        permission.MCPCall{Server: a.Server, Tool: a.Name, Arguments: a.Args},
+		Read:       permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
+		Search:     permission.SearchQuery{Pattern: a.Pattern, Name: a.Name},
+		Question:   a.Question,
 	}
 }
 
@@ -47,15 +55,18 @@ func resultStatus(r session.Result) string {
 }
 
 func userPrompt(e session.Entry) bool {
-	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(instructions.StripBlocks(e.Prompt())) != "")
+	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(session.StripContextBlocks(instructions.StripBlocks(e.Prompt()))) != "")
 }
 
 func (s *sess) replay(entries []session.Entry) {
 	sanitize := s.a.cfg.Sanitizer.Sanitize
-	users, responses := 0, 0
+	users, responses, reviews := 0, 0, 0
 	names := map[string]string{}
 	requested := map[string]toolCallUpdate{}
 	for _, e := range entries {
+		if e.ParentCallID != "" {
+			continue
+		}
 		switch e.Type {
 		case session.RecordUserMessage:
 			if !userPrompt(e) {
@@ -66,7 +77,7 @@ func (s *sess) replay(entries []session.Entry) {
 			for _, img := range e.Images {
 				content = append(content, imageBlock{Type: "image", MimeType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)})
 			}
-			content = append(content, textBlock{Type: "text", Text: sanitize(instructions.StripBlocks(e.Prompt()))})
+			content = append(content, textBlock{Type: "text", Text: sanitize(session.StripContextBlocks(instructions.StripBlocks(e.Prompt())))})
 			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
 		case session.RecordAssistantMessage:
 			responses++
@@ -81,6 +92,11 @@ func (s *sess) replay(entries []session.Entry) {
 			requested[e.CallID] = u
 			u.SessionUpdate, u.Status = "tool_call_update", statusPending
 			s.sendNow(u)
+		case session.RecordReview:
+			reviews++
+			if e.Text != "" {
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
+			}
 		case session.RecordCompaction:
 			responses++
 			status := "completed"

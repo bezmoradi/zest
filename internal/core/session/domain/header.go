@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 const maxSessionIDLength = 128
 
@@ -32,6 +32,23 @@ type Loaded struct {
 	Header       Header
 	Entries      []Entry
 	DroppedBytes int
+}
+
+func (l Loaded) InterruptedHook() (HookRecord, bool) {
+	var running *HookRecord
+	for _, e := range l.Entries {
+		switch e.Type {
+		case RecordHookStarted:
+			h := e.Hook
+			running = &h
+		case RecordHookRun, RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
+			running = nil
+		}
+	}
+	if running == nil {
+		return HookRecord{}, false
+	}
+	return *running, true
 }
 
 func (l Loaded) Model() string {

@@ -59,19 +59,19 @@ func (p *Policy) granted(req *domain.ApprovalRequest) (domain.Decision, bool) {
 }
 
 func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain.ApprovalRequest {
-	if p.cfg.Yes || !req.Batchable() {
+	if !req.Batchable() || req.Later == nil {
 		return nil
 	}
 	var out []domain.ApprovalRequest
-	for _, other := range req.Batch {
+	for _, other := range req.Later() {
 		if other.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-			other.Shell = p.cfg.Classifier.Classify(other.Action.Command, other.SessionRoot)
+			other.Shell = p.cfg.Classifier.Classify(domain.Script{Text: other.Action.Command}, other.SessionRoot)
 		}
-		other.Offer, other.Notice, other.Batch = domain.Offer{}, "", nil
+		other.Offer, other.Notice, other.Later, other.Batch = domain.Offer{}, "", nil, nil
 		if !other.Batchable() || p.grants.has(other.CallID) {
 			continue
 		}
-		if _, auto := p.automatic(ctx, &other); auto {
+		if _, auto := p.automatic(ctx, &other); auto || p.autopilotRuns(other) {
 			continue
 		}
 		out = append(out, other)

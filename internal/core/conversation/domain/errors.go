@@ -5,7 +5,10 @@ import (
 	"fmt"
 )
 
-var ErrUnsupported = errors.New("not supported by this provider")
+var (
+	ErrUnsupported = errors.New("not supported by this provider")
+	ErrKeyRejected = errors.New("the API rejected the key")
+)
 
 type ErrorKind int
 
@@ -16,6 +19,7 @@ const (
 	ErrorInvalidRequest
 	ErrorNotFound
 	ErrorTooLarge
+	ErrorContextOverflow
 	ErrorRateLimit
 	ErrorSpendLimit
 	ErrorOverloaded
@@ -33,6 +37,7 @@ var errorKindNames = map[ErrorKind]string{
 	ErrorInvalidRequest:  "invalid request",
 	ErrorNotFound:        "not found",
 	ErrorTooLarge:        "request too large",
+	ErrorContextOverflow: "prompt too long",
 	ErrorRateLimit:       "rate limit",
 	ErrorSpendLimit:      "spend limit",
 	ErrorOverloaded:      "overloaded",
@@ -73,10 +78,15 @@ func (e *ProviderError) Error() string {
 	return msg
 }
 
+func (e *ProviderError) DoesNotFit() bool {
+	return e.Kind == ErrorContextOverflow || e.Kind == ErrorTooLarge
+}
+
 func (e *ProviderError) ResendableAfterStreamStart() bool {
-	if !e.StreamStarted {
-		return false
-	}
+	return e.StreamStarted && e.Unavailable()
+}
+
+func (e *ProviderError) Unavailable() bool {
 	switch e.Kind {
 	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport:
 		return true

@@ -5,9 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -32,10 +32,12 @@ const (
 	description   = "Edits one text file by exact replacement. `path` is relative to the session root, or absolute. " +
 		"With a non-empty `old_text`, the file must contain `old_text` exactly once, and that occurrence is replaced by `new_text`; " +
 		"include enough surrounding text to make it unique, and copy it exactly, whitespace included. " +
-		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet. " +
-		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, symbolic links and anything that isn't a regular file are refused. " +
+		"To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`; never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff. " +
+		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet, or be empty. " +
+		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, files with more than one hard link, symbolic links and anything that isn't a regular file are refused. " +
 		"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. " +
-		"The file's permissions are kept. Each edit needs approval, and a file outside the session root isn't read until the edit is approved."
+		"The file's permissions are kept, except setuid and setgid. " +
+		"A file outside the session root, one with a secret-looking name such as .env, and one in Zest's own folders aren't read until the edit is approved."
 )
 
 type Config struct {
@@ -43,6 +45,7 @@ type Config struct {
 	Sanitizer   contracts.Sanitizer
 	SessionRoot string
 	Guarded     []string
+	ZestFolders []string
 }
 
 type Tool struct {
@@ -98,20 +101,38 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return call, nil
 	}
 	change.Location = permission.LocationInside
+	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
+	if err != nil {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s leads: %v", path, err))}
+	}
+	resolved := filepath.Join(realRoot, loc.Resolved)
 	protected, err := t.protected(loc)
 	if err == nil && !protected {
-		protected, err = t.guarded(loc)
+		protected, err = t.inAny(loc, t.cfg.Guarded)
+	}
+	own := false
+	if err == nil {
+		own, err = t.inAny(loc, t.cfg.ZestFolders)
 	}
 	if err != nil {
 		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check whether %s is protected: %v", path, err))}
 	}
-	if protected {
+	unread := own || permission.SecretName(loc.Path) || permission.SecretName(resolved)
+	if protected || unread {
 		change.Location = permission.LocationProtected
+	}
+	if loc.Resolved != loc.Rel {
+		change.Target = resolved
+	}
+	if unread {
+		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
+		return call, nil
 	}
 	plan, failure := t.plan(loc, oldText, newText)
 	if failure != "" {
 		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(failure)}
 	}
+	change.Create = plan.Expect.Kind == execution.FileMissing
 	change.Diff = udiff.Unified(loc.Path, loc.Path, string(plan.Expect.Content), string(plan.Content))
 	call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
 	call.Edit = plan
@@ -120,11 +141,11 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 
 func decode(raw []byte) (string, string, string, error) {
 	if len(raw) > maxInputBytes {
-		return "", "", "", fmt.Errorf("edit input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
+		return "", "", "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
 	}
 	var in input
-	if err := json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)); err != nil {
-		return "", "", "", fmt.Errorf("edit input is not valid: %w", err)
+	if err := toolinput.Decode(raw, &in); err != nil {
+		return "", "", "", err
 	}
 	fields := []struct {
 		name  string
@@ -132,14 +153,14 @@ func decode(raw []byte) (string, string, string, error) {
 	}{{"path", in.Path}, {"old_text", in.OldText}, {"new_text", in.NewText}}
 	for _, f := range fields {
 		if f.value == nil {
-			return "", "", "", fmt.Errorf("edit input is not valid: %q is missing or null", f.name)
+			return "", "", "", fmt.Errorf("%q is missing or null", f.name)
 		}
 		if strings.ContainsRune(*f.value, 0) {
-			return "", "", "", fmt.Errorf("edit input is not valid: %q contains a NUL character", f.name)
+			return "", "", "", fmt.Errorf("%q contains a NUL character", f.name)
 		}
 	}
 	if strings.TrimSpace(*in.Path) == "" {
-		return "", "", "", errors.New(`edit input is not valid: "path" is empty`)
+		return "", "", "", errors.New(`"path" is empty`)
 	}
 	return *in.Path, *in.OldText, *in.NewText, nil
 }
@@ -150,10 +171,7 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	if err != nil {
 		return execution.EditPlan{}, fmt.Sprintf("%s can't be read: %v", path, err)
 	}
-	if oldText == "" {
-		if state.Kind != execution.FileMissing {
-			return execution.EditPlan{}, path + " already exists; an empty old_text creates a new file"
-		}
+	if oldText == "" && state.Kind == execution.FileMissing {
 		if len(newText) > maxFileBytes {
 			return execution.EditPlan{}, path + " would be larger than 1 MiB"
 		}
@@ -170,17 +188,27 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	switch {
 	case state.TooLarge:
 		return execution.EditPlan{}, path + " is larger than 1 MiB"
+	case state.Links > 1:
+		return execution.EditPlan{}, fmt.Sprintf("%s has %d hard links, and an edit replaces the file with a new one, which would leave the other names with the old text; change it in place with a bash command instead", path, state.Links)
+	case oldText == "" && len(state.Content) > 0:
+		return execution.EditPlan{}, path + " already exists; to change it, give old_text from its content"
+	case oldText == "":
+		if len(newText) > maxFileBytes {
+			return execution.EditPlan{}, path + " would be larger than 1 MiB"
+		}
+		return execution.EditPlan{Location: loc, Expect: state, Content: []byte(newText)}, ""
 	case bytes.IndexByte(state.Content, 0) >= 0:
 		return execution.EditPlan{}, path + " contains NUL bytes"
 	case !utf8.Valid(state.Content):
 		return execution.EditPlan{}, path + " is not valid UTF-8"
 	}
 	text := string(state.Content)
-	if usesCRLF(text) {
-		oldText, newText = toCRLF(oldText), toCRLF(newText)
-	}
-	if n := countMatches(text, oldText); n != 1 {
-		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; it must match exactly once", n, path)
+	oldText, newText, n := match(text, oldText, newText)
+	switch {
+	case n == 0:
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
+	case n > 1:
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; add nearby lines to old_text so it matches once", n, path)
 	}
 	result := replaceOnce(text, oldText, newText)
 	if len(result) > maxFileBytes {
@@ -201,7 +229,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if plan.Location.Path != change.Path {
 		return domain.Outcome{}, fmt.Errorf("edit tool: call %s has no plan for %s", call.CallID, change.Path)
 	}
-	if !plan.Location.Inside {
+	if !plan.Planned() {
 		var failure string
 		if plan, failure = t.plan(plan.Location, change.OldText, change.NewText); failure != "" {
 			return t.failure(failure), nil
@@ -217,15 +245,26 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 			return domain.Outcome{}, fmt.Errorf("edit tool: %w", err)
 		}
 	}
-	if err := t.cfg.Files.Write(plan); err != nil {
+	notes, err := t.cfg.Files.Write(plan)
+	if err != nil {
 		if errors.Is(err, execution.ErrFileChanged) {
 			return t.failure(change.Path + " changed after the edit was shown for approval"), nil
 		}
 		return t.failure(fmt.Sprintf("%s can't be written: %v", change.Path, err)), nil
 	}
-	text := fmt.Sprintf("edited %s: replaced 1 occurrence", change.Path)
-	if plan.Expect.Kind == execution.FileMissing {
-		text = "created " + change.Path
+	shown := change.Path
+	if plan.Location.Inside {
+		shown = filepath.ToSlash(plan.Location.Rel)
+	}
+	text := fmt.Sprintf("edited %s: replaced 1 occurrence", shown)
+	switch {
+	case plan.Expect.Kind == execution.FileMissing:
+		text = "created " + shown
+	case change.OldText == "":
+		text = fmt.Sprintf("edited %s: wrote new_text into the empty file", shown)
+	}
+	for _, note := range notes {
+		text += "; " + note
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}, nil
 }

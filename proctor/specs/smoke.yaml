@@ -17,6 +17,47 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+  - id: smk-004-version-flag
+    name: zest --version prints the same line as zest version, exits 0, and sends nothing to the Anthropic API
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: command
+        do: zest.run
+        with: { command: version }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+        save: { line: $.stdout_text }
+      - id: flag
+        do: zest.run
+        with: { command: version-flag }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "${line}" }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\n' }
+      - id: no-model-call
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+  - id: smk-005-version-takes-no-arguments
+    name: zest version with an argument exits 2 saying it takes none, in Zest's words rather than cobra's unknown command, prints no version and sends nothing to the Anthropic API
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: version
+        do: zest.run
+        with: { command: version, args: ["smk5-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest version takes no arguments\n" }
+      - id: no-model-call
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
   - id: smk-002-help-describes-zest
     name: zest --help opens with Zest's one-line summary, lists the commands that exist and no undo, and sends nothing to the Anthropic API
     steps:
@@ -31,7 +72,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "A small coding agent for the terminal\n\nUsage:\n  zest [flags] [prompt]\n"
+              - "A minimalist coding agent for the terminal\n\nUsage:\n  zest [flags] [prompt]\n"
               - "  config "
               - "  key "
               - "  sessions "
@@ -43,7 +84,7 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
   - id: smk-003-first-run-text
-    name: the first run in a new state folder prints CLI-06's security text, naming the allowlist and --yes as skipping review, and the second run doesn't print it again
+    name: the first run in a new state folder prints CLI-06's security text, naming the allowlist and --autopilot as skipping review, and the second run doesn't print it again
     steps:
       - id: state
         do: zest.run
@@ -59,6 +100,7 @@ scenarios:
             - { anthropic: { text: "First answer for ${run.id}." } }
             - { anthropic: { text: "Second answer for ${run.id}." } }
         expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
       - id: first
         do: zest.run
         with: { command: print-home, args: ["First run for ${run.id}"], env: { ZEST_HOME: "${state}/s03-${run.id}" } }
@@ -67,7 +109,7 @@ scenarios:
           contains:
             $.stderr_text:
               - "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox."
-              - "Review each command before you approve it. The allowlist and --yes skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
+              - "Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
       - id: stamp
         do: files.read
         with: { root: state, path: "s03-${run.id}/first-run-notice-shown" }
@@ -80,5 +122,5 @@ scenarios:
           excludes: { $.stderr_text: ["not a sandbox"] }
       - id: requests
         do: anthropic.received
-        with: { where: { $.route: messages }, text_contains: "Second run for ${run.id}" }
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Second run for ${run.id}" }
         expect: { equal: { $.count: 1 } }

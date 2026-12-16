@@ -1,6 +1,6 @@
 # The read tool
 
-`read` gives Claude one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files.
+`read` gives Claude one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files. To find files or text in them, the model has [the search tool](search.md).
 
 ## Input
 
@@ -14,10 +14,11 @@ Input is decoded strictly, like the other tools': an unknown field, a duplicate 
 
 ## What comes back
 
-- **A text file:** numbered lines, at most 2,000 lines and 64 KiB per call, whichever comes first. A line longer than 2,000 characters is cut with `… [line cut at 2000 characters]`. A footer gives the lines shown and the file's line count, and when lines are left, the `offset` to read on from: `[lines 1-2000 of 3000, the most one call shows; to read on, call read with offset 2001]`. An offset past the end gives a note, not an error. Zest reads the file as a stream and never holds more than one call's lines; past the lines it shows, it only counts line breaks, up to 256 MiB, and says `of at least N` beyond that.
-- **A folder:** its names sorted, folders ending in `/`, at most 500, with a note of how many more there are.
+- **A text file:** numbered lines, at most 2,000 lines and 64 KiB per call, whichever comes first. Each line starts with its number, padded to six places, and a tab, as `cat -n` writes them; the tool's description tells the model they aren't part of the file, and an `edit` whose `old_text` matches nothing says to copy it again without them. A line longer than 2,000 characters is cut and ends in `…`, and the footer then adds `lines ending in … were cut at 2000 characters`. A footer gives the lines shown and the file's line count, and when lines are left, the `offset` to read on from: `[lines 1-2000 of 3000, the most one call shows; to read on, call read with offset 2001]`. An offset past the end gives a note, not an error. Zest reads the file as a stream and never holds more than one call's lines; past the lines it shows, it only counts line breaks, up to 256 MiB, and says `of at least N` beyond that.
+- **A folder:** its names sorted, folders ending in `/`, at most 500, with a note of how many more there are and that `search` with `name` and `path` finds the rest. In a folder of more than 100,000 entries, the 500 shown are sorted among the first 100,000 Zest read, and the note says so.
 - **An image** (PNG, JPEG, GIF or WebP, told apart by its content, not its name): the image itself, inside the tool result, with a line naming it. It goes through the same size checks and scaling as [an image you attach](images.md), and the session journal keeps it, so a resumed session sends it again.
-- **Refused, with a one-line reason the model sees:** a binary file (a NUL byte in its first 8 KiB), a named pipe, a socket, a device or any other special file, and a path that doesn't exist. Zest checks what a path is before it opens it and opens it without blocking, so a named pipe never hangs a run.
+- **A binary file** (a NUL byte in its first 8 KiB): a failed read, with a one-line reason the model sees; a read that asks has asked before that.
+- **Refused before anything is asked, with a one-line reason the model sees:** a named pipe, a socket, a device or any other special file, and a path that doesn't exist, which adds that `search` with `name` finds a file by name. Zest checks what a path is before it opens it and opens it without blocking, so a named pipe never hangs a run.
 
 What the model gets goes through the same sanitizing as command output, and like every file it is untrusted: it can't change what Zest asks you.
 
@@ -28,13 +29,14 @@ The real path, after following every link, decides where a file is: a link insid
 | What | Asks? |
 |---|---|
 | a file or folder inside the project | no; recorded with the approval source `inside-project` |
-| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `.netrc`, `.npmrc`, `.pypirc` | yes |
+| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `credentials`, `credentials.json`, `kubeconfig`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfstate.backup`, `*.tfvars`, a `config` anywhere under a `.git` folder (`.git/config`, `.git/modules/<name>/config`), `.docker/config.json`, `.kube/config`, `.aws/config`, and anything in a folder named `.ssh` or `.gnupg`; compared without letter case or invisible format characters. A `.ssh` or `.gnupg` folder inside the project is itself listed without asking, so its file names reach the model; reading a file in it still asks | yes |
 | anything, when the session root is your home folder or holds it, since then the project would hold `~/.ssh`, `~/.aws` and every other private file | yes |
 | outside the project | yes, showing the path, where a link leads, and the lines asked for; there is no *always allow* |
+| a file inside the project with more than one hard link, which may be a file outside it under another name | yes, as outside the project |
 | a file where this session saved the [full output of a cut result](#saved-full-output) | no, also when the session root holds your home folder and under `--isolate`; recorded with the approval source `saved-output` |
-| Zest's own config and state folders, which hold the key file, the config and the sessions ([Where Zest keeps its files](files.md)), other sessions' saved outputs included | refused, even with `--yes` |
+| Zest's own config and state folders, which hold the key file, the config and the sessions ([Where Zest keeps its files](files.md)), other sessions' saved outputs included | refused, even under autopilot |
 
-`--yes` approves the reads that ask, as it does every other call. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
+Under [autopilot](commands.md#autopilot), a read outside the project runs without asking; one of a secret-looking name still asks. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
 
 ## Saved full output
 
@@ -51,9 +53,7 @@ So Claude can read the part it missed, with `offset` and `limit`, instead of run
 - **How much:** at most 32 MiB per file. Past that, Zest stops saving and ends the file with the line `[the saved copy was cut at 32 MiB; the rest of the output wasn't saved]`, and the result says `The first 32 MiB of the output is saved in …`.
 - **Who can read it:** the read tool reads this session's saved files without asking. Other sessions' saved files, and everything else in Zest's folders, stay refused. A [hook](hooks.md)'s output is never saved.
 - **When it goes:** `zest sessions rm <id>` and [retention](journal.md#retention) delete the folder with the session.
-- **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so Claude got only the cut output: <reason>`. The call itself isn't affected.
-
-With `--eval-off read`, the last line gives the path only: `The full output is saved in <path>.`
+- **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so the model got only the cut output: <reason>`. The call itself isn't affected.
 
 Between the check and the read, Zest makes sure the file is still the one it checked: it reads a file inside the project through a handle that can't leave the project folder, and refuses a path that leads somewhere else by the time it is opened.
 
@@ -64,5 +64,3 @@ Between the check and the read, Zest makes sure the file is still the one it che
 - **JSON Lines** gives an `action_requested` record with an action of kind `read` ([JSONL output](jsonl.md)).
 - **The journal** records a `read` action with its path, location, offset and limit ([The session journal](journal.md)).
 - **A `before_tool` hook** gets the same action on stdin ([Hooks](hooks.md)).
-
-`--eval-off read`, a hidden flag for evals, leaves the tool out and drops the advice from the `bash` tool's description ([Evals](../evals.md)).

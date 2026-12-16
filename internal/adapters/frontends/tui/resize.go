@@ -2,35 +2,34 @@ package tui
 
 import (
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-type drawnFrame struct {
-	above []int
-}
+const (
+	resizeSettle = 200 * time.Millisecond
+	clearAll     = ansi.EraseEntireScreen + ansi.EraseEntireDisplay + ansi.CursorHomePosition
+)
 
-func newDrawnFrame(lines []string, cursorRow int) drawnFrame {
-	f := drawnFrame{above: make([]int, 0, cursorRow)}
-	for _, line := range lines[:min(cursorRow, len(lines))] {
-		f.above = append(f.above, ansi.StringWidth(strings.TrimRight(ansi.Strip(line), " ")))
-	}
-	return f
-}
-
-func (f drawnFrame) reflowedRows(width int) tea.Cmd {
-	if width < 1 {
+func (m *model) reprint(gen int) tea.Cmd {
+	if gen != m.resizeGen {
 		return nil
 	}
-	extra := 0
-	for _, w := range f.above {
-		if w > width {
-			extra += (w - 1) / width
+	if m.printing || len(m.queue) > 0 {
+		return tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
+	}
+	blocks := make([]string, 0, len(m.printed))
+	for _, render := range m.printed {
+		if b := render(); b != "" {
+			blocks = append(blocks, b)
 		}
 	}
-	if extra == 0 {
-		return nil
+	body := strings.Join(blocks, "\n")
+	if m.unstyled {
+		body = ansi.Strip(body)
 	}
-	return tea.Sequence(tea.Raw(ansi.CursorUp(extra)), tea.ClearScreen)
+	m.printing = true
+	return tea.Sequence(tea.Println(clearAll+body), tea.ClearScreen, func() tea.Msg { return printedMsg{} })
 }

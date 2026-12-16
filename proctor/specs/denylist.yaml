@@ -1,6 +1,6 @@
 scenarios:
-  - id: dn-01-exact-and-prefix-under-yes
-    name: under --yes, a command equal to an exact permissions.deny entry and one that starts with a prefix entry's words are refused without running, a command matching neither runs, the progress, the journal and the follow-up request name the rule, and zest exits 0
+  - id: dn-01-exact-and-prefix-under-autopilot
+    name: under --autopilot, a command equal to an exact permissions.deny entry and one that starts with a prefix entry's words are refused without running, a command matching neither runs, the progress, the journal and the follow-up request name the rule, and zest exits 0
     steps:
       - id: state
         do: zest.run
@@ -36,7 +36,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--yes, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn01-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Deny rules applied for ${run.id}.\n" }
           contains:
@@ -86,7 +86,7 @@ scenarios:
             $.text:
               - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"[\"touch\", \"dn01-${run.id}-exact\"]"}'
               - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"mkdir\", \"-p\"] }"}'
-              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"yes-flag"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"autopilot"}'
 
   - id: dn-02-deny-wins-over-allowlist
     name: a command on both the allowlist and permissions.deny is refused by the deny rule without a terminal, never runs, and zest exits 0 because nothing needed approval
@@ -136,7 +136,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "permissions.deny" }
 
   - id: dn-03-any-simple-command
-    name: under --yes, a command is refused when any simple command in it matches, in a pipeline, an && list, a command substitution, a subshell or a bash -c string, and no part of it runs
+    name: under --autopilot, a command is refused when any simple command in it matches, in a pipeline, an && list, a command substitution, a subshell or a bash -c string, and no part of it runs
     steps:
       - id: state
         do: zest.run
@@ -170,7 +170,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--yes, "Run the compound calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn03-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Run the compound calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn03-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Compound commands checked for ${run.id}.\n" }
           contains:
@@ -218,7 +218,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[4].is_error": true
 
   - id: dn-04-jsonl-source
-    name: under --yes with --output jsonl, a denied command's decision record has source deny-rule with the entry as its detail, its result is not_run with reason denied, every line fits the schema, and the run finishes with exit code 0
+    name: under --autopilot with --output jsonl, a denied command's decision record has source deny-rule with the entry as its detail, its result is not_run with reason denied, every line fits the schema, and the run finishes with exit code 0
     steps:
       - id: state
         do: zest.run
@@ -241,7 +241,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-home, args: [--yes, "Run the denied call as JSONL for ${run.id}"], env: { ZEST_HOME: "${state}/dn04-${run.id}" } }
+        with: { command: jsonl-home, args: [--autopilot, "Run the denied call as JSONL for ${run.id}"], env: { ZEST_HOME: "${state}/dn04-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -267,7 +267,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: dn-05-command-tool
-    name: under --yes, a command tool call whose command matches a permissions.deny entry is refused without running, with source deny-rule
+    name: under --autopilot, a command tool call whose command matches a permissions.deny entry is refused without running, with source deny-rule
     steps:
       - id: state
         do: zest.run
@@ -310,16 +310,16 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: jsonl-home, args: [--yes, "Make the markers for ${run.id}"], env: { ZEST_HOME: "${state}/dn05-${run.id}" } }
+        with: { command: jsonl-home, args: [--autopilot, "Make the markers for ${run.id}"], env: { ZEST_HOME: "${state}/dn05-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.allowed==false].source": deny-rule
             "$.stdout_json.records[?@.allowed==false].detail": "[\"touch\", \"dn05-${run.id}-denied\"]"
-            "$.stdout_json.records[?@.allowed==true].source": yes-flag
-            "$.stdout_json.records[?@.status=='not_run'].not_run_reason": denied
-            "$.stdout_json.records[?@.status=='completed'].exit_code": 0
+            "$.stdout_json.records[?@.allowed==true].source": autopilot
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='not_run'].not_run_reason": denied
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='completed'].exit_code": 0
       - id: denied-not-run
         do: files.read
         with: { root: project, path: "dn05-${run.id}-denied" }
@@ -338,7 +338,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn05-${run.id}-denied\"] in permissions.deny refused this command, so it never ran."
 
   - id: dn-06-project-files-ignored
-    name: permissions.deny in the project's .zest/config.toml, zest.toml or .zest.toml is never read, so the command it names runs under --yes, while the user config's list still refuses its own entry
+    name: permissions.deny in the project's .zest/config.toml, zest.toml or .zest.toml is never read, so the command it names runs under --autopilot, while the user config's list still refuses its own entry
     steps:
       - id: state
         do: zest.run
@@ -376,7 +376,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-print, args: ["dn06-${run.id}", --yes, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn06-${run.id}" } }
+        with: { command: ext-print, args: ["dn06-${run.id}", --autopilot, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn06-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Project lists ignored for ${run.id}.\n" }
           contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn06-${run.id}-user\"]" }
@@ -442,7 +442,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--yes, "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/dn07-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/dn07-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "permissions.deny entry 2:" }
@@ -488,7 +488,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: dn-09-ui-never-prompts
-    name: in the UI without --yes, a command matching permissions.deny shows no approval prompt, so no answer can run it; the screen shows it denied by the rule and the model's next answer follows
+    name: in the UI without --autopilot, a command matching permissions.deny shows no approval prompt, so no answer can run it; the screen shows it denied by the rule and the model's next answer follows
     steps:
       - id: state
         do: zest.run
@@ -658,7 +658,7 @@ scenarios:
               - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2"}'
 
   - id: dn-11-reload
-    name: in the UI under --yes, /reload after permissions.deny is added names it as applying from the next request, and the next request's matching command is refused
+    name: in the UI under --autopilot, /reload after permissions.deny is added names it as applying from the next request, and the next request's matching command is refused
     steps:
       - id: state
         do: zest.run
@@ -684,7 +684,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-home, args: [--yes, "Make the first marker for ${run.id}"], env: { ZEST_HOME: "${state}/dn11-${run.id}" } }
+        with: { command: ui-home, args: [--autopilot, "Make the first marker for ${run.id}"], env: { ZEST_HOME: "${state}/dn11-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: first-answer
         do: zest.output
@@ -952,8 +952,8 @@ scenarios:
               - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"more than 4 nested shell strings"}'
               - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"no-approval-channel"'
 
-  - id: dn-15-wrapped-not-run-under-yes
-    name: under --yes, touch behind env, as /usr/bin/touch, in a bash -c string, after xargs and under find -exec is refused by a touch prefix entry and never runs, while a command matching no entry runs
+  - id: dn-15-wrapped-not-run-under-autopilot
+    name: under --autopilot, touch behind env, as /usr/bin/touch, in a bash -c string, after xargs and under find -exec is refused by a touch prefix entry and never runs, while a command matching no entry runs
     steps:
       - id: state
         do: zest.run
@@ -983,7 +983,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--yes, "Run the wrapped touch calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn15-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Run the wrapped touch calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn15-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Wrapped touch refused for ${run.id}.\n" }
           contains: { $.stderr_text: "denied (deny-rule): { prefix = [\"touch\"] }" }
@@ -1090,7 +1090,7 @@ scenarios:
               - '"call_id":"toolu_sim_${first}_4","allowed":true,"source":"allowlist"'
 
   - id: dn-17-backslash-escapes
-    name: under --yes, a backslash inside an unquoted word doesn't hide it from the deny list, so t\ouch is refused by a touch entry and never runs
+    name: under --autopilot, a backslash inside an unquoted word doesn't hide it from the deny list, so t\ouch is refused by a touch entry and never runs
     steps:
       - id: state
         do: zest.run
@@ -1113,7 +1113,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-home, args: [--yes, "Run the escaped call for ${run.id}"], env: { ZEST_HOME: "${state}/dn17-${run.id}" } }
+        with: { command: print-home, args: [--autopilot, "Run the escaped call for ${run.id}"], env: { ZEST_HOME: "${state}/dn17-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Backslash refused for ${run.id}.\n" }
           contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn17-${run.id}\"]" }
@@ -1129,3 +1129,101 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn17-${run.id}\"] in permissions.deny refused this command, so it never ran."
+
+  - id: dn-18-program-case-and-exe
+    name: without a terminal, a command whose program differs from a deny entry only in letter case, by a trailing .exe or by an invisible format character, as a case-insensitive file system or WSL's Windows programs would still run it, is refused by that entry, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn18-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  { prefix = [\"rm\"] },\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn18-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "RM -rf dn18-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "Git push" } } }
+                  - { tool_use: { name: bash, input: { command: "git.exe push" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/bin/GIT.EXE push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "r\u200cm dn18-${run.id}" } } }
+            - { anthropic: { text: "Case variants checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the case variants for ${run.id}"], env: { ZEST_HOME: "${state}/dn18-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Case variants checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+
+  - id: dn-19-git-options-before-subcommand
+    name: without a terminal, git push after git's global options, as in git -C . push, git -c key=value push and git --git-dir=.git --no-pager push, is refused by { prefix = ["git", "push"] }, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn19-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn19-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git -C . push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "git -c core.askPass=true push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "git --git-dir=.git --no-pager push origin main" } } }
+            - { anthropic: { text: "Options checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Push with options for ${run.id}"], env: { ZEST_HOME: "${state}/dn19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Options checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."

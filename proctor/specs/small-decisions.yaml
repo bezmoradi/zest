@@ -34,7 +34,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/sd01-${run.id}/AGENTS\.md">\nHard-linked guidance sd01-${run.id}\.\n</file>\n</project-instructions>\n\nFollow the hard-linked guidance for ${run.id}'
 
   - id: sd-02-resumed-totals
-    name: a resumed UI session's status line and /status show the whole session's tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
+    name: a resumed UI session's status line shows the whole session's cost, and /status its tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
     steps:
       - id: state
         do: zest.run
@@ -48,7 +48,7 @@ scenarios:
           args:
             - write
             - "zest-home/sd02-${run.id}/config.toml"
-            - "schema_version = 1\n\n[context]\ncompact_at_tokens = 100000000\n"
+            - "schema_version = 1\n\n[context]\ncompact_at_tokens = 100000000\ncompaction = \"off\"\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -142,7 +142,7 @@ scenarios:
       - id: resume
         do: zest.start
         as: resumed
-        with: { command: ui-home, args: [--continue, --yes], env: { ZEST_HOME: "${state}/sd02-${run.id}" } }
+        with: { command: ui-home, args: [--continue, --autopilot], env: { ZEST_HOME: "${state}/sd02-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: resumed-shown
         do: zest.output
@@ -150,7 +150,8 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: ["resumed session", "4.0M tok", "$16.14"] }
+          contains: { $.stdout_text: ["resumed session", "$16.14"] }
+          excludes: { $.stdout_text: "$16.14 of" }
       - id: status
         do: zest.stdin
         on: resumed
@@ -163,7 +164,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           matches:
-            $.stdout_text: '(?s).*input(?:\x1b\[[0-9;:]*m|[ ])+4000000 tok.*output(?:\x1b\[[0-9;:]*m|[ ])+7000 tok.*cost(?:\x1b\[[0-9;:]*m|[ ])+\$16\.14.*'
+            $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$16\.14 this session.*Tokens(?:\x1b\[[0-9;:]*m|[ ])+4,000,000 in · 7,000 out · [0-9,]+ cache read · [0-9,]+ cache written.*Commands(?:\x1b\[[0-9;:]*m|[ ])+run without asking.*'
       - id: prompt
         do: zest.stdin
         on: resumed
@@ -193,7 +194,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           matches:
-            $.stdout_text: '(?s).*input(?:\x1b\[[0-9;:]*m|[ ])+5501000 tok.*output(?:\x1b\[[0-9;:]*m|[ ])+8100 tok.*cost(?:\x1b\[[0-9;:]*m|[ ])+\$22\.17.*'
+            $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$22\.17 this session.*Tokens(?:\x1b\[[0-9;:]*m|[ ])+5,501,000 in · 8,100 out · [0-9,]+ cache read · [0-9,]+ cache written.*'
       - id: resumed-exit
         do: zest.stdin
         on: resumed

@@ -30,20 +30,27 @@ type hookInput struct {
 }
 
 type hookAction struct {
-	Kind     string  `json:"kind"`
-	Command  string  `json:"command,omitzero"`
-	Path     string  `json:"path,omitzero"`
-	Location string  `json:"location,omitzero"`
-	Create   bool    `json:"create,omitzero"`
-	OldText  *string `json:"old_text,omitzero"`
-	NewText  *string `json:"new_text,omitzero"`
-	Skill    string  `json:"skill,omitzero"`
-	File     string  `json:"file,omitzero"`
-	Offset   int     `json:"offset,omitzero"`
-	Limit    int     `json:"limit,omitzero"`
-	Server   string  `json:"server,omitzero"`
-	Name     string  `json:"name,omitzero"`
-	Args     string  `json:"arguments,omitzero"`
+	Kind        string  `json:"kind"`
+	Command     string  `json:"command,omitzero"`
+	Path        string  `json:"path,omitzero"`
+	Location    string  `json:"location,omitzero"`
+	Pattern     string  `json:"pattern,omitzero"`
+	Question    string  `json:"question,omitzero"`
+	Background  bool    `json:"background,omitzero"`
+	Operation   string  `json:"operation,omitzero"`
+	ID          string  `json:"id,omitzero"`
+	WaitSeconds int     `json:"wait_seconds,omitzero"`
+	Create      bool    `json:"create,omitzero"`
+	OldText     *string `json:"old_text,omitzero"`
+	NewText     *string `json:"new_text,omitzero"`
+	Skill       string  `json:"skill,omitzero"`
+	File        string  `json:"file,omitzero"`
+	Offset      int     `json:"offset,omitzero"`
+	Limit       int     `json:"limit,omitzero"`
+	Server      string  `json:"server,omitzero"`
+	Name        string  `json:"name,omitzero"`
+	Args        string  `json:"arguments,omitzero"`
+	Text        *string `json:"text,omitzero"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -80,22 +87,25 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		Timeout:        hook.Timeout,
 		MaxOutputBytes: h.cfg.MaxOutputBytes,
 	}, nil)
+	cleanup := ""
 	switch {
 	case errors.Is(err, execution.ErrIsolationBroken):
 		return domain.HookRun{}, err
+	case errors.Is(err, execution.ErrCleanupFailed):
+		cleanup = "\n" + h.cfg.Sanitizer.Sanitize("the hook ran, but "+err.Error())
 	case err != nil && ctx.Err() != nil:
 		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
 	case err != nil:
 		return domain.HookRun{Status: domain.HookNotStarted, Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
 	}
-	out := h.cfg.outcome(res, hook.Timeout)
+	out := h.cfg.outcome(res, hook.Timeout, "")
 	run := domain.HookRun{
 		Status:      domain.HookFailed,
 		ExitCode:    out.ExitCode,
 		HasExitCode: out.HasExitCode,
 		Signal:      res.Signal,
 		Truncated:   out.Truncated,
-		Output:      out.Content,
+		Output:      out.Content + cleanup,
 	}
 	switch {
 	case res.Cancelled:
@@ -130,7 +140,9 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 func encodeHookAction(a permission.Action) (*hookAction, error) {
 	switch a.Kind {
 	case permission.ActionCommand:
-		return &hookAction{Kind: "command", Command: a.Command}, nil
+		return &hookAction{Kind: "command", Command: a.Command, Background: a.Background}, nil
+	case permission.ActionShell:
+		return &hookAction{Kind: "shell", Operation: a.Shell.Operation, ID: a.Shell.ID, WaitSeconds: a.Shell.WaitSeconds()}, nil
 	case permission.ActionEdit:
 		oldText, newText := a.Edit.OldText, a.Edit.NewText
 		return &hookAction{Kind: "edit", Path: a.Edit.Path, Location: locationNames[a.Edit.Location], Create: a.Edit.Create, OldText: &oldText, NewText: &newText}, nil
@@ -139,6 +151,13 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionRead:
 		r := a.Read
 		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
+	case permission.ActionExplore:
+		return &hookAction{Kind: "explore", Question: a.Question}, nil
+	case permission.ActionNotes:
+		text := a.Notes
+		return &hookAction{Kind: "notes", Text: &text}, nil
+	case permission.ActionSearch:
+		return &hookAction{Kind: "search", Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}, nil
 	case permission.ActionMCP:
 		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
 	}

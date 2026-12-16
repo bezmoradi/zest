@@ -12,21 +12,21 @@ Every record has `schema_version` (`1`) and `type`. Within version 1, Zest only 
 - new optional fields,
 - new values of string fields, such as a new `source` or `reason`.
 
-So a consumer must ignore record types and fields it doesn't know, and must accept string values it doesn't know. Any other change, such as removing or renaming a field or changing its type, needs `schema_version: 2`. After version 2 appears, Zest keeps writing version 1 for a whole major release, selected with `--output-version 1`.
+So a consumer must ignore record types and fields it doesn't know, and must accept string values it doesn't know. Any other change, such as removing or renaming a field or changing its type, needs `schema_version: 2`. Zest writes only version 1 today and has no flag to choose a version.
 
 ## Reading the stream
 
 - A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
-- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked Claude to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks Claude for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
+- Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked the model to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks the model for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
 
 Every string is sanitized before it's written, so no record carries a terminal escape sequence:
 
-- In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed.
-- In every string, other control characters (except tab and newline), DEL, C1 controls, every Unicode format character (category Cf: bidirectional controls such as U+202E, zero-width characters such as U+200B, the soft hyphen U+00AD and the tag characters U+E0000 to U+E007F), variation selectors (U+FE00 to U+FE0F, U+E0100 to U+E01EF) and the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0 appear as visible text: a backslash, `u` and four lowercase hex digits, for example `\u202e`, or above U+FFFF a backslash, `U` and eight lowercase hex digits, for example `\U000e0041`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
-- In `command`, `path`, `old_text`, `new_text`, `diff` and IDs nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran.
-- Invalid UTF-8 is replaced with U+FFFD.
+- In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed. A string sequence (OSC, DCS, SOS, PM or APC) that reaches the end of a line, or 4096 bytes, without its terminator is cut there and shown as `\u001b` followed by its text.
+- In every string, other control characters (except tab and newline), DEL, C1 controls, every Unicode format character (category Cf: bidirectional controls such as U+202E, zero-width characters such as U+200B, the soft hyphen U+00AD and the tag characters U+E0000 to U+E007F), the line and paragraph separators U+2028 and U+2029, the braille blank U+2800, variation selectors (U+FE00 to U+FE0F, U+E0100 to U+E01EF, U+180B to U+180D and U+180F) and the other characters Unicode marks as default-ignorable, such as the combining grapheme joiner U+034F and the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, appear as visible text: a backslash, `u` and four lowercase hex digits, for example `\u202e`, or above U+FFFF a backslash, `U` and eight lowercase hex digits, for example `\U000e0041`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
+- In `command`, `path`, `old_text`, `new_text`, `diff` and IDs nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran. These fields, which are what approval prompts show, also escape the characters that look like others: every space but the ASCII space (such as U+00A0 and U+3000), the third and later of combining marks stacked on one character, and, in a word that holds an ASCII letter, every Cyrillic, Greek, Armenian, Cherokee or other look-alike letter, such as the `о` in `githubuserc\u043entent`. A word written all in one such script, such as `привет`, is kept as written. Invalid UTF-8 is shown as `\x` and two lowercase hex digits per byte, such as `\xff`.
+- Elsewhere, invalid UTF-8 is replaced with U+FFFD.
 
 ## Records
 
@@ -71,15 +71,21 @@ The model asked for an action.
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
-| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `skill` for loading a skill ([Skills](skills.md)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
+| `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
 | `action.command` | string | for `command`, the exact command, in full |
-| `action.path` | string | for `edit` and `read`, the absolute path of the file |
-| `action.location` | string | for `edit` and `read`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read, the real path after links decides |
+| `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
+| `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
+| `action.pattern`, `action.name` | string, optional | for `search`, the regular expression and the file name pattern the model gave; at least one is there |
+| `action.background` | boolean, optional | for `command`, `true` when the command runs in the background ([Background shells](background-shells.md)) |
+| `action.operation`, `action.id` | string | for `shell`, `output` or `stop`, and the shell's ID, such as `bg1` |
+| `action.wait_seconds` | integer, optional | for a `shell` `output`, the seconds the model asked `shell_output` to wait, 1 to 60; absent when it didn't ask to wait and the read returns at once |
+| `action.question` | string | for `explore`, the question the model asked; the helper's own calls get no records, and its answer is the `action_result` output |
+| `action.text` | string | for `notes`, the whole new text of the session's notes |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
-| `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file |
-| `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file isn't read before approval, so it has none |
+| `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file or to fill an empty one |
+| `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file, and a `protected` one with a secret-looking name or in Zest's own folders, isn't read before approval, so it has none |
 | `action.name` | string | for `skill`, the skill's name; for `mcp`, the tool's name on its server (`tool` is `<server>__<name>`) |
 | `action.file` | string, optional | for `skill`, the file to read, relative to the skill's folder; absent when the call loads the skill's `SKILL.md` |
 | `action.server` | string | for `mcp`, the server's name from the config file |
@@ -105,7 +111,7 @@ Whether the action may run, and who decided.
 | `detail` | string, optional | a short explanation, mostly for denials |
 
 ```json
-{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on and no --yes"}
+{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on and no --autopilot"}
 ```
 
 ### `action_result`
@@ -139,7 +145,7 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 | `status` | string | how it ended (values below) |
 | `exit_code` | integer, optional | its exit code, when it has one |
 | `truncated` | boolean | `true` if its output was cut to the output cap |
-| `output` | string | its result as Claude gets it when it fails: exit code, stdout and stderr |
+| `output` | string | its result as the model gets it when it fails: exit code, stdout and stderr |
 
 ```json
 {"schema_version":1,"type":"hook_run","event":"turn_end","command":["make","check"],"status":"failed","exit_code":2,"truncated":false,"output":"exit code: 2\nstdout:\nFAIL ./internal/...\nstderr: empty"}
@@ -147,7 +153,7 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 
 ### `output_limit_continue`
 
-A reply hit the output token limit, so Zest discarded it (none of its actions ran) and asked Claude to continue in smaller steps. Zest does this at most twice per run; the third time, the run ends with `output_limit`. Each continue is a new request, so it counts toward the run's turn and cost limits.
+A reply hit the output token limit, so Zest discarded it (none of its actions ran) and asked the model to continue in smaller steps. Zest does this at most twice per run; the third time, the run ends with `output_limit`. Each continue is a new request, so it counts toward the run's turn and cost limits.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -173,7 +179,7 @@ Tokens and cost of one model reply.
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
-| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction, CTX-03): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
+| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
 
 Costs are Zest's estimate from list prices, not the bill.
 
@@ -193,7 +199,7 @@ How the run ended. Always the last record.
 | `message` | string, optional | a human-readable explanation, such as a provider error |
 
 ```json
-{"schema_version":1,"type":"run_end","reason":"limit","limit":"max_turns","exit_code":4,"message":"stopped after 2 turns"}
+{"schema_version":1,"type":"run_end","reason":"limit","limit":"max_turns","exit_code":4,"message":"the run stopped at its limit of model replies (max_turns = 2)"}
 ```
 
 ## Known values
@@ -206,14 +212,15 @@ These are the values version 1 writes. Expect new ones.
 |---|---|
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers; `detail` names the entry or the tool |
-| `accept-edits` | accepted edits were on and the edit was inside the project; `detail` is `--accept-edits` when the flag turned them on for this invocation, or `accept edits is on` for the session's mode |
-| `yes-flag` | the run was started with `--yes` |
-| `no-approval-channel` | nobody could be asked (no terminal and no `--yes`), so the action was denied |
+| `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for |
+| `no-approval-channel` | nobody could be asked (no terminal, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
-| `read-only` | a `skill` call, which only reads files inside a skill's folder, so it never asks ([skills.md](skills.md)) |
-| `inside-project` | a `read` inside the project that doesn't look like a secret, which never asks ([read.md](read.md)) |
+| `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |
+| `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
+| `own-shell` | a `shell_output` or `shell_stop` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
+| `own-notes` | a `notes` call, which only replaces this session's own notes in Zest's state folder and never asks |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
 
@@ -254,10 +261,10 @@ These are the values version 1 writes. Expect new ones.
 | Value | Exit code | Meaning |
 |---|---|---|
 | `finished` | 0, or 3 if an action was denied because nobody could approve it | the model gave its final answer |
-| `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks Claude for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
-| `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks Claude to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
+| `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks the model for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
+| `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks the model to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
-| `context_limit` | 5 | the conversation no longer fits the model's context window, or the provider's automatic compaction came back without a summary (the reply was discarded, none of its actions ran, and `message` says which) |
+| `context_limit` | 5 | the conversation no longer fits the model's context window: the API refused the request as too long or too large (`message` holds its error and points at `/compact`), or the reply filled the window and was discarded, and none of its actions ran; `message` says which |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
 | `error` | 1 | any other failure; `message` says what |

@@ -76,8 +76,12 @@ func (m *model) newSession() tea.Cmd {
 }
 
 func (m *model) resumeCommand(args []string) tea.Cmd {
-	if len(args) != 1 {
-		m.commitInfo([]span{{"usage: /resume <id>, with one session ID; /sessions lists them", m.th.danger}})
+	switch {
+	case len(args) == 0:
+		m.openPicker(settingSession)
+		return nil
+	case len(args) > 1:
+		m.commitUsage("usage: /resume [<id>], with at most one session ID; /sessions lists them")
 		return nil
 	}
 	id := args[0]
@@ -113,9 +117,13 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.usage = msg.session.Usage
 	m.edits = map[string]permission.EditChange{}
 	m.skillReads = map[string]permission.SkillRead{}
+	m.notesCalls = map[string]int{}
 	m.mcpCalls = nil
 	m.fileReads = map[string]permission.FileRead{}
-	m.editsOn = msg.session.EditMode != nil && msg.session.EditMode.AcceptingEdits()
+	m.searches = map[string]permission.Action{}
+	m.explores = map[string]exploreStart{}
+	m.shellCalls = map[string]permission.Action{}
+	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
 	if o.purpose != openFirst {
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
@@ -125,7 +133,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	case o.purpose == openNew:
 		m.next = ""
 		m.chosen = false
-		m.commitInfo([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
+		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
 			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
 		m.commitResumed(msg.session)
@@ -150,7 +158,7 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 	switch o.purpose {
 	case openFirst:
 		if stopped {
-			m.commitError("stopped before the session opened; nothing was sent")
+			m.commitWarning("stopped before the session opened; nothing was sent")
 			return m.quit(agentdomain.ExitInterrupted)
 		}
 		m.commitError("couldn't open the session: " + text)
@@ -159,12 +167,40 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		m.commitError("couldn't start a new session: " + text)
 	default:
 		if stopped {
-			m.commitError("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
+			m.commitWarning("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
 			return nil
 		}
-		m.commitError("couldn't resume " + m.reveal(o.target) + ": " + text)
+		m.commitError(resumeFailure(m.reveal(o.target), err, text))
 	}
 	return nil
+}
+
+func resumeFailure(target string, err error, text string) string {
+	switch {
+	case errors.Is(err, session.ErrNotFound), errors.Is(err, session.ErrInvalidID):
+		return text + separator + "/sessions lists them"
+	case namesSession(text, target):
+		return text
+	}
+	return "couldn't resume " + target + ": " + text
+}
+
+func namesSession(text, id string) bool {
+	for from := 0; ; {
+		i := strings.Index(text[from:], id)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(id)
+		if (start == 0 || !sessionIDByte(text[start-1])) && (end == len(text) || !sessionIDByte(text[end])) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+func sessionIDByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
 }
 
 func closeSession(s Session) error {
@@ -176,8 +212,8 @@ func closeSession(s Session) error {
 
 func (m *model) commitError(text string) {
 	m.commit(func() string {
-		lines := wrapLines(text, m.width-4)
-		return strings.Join(gutter(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "    ", lines, m.th.danger), "\n")
+		lines := wrapLines(text, m.width-2)
+		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.danger), "\n")
 	})
 }
 
@@ -192,14 +228,20 @@ func (m *model) onChoice(msg choiceMsg) tea.Cmd {
 	m.approval = &pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	id := msg.id
-	return tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} })
+	return nil
 }
 
 var choiceText = map[session.RecoveryChoice]string{
 	session.ChoiceWait:      "you chose to wait for it",
 	session.ChoiceTerminate: "you chose to terminate it",
 	session.ChoiceCarryOn:   "you chose to carry on; its outcome is unknown",
+}
+
+func recoveredWhose(call session.RunningCall) string {
+	if call.ParentCallID != "" {
+		return "a /review reviewer's command"
+	}
+	return "a command"
 }
 
 func (m *model) chooseRecovery(choice session.RecoveryChoice) {
@@ -209,7 +251,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	default:
 	}
 	pgid := a.call.Launch.PGID
-	m.commitNotice(fmt.Sprintf("a command from before the crash was still running in process group %d", pgid))
+	m.commitNotice(fmt.Sprintf("%s from before the crash was still running in process group %d", recoveredWhose(a.call), pgid))
 	m.commitCommand(a.call.Action.Command)
 	text := choiceText[choice]
 	m.commit(func() string {
@@ -223,48 +265,66 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 
 func (m *model) sessionsCommand(args []string) {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /sessions, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /sessions, with no arguments")
 		return
 	}
-	all, err := m.sessions.List()
+	mine, err := m.folderSessions()
 	if err != nil {
 		m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
 		return
 	}
-	root := m.session.Info.Root
-	var mine []session.Summary
-	for _, s := range all {
-		if s.Root == root {
-			mine = append(mine, s)
-		}
-	}
-	shown := shortPath(m.reveal(root), m.home)
+	shown := shortPath(m.reveal(m.session.Info.Root), m.home)
 	if len(mine) == 0 {
 		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 		return
 	}
-	rows := [][]span{{{"sessions in ", m.th.muted}, {shown, m.th.plain}, {separator + "newest first" + separator + "/resume <id> opens one", m.th.muted}}}
+	rows := make([]reportRow, 0, len(mine))
 	for _, s := range mine {
-		when := "-"
-		if !s.LastActivity.IsZero() {
-			when = s.LastActivity.Local().Format("2006-01-02 15:04")
-		}
-		prompt := m.sanitize(s.FirstPrompt)
-		if s.Unreadable != "" {
-			prompt = "(" + m.sanitize(s.Unreadable) + ")"
-		}
-		row := []span{
-			{"  " + m.reveal(s.ID), m.th.accent},
-			{"  " + when, m.th.muted},
-			{"  " + m.reveal(s.Model), m.th.muted},
-			{"  " + prompt, m.th.plain},
+		cols := m.sessionCols(s)
+		row := reportRow{
+			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}, {cols[2], m.th.muted}},
+			value: []span{{cols[3], m.th.plain}},
 		}
 		if s.ID == m.session.Info.ID {
-			row = append(row, span{"  (this session)", m.th.warning})
+			row.mark = span{"→ ", m.th.accent}
 		}
 		rows = append(rows, row)
 	}
-	m.commitInfo(rows...)
+	m.commitReport(report{heading: "Sessions in " + shown, groups: [][]reportRow{rows}, closing: "/resume <id> switches to one", oneLine: true})
+}
+
+func (m *model) folderSessions() ([]session.Summary, error) {
+	all, err := m.sessions.List()
+	if err != nil {
+		return nil, err
+	}
+	var mine []session.Summary
+	for _, s := range all {
+		if s.Root == m.session.Info.Root {
+			mine = append(mine, s)
+		}
+	}
+	return mine, nil
+}
+
+func (m *model) sessionCols(s session.Summary) []string {
+	when := "-"
+	if !s.LastActivity.IsZero() {
+		when = s.LastActivity.Local().Format("2006-01-02 15:04")
+	}
+	prompt := m.sanitize(s.FirstPrompt)
+	if s.Unreadable != "" {
+		prompt = "(" + m.sanitize(s.Unreadable) + ")"
+	}
+	return []string{m.reveal(s.ID), when, m.friendlyModel(s.Model), prompt}
+}
+
+func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
+	choices := make([]settingChoice, 0, len(mine))
+	for _, s := range mine {
+		choices = append(choices, settingChoice{value: s.ID, cols: m.sessionCols(s)})
+	}
+	return choices
 }
 
 type pastKind int
@@ -296,7 +356,7 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 		if line, ok := typed[i]; ok {
 			text = line
 		} else if user {
-			text = instructions.StripBlocks(text)
+			text = session.StripContextBlocks(instructions.StripBlocks(text))
 		}
 		text = strings.TrimSpace(text)
 		if text == "" {
@@ -337,7 +397,7 @@ func (m *model) commitResumed(s Session) {
 	}
 	m.commit(func() string {
 		th := m.th
-		out := []string{"\n" + fit(spans(span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
+		out := []string{"\n" + fit(spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + ellipsis + " ", th.muted}, span{plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}
@@ -352,10 +412,11 @@ func (m *model) pastLines(t pastText) func() []string {
 	if t.kind == pastHook {
 		return m.hookLines(t.hook)
 	}
-	text := m.sanitize(t.text)
 	if t.kind == pastNotice {
+		text := m.sanitize(t.text)
 		return func() []string { return m.noticeLines(text) }
 	}
+	text := m.prose(t.text)
 	return func() []string {
 		th := m.th
 		lead := span{glyphAssistant + " ", th.assistant}

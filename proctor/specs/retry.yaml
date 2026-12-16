@@ -82,6 +82,166 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
+  - id: r11-retry-after-tool-use-without-call
+    name: a reply that stops for tool use but holds no tool call is discarded, ends the run as unexpected_stop, and /retry resends the request that produced it without the discarded reply
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_r11","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Words without a call r11 for ${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Retried answer r11 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "No call r11 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stop-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: [unexpected_stop, "asked for no tool", "/retry"] }
+      - id: retry
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: retried-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Retried answer r11 for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages": [{ role: user, content: [{ type: text, text: "No call r11 for ${run.id}" }] }]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: r12-retry-after-overloaded
+    name: when every try of a request gets a 529 before anything streams, the run ends with the /retry hint, and /retry sends the same request again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 529, json: { type: error, error: { type: overloaded_error, message: "Overloaded r12 for ${run.id}" } } }
+            - { status: 529, json: { type: error, error: { type: overloaded_error, message: "Overloaded r12 for ${run.id}" } } }
+            - { status: 529, json: { type: error, error: { type: overloaded_error, message: "Overloaded r12 for ${run.id}" } } }
+            - { anthropic: { text: "Retried answer r12 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Overloaded r12 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: hint-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["Overloaded r12 for ${run.id}", "/retry"] }
+      - id: retry
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: retried-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Retried answer r12 for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].status": 529
+            "$.entries[3].body.messages": [{ role: user, content: [{ type: text, text: "Overloaded r12 for ${run.id}" }] }]
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
   - id: r10-retry-after-interrupted-stream
     name: in the UI a stream broken partway is not resent by itself, and /retry sends the same request again
     steps:
@@ -159,7 +319,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: r-nothing-to-retry
-    name: /help lists /compact and /retry, and /retry with nothing discarded, before any prompt or after a finished answer, sends nothing
+    name: /help lists /compact and /retry, and /retry with nothing discarded sends nothing and names the one case that applies, before any prompt or after a finished answer
     steps:
       - id: answer
         do: anthropic.respond
@@ -204,7 +364,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "nothing to retry" }
+          contains: { $.stdout_text: "nothing to retry: nothing has been sent yet" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -233,13 +393,157 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*nothing to retry.*Finished answer rn for ${run.id}.*nothing to retry.*' }
+          matches: { $.stdout_text: '(?s).*nothing to retry: nothing has been sent yet.*Finished answer rn for ${run.id}.*nothing to retry: the last answer arrived in full.*' }
+          excludes: { $.stdout_text: "no request was sent yet" }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         wait: 2s
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: r-nothing-to-retry-cases
+    name: /retry after a run you stopped, a run that ended with an error, or a run that stopped at a limit sends nothing and says which of these happened
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rc-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "rc-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer rc for ${run.id} that keeps going for a long while.", stream: { pause: 3s } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "rc refused the request for ${run.id}" } } }
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch rc-${run.id}" } }
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Summary rc for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rc-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: slow-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Answer slowly rc for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stop
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\u0003" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: stopped }
+      - id: retry-stopped
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: you stopped the last run" }
+      - id: error-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Fail rc for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "rc refused the request for ${run.id}" }
+      - id: retry-failed
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: the last run ended with an error" }
+      - id: limit-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Spend past the budget rc for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Summary rc for ${run.id}." }
+      - id: retry-limited
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limited-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "nothing to retry: the last run stopped at a limit" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        wait: 2s
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "rc-${run.id}" }
+        expect:
+          equal: { $.exists: false }
       - id: exit
         do: zest.stdin
         on: zest

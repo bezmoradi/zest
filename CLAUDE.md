@@ -1,15 +1,15 @@
 # CLAUDE.md
 
-Zest is a small coding agent for the terminal, written in Go: one binary, `zest`, that sends a request to Claude and runs the model's `bash` and `edit` calls only after the user approves them. This file holds only what applies everywhere; the rest is scoped (see the index below).
+Zest is a minimalist coding agent for the terminal, written in Go: one binary, `zest`, that sends a request to Claude and runs the model's `bash` and `edit` calls only after the user approves them. This file holds only what applies everywhere; the rest is scoped (see the index below).
 
 ## Rules that apply everywhere
 
 - **No Go test files.** Never add `*_test.go` or `testdata/`. Proctor specifications under `proctor/` are the only automated tests; what they can't reach is a hand check in `docs/hand-checks.md`.
-- **No comments** in code or configuration files: Go, YAML, TOML, Makefile, shell scripts, `.gitignore`. `make lint` fails on any. The reason behind a rule goes into the narrowest instruction file or `docs/development.md`. `go.mod`'s `// indirect` markers, which Go itself writes, are the only exception.
+- **No comments** in any file: code, configuration, scripts, Python docstrings, HTML comments in Markdown. `make lint` fails on any, and on a file type it doesn't know. The reason behind a rule goes into the narrowest instruction file or `docs/development.md`. `go.mod`'s `// indirect` markers, which Go itself writes, are the only exception.
 - **Never use a real API key.** Runs under test use a dummy key, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator, and their own `ZEST_HOME`. Never read or use `~/.claude` or the maintainer's key; real-API checks are run by the maintainer by hand.
 - **Never weaken a gate to get a green build**: not `.go-arch-lint.yml`, `.golangci.yml`, the Makefile checks, a Proctor spec, a timeout or an assertion. Fix the code instead, or stop and ask.
 - **The dependency rule**: `cmd → adapters → services → ports ← domain`. The core (`internal/core/**`) uses only the standard library and other core packages. `make arch-check` enforces it.
-- **No serialization tags in the core.** Wire formats belong to adapters; `make arch-check` fails on any struct tag under `internal/core/`.
+- **No serialization tags in the core.** Wire formats belong to adapters; `make arch-check` fails on any struct tag under `internal/core/`, and on a JSON, XML, gob or reflect import there.
 
 ## Commands
 

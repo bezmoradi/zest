@@ -1,0 +1,698 @@
+scenarios:
+  - id: wl-01-first-run-welcome
+    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list with Claude Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Welcome answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w1-${run.id}", "100", "30", "wl01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "Paste your Anthropic API key and press Return/Enter; Ctrl+C quits without saving"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w1-${run.id}", "proctor-welcome-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          excludes: { $.stdout_text: ["proctor-welcome-key", "${run.id}", "*********", "•"] }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move, Return/Enter to choose", "› 2 Claude Opus 5.5", "  3 Claude Sonnet 5.5", "  4 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
+          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n  › 2 Claude Opus 5\.5 .*' }
+          excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest] }
+      - id: digit
+        do: zest.run
+        with: { command: tmux, args: [type, "w1-${run.id}", "1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: digit-jumped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› 1 Claude Fable 5.2", "  2 Claude Opus 5.5"] }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: [repeat, "w1-${run.id}", "3", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› 4 Claude Haiku 5.5", "  1 Claude Fable 5.2", "  2 Claude Opus 5.5"] }
+      - id: choose
+        do: zest.run
+        with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-session
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings."] }
+          excludes: { $.stdout_text: [proctor-welcome-key, "? Model"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "w1-${run.id}", "Hello after the welcome ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Welcome answer for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-haiku-5-5 }
+      - id: key-checked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].path": /v1/models, "$.entries[0].status": 200, "$.entries[0].headers.x-api-key": ["[redacted]"] }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/wl01-${run.id}/api-key" }
+        expect:
+          equal: { $.mode: "0600", $.text: "proctor-welcome-key-${run.id}\n" }
+      - id: config
+        do: files.read
+        with: { root: state, path: "keys/wl01-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "[model]\nid = \"claude-haiku-5-5\"\n" }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: [type, "w1-${run.id}", /exit] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w1b-${run.id}", "100", "30", "wl01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: again-quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "w1b-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1b-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+
+  - id: wl-02-bad-key-then-ctrl-c
+    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+C then quits with exit 130 and nothing is written
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w2-${run.id}", "100", "30", "wl02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: type-one
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-character
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+      - id: type-bad
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", "bad key ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bad-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? API key", "the API key is empty or contains spaces or control characters"] }
+          excludes: { $.stdout_text: ["? Model", "bad key"] }
+      - id: type-spaced
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", " "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? API key  ******** 1 character\n", "the API key is empty or contains spaces or control characters"] }
+      - id: fix
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 2 characters\n" }
+          excludes: { $.stdout_text: ["the API key is empty or contains spaces or control characters", "✗"] }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "w2-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: setup stopped: what it already wrote stays, and nothing more was written" }
+          excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=130\n" }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/wl02-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "keys/wl02-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: never-checked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: wl-03-acp-setup-keeps
+    name: zest acp setup opens the same welcome screen; with a key already set, Enter keeps it and Enter keeps the model, so it writes nothing and exits 0 saying setup is done
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "w3-${run.id}", "100", "30", "wl03-${run.id}", acp, setup] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "Return/Enter keeps the key from $ANTHROPIC_API_KEY; type a new one to replace it"] }
+      - id: keep-key
+        do: zest.run
+        with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w3-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "› 2 Claude Opus 5.5"] }
+      - id: keep-model
+        do: zest.run
+        with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["w3-${run.id}"] }
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "✓ Model    Claude Opus 5.5 (kept)", "Setup is done."] }
+          excludes: { $.stdout_text: "? Model" }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/wl03-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "keys/wl03-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: wl-04-acp-setup-needs-a-terminal
+    name: zest acp setup without a terminal, or with an argument, exits 2 saying why, and writes nothing
+    steps:
+      - id: no-terminal
+        do: zest.run
+        with: { command: setup-cmd, args: ["wl04-${run.id}"], stdin: "proctor-stdin-key-not-a-secret\n" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal" }
+          excludes: { $.stderr_text: proctor-stdin-key-not-a-secret }
+      - id: argument
+        do: zest.run
+        with: { command: setup-cmd, args: ["wl04-${run.id}", "wl04-arg-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest acp setup takes no arguments" }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/wl04-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "keys/wl04-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: wl-05-print-without-a-key
+    name: zest --print with no API key never opens the welcome screen; it exits 2 saying there is no key and how to add one
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-nokey, args: ["wl05-${run.id}", --print, "Never sent for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["no API key found", "zest key set", "run plain zest, which opens the welcome screen"] }
+          excludes: { $.stdout_text: ["Welcome to Zest", "API key (input is hidden)"] }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/wl05-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: wl-06-pasted-key-with-a-newline
+    name: a key pasted with a line break after it, as a terminal copy often has, is stored without it
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w6-${run.id}", "100", "30", "wl06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "w6-${run.id}", "proctor-pasted-key-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["w6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          excludes: { $.stdout_text: [proctor-pasted-key, "*********", "•"] }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stored
+        do: zest.run
+        with: { command: tmux-screen, args: ["w6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model"] }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/wl06-${run.id}/api-key" }
+        expect:
+          equal: { $.mode: "0600", $.text: "proctor-pasted-key-${run.id}\n" }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "w6-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w6-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=130\n" }
+
+  - id: wl-07-refused-key
+    name: on Return/Enter the welcome screen checks the key with one model-list request before storing it; a key Anthropic refuses (401) shows "Anthropic refused this key", empties the field, stays on the key and stores nothing
+    steps:
+      - id: refuse
+        do: anthropic.respond
+        as: refusal
+        with:
+          route: models
+          answers:
+            - { status: 401, json: { type: error, error: { type: authentication_error, message: "invalid x-api-key ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w7-${run.id}", "100", "30", "wl07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w7-${run.id}", "proctor-refused-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["w7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["w7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? API key", "✗ Anthropic refused this key\n"] }
+          excludes: { $.stdout_text: ["characters", "? Model", "✓ API key", "proctor-refused-key", "invalid x-api-key"] }
+      - id: type-again
+        do: zest.run
+        with: { command: tmux, args: [type, "w7-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refusal-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["w7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          excludes: { $.stdout_text: "Anthropic refused this key" }
+      - id: checked-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].method": GET
+            "$.entries[0].path": /v1/models
+            "$.entries[0].status": 401
+            "$.entries[0].headers.x-api-key": ["[redacted]"]
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "w7-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=130\n" }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/wl07-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: wl-08-unchecked-key-stored
+    name: when the key check can't finish, here because the connection is reset, the welcome screen shows "checking…" while it runs, then stores the key anyway with a warning that names why it wasn't checked, and goes on to the model
+    steps:
+      - id: reset
+        do: anthropic.fail
+        as: reset
+        with: { route: models, reset: true, delay: 3s, times: 1 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w8-${run.id}", "100", "30", "wl08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w8-${run.id}", "proctor-unchecked-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["w8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checking
+        do: zest.run
+        with: { command: tmux-screen, args: ["w8-${run.id}"] }
+        eventually: { within: 3s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  checking…\n" }
+          excludes: { $.stdout_text: ["characters", "? Model"] }
+      - id: stored
+        do: zest.run
+        with: { command: tmux-screen, args: ["w8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! API key  stored in the key file, not checked\n", "  Zest couldn't check it: the model list request failed", "? Model"] }
+          excludes: { $.stdout_text: ["✓ API key", "works", "proctor-unchecked-key"] }
+      - id: tried-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true, "$.entries[0].status": 0 }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/wl08-${run.id}/api-key" }
+        expect:
+          equal: { $.mode: "0600", $.text: "proctor-unchecked-key-${run.id}\n" }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "w8-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w8-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=130\n" }
+
+  - id: wl-09-ctrl-c-while-checking
+    name: Ctrl+C while the welcome screen checks the key stops setup with exit 130, as at any other time, and the key isn't stored
+    steps:
+      - id: slow
+        do: anthropic.respond
+        as: slow
+        with:
+          route: models
+          answers:
+            - json: { data: [{ type: model, id: claude-opus-5-5, display_name: Claude Opus 5.5, created_at: "2026-09-21T00:00:00Z" }], has_more: false, first_id: claude-opus-5-5, last_id: claude-opus-5-5 }
+              delay: 8s
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w9-${run.id}", "100", "30", "wl09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w9-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w9-${run.id}", "proctor-stopped-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["w9-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w9-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checking
+        do: zest.run
+        with: { command: tmux-screen, args: ["w9-${run.id}"] }
+        eventually: { within: 6s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  checking…\n" }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "w9-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w9-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: setup stopped: what it already wrote stays, and nothing more was written" }
+          excludes: { $.stdout_text: ["Welcome to Zest", "checking…"] }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["w9-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=130\n" }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: no-key
+        do: files.read
+        with: { root: state, path: "keys/wl09-${run.id}/api-key" }
+        expect: { equal: { $.exists: false } }

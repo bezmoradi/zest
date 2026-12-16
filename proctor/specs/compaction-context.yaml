@@ -100,8 +100,9 @@ scenarios:
               - "results of commands and tests"
               - "error messages"
               - "with its reason"
-              - "files created or changed"
+              - "files created, changed or saved"
               - "how the user asked"
+              - "the ID and command of each background shell still running"
               - "word for word"
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
       - id: second-prompt
@@ -231,7 +232,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: cc-02-print-automatic-compaction-before-tool-results
-    name: after an automatic compaction in a tool-use reply, the tool results' request carries the AGENTS.md block and the skills list in a user message of their own right after the results, the default keep list is in the automatic edit's instructions, and a resumed session sends nothing again
+    name: after an automatic compaction in a tool-use reply, the tool results' request carries the AGENTS.md block, the skills list and the run's own prompt, word for word, in a user message of their own right after the results, the default keep list is in the automatic edit's instructions, and a resumed session sends nothing again
     steps:
       - id: fixture
         do: zest.run
@@ -284,7 +285,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: skills-print, args: ["cc-${run.id}-tool", --yes, "Run the tool cc02 for ${run.id}"] }
+        with: { command: skills-print, args: ["cc-${run.id}-tool", --autopilot, "Run the tool cc02 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Tool answer cc02 for ${run.id}.\n" }
       - id: requests
@@ -317,7 +318,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            "$.entries[1].body.messages[2].content[0].text": "${blocks}"
+            "$.entries[1].body.messages[2].content[0].text": "${blocks}\n\n<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nRun the tool cc02 for ${run.id}\n</current-request>"
       - id: resume
         do: zest.run
         with: { command: skills-print, args: ["cc-${run.id}-tool", --continue, "Carry on cc02 for ${run.id}"] }
@@ -329,7 +330,7 @@ scenarios:
         expect:
           equal:
             $.count: 3
-            "$.entries[2].body.messages[2].content[0].text": "${blocks}"
+            "$.entries[2].body.messages[2].content[0].text": "${blocks}\n\n<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nRun the tool cc02 for ${run.id}\n</current-request>"
             "$.entries[2].body.messages[3].content[0].text": "Tool answer cc02 for ${run.id}."
             "$.entries[2].body.messages[4].role": user
             "$.entries[2].body.messages[4].content[0].text": "Carry on cc02 for ${run.id}"
@@ -511,7 +512,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something. /help lists commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First question cc04 for ${run.id}"] }
@@ -635,3 +636,97 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+
+  - id: cc-03-blocks-after-on-demand-compaction-in-a-run
+    name: when Zest compacts on demand in the middle of a run, after a tool call, the request right after the new block carries the AGENTS.md block, the skills list and the run's own prompt, word for word, in a user message of its own
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skills-fixture, args: [resume, "cc-${run.id}-mid"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: agents-file
+        do: files.read
+        with: { root: hostile, path: "cc-${run.id}-mid/proj/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer cc03 for ${run.id}" } }
+            - { anthropic: { content: [{ compaction: { content: "Summary one cc03 for ${run.id}.", encrypted_content: "enc-cc03-a-${run.id}", signature: "sig-cc03-a-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300, output_tokens: 40 }] } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo cc03-${run.id}" } }, usage: { input_tokens: 299990, output_tokens: 20 } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary two cc03 for ${run.id}.", encrypted_content: "enc-cc03-b-${run.id}", signature: "sig-cc03-b-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300000, output_tokens: 40 }] } } }
+            - { anthropic: { text: "Final answer cc03 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui, args: ["cc-${run.id}-mid"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question cc03 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc03 for ${run.id}.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["cc-${run.id}-mid", --autopilot, --continue, "Run the tool cc03 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Final answer cc03 for ${run.id}.\n" }
+          contains: { $.stderr_text: "compacted automatically" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[3].body.compaction.type": summarize
+            "$.entries[4].body.messages[0].role": assistant
+            "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary two cc03 for ${run.id}.", encrypted_content: "enc-cc03-b-${run.id}", signature: "sig-cc03-b-${run.id}" }]
+            "$.entries[4].body.messages[1].role": user
+          length: { "$.entries[4].body.messages": 2 }
+          matches:
+            "$.entries[4].body.messages[1].content[0].text": '(?s)^<project-instructions>\n.*Project rule for cc-${run.id}-mid\..*</project-instructions>\n\n<skills>\n.*</skills>\n\n<current-request>\nThe conversation was compacted while you worked on this request\. [^\n]+\n\nRun the tool cc03 for ${run.id}\n</current-request>$'

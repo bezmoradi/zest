@@ -130,6 +130,7 @@ type usageState struct {
 	breakdown                               bool
 	compaction                              apiIteration
 	compactions                             int64
+	reply                                   apiIteration
 }
 
 func (u *usageState) merge(a *apiUsage) {
@@ -146,8 +147,11 @@ func (u *usageState) merge(a *apiUsage) {
 		setIf(&u.write1h, c.Ephemeral1h)
 	}
 	if a.Iterations != nil {
-		u.compaction, u.compactions = apiIteration{}, 0
+		u.compaction, u.compactions, u.reply = apiIteration{}, 0, apiIteration{}
 		for _, it := range *a.Iterations {
+			if it.Type == "message" {
+				u.reply = it
+			}
 			if it.Type != "compaction" {
 				continue
 			}
@@ -178,11 +182,19 @@ func (u *usageState) usage() domain.Usage {
 	} else {
 		out.CacheWrite5mTokens = u.cacheCreation
 	}
+	if u.compactions > 0 {
+		out.ContextTokens = max(u.reply.InputTokens, 0) + max(u.reply.CacheReadInputTokens, 0) + max(u.reply.CacheCreationInputTokens, 0) + max(u.reply.OutputTokens, 0)
+	}
 	out.InputTokens += u.compaction.InputTokens
 	out.OutputTokens += u.compaction.OutputTokens
 	out.CacheReadTokens += u.compaction.CacheReadInputTokens
-	out.CacheWrite5mTokens += u.compaction.CacheCreationInputTokens
 	out.Compactions = u.compactions
+	if u.compactions > 0 {
+		out.CompactionInputTokens = u.compaction.InputTokens
+		out.CompactionOutputTokens = u.compaction.OutputTokens
+		out.CompactionCacheReadTokens = u.compaction.CacheReadInputTokens
+		out.CompactionCacheWriteTokens = u.compaction.CacheCreationInputTokens
+	}
 	return out
 }
 

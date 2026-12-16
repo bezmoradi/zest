@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,29 +15,74 @@ const (
 	notifyApproval = "Zest needs your approval"
 	notifyFinished = "Zest finished"
 	bell           = "\a"
+	notifyAuto     = "auto"
+	notifyBell     = "bell"
+	notifyOff      = "off"
 )
 
 type Notifier struct {
-	code func(text string) string
+	setting string
+	code    func(text string) string
+}
+
+func OffNotifier() Notifier {
+	return Notifier{setting: notifyOff}
 }
 
 func BellNotifier() Notifier {
-	return Notifier{code: func(string) string { return bell }}
+	return Notifier{setting: notifyBell, code: func(string) string { return bell }}
 }
 
 func TerminalNotifier(getenv func(string) string) Notifier {
+	return Notifier{setting: notifyAuto, code: terminalCode(getenv)}
+}
+
+func terminalCode(getenv func(string) string) func(text string) string {
 	term, program := getenv("TERM"), getenv("TERM_PROGRAM")
 	switch {
 	case getenv("TMUX") != "" || strings.HasPrefix(term, "tmux") || strings.HasPrefix(term, "screen"):
-		return BellNotifier()
+		return BellNotifier().code
 	case term == "xterm-kitty" || getenv("KITTY_WINDOW_ID") != "":
-		return Notifier{code: func(text string) string { return ansi.DesktopNotification(text) }}
+		return func(text string) string { return ansi.DesktopNotification(text) }
 	case program == "ghostty" || term == "xterm-ghostty" || getenv("GHOSTTY_RESOURCES_DIR") != "" || term == "foot" || strings.HasPrefix(term, "foot-"):
-		return Notifier{code: func(text string) string { return ansi.URxvtExt("notify", notifyTitle, text) }}
+		return func(text string) string { return ansi.URxvtExt("notify", notifyTitle, text) }
 	case program == "iTerm.app" || program == "WezTerm":
-		return Notifier{code: ansi.Notify}
+		return ansi.Notify
 	}
-	return BellNotifier()
+	return BellNotifier().code
+}
+
+func notifyChoices() []settingChoice {
+	return []settingChoice{
+		{value: notifyAuto, cols: []string{notifyAuto, "a desktop notification where the terminal shows one, else the bell"}},
+		{value: notifyBell, cols: []string{notifyBell, "always the terminal bell"}},
+		{value: notifyOff, cols: []string{notifyOff, "no notification and no bell"}},
+	}
+}
+
+func (m *model) setNotify(n Notifier) {
+	if n.on() != m.cfg.Notify.on() {
+		m.focus = focusState{}
+	}
+	m.cfg.Notify = n
+}
+
+func (m *model) applyNotify(setting string) error {
+	if m.cfg.Settings == nil || m.cfg.Notifier == nil {
+		return errors.New("notifications can't be changed in this session")
+	}
+	when := " now"
+	if setting == m.cfg.Notify.setting {
+		when = alreadyInUse
+	}
+	m.setNotify(m.cfg.Notifier(setting))
+	shown := "notifications " + setting
+	if err := m.cfg.Settings.SaveNotify(setting); err != nil {
+		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
+		return nil
+	}
+	m.commitChoice(when, span{shown, m.th.plain}, span{savedLine(when), m.th.muted})
+	return nil
 }
 
 func (n Notifier) on() bool {
@@ -46,6 +92,10 @@ func (n Notifier) on() bool {
 type focusState struct {
 	known   bool
 	focused bool
+}
+
+func (f focusState) shows() bool {
+	return !f.known || f.focused
 }
 
 func (m *model) onFocus(focused bool) {

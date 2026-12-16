@@ -60,6 +60,36 @@ func (b *Budget) CostMicroUSD() int64 {
 	return b.costMicroUSD
 }
 
+func (b *Budget) CostLeft() int64 {
+	if b.limits.MaxRunCostMicroUSD <= 0 {
+		return 0
+	}
+	return max(b.limits.MaxRunCostMicroUSD-b.costMicroUSD, 1)
+}
+
+func (b *Budget) HelperLimits() Limits {
+	return Limits{MaxTurns: b.limits.MaxTurns, MaxToolCalls: b.limits.MaxToolCalls, MaxRunCostMicroUSD: b.CostLeft()}
+}
+
+func HelperLimitName(kind LimitKind, limits Limits) string {
+	switch kind {
+	case LimitTurns:
+		return "its limit of " + countOf(limits.MaxTurns, "reply", "replies")
+	case LimitToolCalls:
+		return "its limit of " + countOf(limits.MaxToolCalls, "tool call", "tool calls")
+	case LimitCost:
+		return "the run's spending limit"
+	}
+	return "a limit"
+}
+
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
 func (b *Budget) Describe(kind LimitKind) string {
 	switch kind {
 	case LimitTurns:

@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -16,6 +18,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -25,6 +28,9 @@ const (
 	maxToolPages     = 50
 	maxTools         = 500
 	stderrTailBytes  = 4096
+	outputWait       = 2 * time.Second
+	leftoverGrace    = 2 * time.Second
+	leftoverPoll     = 50 * time.Millisecond
 )
 
 var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -33,6 +39,7 @@ type Server struct {
 	Name         string
 	Command      string
 	Args         []string
+	Dir          string
 	Env          []string
 	URL          string
 	Headers      []Header
@@ -40,6 +47,7 @@ type Server struct {
 	Tools        []string
 	StartTimeout time.Duration
 	CallTimeout  time.Duration
+	Editor       bool
 }
 
 type Header struct {
@@ -49,12 +57,12 @@ type Header struct {
 
 type Config struct {
 	Servers        []Server
-	Root           string
 	Env            []string
 	Tokens         *TokenFile
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
 	Version        string
+	Tracer         contracts.Tracer
 }
 
 type State struct {
@@ -69,7 +77,12 @@ type Client struct {
 	http   *http.Client
 	mu     sync.Mutex
 	states []State
-	conns  []*sdk.ClientSession
+	conns  []conn
+}
+
+type conn struct {
+	session *sdk.ClientSession
+	cmd     *exec.Cmd
 }
 
 func Connect(ctx context.Context, cfg Config) *Client {
@@ -77,12 +90,12 @@ func Connect(ctx context.Context, cfg Config) *Client {
 	var wg sync.WaitGroup
 	for i, server := range cfg.Servers {
 		wg.Go(func() {
-			session, state := c.connect(ctx, server)
+			connected, state := c.connect(ctx, server)
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			c.states[i] = state
-			if session != nil {
-				c.conns = append(c.conns, session)
+			if connected.session != nil {
+				c.conns = append(c.conns, connected)
 			}
 		})
 	}
@@ -103,52 +116,84 @@ func (c *Client) Close() error {
 	c.mu.Unlock()
 	errs := make([]error, len(conns))
 	var wg sync.WaitGroup
-	for i, conn := range conns {
-		wg.Go(func() { errs[i] = conn.Close() })
+	for i, cn := range conns {
+		wg.Go(func() { errs[i] = cn.close() })
 	}
 	wg.Wait()
-	var out []error
-	for _, err := range errs {
-		if unexpectedClose(err) {
-			out = append(out, err)
-		}
+	return errors.Join(errs...)
+}
+
+func (cn conn) close() error {
+	err := cn.session.Close()
+	if !unexpectedClose(err) {
+		err = nil
 	}
-	return errors.Join(out...)
+	if cn.cmd == nil || cn.cmd.Process == nil {
+		return err
+	}
+	return errors.Join(err, stopLeftovers(cn.cmd.Process.Pid))
+}
+
+func stopLeftovers(pgid int) error {
+	if err := syscall.Kill(-pgid, syscall.SIGTERM); err != nil {
+		return leftoverError(pgid, err)
+	}
+	deadline := time.Now().Add(leftoverGrace)
+	for time.Now().Before(deadline) {
+		if err := syscall.Kill(-pgid, 0); err != nil {
+			return leftoverError(pgid, err)
+		}
+		time.Sleep(leftoverPoll)
+	}
+	return leftoverError(pgid, syscall.Kill(-pgid, syscall.SIGKILL))
+}
+
+func leftoverError(pgid int, err error) error {
+	if err == nil || errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+	return fmt.Errorf("stopping what the server left running in process group %d: %w", pgid, err)
 }
 
 func unexpectedClose(err error) bool {
-	if err == nil || errors.Is(err, sdk.ErrConnectionClosed) {
+	if err == nil || errors.Is(err, sdk.ErrConnectionClosed) || errors.Is(err, exec.ErrWaitDelay) {
 		return false
 	}
 	_, exited := errors.AsType[*exec.ExitError](err)
 	return !exited
 }
 
-func (c *Client) connect(ctx context.Context, server Server) (*sdk.ClientSession, State) {
+func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	state := State{Server: server}
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	transport, stderr, err := c.transport(server)
+	transport, stderr, cmd, err := c.transport(server)
 	if err != nil {
 		state.Err = err
-		return nil, state
+		return conn{}, state
+	}
+	if c.cfg.Tracer != nil {
+		transport = &tracedTransport{inner: transport, server: server.Name, tracer: c.cfg.Tracer}
 	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
 	session, err := client.Connect(start, transport, nil)
 	if err == nil {
 		state.Tools, state.Skipped, err = c.listTools(start, server, session)
 		if err != nil {
-			if cerr := session.Close(); unexpectedClose(cerr) {
+			if cerr := (conn{session: session, cmd: cmd}).close(); cerr != nil {
 				err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
 			}
-			session = nil
+			return conn{}, State{Server: server, Err: startError(start, server, err, stderr)}
 		}
 	}
 	if err != nil {
 		state.Err = startError(start, server, err, stderr)
-		return nil, state
+		if cmd != nil && cmd.Process != nil {
+			state.Err = errors.Join(state.Err, stopLeftovers(cmd.Process.Pid))
+		}
+		return conn{}, state
 	}
-	return session, state
+	return conn{session: session, cmd: cmd}, state
 }
 
 func startError(ctx context.Context, server Server, err error, stderr *tail) error {
@@ -156,7 +201,7 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 		return signIn
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("it didn't finish starting within %s", seconds(server.StartTimeout))
+		err = fmt.Errorf("it didn't finish starting within %s", domain.FormatDuration(server.StartTimeout))
 	} else {
 		err = fmt.Errorf("it failed to start: %w", err)
 	}
@@ -166,33 +211,46 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 	return err
 }
 
-func (c *Client) transport(server Server) (sdk.Transport, *tail, error) {
+func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, error) {
 	stderr := &tail{}
 	if server.URL != "" {
 		handler, err := c.signIn(server)
 		if err != nil {
-			return nil, stderr, err
+			return nil, stderr, nil, err
 		}
 		client, err := c.clientFor(server)
 		if err != nil {
-			return nil, stderr, err
+			return nil, stderr, nil, err
 		}
 		return &sdk.StreamableClientTransport{
 			Endpoint:             server.URL,
 			HTTPClient:           client,
 			OAuthHandler:         handler,
 			DisableStandaloneSSE: true,
-		}, stderr, nil
+		}, stderr, nil, nil
+	}
+	dir := server.Dir
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, stderr, nil, fmt.Errorf("finding your home folder, which it starts in: %w", err)
+		}
+		dir = home
 	}
 	cmd := exec.Command(server.Command, server.Args...)
-	cmd.Dir = c.cfg.Root
-	cmd.Env = append(slices.Clone(c.cfg.Env), server.Env...)
+	cmd.Dir = dir
+	cmd.Env = append(append(slices.Clone(c.cfg.Env), "PWD="+dir), server.Env...)
 	cmd.Stderr = stderr
+	if c.cfg.Tracer != nil {
+		cmd.Stderr = io.MultiWriter(stderr, &stderrLines{server: server.Name, tracer: c.cfg.Tracer})
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return &sdk.CommandTransport{Command: cmd}, stderr, nil
+	cmd.WaitDelay = outputWait
+	return &sdk.CommandTransport{Command: cmd}, stderr, cmd, nil
 }
 
 func (c *Client) listTools(ctx context.Context, server Server, session *sdk.ClientSession) ([]*Tool, []string, error) {
+	l := &link{session: session}
 	var tools []*Tool
 	var skipped []string
 	seen := map[string]bool{}
@@ -211,7 +269,7 @@ func (c *Client) listTools(ctx context.Context, server Server, session *sdk.Clie
 			if len(server.Tools) > 0 && !slices.Contains(server.Tools, t.Name) {
 				continue
 			}
-			tool, problem := c.newTool(server, session, t)
+			tool, problem := c.newTool(server, l, t)
 			if problem == "" && seen[tool.name] {
 				problem = "it has two tools of that name"
 			}
@@ -274,11 +332,4 @@ func (t *tail) lastLine() string {
 	defer t.mu.Unlock()
 	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
-}
-
-func seconds(d time.Duration) string {
-	if d%time.Second == 0 {
-		return fmt.Sprintf("%d s", d/time.Second)
-	}
-	return d.String()
 }

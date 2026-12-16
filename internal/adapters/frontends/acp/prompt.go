@@ -24,11 +24,13 @@ const (
 const (
 	commandCompact = "compact"
 	commandRetry   = "retry"
+	commandReview  = "review"
 )
 
 var localCommands = []availableCommand{
 	{Type: "command", Name: commandCompact, Description: "Summarize the conversation so far to free context, keeping what the optional focus names.", Input: &commandInput{Hint: "what the summary should keep (optional)"}},
 	{Type: "command", Name: commandRetry, Description: "Send the request whose answer was discarded again."},
+	{Type: "command", Name: commandReview, Description: "Review this branch's change against main with several reviewers at once.", Input: &commandInput{Hint: "where the reviewers should start (optional)"}},
 }
 
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
@@ -209,6 +211,13 @@ func (s *sess) command(j *job) error {
 		return invalidParams("Invalid params: /%s takes no input", name)
 	case name == commandRetry:
 		j.kind = jobRetry
+		return nil
+	case name == commandReview:
+		focus, err := agentdomain.ReviewFocus(input)
+		if err != nil {
+			return invalidParams("Invalid params: %v", err)
+		}
+		j.kind, j.focus = jobReview, focus
 		return nil
 	}
 	focus, err := agentdomain.CompactFocus(input)

@@ -9,10 +9,9 @@ import (
 )
 
 var summaryDiscards = map[conversation.StopKind]session.DiscardReason{
-	conversation.StopOutputLimit:      session.DiscardOutputLimit,
-	conversation.StopRefused:          session.DiscardRefused,
-	conversation.StopContextLimit:     session.DiscardContextLimit,
-	conversation.StopCompactionFailed: session.DiscardCompaction,
+	conversation.StopOutputLimit:  session.DiscardOutputLimit,
+	conversation.StopRefused:      session.DiscardRefused,
+	conversation.StopContextLimit: session.DiscardContextLimit,
 }
 
 func (rn *run) summarize(end domain.RunEnd) domain.RunEnd {
@@ -41,7 +40,7 @@ func (rn *run) summarize(end domain.RunEnd) domain.RunEnd {
 		if discarded := rn.discard(resp, reason, end); discarded.Reason != domain.EndLimit {
 			return discarded
 		}
-		return rn.noSummary(end.Limit, fmt.Sprintf("Claude's reply stopped with %q, so it was discarded and no tool ran", resp.Stop.Raw))
+		return rn.noSummary(end.Limit, fmt.Sprintf("the model's reply stopped with %q, so it was discarded and no tool ran", resp.Stop.Raw))
 	}
 	if kept, ok := rn.keep(resp); !ok {
 		return kept

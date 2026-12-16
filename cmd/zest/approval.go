@@ -10,22 +10,23 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func newApprover(yes bool, sanitizer contracts.Sanitizer, store *userConfig, cfg configs.Config, home bool) *services.Policy {
+func newApprover(sanitizer contracts.Sanitizer, store *userConfig, cfg configs.Config, home bool) *services.Policy {
 	prompter := terminal.New(terminal.Config{Sanitizer: sanitizer})
-	return services.NewPolicy(policyConfig(yes, store, home, cfg), prompter)
+	return services.NewPolicy(policyConfig(store, home, cfg), prompter)
 }
 
 func denyFirst(store *userConfig, inner permissionports.Approver) permissionports.Approver {
 	return services.NewDenyGate(store, shellparse.New(), inner)
 }
 
-func policyConfig(yes bool, store *userConfig, home bool, cfg configs.Config) services.PolicyConfig {
+func policyConfig(store *userConfig, home bool, cfg configs.Config) services.PolicyConfig {
 	return services.PolicyConfig{
-		Yes:           yes,
 		Allowlist:     store,
 		MCPAllowlist:  store,
-		Classifier:    shellparse.New(),
+		Asklist:       store,
+		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
 		GitConfig:     gitconfig.New(commandEnv(cfg)),
 		RootHoldsHome: home,
+		OwnFolders:    zestFolders(cfg.Paths),
 	}
 }

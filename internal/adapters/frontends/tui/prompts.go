@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -15,7 +14,7 @@ import (
 const (
 	repaintPause = 80 * time.Millisecond
 	glyphEdit    = "✎"
-	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under --yes; check its effects first"
+	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
 )
 
 type bodyLine struct {
@@ -50,14 +49,19 @@ func (m *model) batchPathsKnown() bool {
 	return true
 }
 
-func (m *model) offersAcceptEdits() bool {
-	a := m.approval
-	return a.isEdit() && a.req.Offer.AcceptEdits
+func (m *model) promptTitle() string {
+	title := m.actionTitle()
+	if asker := m.approval.req.Asker; asker != "" && m.approval.kind == promptApproval {
+		return "The " + m.sanitize(asker) + " asks: " + title
+	}
+	return title
 }
 
-func (m *model) promptTitle() string {
+func (m *model) actionTitle() string {
 	a := m.approval
 	switch {
+	case a.kind == promptRecovery && a.call.ParentCallID != "":
+		return "A /review reviewer's command from before the crash may still be running"
 	case a.kind == promptRecovery:
 		return "A command from before the crash may still be running"
 	case a.kind == promptDefaults:
@@ -72,6 +76,10 @@ func (m *model) promptTitle() string {
 		return "Call this MCP tool?"
 	case a.isRead():
 		return "Read this file?"
+	case a.isSearch():
+		return searchTitle(a.req.Action.Read.Location)
+	case a.req.Action.Background:
+		return "Run this command in the background?"
 	}
 	return "Run this command?"
 }
@@ -102,10 +110,15 @@ func (m *model) approvalBody() []bodyLine {
 		m.addMCPCall(add, a.req.Action.MCP)
 	case a.isRead():
 		m.addRead(add, a.req.Action.Read)
+	case a.isSearch():
+		m.addSearch(add, a.req.Action)
 	default:
 		m.addCommand(add, a.req.Action.Command)
 		if trap := a.req.Shell.PathTrap; trap != "" {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
+		}
+		if a.req.Action.Background {
+			add(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
 	return out
@@ -113,9 +126,9 @@ func (m *model) approvalBody() []bodyLine {
 
 func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyLine {
 	inner := m.width - 2
-	leadWidth := ansi.StringWidth(lead.text)
+	leadWidth := cellWidth(lead.text)
 	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
-	rows := exactRows(expandTabs(text), inner-leadWidth, inner-ansi.StringWidth(wrap.text))
+	rows := exactRows(expandTabs(text), inner-leadWidth, inner-cellWidth(wrap.text))
 	out := make([]bodyLine, 0, len(rows))
 	for i, row := range rows {
 		l := lead
@@ -170,7 +183,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 	}
 	where := change.Location.Describe()
 	lead := span{glyphEdit + " ", th.command.Bold(true)}
-	if ansi.StringWidth(path+separator+where) <= m.width-4 {
+	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)
@@ -223,6 +236,11 @@ func (m *model) promptExtras(bar string, inner int) []string {
 		return nil
 	}
 	var lines []string
+	if a.req.Waiting != nil {
+		if n := a.req.Waiting(); n > 0 {
+			lines = append(lines, bar+th.muted.Render(fit(plural(n, "more approval waiting", "more approvals waiting"), inner)))
+		}
+	}
 	if hints := a.req.Shell.Hints; len(hints) > 0 && !a.isEdit() {
 		texts := make([]string, len(hints))
 		for i, h := range hints {
@@ -233,7 +251,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	if a.req.OutcomeUnknownRepeat {
 		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), inner)))
 	}
-	if !a.isEdit() && !a.isMCP() && !a.isRead() {
+	if !a.isEdit() && !a.isMCP() && !a.isRead() && !a.isSearch() {
 		root := m.reveal(a.req.SessionRoot)
 		lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
 	}
@@ -290,7 +308,7 @@ func (m *model) scrollApproval(delta int) {
 
 func (m *model) mayApprove() bool {
 	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && !tooSmall
+	return m.approval.seenAll && !m.approval.repaint && !tooSmall && m.narrowWidth == 0
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -298,7 +316,7 @@ func (m *model) approvalLines(room int) []string {
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
-	title := bar + th.warning.Bold(true).Render(m.promptTitle())
+	title := bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
@@ -328,7 +346,7 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, bar+ansi.Truncate(spans(m.promptKeys()...), inner, ellipsis))
+	lines = append(lines, bar+cellTruncate(spans(m.promptKeys()...), inner, ellipsis))
 	return lines
 }
 
@@ -336,9 +354,6 @@ func (m *model) promptKeys() []span {
 	a := m.approval
 	th := m.th
 	keyStyle, textStyle := th.strong, th.muted
-	if !a.armed {
-		keyStyle, textStyle = th.faint, th.faint
-	}
 	key := func(k, what string) []span {
 		return []span{{k, keyStyle}, {" " + what, textStyle}}
 	}
@@ -354,7 +369,7 @@ func (m *model) promptKeys() []span {
 		return out
 	}
 	yes := func(what string) []span {
-		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Enter", keyStyle}, {" " + what, textStyle}}
+		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Return/Enter", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop the run")
 	calls := len(a.req.Batch) + 1
@@ -376,6 +391,8 @@ func (m *model) promptKeys() []span {
 			return join(withBatch(all, key("↓", what), key("n", "don't apply"), stop)...)
 		case a.isRead():
 			return join(key("↓", "see the whole request first"), key("n", "don't read"), stop)
+		case a.isSearch():
+			return join(key("↓", "see the whole request first"), key("n", "don't search"), stop)
 		case a.kind == promptDefaults:
 			return join(key("↓", "read them all first"), key("n", "don't"))
 		}
@@ -396,13 +413,11 @@ func (m *model) promptKeys() []span {
 	case a.batch:
 		return join(yes(fmt.Sprintf("allow these %d", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 	case a.isEdit():
-		groups := [][]span{yes("apply it")}
-		if m.offersAcceptEdits() {
-			groups = append(groups, key("e", "accept edits in the project"))
-		}
-		return join(withBatch(all, append(groups, key("n", "don't apply"), stop)...)...)
+		return join(withBatch(all, yes("apply it"), key("n", "don't apply"), stop)...)
 	case a.isRead():
 		return join(yes("read it"), key("n", "don't read"), stop)
+	case a.isSearch():
+		return join(yes("search"), key("n", "don't search"), stop)
 	}
 	if a.isMCP() {
 		groups := [][]span{yes("call it")}

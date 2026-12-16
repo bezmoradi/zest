@@ -48,6 +48,11 @@ type RunEnd struct {
 	NoChannelDenials int
 	Unasked          []Unasked
 	ExitCode         int
+	Resendable       bool
+}
+
+func (e RunEnd) CanResend() bool {
+	return e.Resendable || Retryable(e.Reason.String())
 }
 
 var endReasonNames = map[EndReason]string{

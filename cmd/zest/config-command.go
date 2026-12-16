@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -35,7 +37,7 @@ func loadConfig(path string) (configs.Config, error) {
 }
 
 func keySourceNames() []string {
-	return []string{file.New("").Source(), env.New("").Source()}
+	return []string{file.New("", "").Source(), env.New("").Source()}
 }
 
 func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
@@ -43,7 +45,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 		Use:   "config",
 		Short: "Show, locate, check or change the config file",
 		Long:  "Zest reads one config file: config.toml in its config folder, or the file\n--config names. It never reads config from the project.",
-		Args:  noKeyArgs("zest config takes show, path, check or set"),
+		Args:  exactArgs(0, "zest config takes show, path, check or set"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -51,7 +53,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "show",
 		Short: "Print the effective config, defaults filled in, secrets left out",
-		Args:  noKeyArgs("zest config show takes no arguments"),
+		Args:  exactArgs(0, "zest config show takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return showConfig(cmd.Context(), stdout, exitCode, load)
 		},
@@ -59,7 +61,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "path",
 		Short: "Print the config file and the folders Zest uses",
-		Args:  noKeyArgs("zest config path takes no arguments"),
+		Args:  exactArgs(0, "zest config path takes no arguments"),
 		RunE: func(*cobra.Command, []string) error {
 			return configPaths(stdout, exitCode, locate)
 		},
@@ -67,7 +69,8 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
-		Args:  noKeyArgs("zest config check takes no arguments"),
+		Long:  "zest config check loads the config file and its theme as starting Zest does,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
+		Args:  exactArgs(0, "zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
 		},
@@ -75,13 +78,8 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, or nothing is written. Put -- before a value that starts\nwith -.",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				return usageError{"zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"}
-			}
-			return nil
-		},
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, and a new ui.theme must load as starting Zest loads it,\nor nothing is written. Put -- before a value that starts with -.",
+		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return setConfig(stdout, exitCode, sources(), args[0], args[1])
 		},
@@ -91,9 +89,16 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 
 func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
-	if _, err := configs.Locate(src); err != nil {
+	paths, err := configs.Locate(src)
+	if err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
+	}
+	if key == themeKey && configs.ValidThemeName(value) {
+		if _, err := loadTheme(newThemeFiles(paths), value); err != nil {
+			*exitCode = agentdomain.ExitUsage
+			return errors.New(sanitizer.Reveal(err.Error() + "; nothing was written"))
+		}
 	}
 	change, err := configs.SetValue(src, key, value)
 	if err != nil {
@@ -166,15 +171,23 @@ func configPaths(stdout io.Writer, exitCode *int, locate configLocator) error {
 	lines := [][2]string{
 		{"config file", p.UserConfig()},
 		{"config folder", p.Config},
-		{"key file", filepath.Join(p.Config, file.Name)},
-		{"themes", p.Themes()},
-		{"state folder", p.State},
-		{"sessions", p.Sessions()},
-		{"logs", p.Logs()},
+	}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		lines = append(lines, [2]string{"key file (" + name + ")", filepath.Join(p.Config, providerWirings[name].keyFile)})
+	}
+	lines = append(lines,
+		[2]string{"themes", p.Themes()},
+		[2]string{"state folder", p.State},
+		[2]string{"sessions", p.Sessions()},
+		[2]string{"logs", p.Logs()},
+	)
+	width := 0
+	for _, l := range lines {
+		width = max(width, len(l[0])+len(":"))
 	}
 	var b strings.Builder
 	for _, l := range lines {
-		fmt.Fprintf(&b, "%s: %s\n", l[0], sanitizer.Reveal(l[1]))
+		fmt.Fprintf(&b, "%-*s %s\n", width, l[0]+":", sanitizer.Reveal(l[1]))
 	}
 	_, err = io.WriteString(stdout, b.String())
 	return err
@@ -185,6 +198,10 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 	if err != nil {
 		return err
 	}
+	if _, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
 	sanitizer := newSanitizer()
 	var b strings.Builder
 	path := sanitizer.Reveal(cfg.Paths.UserConfig())
@@ -192,6 +209,16 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		fmt.Fprintf(&b, "%s is valid.\n", path)
 	} else {
 		fmt.Fprintf(&b, "There is no config file at %s, so the built-in defaults are in use.\n", path)
+	}
+	if cfg.User.Found {
+		w, err := configModeWarning(cfg.Paths.UserConfig())
+		if err != nil {
+			*exitCode = agentdomain.ExitError
+			return err
+		}
+		if w != "" {
+			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
+		}
 	}
 	for _, w := range configs.Lint(cfg) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
@@ -201,4 +228,16 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 	}
 	_, err = io.WriteString(stdout, b.String())
 	return err
+}
+
+func configModeWarning(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("checking the mode of %s: %w", path, err)
+	}
+	perm := info.Mode().Perm()
+	if perm&0o077 == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("other users can read or change %s (mode %04o), and it can hold tokens in MCP server arguments and hooks; chmod 600 %s makes it private", path, perm, path), nil
 }

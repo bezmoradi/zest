@@ -18,5 +18,5 @@ func SavedOutputNote(path string, cut, readTool bool) string {
 }
 
 func SavedOutputWarning(callID string, err error) string {
-	return fmt.Sprintf("warning: couldn't save the full output of call %s, so Claude got only the cut output: %v", callID, err)
+	return fmt.Sprintf("warning: couldn't save the full output of call %s, so the model got only the cut output: %v", callID, err)
 }

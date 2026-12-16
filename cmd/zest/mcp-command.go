@@ -21,7 +21,7 @@ import (
 
 const (
 	signInWait       = 5 * time.Minute
-	secretPrompt     = "Client secret (input is hidden; press Enter if the client has none): "
+	secretPrompt     = "Client secret (input is hidden; press Return/Enter if the client has none): "
 	maxSecretBytes   = 4096
 	descriptionWidth = 100
 )
@@ -31,7 +31,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 		Use:   "mcp",
 		Short: "List MCP servers, or sign in to a remote one",
 		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them.",
-		Args:  noKeyArgs("zest mcp takes list, login <server> or logout <server>"),
+		Args:  exactArgs(0, "zest mcp takes list, login <server> or logout <server>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -39,7 +39,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "Start each MCP server, and show whether it connected and its tools",
-		Args:  noKeyArgs("zest mcp list takes no arguments"),
+		Args:  exactArgs(0, "zest mcp list takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return listMCP(cmd.Context(), stdout, exitCode, load)
 		},
@@ -47,7 +47,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 	cmd.AddCommand(&cobra.Command{
 		Use:   "login <server>",
 		Short: "Sign in to a remote MCP server in your browser and save the tokens",
-		Args:  oneServer("zest mcp login takes the name of one remote server"),
+		Args:  exactArgs(1, "zest mcp login takes the name of one remote server"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return loginMCP(cmd.Context(), args[0], stdin, stdout, stderr, exitCode, load)
 		},
@@ -55,21 +55,12 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 	cmd.AddCommand(&cobra.Command{
 		Use:   "logout <server>",
 		Short: "Forget the saved sign-in of a remote MCP server",
-		Args:  oneServer("zest mcp logout takes the name of one remote server"),
+		Args:  exactArgs(1, "zest mcp logout takes the name of one remote server"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return logoutMCP(args[0], stdout, exitCode, load)
 		},
 	})
 	return cmd
-}
-
-func oneServer(msg string) cobra.PositionalArgs {
-	return func(_ *cobra.Command, args []string) error {
-		if len(args) != 1 {
-			return usageError{msg}
-		}
-		return nil
-	}
 }
 
 func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
@@ -82,12 +73,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
 		return err
 	}
-	root, err := sessionRoot()
-	if err != nil {
-		*exitCode = agentdomain.ExitError
-		return err
-	}
-	client := connectMCP(ctx, cfg, root, sanitizer)
+	client := connectMCP(ctx, cfg, sanitizer, nil)
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {
@@ -175,7 +161,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			if _, err := io.WriteString(stdout, text); err != nil {
 				return err
 			}
-			ended, err := openBrowser(address)
+			ended, err := openBrowser(address, commandEnv(cfg))
 			if err != nil {
 				return printNotice(stderr, fmt.Sprintf("couldn't open a browser (%s); open the address yourself", sanitizer.Sanitize(err.Error())))
 			}
@@ -227,7 +213,7 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-func openBrowser(address string) (<-chan error, error) {
+func openBrowser(address string, env []string) (<-chan error, error) {
 	argv := strings.Fields(os.Getenv("BROWSER"))
 	if len(argv) == 0 {
 		switch runtime.GOOS {
@@ -238,6 +224,7 @@ func openBrowser(address string) (<-chan error, error) {
 		}
 	}
 	cmd := exec.Command(argv[0], append(argv[1:], address)...)
+	cmd.Env = env
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

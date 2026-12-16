@@ -26,7 +26,7 @@ var valueKinds = map[string]valueKind{
 	"model.max_output_tokens":   kindWhole,
 	"agent.max_turns":           kindWhole,
 	"agent.max_tool_calls":      kindWhole,
-	"agent.max_run_cost_usd":    kindDollars,
+	runCostKey:                  kindDollars,
 	"shell.timeout_seconds":     kindWhole,
 	"shell.max_output_bytes":    kindWhole,
 	"context.compact_at_tokens": kindWhole,
@@ -38,8 +38,10 @@ const (
 	schemaKey     = "schema_version"
 	allowKey      = "permissions.allow"
 	denyKey       = "permissions.deny"
+	askKey        = "permissions.ask"
 	allowMCPKey   = "permissions.allow_mcp_tools"
 	mcpServersKey = "mcp.servers"
+	runCostKey    = "agent.max_run_cost_usd"
 )
 
 type KeyError struct{ Problem string }
@@ -74,12 +76,34 @@ func SettableKeys(src Sources) []string {
 	var keys []string
 	for _, name := range names {
 		for _, s := range (Config{Provider: name}).Settings() {
-			if !slices.Contains(listKeys, s.Key) && !slices.Contains(keys, s.Key) {
-				keys = append(keys, s.Key)
+			if slices.Contains(listKeys, s.Key) || slices.Contains(keys, s.Key) {
+				continue
 			}
+			at := len(keys)
+			if strings.HasPrefix(s.Key, providerPrefix) {
+				at = lastProviderKey(keys) + 1
+			}
+			keys = slices.Insert(keys, at, s.Key)
 		}
 	}
 	return keys
+}
+
+const providerPrefix = "provider."
+
+func lastProviderKey(keys []string) int {
+	last := len(keys) - 1
+	for i, k := range keys {
+		if strings.HasPrefix(k, providerPrefix) {
+			last = i
+		}
+	}
+	return last
+}
+
+func ValidRunCost(dollars string) bool {
+	_, want, err := parseValue(runCostKey, dollars)
+	return err == nil && runCostAllowed(dollarAmount(want))
 }
 
 func SetValue(src Sources, key, value string) (Change, error) {
@@ -106,8 +130,8 @@ func checkKey(src Sources, key string) error {
 		return &KeyError{Problem: "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it"}
 	case allowKey:
 		return &KeyError{Problem: "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand"}
-	case denyKey:
-		return &KeyError{Problem: "permissions.deny is a list: edit the file by hand"}
+	case denyKey, askKey:
+		return &KeyError{Problem: key + " is a list: edit the file by hand"}
 	case toolsKey, hooksKey:
 		return &KeyError{Problem: key + " is a list of tables: edit the file by hand"}
 	case allowMCPKey:
@@ -119,7 +143,7 @@ func checkKey(src Sources, key string) error {
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey, denyKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey}, keys...) {
+	for _, k := range append([]string{schemaKey, allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey}, keys...) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}

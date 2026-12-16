@@ -46,7 +46,7 @@ requested() {
 }
 
 approved() {
-	entry "$1" "$now" approval_resolved ",\"call_id\":\"$2\",\"allowed\":true,\"source\":\"yes-flag\""
+	entry "$1" "$now" approval_resolved ",\"call_id\":\"$2\",\"allowed\":true,\"source\":\"autopilot\""
 }
 
 started() {
@@ -68,13 +68,13 @@ write() {
 }
 
 conversation() {
-	header 2 "$1" "$now"
+	header 3 "$1" "$now"
 	user 1 "$now" "Fixture prompt for $1."
 	assistant_calls 2 "$now" "$(call_block "toolu_$2_1" "touch m$2")"
 }
 
 {
-	header 2 f15a-assistant "$now"
+	header 3 f15a-assistant "$now"
 	user 1 "$now" "Fixture prompt for f15a-assistant."
 	assistant_calls 2 "$now" "$(call_block toolu_f15a_1 "touch m15a-one"),$(call_block toolu_f15a_2 "touch m15a-two")"
 } | write f15a-assistant
@@ -114,15 +114,36 @@ conversation() {
 	completed 7 toolu_f15f_completed_1
 } | write f15f-completed
 
+for op in stop output; do
+	{
+		header 3 "f15f-shell-$op" "$now"
+		user 1 "$now" "Fixture prompt for f15f-shell-$op."
+		assistant_calls 2 "$now" "{\"kind\":\"tool_call\",\"call_id\":\"toolu_f15f_shell_${op}_1\",\"name\":\"shell_$op\",\"input\":\"{\\\"id\\\":\\\"bg1\\\"}\"}"
+		entry 3 "$now" tool_requested ",\"call_id\":\"toolu_f15f_shell_${op}_1\",\"tool\":\"shell_$op\",\"action\":{\"kind\":\"shell\",\"operation\":\"$op\",\"id\":\"bg1\"}"
+		approved 4 "toolu_f15f_shell_${op}_1"
+		started 5 "toolu_f15f_shell_${op}_1"
+	} | write "f15f-shell-$op"
+done
+
 {
-	header 2 f15f-half "$now"
+	header 3 f15g-edit "$now"
+	user 1 "$now" "Fixture prompt for f15g-edit."
+	assistant_calls 2 "$now" '{"kind":"tool_call","call_id":"toolu_f15g_1","name":"edit","input":"{\"path\":\"f15g-edit.txt\",\"old_text\":\"\",\"new_text\":\"written by f15g\"}"}'
+	entry 3 "$now" tool_requested ",\"call_id\":\"toolu_f15g_1\",\"tool\":\"edit\",\"action\":{\"kind\":\"edit\",\"path\":\"$root/f15g-edit.txt\",\"location\":\"inside\",\"create\":true,\"old_text\":\"\",\"new_text\":\"written by f15g\"}"
+	approved 4 toolu_f15g_1
+	started 5 toolu_f15g_1
+	entry 6 "$now" edit_writing ',"call_id":"toolu_f15g_1","before_sha256":"","after_sha256":"8b2a1c3f00000000000000000000000000000000000000000000000000000000"'
+} | write f15g-edit
+
+{
+	header 3 f15f-half "$now"
 	user 1 "$now" "Fixture prompt for f15f-half."
 	assistant_calls 2 "$now" "$(call_block toolu_f15f_half_1 "touch mf15f_half_one"),$(call_block toolu_f15f_half_2 "touch mf15f_half_two")"
 	entry 3 "$now" recovery ',"call_id":"toolu_f15f_half_1","state":"none","pending":false,"result":{"status":"not_run","not_run_reason":"interrupted","truncated":false,"content":"Not run (interrupted): fixture recovery record for call one.","is_error":true}'
 } | write f15f-half
 
 {
-	header 2 f15e-torn "$now"
+	header 3 f15e-torn "$now"
 	user 1 "$now" "Fixture prompt for f15e-torn."
 	assistant_text 2 "$now" "Earlier answer for f15e-torn."
 	run_completed 3 "$now"
@@ -130,21 +151,21 @@ conversation() {
 } | write f15e-torn
 
 {
-	header 2 f15e-corrupt "$now"
+	header 3 f15e-corrupt "$now"
 	user 1 "$now" "Fixture prompt for f15e-corrupt."
 	printf '{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","blocks":[{"kind":\n' "$now"
 	run_completed 3 "$now"
 } | write f15e-corrupt
 
 {
-	header 2 f15e-gap "$now"
+	header 3 f15e-gap "$now"
 	user 1 "$now" "Fixture prompt for f15e-gap."
 	assistant_text 2 "$now" "Earlier answer for f15e-gap."
 	entry 4 "$now" run_completed ',"reason":"finished","exit_code":0'
 } | write f15e-gap
 
 {
-	header 2 f15e-hook-text "$now"
+	header 3 f15e-hook-text "$now"
 	user 1 "$now" "Fixture prompt for f15e-hook-text."
 	assistant_text 2 "$now" "Earlier answer for f15e-hook-text."
 	entry 3 "$now" hook_run ',"text":"Injected message for f15e-hook-text.","hook":{"event":"turn_end","command":["true"],"status":"passed","exit_code":0,"truncated":false,"output":""}'
@@ -152,47 +173,47 @@ conversation() {
 } | write f15e-hook-text
 
 {
-	header 3 f15e-newer "$now"
+	header 4 f15e-newer "$now"
 	user 1 "$now" "Fixture prompt for f15e-newer."
 } | write f15e-newer
 
 {
-	header 2 f21-old "$old"
+	header 3 f21-old "$old"
 	user 1 "$old" "Fixture prompt for f21-old."
 	assistant_text 2 "$old" "Old answer for f21-old."
 	run_completed 3 "$old"
 } | write f21-old
 
 {
-	header 2 f21-open "$old"
+	header 3 f21-open "$old"
 	user 1 "$old" "Fixture prompt for f21-open."
 	assistant_text 2 "$old" "Old answer for f21-open."
 	run_completed 3 "$old"
 } | write f21-open
 
 {
-	header 2 f31-v2 "$now"
-	user 1 "$now" "Fixture prompt for f31-v2."
-	assistant_text 2 "$now" "Earlier answer for f31-v2."
+	header 3 f31-v3 "$now"
+	user 1 "$now" "Fixture prompt for f31-v3."
+	assistant_text 2 "$now" "Earlier answer for f31-v3."
 	run_completed 3 "$now"
-} | write f31-v2
+} | write f31-v3
 
 {
-	header 2 fui-resume "$now"
+	header 3 fui-resume "$now"
 	user 1 "$now" "Fixture prompt for fui-resume."
 	assistant_text 2 "$now" 'Earlier answer for fui-resume \u001b]52;c;Zm9v\u0007 done.'
 	run_completed 3 "$now"
 } | write fui-resume
 
 {
-	header 2 fui-switch-a "$now"
+	header 3 fui-switch-a "$now"
 	user 1 "$now" "Fixture prompt for fui-switch-a."
 	assistant_text 2 "$now" "Earlier answer for fui-switch-a."
 	run_completed 3 "$now"
 } | write fui-switch-a
 
 {
-	header 2 fui-switch-b "$now"
+	header 3 fui-switch-b "$now"
 	user 1 "$now" "Fixture prompt for fui-switch-b."
 	assistant_text 2 "$now" "Earlier answer for fui-switch-b."
 	run_completed 3 "$now"
@@ -200,7 +221,7 @@ conversation() {
 
 {
 	root=/nonexistent/fui-elsewhere-root
-	header 2 fui-elsewhere "$now"
+	header 3 fui-elsewhere "$now"
 	user 1 "$now" "Fixture prompt for fui-elsewhere."
 	assistant_text 2 "$now" "Earlier answer for fui-elsewhere."
 	run_completed 3 "$now"
@@ -214,10 +235,10 @@ conversation() {
 } | write f32-v1
 
 {
-	header 3 f32-v3 "$now"
-	user 1 "$now" "Fixture prompt for f32-v3."
-	assistant_text 2 "$now" "Earlier answer for f32-v3."
+	header 4 f32-v4 "$now"
+	user 1 "$now" "Fixture prompt for f32-v4."
+	assistant_text 2 "$now" "Earlier answer for f32-v4."
 	run_completed 3 "$now"
-} | write f32-v3
+} | write f32-v4
 
 printf '{"schema_version":1,"type":"header","session_id":"f33-damaged"}\n' | write f33-damaged

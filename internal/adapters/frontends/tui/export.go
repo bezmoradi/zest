@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,17 +16,38 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-const exportMode = 0o600
+const (
+	exportMode       = 0o600
+	exportFolderMode = 0o700
+	exportExtension  = ".md"
+)
+
+type folderError struct {
+	path string
+	err  error
+}
+
+func (e *folderError) Error() string {
+	return "can't create the folder " + e.path + ": " + e.err.Error()
+}
+
+func (e *folderError) Unwrap() error {
+	return e.err
+}
 
 func (m *model) exportCommand(args []string) {
 	if len(args) > 1 {
-		m.commitInfo([]span{{"usage: /export [<file>], with at most one file name", m.th.danger}})
+		m.commitUsage("usage: /export [<file>], with at most one file name")
 		return
 	}
 	id := m.session.Info.ID
-	name := "zest-" + id + ".md"
+	name := filepath.Join(m.cfg.ExportFolder, "zest-"+id+exportExtension)
 	if len(args) == 1 {
-		name = args[0]
+		name = withExportExtension(args[0])
+	}
+	if strings.HasSuffix(name, string(os.PathSeparator)) {
+		m.commitError(m.reveal(name) + " names a folder; /export <file> needs a file name")
+		return
 	}
 	loaded, err := m.sessions.Transcript(id)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -35,15 +58,85 @@ func (m *model) exportCommand(args []string) {
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 		return
 	}
-	err = writeNewFile(name, markdown(loaded, m.cfg.Sanitizer))
+	if len(args) == 0 {
+		if err := os.MkdirAll(m.cfg.ExportFolder, exportFolderMode); err != nil {
+			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+			return
+		}
+	}
+	created, err := writeExport(name, markdown(loaded, m.cfg.Sanitizer))
+	_, folderFailed := errors.AsType[*folderError](err)
 	switch {
-	case errors.Is(err, fs.ErrExist):
+	case errors.Is(err, fs.ErrExist) && !folderFailed:
 		m.commitError(m.reveal(name) + " already exists; /export <file> names another file")
 	case err != nil:
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+	case created != "":
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}})
 	default:
-		m.commitInfo([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
 	}
+}
+
+func withExportExtension(name string) string {
+	base := name[strings.LastIndexByte(name, os.PathSeparator)+1:]
+	if base == "" || strings.HasPrefix(base, ".") || filepath.Ext(base) != "" {
+		return name
+	}
+	return name + exportExtension
+}
+
+func writeExport(name, content string) (string, error) {
+	created, err := createFolders(name)
+	if err == nil {
+		err = writeNewFile(name, content)
+	}
+	if err != nil {
+		return "", errors.Join(err, removeFolders(created))
+	}
+	if len(created) == 0 {
+		return "", nil
+	}
+	return created[len(created)-1], nil
+}
+
+func createFolders(name string) ([]string, error) {
+	var created []string
+	for i := 1; i < len(name); i++ {
+		if name[i] != os.PathSeparator || name[i-1] == os.PathSeparator {
+			continue
+		}
+		folder := name[:i]
+		_, err := os.Lstat(folder)
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			err = os.Mkdir(folder, exportFolderMode)
+		}
+		if err != nil {
+			return created, &folderError{path: folder, err: pathCause(err)}
+		}
+		created = append(created, folder)
+	}
+	return created, nil
+}
+
+func pathCause(err error) error {
+	if perr, ok := errors.AsType[*fs.PathError](err); ok {
+		return perr.Err
+	}
+	return err
+}
+
+func removeFolders(created []string) error {
+	var errs []error
+	for _, folder := range slices.Backward(created) {
+		if err := os.Remove(folder); err != nil {
+			errs = append(errs, fmt.Errorf("removing the folder it created: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func writeNewFile(name, content string) error {
@@ -65,11 +158,14 @@ func writeNewFile(name, content string) error {
 func markdown(l session.Loaded, s contracts.Sanitizer) string {
 	var b strings.Builder
 	h := l.Header
-	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Sanitize(h.SessionID))
-	fmt.Fprintf(&b, "- Folder: %s\n", s.Sanitize(h.Root))
+	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Reveal(h.SessionID))
+	fmt.Fprintf(&b, "- Folder: %s\n", s.Reveal(h.Root))
 	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(h.Model))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
 	for _, e := range l.Entries {
+		if e.ParentCallID != "" {
+			continue
+		}
 		switch e.Type {
 		case session.RecordUserMessage:
 			section(&b, "## You", s.Sanitize(e.Prompt()))
@@ -133,24 +229,37 @@ func section(b *strings.Builder, heading, body string) {
 func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	switch a.Kind {
 	case session.ActionEdit:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path))
-		fence(b, "", "Old text:", s.Sanitize(a.OldText))
-		fence(b, "", "New text:", s.Sanitize(a.NewText))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
+		fence(b, "", "Old text:", s.Reveal(a.OldText))
+		fence(b, "", "New text:", s.Reveal(a.NewText))
 		return
 	case session.ActionSkill:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Sanitize(a.Tool), strings.TrimSpace(s.Sanitize(a.Skill)+" "+s.Sanitize(a.File)))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.Reveal(a.Skill)+" "+s.Reveal(a.File)))
 		return
 	case session.ActionRead:
-		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Sanitize(a.Tool), s.Sanitize(a.Path), readRange(a))
+		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Reveal(a.Tool), s.Reveal(a.Path), readRange(a))
+		return
+	case session.ActionShell:
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.ShellID))
+		return
+	case session.ActionExplore:
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Sanitize(a.Question))
+		return
+	case session.ActionNotes:
+		fmt.Fprintf(b, "\n**%s** updated the session notes\n", s.Reveal(a.Tool))
+		return
+	case session.ActionSearch:
+		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))
 		return
 	}
 	if a.Kind == session.ActionMCP {
-		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Sanitize(a.Tool), s.Sanitize(a.Server), s.Sanitize(a.Name))
-		fence(b, "json", "", s.Sanitize(a.Args))
+		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Reveal(a.Tool), s.Reveal(a.Server), s.Reveal(a.Name))
+		fence(b, "json", "", s.Reveal(a.Args))
 		return
 	}
-	fmt.Fprintf(b, "\n**%s**\n", s.Sanitize(a.Tool))
-	fence(b, "sh", "", s.Sanitize(a.Command))
+	fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
+	fence(b, "sh", "", s.Reveal(a.Command))
 }
 
 func readRange(a session.Action) string {

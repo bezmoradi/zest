@@ -116,7 +116,9 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 	}
 	switch ev.Action.Kind {
 	case permission.ActionCommand:
-		rec.Action = action{Kind: "command", Command: s.exact(ev.Action.Command)}
+		rec.Action = action{Kind: "command", Command: s.exact(ev.Action.Command), Background: ev.Action.Background}
+	case permission.ActionShell:
+		rec.Action = shellAction{Kind: "shell", Operation: ev.Action.Shell.Operation, ID: s.exact(ev.Action.Shell.ID), WaitSeconds: ev.Action.Shell.WaitSeconds()}
 	case permission.ActionEdit:
 		e := ev.Action.Edit
 		location, ok := locations[e.Location]
@@ -144,6 +146,18 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			return fmt.Errorf("jsonl: read %s has unknown location %d", ev.CallID, r.Location)
 		}
 		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
+	case permission.ActionExplore:
+		rec.Action = exploreAction{Kind: "explore", Question: s.exact(ev.Action.Question)}
+	case permission.ActionNotes:
+		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
+	case permission.ActionSearch:
+		r := ev.Action.Read
+		location, ok := locations[r.Location]
+		if !ok {
+			return fmt.Errorf("jsonl: search %s has unknown location %d", ev.CallID, r.Location)
+		}
+		q := ev.Action.Search
+		rec.Action = searchAction{Kind: "search", Path: s.exact(r.Path), Location: location, Pattern: s.exact(q.Pattern), Name: s.exact(q.Name)}
 	default:
 		return fmt.Errorf("jsonl: action %s has unknown kind %d", ev.CallID, ev.Action.Kind)
 	}

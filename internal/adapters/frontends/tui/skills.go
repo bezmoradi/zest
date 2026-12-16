@@ -1,12 +1,11 @@
 package tui
 
 import (
-	"fmt"
+	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
-
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -27,58 +26,88 @@ func (m *model) commitSkillRead(o agentdomain.Outcome, read permission.SkillRead
 
 func (m *model) skillsCommand(args []string) {
 	if len(args) > 0 {
-		m.commitInfo([]span{{"usage: /skills, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /skills, with no arguments")
 		return
 	}
 	if m.cfg.Clean {
-		m.commitInfo([]span{{"skills are off for this run: Zest started with --clean", m.th.plain}})
+		m.commitInfo([]span{{"skills are off for this run: Zest started with --clean", m.th.muted}})
 		return
 	}
 	skills := m.session.Skills
+	userFolder := shortPath(m.reveal(skills.UserFolder), m.home)
+	projectFolder := instructions.SkillsFolder("")
 	if len(skills.Entries) == 0 {
-		m.commitInfo(m.skillsHint(skills)...)
-	} else {
-		nameWidth, scopeWidth, markWidth := 0, 0, 0
+		var where []reportRow
+		if skills.UserFolder != "" {
+			where = append(where, m.skillFolderRow("Yours", userFolder))
+		}
+		if skills.ProjectFolder != "" {
+			where = append(where, m.skillFolderRow("This project's", projectFolder))
+		}
+		m.commitReport(report{
+			heading: "Skills",
+			groups:  [][]reportRow{where, m.skillWarnings(skills)},
+			closing: "No skills found: put a skill's folder, holding its SKILL.md, in one of these, and the next new session finds it",
+		})
+		return
+	}
+	var groups [][]reportRow
+	for _, scope := range []struct{ name, title, folder string }{
+		{instructions.ScopeUser.String(), "Yours (" + userFolder + ")", skills.UserFolder},
+		{instructions.ScopeProject.String(), "This project's (" + projectFolder + ")", skills.ProjectFolder},
+	} {
+		group := []reportRow{{value: []span{{scope.title, m.th.muted}}}}
 		for _, e := range skills.Entries {
-			nameWidth = max(nameWidth, ansi.StringWidth(m.reveal(e.Name)))
-			scopeWidth = max(scopeWidth, ansi.StringWidth(e.Scope))
-			if e.CommandOnly {
-				markWidth = len(commandOnlyMark)
+			if e.Scope == scope.name {
+				group = append(group, m.skillRow(e, scope.folder))
 			}
 		}
-		pad := func(s string, width int) string { return s + strings.Repeat(" ", width-ansi.StringWidth(s)+2) }
-		rows := [][]span{{{"skills", m.th.strong}, {fmt.Sprintf(" (%d)", len(skills.Entries)), m.th.muted}}}
-		for _, e := range skills.Entries {
-			mark := ""
-			if e.CommandOnly {
-				mark = commandOnlyMark
-			}
-			row := []span{
-				{pad(m.reveal(e.Name), nameWidth), m.th.accent},
-				{pad(e.Scope, scopeWidth), m.th.muted},
-			}
-			if markWidth > 0 {
-				row = append(row, span{pad(mark, markWidth), m.th.muted})
-			}
-			rows = append(rows, append(row, span{m.reveal(e.Folder), m.th.plain}))
+		if len(group) > 1 {
+			groups = append(groups, group)
 		}
-		m.commitInfo(append(rows, m.skillProblems()...)...)
 	}
-	for _, notice := range skills.Notices {
-		m.commitWarning(m.sanitize(notice))
-	}
+	m.commitReport(report{heading: "Skills", groups: append(groups, m.skillWarnings(skills))})
 }
 
-func (m *model) skillsHint(skills agentdomain.Skills) [][]span {
-	rows := [][]span{
-		{{"no skills found", m.th.strong}},
-		{{"put a skill's folder, holding its SKILL.md, in one of these; the next new session finds it", m.th.plain}},
+func (m *model) skillFolderRow(label, folder string) reportRow {
+	return reportRow{cols: []span{{label, m.th.muted}}, value: []span{{folder, m.th.plain}}}
+}
+
+func (m *model) skillRow(e agentdomain.SkillEntry, scopeFolder string) reportRow {
+	value := []span{{m.sanitize(e.Description), m.th.plain}}
+	if e.CommandOnly {
+		value = append(value, span{separator + commandOnlyMark, m.th.muted})
 	}
-	if skills.UserFolder != "" {
-		rows = append(rows, []span{{"yours, for every project  ", m.th.muted}, {m.reveal(skills.UserFolder), m.th.plain}})
+	if folder, err := filepath.Rel(scopeFolder, e.Folder); err == nil && folder != e.Name {
+		value = append(value, span{separator + "folder " + m.reveal(folder), m.th.muted})
 	}
-	if skills.ProjectFolder != "" {
-		rows = append(rows, []span{{"the project's             ", m.th.muted}, {m.reveal(skills.ProjectFolder), m.th.plain}})
+	return reportRow{cols: []span{{m.reveal(e.Name), m.th.accent}}, value: value}
+}
+
+func (m *model) skillWarnings(skills agentdomain.Skills) []reportRow {
+	var rows []reportRow
+	warn := func(text string) {
+		rows = append(rows, reportRow{mark: span{glyphNotice + " ", m.th.warning.Bold(true)}, value: []span{{text, m.th.warning}}})
+	}
+	for _, problem := range m.skillProblems() {
+		warn(problem)
+	}
+	shorten := skillFolders(skills, m.home)
+	for _, notice := range skills.Notices {
+		warn(m.sanitize(shorten.Replace(notice)))
 	}
 	return rows
+}
+
+func skillFolders(skills agentdomain.Skills, home string) *strings.Replacer {
+	var pairs []string
+	for _, folder := range [][2]string{
+		{skills.UserFolder, shortPath(skills.UserFolder, home)},
+		{skills.ProjectFolder, instructions.SkillsFolder("")},
+	} {
+		if folder[0] != "" {
+			pairs = append(pairs, folder[0]+string(filepath.Separator), folder[1]+string(filepath.Separator))
+		}
+	}
+	return strings.NewReplacer(pairs...)
 }

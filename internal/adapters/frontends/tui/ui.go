@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,8 +31,10 @@ type Session struct {
 	Info          agentdomain.SessionInfo
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
+	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
-	EditMode      agentports.EditModeSwitch
+	Reviewer      agentports.Reviewer
+	Autopilot     permissionports.AutopilotSwitch
 	Resumed       bool
 	History       []conversation.Message
 	Typed         map[int]string
@@ -40,6 +45,7 @@ type Session struct {
 	Limits        agentports.LimitsSwitch
 	Model         agentports.ModelSwitch
 	Context       agentports.ContextView
+	Notes         func() (string, error)
 }
 
 type Sessions interface {
@@ -57,26 +63,35 @@ type EffortSwitch interface {
 }
 
 type Config struct {
-	In        *os.File
-	Out       *os.File
-	Sanitizer contracts.Sanitizer
-	Version   string
-	Model     string
-	Root      string
-	Yes       bool
-	Clean     bool
-	Notices   []string
-	Prompt    string
-	Kill      func()
-	Allowlist permissionports.AllowlistStore
-	Theme     Theme
-	Themes    Themes
-	Reload    func() (Reloaded, error)
-	SaveModel func(id string) (string, error)
-	Effort    EffortSwitch
-	Update    func(notify func(string) error) (string, error)
-	Attach    Attacher
-	Notify    Notifier
+	In           *os.File
+	Out          *os.File
+	Sanitizer    contracts.Sanitizer
+	Version      string
+	Model        string
+	Root         string
+	Clean        bool
+	ConfigFile   string
+	ExportFolder string
+	Notices      []string
+	Prompt       string
+	Kill         func()
+	JobControl   func() error
+	Allowlist    permissionports.AllowlistStore
+	Theme        Theme
+	Themes       Themes
+	Reload       func() (Reloaded, error)
+	SaveModel    func(id string) error
+	Models       []ModelChoice
+	Settings     Settings
+	EffortLevels []string
+	Effort       EffortSwitch
+	Update       func(notify func(string) error) (UpdateOutcome, error)
+	Attach       Attacher
+	Notify       Notifier
+	Notifier     func(setting string) Notifier
+	Shells       BackgroundShells
+
+	MaxRunCostMicroUSD int64
 }
 
 type UI struct {
@@ -118,8 +133,14 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	if u.cfg.Attach == nil {
 		return agentdomain.ExitError, errors.New("tui: no image attacher")
 	}
+	if u.cfg.JobControl == nil {
+		return agentdomain.ExitError, errors.New("tui: no job-control check")
+	}
 	m := newModel(ctx, u.cfg, sessions)
-	opts := []tea.ProgramOption{tea.WithoutSignalHandler()}
+	m.stops = make(chan os.Signal, 1)
+	signal.Notify(m.stops, syscall.SIGTSTP)
+	defer signal.Stop(m.stops)
+	opts := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithEnvironment(programEnviron())}
 	if u.cfg.In != nil {
 		opts = append(opts, tea.WithInput(u.cfg.In))
 	}
@@ -127,6 +148,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		opts = append(opts, tea.WithOutput(u.cfg.Out))
 	}
 	p := tea.NewProgram(m, opts...)
+	m.releaseTerminal, m.restoreTerminal = p.ReleaseTerminal, p.RestoreTerminal
 	u.mu.Lock()
 	u.program = p
 	u.mu.Unlock()
@@ -137,6 +159,16 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		case <-ctx.Done():
 			p.Send(contextDoneMsg{})
 		case <-watchDone:
+		}
+	}()
+	go func() {
+		for {
+			select {
+			case <-m.stops:
+				p.Send(suspendMsg{})
+			case <-watchDone:
+				return
+			}
 		}
 	}()
 	final, runErr := p.Run()
@@ -186,6 +218,10 @@ func (u *UI) LastSession() string {
 	return u.last
 }
 
+func (u *UI) Done() <-chan struct{} {
+	return u.done
+}
+
 func (u *UI) ForceQuit() {
 	u.mu.Lock()
 	p := u.program
@@ -221,4 +257,18 @@ func waitFor(done <-chan struct{}, d time.Duration) bool {
 	case <-t.C:
 		return false
 	}
+}
+
+func programEnviron() []string {
+	env := os.Environ()
+	if os.Getenv("NO_COLOR") == "" {
+		return env
+	}
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "NO_COLOR=") {
+			out = append(out, kv)
+		}
+	}
+	return append(out, "NO_COLOR=1")
 }

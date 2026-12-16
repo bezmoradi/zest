@@ -14,7 +14,7 @@ Claude can also open an image file itself with the [`read` tool](read.md): the i
 | Session and `--print` | **A path written in the prompt**, such as `./shot.png` or `/tmp/before.jpg`: a word holding a `/`, or starting with `~/` or `file://`, attaches the file it names. A bare name such as `logo.png` is plain text; write `./logo.png` or `@logo.png` to attach it. |
 | `--print` | **`--image <file>`**, repeatable. It works only with `--print`. |
 
-An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt Claude reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt Claude reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
 
 Images go to Claude in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
 
@@ -42,6 +42,8 @@ A PNG, JPEG or GIF image above the pixel or byte limit is scaled down, keeping i
 
 The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`.
 
+Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB.
+
 Image tokens are billed as input tokens, so they count toward the run's cost and `agent.max_run_cost_usd` like any other input.
 
 ## The clipboard
@@ -55,10 +57,12 @@ Ctrl+V asks the operating system's own tool for the clipboard's image; Zest adds
 | Linux on X11 (`DISPLAY` set) | `xclip` |
 | WSL | `powershell.exe` from Windows, which reads the Windows clipboard |
 
+On macOS, Cmd+V pastes only text in most terminals, Terminal.app among them: with nothing but an image on the clipboard, the terminal sends Zest nothing, so press Ctrl+V for an image. Some terminals, such as Rex, save a copied image to a file in the system temp folder and paste its path on Cmd+V; Zest attaches that file like a dropped one, and names it `clipboard` when the file is directly in the temp folder (`TMPDIR`) and its name contains `clipboard`.
+
 When the tool isn't on `PATH`, or the clipboard holds no image, the session says so and the input is unchanged. The Wayland and X11 tools offer whichever of PNG, JPEG, GIF and WebP the clipboard holds, in that order of preference.
 
 ## In the journal and in `/export`
 
 A `user_message` record holds each image's name, media type and bytes (base64), as sent, after any scaling ([journal format](journal.md)). The journal keeps the bytes rather than the file's path, so resuming sends exactly the image Claude saw even after the file changed, moved or was deleted, and a clipboard image, which has no file, can be resumed too. The journal file grows by the size of each image.
 
-`/export` writes a line such as `*Attached image shot.png (image/png, 84 KB).*` under the prompt, never the image's bytes. The log records how many images a run started with, never their bytes or names.
+`/export` writes a line such as `*Attached image shot.png (image/png, 84.2 KB).*` under the prompt, never the image's bytes. The log records how many images a run started with, never their bytes or names.

@@ -513,7 +513,7 @@ scenarios:
         as: zest
         with:
           command: ui-notify
-          args: [--yes, "Slow-n07-${run.id}"]
+          args: [--autopilot, "Slow-n07-${run.id}"]
           env: { ZEST_HOME: "${home}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
         expect: { equal: { $.started: true } }
       - id: streaming
@@ -582,3 +582,170 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ntf-08-settings-live
+    name: choosing off in /settings turns focus reporting off and stops notifications in the running session, and /reload of a hand-edited ui.notify = "auto" turns them back on, with no restart
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/notify/n08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home-made
+        do: files.read
+        with: { root: state, path: "notify/n08-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo never-n08-${run.id}" } } } }
+            - { anthropic: { text: "Done-n08-${run.id}" } }
+            - { anthropic: { text: "Again-n08-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${home}", TERM: xterm-kitty, KITTY_WINDOW_ID: "1" }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "\e[?1004h" }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: open
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/settings\r" }
+        expect: { equal: { $.closed: false } }
+      - id: row
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\e[A" }
+        expect: { equal: { $.closed: false } }
+      - id: list
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: pick
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\e[B\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: choose
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: switched
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "\e[?1004l" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "notify/n08-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"off\"\n" } }
+      - id: close
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\e" }
+        expect: { equal: { $.closed: false } }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Ask-n08-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Run this command?" }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: finished
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Done-n08-${run.id}" }
+      - id: quiet
+        do: zest.output
+        on: zest
+        consistently: { for: 2s, every: 250ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[\?1004l[^\x07]*' }
+          excludes: { $.stdout_text: ["\e]9;", "\e]99;", "\e]777;"] }
+      - id: hand-edit
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/notify/n08-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nnotify = \"auto\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hand-edited
+        do: files.read
+        with: { root: state, path: "notify/n08-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"auto\"\n" } }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[\?1004l.*\x1b\[\?1004h.*' }
+      - id: again
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Again-ask-n08-${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: again-notified
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Again-n08-${run.id}" }
+          matches: { $.stdout_text: '(?s).*\x1b\[\?1004l.*\x1b\]99;;Zest finished\x07.*' }
+          excludes: { $.stdout_text: "\e]99;;Zest needs your approval" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }

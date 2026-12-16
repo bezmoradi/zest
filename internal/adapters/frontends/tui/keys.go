@@ -1,7 +1,10 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,10 +24,19 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
 	}
+	if k.Keystroke() == "ctrl+z" {
+		return m.suspend()
+	}
 	if m.approval != nil {
 		return m.approvalKey(k)
 	}
+	if m.panel != nil {
+		return m.panelKey(k)
+	}
 	stroke := k.Keystroke()
+	if m.picking {
+		return m.pickKey(stroke)
+	}
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}
 	}
@@ -50,9 +62,22 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 	case "enter":
+		if m.continueLine() {
+			return nil
+		}
 		return m.submit()
 	case "ctrl+v":
 		return m.readClipboard()
+	case "tab":
+		if m.canPick() {
+			m.startPicking()
+			return nil
+		}
+	case "shift+tab":
+		if m.opening == nil && m.ready && len(m.menuItems()) == 0 {
+			m.toggleAutopilot()
+		}
+		return nil
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
 			m.takeBack()
@@ -77,9 +102,30 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.hint == hintQuit {
 		m.clearHint()
 	}
+	if k.Text == "/" && m.input.Value() != "" && strings.TrimSpace(m.input.Value()) == "" {
+		m.input.Reset()
+	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(k)
+	if m.input.Value() != m.menuClosed {
+		m.menuClosed = ""
+	}
 	return cmd
+}
+
+func (m *model) continueLine() bool {
+	lines := strings.Split(m.input.Value(), "\n")
+	row, col := m.input.Line(), m.input.Column()
+	if row >= len(lines) {
+		return false
+	}
+	line := []rune(lines[row])
+	if col < 1 || col != len(line) || line[col-1] != '\\' {
+		return false
+	}
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	return true
 }
 
 func (m *model) interrupt() tea.Cmd {
@@ -120,13 +166,18 @@ func (m *model) interrupt() tea.Cmd {
 	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
 }
 
+func commandLine(line string) bool {
+	word := strings.Fields(line)[0]
+	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
+}
+
 func (m *model) submit() tea.Cmd {
 	text := m.input.Value()
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil
 	}
-	slash := strings.HasPrefix(trimmed, "/") && !m.skillCommand(trimmed)
+	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash {
 			return m.setHint(hintRunActive, true)
@@ -175,8 +226,7 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	id := msg.id
-	return tea.Batch(tea.Tick(approvalGuard, func(time.Time) tea.Msg { return guardMsg{id: id} }), m.notify(notifyApproval))
+	return m.notify(notifyApproval)
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
@@ -194,10 +244,9 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if !m.approval.armed && time.Since(m.approval.shown) < approvalGuard {
+	if time.Since(m.approval.shown) < approvalGuard {
 		return nil
 	}
-	m.approval.armed = true
 	if m.scrollKey(stroke) {
 		return nil
 	}
@@ -255,10 +304,6 @@ func (m *model) editKey(stroke string) tea.Cmd {
 	case "y", "shift+y", "enter":
 		if approvable {
 			m.answer(permission.ChoiceAllowOnce)
-		}
-	case "e", "shift+e":
-		if approvable && m.offersAcceptEdits() {
-			m.answer(permission.ChoiceAcceptEdits)
 		}
 	case "b", "shift+b":
 		return m.openBatch()
@@ -371,5 +416,23 @@ func (m *model) closeApproval() {
 	m.approval = nil
 	if !m.quitting {
 		m.input.Focus()
+	}
+}
+
+func (m *model) suspend() tea.Cmd {
+	if err := m.cfg.JobControl(); err != nil {
+		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
+		return nil
+	}
+	release, restore := m.releaseTerminal, m.restoreTerminal
+	return func() tea.Msg {
+		if err := release(); err != nil {
+			return resumedMsg{err: fmt.Errorf("giving the terminal back: %w", err)}
+		}
+		stopErr := syscall.Kill(0, syscall.SIGSTOP)
+		if err := restore(); err != nil {
+			return resumedMsg{err: errors.Join(stopErr, fmt.Errorf("taking the terminal again: %w", err))}
+		}
+		return resumedMsg{err: stopErr}
 	}
 }

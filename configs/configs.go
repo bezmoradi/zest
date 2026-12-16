@@ -3,6 +3,7 @@ package configs
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,13 +16,10 @@ const (
 	DefaultModel           = "claude-opus-5-5"
 	DefaultProvider        = "anthropic"
 	DefaultMaxOutputTokens = 64000
-	DefaultMaxTurns        = 100
-	DefaultMaxToolCalls    = 100
-	DefaultMaxRunCostUSD   = 20
 	DefaultShell           = "bash"
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
-	DefaultCompactAtTokens = 150_000
+	DefaultCompactAtTokens = 300_000
 	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
 	DefaultTheme           = "default"
 	NotifyAuto             = "auto"
@@ -39,6 +37,7 @@ type Config struct {
 	Model              string
 	Provider           string
 	APIKeyEnv          string
+	OtherKeyEnvs       []string
 	KeySource          string
 	BaseURL            string
 	BaseURLFrom        string
@@ -69,11 +68,14 @@ type Paths struct {
 	Config string
 	State  string
 	File   string
+	Home   string
 }
 
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
 
 func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
+
+func (p Paths) Reviews() string { return filepath.Join(p.State, "reviews") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
@@ -83,6 +85,7 @@ type ProviderFacts struct {
 	BaseURL     string
 	BaseURLFrom string
 	Effort      string
+	Model       string
 }
 
 type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
@@ -140,23 +143,20 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 
 func Defaults(paths Paths) Config {
 	return Config{
-		Model:              DefaultModel,
-		Provider:           DefaultProvider,
-		MaxOutputTokens:    DefaultMaxOutputTokens,
-		MaxTurns:           DefaultMaxTurns,
-		MaxToolCalls:       DefaultMaxToolCalls,
-		MaxRunCostMicroUSD: DefaultMaxRunCostUSD * microUSDPerUSD,
-		Shell:              DefaultShell,
-		ShellRunner:        RunnerLocal,
-		ShellTimeout:       DefaultShellTimeout,
-		MaxOutputBytes:     DefaultMaxOutputBytes,
-		Compaction:         CompactionAuto,
-		CompactAtTokens:    DefaultCompactAtTokens,
-		IsolateImage:       DefaultIsolateImage,
-		UpdatesCheck:       true,
-		Theme:              DefaultTheme,
-		Notify:             NotifyAuto,
-		Paths:              paths,
+		Model:           DefaultModel,
+		Provider:        DefaultProvider,
+		MaxOutputTokens: DefaultMaxOutputTokens,
+		Shell:           DefaultShell,
+		ShellRunner:     RunnerLocal,
+		ShellTimeout:    DefaultShellTimeout,
+		MaxOutputBytes:  DefaultMaxOutputBytes,
+		Compaction:      CompactionAuto,
+		CompactAtTokens: DefaultCompactAtTokens,
+		IsolateImage:    DefaultIsolateImage,
+		UpdatesCheck:    true,
+		Theme:           DefaultTheme,
+		Notify:          NotifyAuto,
+		Paths:           paths,
 	}
 }
 
@@ -206,9 +206,11 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if name == c.Provider {
 			continue
 		}
-		if _, err := src.Providers[name](u.Providers[name], src.getenv()); err != nil {
+		other, err := src.Providers[name](u.Providers[name], src.getenv())
+		if err != nil {
 			return userError(path, "%v", err)
 		}
+		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
@@ -222,6 +224,9 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURL = facts.BaseURL
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
+	if u.Model == "" && facts.Model != "" {
+		c.Model = facts.Model
+	}
 	return nil
 }
 
@@ -265,7 +270,7 @@ func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
 		if !filepath.IsAbs(home) {
 			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
 		}
-		return Paths{Config: home, State: home}, nil
+		return Paths{Config: home, State: home, Home: home}, nil
 	}
 	userHome := getenv("HOME")
 	if userHome == "" {
@@ -300,7 +305,24 @@ func xdgDir(getenv func(string) string, name string) string {
 	return filepath.Join(value, "zest")
 }
 
+const privateFolder = 0o700
+
 func EnsureDir(path string) error {
+	if err := createDir(path); err != nil {
+		return err
+	}
+	return makePrivate(path)
+}
+
+func MakePrivateIfPresent(path string) error {
+	err := makePrivate(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func createDir(path string) error {
 	if info, err := os.Stat(path); err == nil {
 		if !info.IsDir() {
 			return fmt.Errorf("%s is not a folder", path)
@@ -309,15 +331,30 @@ func EnsureDir(path string) error {
 	}
 	parent := filepath.Dir(path)
 	if parent != path {
-		if err := EnsureDir(parent); err != nil {
+		if err := createDir(parent); err != nil {
 			return err
 		}
 	}
-	if err := os.Mkdir(path, 0o700); err != nil {
+	if err := os.Mkdir(path, privateFolder); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return nil
 		}
 		return err
 	}
-	return os.Chmod(path, 0o700)
+	return os.Chmod(path, privateFolder)
+}
+
+func makePrivate(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	perm := info.Mode().Perm()
+	if perm&0o077 == 0 {
+		return nil
+	}
+	if err := os.Chmod(path, perm&^0o077); err != nil {
+		return fmt.Errorf("%s can be reached by other users (mode %04o), and making it private failed: %w", path, perm, err)
+	}
+	return nil
 }

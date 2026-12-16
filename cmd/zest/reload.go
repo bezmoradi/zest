@@ -32,8 +32,8 @@ func (t themeFiles) Folder() string {
 }
 
 func (t themeFiles) Load(name string) (tui.Theme, error) {
-	if name == configs.DefaultTheme {
-		return tui.DefaultTheme(), nil
+	if t, ok := tui.BuiltInTheme(name); ok {
+		return t, nil
 	}
 	if !configs.ValidThemeName(name) {
 		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit", name)
@@ -42,7 +42,10 @@ func (t themeFiles) Load(name string) (tui.Theme, error) {
 }
 
 func (t themeFiles) List() ([]tui.ThemeInfo, error) {
-	list := []tui.ThemeInfo{{Name: configs.DefaultTheme, BuiltIn: true}}
+	var list []tui.ThemeInfo
+	for _, name := range tui.BuiltInThemeNames() {
+		list = append(list, tui.ThemeInfo{Name: name, BuiltIn: true})
+	}
 	entries, err := os.ReadDir(t.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return list, nil
@@ -52,7 +55,7 @@ func (t themeFiles) List() ([]tui.ThemeInfo, error) {
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), tui.ThemeFileSuffix)
-		if !ok || name == configs.DefaultTheme || !configs.ValidThemeName(name) {
+		if _, builtIn := tui.BuiltInTheme(name); !ok || builtIn || !configs.ValidThemeName(name) {
 			continue
 		}
 		if len(list) > maxListedTheme {
@@ -92,6 +95,8 @@ type reloadKey struct {
 	when reloadTiming
 }
 
+const providerKeyPrefix = "provider.<name>."
+
 var reloadKeys = map[string]reloadKey{
 	"MaxOutputTokens":    {"model.max_output_tokens", fromNextRequest},
 	"MaxTurns":           {"agent.max_turns", fromNextRequest},
@@ -101,22 +106,22 @@ var reloadKeys = map[string]reloadKey{
 	"ShellTimeout":       {"shell.timeout_seconds", fromNextSession},
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
 	"Provider":           {"provider.name", afterRestart},
-	"APIKeyEnv":          {"provider.anthropic.api_key_env", afterRestart},
-	"BaseURL":            {"provider.anthropic.base_url", afterRestart},
+	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
+	"OtherKeyEnvs":       {"provider.*.api_key_env", afterRestart},
+	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
-	"KeySource":          {"provider.anthropic.key_source", afterRestart},
-	"BaseURLFrom":        {"provider.anthropic.base_url", afterRestart},
-	"Effort":             {"provider.anthropic.effort", afterRestart},
+	"KeySource":          {providerKeyPrefix + "key_source", afterRestart},
+	"BaseURLFrom":        {providerKeyPrefix + "base_url", afterRestart},
+	"Effort":             {providerKeyPrefix + "effort", afterRestart},
 	"ShellRunner":        {"shell.runner", afterRestart},
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
-	"Notify":             {"ui.notify", afterRestart},
 	"MCPServers":         {"mcp.servers", afterRestart},
 }
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "User": true, "Paths": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "User": true, "Paths": true}
 
 type reloader struct {
 	sessions   *uiSessions
@@ -158,20 +163,24 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.flagModel == "" && fresh.Model != r.fileModel {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
-		out.NextSession = append([]string{"model.id"}, out.NextSession...)
+		out.NextSession = append([]string{modelKey}, out.NextSession...)
 	}
 	r.fileModel = fresh.Model
 	s.cfg = next
 	if slices.ContainsFunc(out.NextSession, func(key string) bool { return strings.HasPrefix(key, "shell.") }) {
-		s.shells = map[string]shell{}
+		s.retireShells()
 	}
 	s.mu.Unlock()
 	out.NextSession = append(out.NextSession, extensions...)
 	if r.allowlist.replaceDenylist(fresh.User.Denylist()) {
 		listsChanged = append(listsChanged, "permissions.deny")
 	}
+	if r.allowlist.replaceAsklist(fresh.User.Asklist()) {
+		listsChanged = append(listsChanged, "permissions.ask")
+	}
 	out.NextRequest = append(listsChanged, out.NextRequest...)
 	out.Theme = theme
+	out.Notify = fresh.Notify
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
 		MaxTurns:           next.MaxTurns,
@@ -181,13 +190,12 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
-func (r *reloader) saveModel(id string) (string, error) {
-	change, err := configs.SetValue(configSources(r.configFile), "model.id", id)
-	if err != nil {
-		return "", err
+func (r *reloader) saveModel(id string) error {
+	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
+		return err
 	}
 	r.fileModel = id
-	return change.Path, nil
+	return nil
 }
 
 func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {
@@ -229,6 +237,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 		}
 		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
 		k, known := reloadKeys[name]
+		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
 		if !known || k.when == afterRestart {
 			nextValue.Field(i).Set(oldValue.Field(i))
 		}

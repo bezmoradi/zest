@@ -19,7 +19,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-print-other-agent, args: ["ae01-${run.id}", --yes, "Print the environment for ${run.id}"], env: { ZEST_HOME: "${state}/ae01-${run.id}" } }
+        with: { command: ext-print-other-agent, args: ["ae01-${run.id}", --autopilot, "Print the environment for ${run.id}"], env: { ZEST_HOME: "${state}/ae01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Printed for ${run.id}.\n" }
       - id: requests
@@ -67,7 +67,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: ext-print-other-agent, args: ["ae02-${run.id}", --yes, "Show the environment for ${run.id}"], env: { ZEST_HOME: "${state}/ae02-${run.id}" } }
+        with: { command: ext-print-other-agent, args: ["ae02-${run.id}", --autopilot, "Show the environment for ${run.id}"], env: { ZEST_HOME: "${state}/ae02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Shown for ${run.id}.\n" }
       - id: requests

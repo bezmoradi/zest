@@ -10,7 +10,7 @@ import (
 
 func (m *model) retryCommand(args []string) tea.Cmd {
 	if len(args) != 0 {
-		m.commitInfo([]span{{"usage: /retry, with no arguments", m.th.danger}})
+		m.commitUsage("usage: /retry, with no arguments")
 		return nil
 	}
 	runner := m.session.Runner
@@ -18,7 +18,7 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 		m.commitInfo([]span{{m.sanitize(err.Error()), m.th.muted}})
 		return nil
 	}
-	m.commitNotice("sending the last request again")
+	m.commitInfo([]span{{"sending the last request again", m.th.muted}})
 	return m.startWork("working", func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Retry(ctx)}
 	})
@@ -27,7 +27,7 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 func (m *model) compactCommand(text string) tea.Cmd {
 	focus, err := agentdomain.CompactFocus(text)
 	if err != nil {
-		m.commitInfo([]span{{m.sanitize(err.Error()), m.th.danger}})
+		m.commitUsage(m.sanitize(err.Error()))
 		return nil
 	}
 	runner := m.session.Runner
@@ -43,7 +43,7 @@ func (m *model) compactCommand(text string) tea.Cmd {
 func (m *model) onCompactDone(end agentdomain.RunEnd) tea.Cmd {
 	cmd := m.onRunDone()
 	if end.Reason == agentdomain.EndFinished {
-		m.commitNotice("conversation compacted: the next request starts from its summary, and the journal keeps the full record")
+		m.commitDone([]span{{"conversation compacted; the full history stays saved", m.th.plain}})
 		return cmd
 	}
 	m.commitEnd(end)
@@ -51,7 +51,7 @@ func (m *model) onCompactDone(end agentdomain.RunEnd) tea.Cmd {
 }
 
 func (m *model) retryHint(end agentdomain.RunEnd) {
-	if m.quitting || !agentdomain.Retryable(end.Reason.String()) || m.session.Runner == nil || m.session.Runner.CanRetry() != nil {
+	if m.quitting || !end.CanResend() || m.session.Runner == nil || m.session.Runner.CanRetry() != nil {
 		return
 	}
 	m.commitInfo([]span{{"/retry", m.th.accent}, {" sends the same request again", m.th.muted}})

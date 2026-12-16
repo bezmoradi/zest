@@ -5,12 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"slices"
-	"strconv"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -24,12 +24,21 @@ type SessionDeps struct {
 	Provider     conversationports.Provider
 	Sink         ports.EventSink
 	Outputs      sessionports.OutputStore
+	Tracer       contracts.Tracer
+
+	Changes       ports.ChangeFinder
+	Reviews       sessionports.ReviewStore
+	ReviewPrompts []domain.ReviewerPrompt
+	MergeTool     ports.MergeTool
+	Notes         ports.SessionNotes
+	TypedText     func(message string) string
 }
 
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
-	AcceptEditsFlag       bool
+	Autopilot             bool
+	HiddenKeys            []string
 }
 
 type SessionSettings struct {
@@ -37,7 +46,6 @@ type SessionSettings struct {
 	Provider            string
 	MaxOutputTokens     int
 	Limits              domain.Limits
-	OutputCapBytes      int
 	Runner              string
 	EvalOff             []string
 	Snapshot            []session.Setting
@@ -46,6 +54,7 @@ type SessionSettings struct {
 	ContinueOutputLimit bool
 	SummarizeAtLimit    bool
 	ReadTool            bool
+	ExploreApprover     permissionports.Approver
 }
 
 type Session struct {
@@ -53,6 +62,7 @@ type Session struct {
 	Info          domain.SessionInfo
 	Skills        domain.Skills
 	SkillCommands ports.SkillCommands
+	Hooks         []domain.Hook
 	Journal       sessionports.Journal
 	State         session.Resumed
 	Recovery      session.RecoveryReport
@@ -74,9 +84,13 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		return Session{}, err
 	}
 	started := time.Now()
+	id, err := newSessionID(started)
+	if err != nil {
+		return Session{}, err
+	}
 	header := session.Header{
 		SchemaVersion: session.SchemaVersion,
-		SessionID:     newSessionID(started),
+		SessionID:     id,
 		Created:       started,
 		Root:          root,
 		Model:         settings.Model,
@@ -87,17 +101,15 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		ZestVersion:   s.cfg.ZestVersion,
 		EvalOff:       settings.EvalOff,
 		System: domain.SystemPrompt(domain.PromptFacts{
-			OS:             ws.OS,
-			ShellPath:      ws.ShellPath,
-			ShellVersion:   ws.ShellVersion,
-			SessionRoot:    root,
-			StartedAt:      started,
-			OutputCapBytes: settings.OutputCapBytes,
+			OS:           ws.OS,
+			ShellPath:    ws.ShellPath,
+			ShellVersion: ws.ShellVersion,
+			SessionRoot:  root,
+			StartedAt:    started,
 		}),
 		Tools: ws.Tools.Specs(),
 	}
-	snapshot := append(slices.Clone(settings.Snapshot), session.Setting{Name: "accept_edits", Value: strconv.FormatBool(s.cfg.AcceptEditsFlag)})
-	journal, err := s.deps.Sessions.Create(header, snapshot)
+	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
 	if err != nil {
 		return Session{}, err
 	}
@@ -142,6 +154,17 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,
 		Outputs:  s.deps.Outputs,
+
+		ExploreTools:    sess.workspace.ExploreTools,
+		ExploreApprover: settings.ExploreApprover,
+		Tracer:          s.deps.Tracer,
+
+		Changes:       s.deps.Changes,
+		ReviewTools:   sess.workspace.ReviewTools,
+		ReviewPrompts: s.deps.ReviewPrompts,
+		MergeTool:     s.deps.MergeTool,
+		Reviews:       s.deps.Reviews,
+		Notes:         s.deps.Notes,
 	}, Config{
 		Model:                 sess.Info.Model,
 		System:                sess.Header.System,
@@ -161,13 +184,42 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Instructions:          instructions,
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
-		AcceptEdits:           sess.State.AcceptEdits,
-		AcceptEditsFlag:       s.cfg.AcceptEditsFlag,
+		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
+		Autopilot:             s.cfg.Autopilot,
 		LastEnd:               sess.State.LastEnd,
 		StopRepeats:           settings.StopRepeats,
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
+		PendingReview:         pendingReview(sess.State.PendingReview),
+		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
+		HiddenKeys:            s.cfg.HiddenKeys,
 	}), nil
+}
+
+func typedPrompts(state session.Resumed, typedText func(string) string) []string {
+	var out []string
+	for i, msg := range state.History {
+		if _, ok := state.FromZest[i]; ok || msg.Role != conversation.RoleUser {
+			continue
+		}
+		text, ok := state.Typed[i]
+		if !ok {
+			text = msg.Text()
+			if typedText != nil {
+				text = typedText(text)
+			}
+		}
+		images := 0
+		for _, b := range msg.Blocks {
+			if b.Kind == conversation.BlockImage {
+				images++
+			}
+		}
+		if line := domain.ReviewPromptLine(text, images); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, journal sessionports.Journal, state session.Resumed) Session {
@@ -184,14 +236,24 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 		},
 		Skills:        ws.Skills,
 		SkillCommands: ws.SkillCommands,
+		Hooks:         ws.Hooks,
 		Journal:       journal,
 		State:         state,
 		workspace:     ws,
 	}
 }
 
-func newSessionID(now time.Time) string {
+func pendingReview(report string) string {
+	if report == "" {
+		return ""
+	}
+	return domain.ReviewAttachment(report, "")
+}
+
+func newSessionID(now time.Time) (string, error) {
 	var b [4]byte
-	_, _ = rand.Read(b[:])
-	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("making a session ID: %w", err)
+	}
+	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:]), nil
 }

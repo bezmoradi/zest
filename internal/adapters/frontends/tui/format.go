@@ -4,36 +4,106 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
-	tabSpaces  = "    "
+	tabWidth   = 4
 	glyphWrap  = "↪"
 	glyphSpace = "·"
 )
 
+func elapsedSince(start time.Time) string {
+	return agentdomain.FormatElapsed(time.Since(start))
+}
+
 func expandTabs(s string) string {
-	return strings.ReplaceAll(s, "\t", tabSpaces)
+	if !strings.Contains(s, "\t") {
+		return s
+	}
+	var b strings.Builder
+	column := 0
+	for _, r := range s {
+		switch r {
+		case '\t':
+			pad := tabWidth - column%tabWidth
+			b.WriteString(strings.Repeat(" ", pad))
+			column += pad
+		case '\n':
+			b.WriteRune(r)
+			column = 0
+		default:
+			b.WriteRune(r)
+			column += cellWidth(string(r))
+		}
+	}
+	return b.String()
 }
 
 func wrapLines(text string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for line := range strings.SplitSeq(expandTabs(text), "\n") {
-		out = append(out, strings.Split(ansi.Wrap(line, width, ""), "\n")...)
+		out = append(out, wordRows(line, width)...)
 	}
 	return out
+}
+
+func wordRows(line string, width int) []string {
+	if cellWidth(line) <= width {
+		return []string{line}
+	}
+	var rows []string
+	row, gap := "", ""
+	for _, token := range spaceRuns(line) {
+		if strings.HasPrefix(token, " ") {
+			if row == "" && len(rows) == 0 {
+				row = token
+			} else {
+				gap = token
+			}
+			continue
+		}
+		if cellWidth(row+gap+token) <= width {
+			row, gap = row+gap+token, ""
+			continue
+		}
+		if strings.TrimSpace(ansi.Strip(row)) != "" {
+			rows = append(rows, row)
+			row = ""
+		}
+		gap = ""
+		pieces := exactRows(row+token, width, width)
+		rows = append(rows, pieces[:len(pieces)-1]...)
+		row = pieces[len(pieces)-1]
+	}
+	return append(rows, row)
+}
+
+func spaceRuns(line string) []string {
+	var runs []string
+	start := 0
+	for i := 1; i <= len(line); i++ {
+		if i == len(line) || (line[i] == ' ') != (line[start] == ' ') {
+			runs = append(runs, line[start:i])
+			start = i
+		}
+	}
+	return runs
 }
 
 func exactRows(text string, first, rest int) []string {
 	width := max(first, 1)
 	var rows []string
-	for ansi.StringWidth(text) > width {
-		head := ansi.Truncate(text, width, "")
+	for cellWidth(text) > width {
+		head := cellTruncate(text, width, "")
 		if head == "" || !strings.HasPrefix(text, head) {
 			_, size := utf8.DecodeRuneInString(text)
 			head = text[:size]
@@ -62,10 +132,10 @@ func breakSpaces(row string, continued, broken bool, style, mark lipgloss.Style)
 
 func fit(text string, width int) string {
 	width = max(width, 1)
-	if ansi.StringWidth(text) <= width {
+	if cellWidth(text) <= width {
 		return text
 	}
-	return ansi.Truncate(text, width, ellipsis)
+	return cellTruncate(text, width, ellipsis)
 }
 
 type span struct {
@@ -96,19 +166,6 @@ func gutter(lead span, indent string, lines []string, textStyle lipgloss.Style) 
 	return out
 }
 
-func shortCount(n int64) string {
-	switch {
-	case n < 1_000:
-		return fmt.Sprintf("%d", n)
-	case n < 100_000:
-		return fmt.Sprintf("%d.%dk", n/1_000, n%1_000/100)
-	case n < 1_000_000:
-		return fmt.Sprintf("%dk", n/1_000)
-	default:
-		return fmt.Sprintf("%d.%dM", n/1_000_000, n%1_000_000/100_000)
-	}
-}
-
 func shortPath(path, home string) string {
 	if home == "" || home == "/" {
 		return path
@@ -128,4 +185,28 @@ func plural(n int, one, many string) string {
 		return fmt.Sprintf("%d %s", n, one)
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+var cellMethod = ansi.WcWidth
+
+func cellWidth(s string) int {
+	return cellMethod.StringWidth(s)
+}
+
+func cellTruncate(s string, length int, tail string) string {
+	return cellMethod.Truncate(s, length, tail)
+}
+
+func cellTruncateLeft(s string, length int, prefix string) string {
+	return cellMethod.TruncateLeft(s, length, prefix)
+}
+
+func measureLikeTerminal(msg tea.ModeReportMsg) {
+	if msg.Mode != ansi.ModeUnicodeCore {
+		return
+	}
+	switch msg.Value {
+	case ansi.ModeReset, ansi.ModeSet, ansi.ModePermanentlySet:
+		cellMethod = ansi.GraphemeWidth
+	}
 }

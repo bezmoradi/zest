@@ -1,0 +1,505 @@
+scenarios:
+  - id: ap-01-print-holds-the-still-ask-list
+    name: under --autopilot a chained command, an edit inside the project and a read outside it run without asking, while sudo, git push, a delete outside the project, a command naming a secret-looking file, a permissions.ask entry and an edit outside the project are held and not run with the reason, every decision is recorded with the source autopilot or no-approval-channel, Claude is told why each held call never ran, and zest exits 3 because some calls needed an approval nobody could give
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ap01-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nask = [\n  { prefix = [\"docker\"] },\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ap01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "docker" } }
+      - id: outside-file
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ap01-${run.id}-outside.txt", "outside-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-written
+        do: files.read
+        with: { root: state, path: "ap01-${run.id}-outside.txt" }
+        expect: { equal: { $.type: file, $.text: "outside-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap01-${run.id}-a && mkdir ap01-${run.id}-dir" } } }
+                  - { tool_use: { name: edit, input: { path: "ap01-${run.id}-inside.txt", old_text: "", new_text: "inside-${run.id}\n" } } }
+                  - { tool_use: { name: read, input: { path: "${state}/ap01-${run.id}-outside.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "sudo touch ap01-${run.id}-sudo" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap01-${run.id}-push && git push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap01-${run.id}-rm && rm -f ${state}/ap01-${run.id}-outside.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap01-${run.id}-env && cat ap01-${run.id}/.env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap01-${run.id}-docker && docker version" } } }
+                  - { tool_use: { name: edit, input: { path: "../ap01-${run.id}-outside-edit.txt", old_text: "", new_text: "outside-edit\n" } } }
+            - { anthropic: { text: "Autopilot ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Do the work for ${run.id}"], env: { ZEST_HOME: "${state}/ap01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Autopilot ran for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"sudo\"] }; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"git\", \"push\"] }; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before a delete outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before a command that names a secret-looking file; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"docker\"] } from permissions.ask; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before an edit outside the project; approval is unavailable: no terminal to ask on"
+      - id: chained-ran
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-dir" }
+        expect: { equal: { $.type: folder } }
+      - id: edit-ran
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-inside.txt" }
+        expect: { equal: { $.type: file, $.text: "inside-${run.id}\n" } }
+      - id: sudo-not-run
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-sudo" }
+        expect: { equal: { $.exists: false } }
+      - id: push-not-run
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-push" }
+        expect: { equal: { $.exists: false } }
+      - id: rm-not-run
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-rm" }
+        expect: { equal: { $.exists: false } }
+      - id: env-not-run
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-env" }
+        expect: { equal: { $.exists: false } }
+      - id: docker-not-run
+        do: files.read
+        with: { root: project, path: "ap01-${run.id}-docker" }
+        expect: { equal: { $.exists: false } }
+      - id: outside-kept
+        do: files.read
+        with: { root: state, path: "ap01-${run.id}-outside.txt" }
+        expect: { equal: { $.type: file, $.text: "outside-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[2].content": "outside-${run.id}"
+            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel): autopilot still asks before { prefix = [\"sudo\"] }, and nobody could approve it in this non-interactive run, so it never ran."
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
+        save: { first: "$.entries[0].seq" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "ap01-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ap01-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - '"call_id":"toolu_sim_${first}_0","allowed":true,"source":"autopilot"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":true,"source":"autopilot"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"autopilot"}'
+              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"no-approval-channel"'
+              - '{"name":"autopilot","value":"true"}'
+
+  - id: ap-02-old-flags-removed
+    name: --yes and --accept-edits are gone, replaced by --autopilot, so each is refused as an unknown flag with exit 2 and nothing is sent
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: yes
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Hello ap02 ${run.id}"], env: { ZEST_HOME: "/nonexistent-ap02" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "unknown flag: --yes" }
+      - id: accept
+        do: zest.run
+        with: { command: print-home, args: [--accept-edits, "Hello ap02 ${run.id}"], env: { ZEST_HOME: "/nonexistent-ap02" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "unknown flag: --accept-edits" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ap-03-ui-switch
+    name: the status line always shows autopilot, off by default with the key to turn it on; Shift+Tab turns it on so a chained command runs without a prompt, and /autopilot off turns it off again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap03-${run.id}-a && touch ap03-${run.id}-b" } } }
+            - { anthropic: { text: "Chained for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: switch-on
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Chain two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Chain two for ${run.id}\n" }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Chained for ${run.id}." }
+          excludes: { $.stdout_text: "Run this command?" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ap03-${run.id}-b" }
+        expect: { equal: { $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: off-typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /autopilot off\n" }
+      - id: off-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+
+  - id: ap-04-print-holds-hidden-cases
+    name: under --autopilot a command Zest can't read clearly, sudo inside a bash -c string, a command naming Zest's own files and a read of a secret-looking file outside the project are held and not run, each with its reason, while a plain read outside the project runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ap04-${run.id}-out/.env", "TOKEN=ap04-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: secret-written
+        do: files.read
+        with: { root: state, path: "ap04-${run.id}-out/.env" }
+        expect: { equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap04-${run.id}-var && $AP04_RUN ap04" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap04-${run.id}-nested && bash -c 'sudo touch ap04-${run.id}-root'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap04-${run.id}-own && cat ${state}/ap04-${run.id}/config.toml" } } }
+                  - { tool_use: { name: read, input: { path: "${state}/ap04-${run.id}-out/.env" } } }
+            - { anthropic: { text: "Hidden cases for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Try the hidden cases for ${run.id}"], env: { ZEST_HOME: "${state}/ap04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Hidden cases for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot still asks before a command Zest can't read clearly; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"sudo\"] }; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before a command that names Zest's own files; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before reading a secret-looking file; approval is unavailable: no terminal to ask on"
+      - id: var-not-run
+        do: files.read
+        with: { root: project, path: "ap04-${run.id}-var" }
+        expect: { equal: { $.exists: false } }
+      - id: nested-not-run
+        do: files.read
+        with: { root: project, path: "ap04-${run.id}-nested" }
+        expect: { equal: { $.exists: false } }
+      - id: own-not-run
+        do: files.read
+        with: { root: project, path: "ap04-${run.id}-own" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[3].content": "TOKEN=ap04" }
+
+  - id: ap-05-print-holds-hidden-paths
+    name: under --autopilot a command naming a secret-looking file or Zest's own files through $HOME, a ~ before quotes, an inner shell's arguments, a glob, braces, a different letter case or a cd is held and not run, and so is a word Zest can't work out such as $(…), while a loop over plain words, $?, a variable the command doesn't get and an inner shell's harmless arguments run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap05-${run.id}/.env", "TOKEN=ap05-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: secret-written
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}/.env" }
+        expect: { equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-home && cat \"$HOME/.ssh/config\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-glob && cat ap05-${run.id}/.en*" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-brace && cat ap05-${run.id}/.en{v,x}" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-var && cat \"$HOME/../zest-home/ap05-${run.id}/config.toml\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-tilde && cat ~/\"../zest-home/ap05-${run.id}/config.toml\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-nested && sh -c 'cat \"$0/$1/config.toml\"' ${state} ap05-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "true; echo \"$? [$ZEST_HOME]\" > ap05-${run.id}-status.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "sh -c 'echo \"$1\" > \"$2\"' _ hi ap05-${run.id}-args.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-case && cat ${state}/AP05-${run.id}/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-cd && cd ${state} && cat ap05-${run.id}/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap05-${run.id}-subst && cat \"$(printf %s ap05)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in a b; do echo \"$f\" >> ap05-${run.id}-loop.txt; done" } } }
+            - { anthropic: { text: "Hidden paths for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Try the hidden paths for ${run.id}"], env: { ZEST_HOME: "${state}/ap05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Hidden paths for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot still asks before a command that names a secret-looking file; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before a command that names Zest's own files; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot still asks before a command with a word Zest can't work out, such as $(…) or a variable it doesn't know; approval is unavailable: no terminal to ask on"
+      - id: home-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-home" }
+        expect: { equal: { $.exists: false } }
+      - id: glob-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-glob" }
+        expect: { equal: { $.exists: false } }
+      - id: brace-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-brace" }
+        expect: { equal: { $.exists: false } }
+      - id: var-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-var" }
+        expect: { equal: { $.exists: false } }
+      - id: tilde-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-tilde" }
+        expect: { equal: { $.exists: false } }
+      - id: nested-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-nested" }
+        expect: { equal: { $.exists: false } }
+      - id: status-ran
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-status.txt" }
+        expect: { equal: { $.text: "0 []\n" } }
+      - id: args-ran
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-args.txt" }
+        expect: { equal: { $.text: "hi\n" } }
+      - id: case-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-case" }
+        expect: { equal: { $.exists: false } }
+      - id: cd-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-cd" }
+        expect: { equal: { $.exists: false } }
+      - id: subst-not-run
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-subst" }
+        expect: { equal: { $.exists: false } }
+      - id: loop-ran
+        do: files.read
+        with: { root: project, path: "ap05-${run.id}-loop.txt" }
+        expect: { equal: { $.text: "a\nb\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content": "TOKEN=ap05" }
+
+  - id: ap-07-print-holds-renamed-split-and-deep-paths
+    name: under --autopilot a command that reaches Zest's own files through a name reference, a changed word separator or a ** glob after shopt is held as a word Zest can't work out, and none of them runs, while a plain declare still runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: own
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ap07-${run.id}/deep/notes.txt", "own-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap07-${run.id}-nameref && declare -n r=HOME; cat \"$r/../zest-home/ap07-${run.id}/deep/notes.txt\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap07-${run.id}-ifs && IFS=:; p=\"x:$HOME/../zest-home/ap07-${run.id}/deep/notes.txt\"; cat $p" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap07-${run.id}-globstar && shopt -s globstar; cat \"$HOME\"/../zest-home/**/notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "declare -r v=ok; echo \"$v\" > ap07-${run.id}-declare.txt" } } }
+            - { anthropic: { text: "Renamed paths for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Try the renamed paths for ${run.id}"], env: { ZEST_HOME: "${state}/ap07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Renamed paths for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot still asks before a command with a word Zest can't work out, such as $(…) or a variable it doesn't know; approval is unavailable: no terminal to ask on" }
+      - id: nameref-not-run
+        do: files.read
+        with: { root: project, path: "ap07-${run.id}-nameref" }
+        expect: { equal: { $.exists: false } }
+      - id: ifs-not-run
+        do: files.read
+        with: { root: project, path: "ap07-${run.id}-ifs" }
+        expect: { equal: { $.exists: false } }
+      - id: globstar-not-run
+        do: files.read
+        with: { root: project, path: "ap07-${run.id}-globstar" }
+        expect: { equal: { $.exists: false } }
+      - id: declare-ran
+        do: files.read
+        with: { root: project, path: "ap07-${run.id}-declare.txt" }
+        expect: { equal: { $.text: "ok\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content": "own-${run.id}" }
+
+  - id: ap-06-print-holds-git-push-after-options
+    name: under --autopilot git push is held also after git's global options, as in git -C . push, git -c key=value push and git --no-pager push, and none of them runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap06-${run.id}-dir && git -C . push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap06-${run.id}-config && git -c core.askPass=true push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap06-${run.id}-pager && git --no-pager push origin main" } } }
+            - { anthropic: { text: "Pushes for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Push for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Pushes for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot still asks before { prefix = [\"git\", \"push\"] }; approval is unavailable: no terminal to ask on" }
+      - id: dir-not-run
+        do: files.read
+        with: { root: project, path: "ap06-${run.id}-dir" }
+        expect: { equal: { $.exists: false } }
+      - id: config-not-run
+        do: files.read
+        with: { root: project, path: "ap06-${run.id}-config" }
+        expect: { equal: { $.exists: false } }
+      - id: pager-not-run
+        do: files.read
+        with: { root: project, path: "ap06-${run.id}-pager" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

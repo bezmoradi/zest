@@ -24,8 +24,8 @@ func (c Config) Settings() []Setting {
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
 		effortSetting(provider, c),
-		{Key: "agent.max_turns", Value: strconv.Itoa(c.MaxTurns)},
-		{Key: "agent.max_tool_calls", Value: strconv.Itoa(c.MaxToolCalls)},
+		limitSetting("agent.max_turns", c.MaxTurns, "off: no limit on model replies per run"),
+		limitSetting("agent.max_tool_calls", c.MaxToolCalls, "off: no limit on tool calls per run"),
 		costSetting(c),
 		{Key: "shell.executable", Value: Quote(c.Shell)},
 		{Key: "shell.runner", Value: Quote(c.ShellRunner)},
@@ -37,6 +37,7 @@ func (c Config) Settings() []Setting {
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
 		{Key: allowKey, Value: entriesValue(c.User.Allow)},
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
+		{Key: askKey, Value: entriesValue(c.User.Ask)},
 		{Key: allowMCPKey, Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
@@ -75,8 +76,16 @@ func effortSetting(provider string, c Config) Setting {
 	return Setting{Key: provider + "effort", Value: Quote(c.Effort)}
 }
 
+func limitSetting(key string, n int, off string) Setting {
+	s := Setting{Key: key, Value: strconv.Itoa(n)}
+	if n == 0 {
+		s.Note = off
+	}
+	return s
+}
+
 func costSetting(c Config) Setting {
-	s := Setting{Key: "agent.max_run_cost_usd", Value: FormatUSD(c.MaxRunCostMicroUSD)}
+	s := Setting{Key: runCostKey, Value: FormatUSD(c.MaxRunCostMicroUSD)}
 	if c.MaxRunCostMicroUSD == 0 {
 		s.Note = "off: no spending limit per run"
 	}

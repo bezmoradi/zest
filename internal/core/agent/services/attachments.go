@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -19,6 +20,7 @@ type Attachments struct {
 	files     ports.ImageFiles
 	clipboard ports.Clipboard
 	limits    conversation.ImageLimits
+	tempDir   string
 }
 
 type noFile struct{ path string }
@@ -27,8 +29,8 @@ func (e noFile) Error() string { return e.path + ": no such file" }
 
 func (e noFile) Unwrap() error { return fs.ErrNotExist }
 
-func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits conversation.ImageLimits) *Attachments {
-	return &Attachments{files: files, clipboard: clipboard, limits: limits}
+func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits conversation.ImageLimits, tempDir string) *Attachments {
+	return &Attachments{files: files, clipboard: clipboard, limits: limits, tempDir: tempDir}
 }
 
 func (a *Attachments) File(path string) (conversation.Prepared, error) {
@@ -73,7 +75,19 @@ func (a *Attachments) Dropped(text string) ([]conversation.Prepared, error) {
 	if err != nil || len(found) != len(paths) {
 		return nil, err
 	}
+	for i, path := range paths {
+		if a.savedClipboard(path) {
+			found[i].Image.Name = clipboardName
+		}
+	}
 	return found, nil
+}
+
+func (a *Attachments) savedClipboard(path string) bool {
+	if filepath.Dir(filepath.Clean(path)) != filepath.Clean(a.tempDir) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(filepath.Base(path)), clipboardName)
 }
 
 func (a *Attachments) readAll(paths []string) ([]conversation.Prepared, error) {

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
@@ -20,10 +22,12 @@ type keySources struct {
 	env        *env.Store
 }
 
+const envKeyStamp = "env-key-notice-shown"
+
 func newKeySources(cfg configs.Config) keySources {
 	return keySources{
 		configured: cfg.KeySource,
-		file:       file.New(cfg.Paths.Config),
+		file:       file.New(cfg.Paths.Config, providerWirings[cfg.Provider].keyFile),
 		env:        env.New(cfg.APIKeyEnv),
 	}
 }
@@ -42,9 +46,11 @@ func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keypor
 	case err == nil:
 		return store, nil
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == "":
-		return nil, fmt.Errorf("%w; run zest key set to store one, or set %s to your Anthropic API key", err, cfg.APIKeyEnv)
+		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set, or set %s to your %s API key", err, cfg.APIKeyEnv, providerLabel(cfg.Provider))
+	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == k.env.Source():
+		return nil, fmt.Errorf("%w; set %s to your %s API key", err, cfg.APIKeyEnv, providerLabel(cfg.Provider))
 	case errors.Is(err, keydomain.ErrKeyMissing):
-		return nil, fmt.Errorf("%w; run zest key set to store one", err)
+		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set", err)
 	case errors.Is(err, keydomain.ErrKeyRefused):
 		return nil, fmt.Errorf("%w; zest key set writes a new private one", err)
 	}
@@ -60,14 +66,32 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 	if sources.configured != "" || store != keyports.KeyStore(sources.env) {
 		return store, nil
 	}
-	first, err := firstTime(cfg.Paths, "env-key-notice-shown")
+	first, err := firstTime(cfg.Paths, envKeyStamp)
 	if err != nil {
 		return nil, err
 	}
-	if first {
-		if err := printNotice(notices, "using the key from "+sources.env.Describe()+"; zest key set stores it in Zest's key file"); err != nil {
-			return nil, err
+	if !first {
+		return store, nil
+	}
+	if err := printNotice(notices, "using the key from "+sources.env.Describe()+"; zest key set stores it in Zest's key file"); err != nil {
+		return nil, err
+	}
+	return store, markShown(cfg.Paths, envKeyStamp)
+}
+
+func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
+	stores := []keyports.KeyStore{env.New(cfg.APIKeyEnv)}
+	for _, name := range cfg.OtherKeyEnvs {
+		stores = append(stores, env.New(name))
+	}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		stores = append(stores, file.New(cfg.Paths.Config, providerWirings[name].keyFile))
+	}
+	var keys []string
+	for _, store := range stores {
+		if key, err := store.Load(ctx); err == nil && !slices.Contains(keys, key.Reveal()) {
+			keys = append(keys, key.Reveal())
 		}
 	}
-	return store, nil
+	return keys
 }

@@ -79,7 +79,7 @@ func withRunnerHint(err error, cfg configs.Config) error {
 	return err
 }
 
-func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
+func sessionSettings(cfg configs.Config, autopilot bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
 	return agentservices.SessionSettings{
 		Model:           cfg.Model,
 		Provider:        cfg.Provider,
@@ -89,10 +89,9 @@ func sessionSettings(cfg configs.Config, yes bool, iso isolateOptions, off evalO
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		OutputCapBytes:      cfg.MaxOutputBytes,
 		Runner:              runnerOf(iso),
 		EvalOff:             off.names,
-		Snapshot:            snapshotSettings(cfg, yes),
+		Snapshot:            snapshotSettings(cfg, autopilot),
 		ReadInstructions:    off.keeps(switchAgentsMD),
 		StopRepeats:         off.keeps(switchRepeatStop),
 		ContinueOutputLimit: off.keeps(switchOutputLimitContinue),
@@ -114,13 +113,14 @@ func (w fixedWorkspace) For(context.Context, string) (agentports.Workspace, erro
 }
 
 type instructionsFor struct {
-	sink agentports.EventSink
+	sink  agentports.EventSink
+	rules instructionRules
 }
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
 func (i instructionsFor) Load(ctx context.Context, root string) (string, error) {
-	return projectInstructions(ctx, root, i.sink)
+	return projectInstructions(ctx, root, i.rules, i.sink)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {

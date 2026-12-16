@@ -24,7 +24,6 @@ const (
 	RecordRunCancelled     RecordType = "run_cancelled"
 	RecordRecovery         RecordType = "recovery"
 	RecordConfigSnapshot   RecordType = "config_snapshot"
-	RecordEditModeChanged  RecordType = "edit_mode_changed"
 	RecordCompaction       RecordType = "compaction"
 	RecordPolicyChanged    RecordType = "policy_changed"
 	RecordModelChanged     RecordType = "model_changed"
@@ -34,6 +33,9 @@ const (
 const (
 	RecordOutputLimitContinue RecordType = "output_limit_continue"
 	RecordLimitSummary        RecordType = "limit_summary"
+	RecordUsage               RecordType = "usage"
+	RecordHookStarted         RecordType = "hook_started"
+	RecordReview              RecordType = "review"
 )
 
 const (
@@ -42,7 +44,13 @@ const (
 	ActionSkill   = "skill"
 	ActionMCP     = "mcp"
 	ActionRead    = "read"
+	ActionSearch  = "search"
+	ActionExplore = "explore"
+	ActionShell   = "shell"
+	ActionNotes   = "notes"
 )
+
+const ShellStop = "stop"
 
 type Entry struct {
 	Seq      int64
@@ -52,25 +60,27 @@ type Entry struct {
 	RunID    string
 	Type     RecordType
 
-	Text      string
-	Typed     string
-	Images    []conversation.Image
-	Assistant Assistant
-	CallID    string
-	Tool      string
-	Action    Action
-	Approval  Approval
-	Launch    Launch
-	Hashes    EditHashes
-	Result    Result
-	End       RunEnd
-	Recovery  Recovery
-	Config    []Setting
-	Policy    Policy
-	Hook      HookRecord
+	Text         string
+	Typed        string
+	Images       []conversation.Image
+	Assistant    Assistant
+	CallID       string
+	ParentCallID string
+	Tool         string
+	Action       Action
+	Approval     Approval
+	Launch       Launch
+	Hashes       EditHashes
+	Result       Result
+	End          RunEnd
+	Recovery     Recovery
+	Config       []Setting
+	Policy       Policy
+	Hook         HookRecord
+	Usage        conversation.Usage
+	Review       Review
 
-	AcceptEdits bool
-	Model       string
+	Model string
 }
 
 type Assistant struct {
@@ -93,21 +103,32 @@ const (
 )
 
 type Action struct {
-	Kind     string
-	Tool     string
-	Command  string
-	Path     string
-	Location string
-	Create   bool
-	OldText  string
-	NewText  string
-	Skill    string
-	File     string
-	Server   string
-	Name     string
-	Args     string
-	Offset   int
-	Limit    int
+	Kind        string
+	Tool        string
+	Command     string
+	Path        string
+	Location    string
+	Create      bool
+	OldText     string
+	NewText     string
+	Skill       string
+	File        string
+	Server      string
+	Name        string
+	Args        string
+	Pattern     string
+	Question    string
+	Background  bool
+	Operation   string
+	ShellID     string
+	WaitSeconds int
+	Offset      int
+	Limit       int
+}
+
+type Review struct {
+	Outcome string
+	Path    string
 }
 
 type EditHashes struct {
@@ -192,8 +213,7 @@ type Policy struct {
 	Added        AllowEntry
 	MCPTools     []string
 	AddedMCPTool string
-	AcceptEdits  bool
-	Yes          bool
+	Autopilot    bool
 }
 
 type AllowEntry struct {
@@ -223,6 +243,15 @@ type HookRecord struct {
 type Setting struct {
 	Name  string
 	Value string
+}
+
+func (t RecordType) CallRecord() bool {
+	switch t {
+	case RecordToolRequested, RecordToolRejected, RecordApprovalResolved, RecordToolStarted,
+		RecordToolLaunched, RecordEditWriting, RecordToolCompleted, RecordNotRun, RecordRecovery:
+		return true
+	}
+	return false
 }
 
 func (e Entry) ResultRecord() bool {

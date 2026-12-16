@@ -2,7 +2,7 @@ project: zest-docker
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.17"
+  proctor: "0.20"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -118,6 +118,7 @@ drivers:
               none) ;;
               broken) printf '%s\n' '#!/bin/sh' 'echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2' 'exit 1' >"$d/docker"; chmod +x "$d/docker";;
               silent) printf '%s\n' '#!/bin/sh' 'case $1 in info) echo "29.0.0|[]";; esac' 'exit 0' >"$d/docker"; chmod +x "$d/docker";;
+              wrong-limit) real=$(command -v docker); printf '%s\n' '#!/bin/sh' 'skip=; if [ "$1" = run ]; then for a do shift; if [ -n "$skip" ]; then set -- "$@" --pids-limit 2048; skip=; elif [ "$a" = --pids-limit ]; then skip=1; else set -- "$@" "$a"; fi; done; fi' "exec '$real' \"\$@\"" >"$d/docker"; chmod +x "$d/docker";;
               *) echo "isolate-no-runtime: unknown kind $kind" >&2; exit 2;;
               esac;
               f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";

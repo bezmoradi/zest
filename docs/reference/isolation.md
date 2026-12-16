@@ -1,8 +1,8 @@
 # Container isolation (`--isolate`)
 
-With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking** (ISO-01 to ISO-06), unless it matches [the deny list](config.md#the-deny-list), which refuses it first. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
+With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking**, unless it matches [the deny list](config.md#the-deny-list), which refuses it first, or repeats a call whose outcome is unknown after a crash, which asks even under `--isolate`. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
 
-**A command can still change or delete any file in the project, and Zest has no undo** (D-47). Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
+**A command can still change or delete any file in the project, and Zest has no undo**. Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
 
 ## What it needs
 
@@ -17,9 +17,9 @@ If any check below fails, Zest refuses to start and says why. It never falls bac
 
 1. Zest checks that the project folder isn't, and doesn't hold, your home folder or Zest's own folders and `--config` file.
 2. It finds the runtime and asks it for its version (`docker info`, `podman info`), and whether it is rootless.
-3. It lists every `.git` folder and `.git` file beneath the project, nested repositories and worktrees included, and the folder each `.git` file points to when that folder is inside the project. It refuses to start when a `.git` is a symbolic link, when it can't list a folder that you own or could write into, since a `.git` could hide there, or when it can't read a `.git` file or a repository's settings, since those name more folders to protect. It then reads each repository's settings, and those of the repository the project folder sits in, as [Git folders and settings](#git-folders-and-settings) describes.
+3. It lists every `.git` folder and `.git` file beneath the project, nested repositories and worktrees included, in any letter case and with any invisible format character, since macOS's file system opens `.GIT` when git asks for `.git`, and the folder each `.git` file points to when that folder is inside the project. It refuses to start when a `.git` is a symbolic link, when it can't list a folder that you own or could write into, since a `.git` could hide there, or when it can't read a `.git` file or a repository's settings, since those name more folders to protect. It then reads each repository's settings, and those of the repository the project folder sits in, as [Git folders and settings](#git-folders-and-settings) describes.
 4. On Linux it lists the filesystems mounted beneath the project.
-5. It runs one probe container with exactly the settings every command gets. The probe pulls the image if it is missing (this is the runtime's network request, not Zest's), writes a file into the project, and reports its `bash` path and version. Zest then checks on your machine that the file belongs to you, and deletes it. On Linux the probe also checks that no filesystem mounted beneath the project shows inside the container.
+5. It runs one probe container with exactly the settings every command gets. The probe pulls the image if it is missing (this is the runtime's network request, not Zest's), writes a file into the project, and reports its `bash` path and version and its process limit (`pids.max` in its cgroup). Zest then checks on your machine that the file belongs to you, and deletes it; before the probe it deletes any such file (`.zest-isolate-probe-` and eight hex digits) an interrupted start left in the project, once it is older than the probe's 10-minute timeout, so a file another Zest's probe is using at that moment, or a file of your own with another name, stays. It refuses to start when the limit isn't 1024, which means the runtime dropped `--pids-limit`, as a rootless runtime on cgroup v1 does. On Linux the probe also checks that no filesystem mounted beneath the project shows inside the container. On macOS, where Docker Desktop shows such a filesystem, for example a disk image attached in a project folder, inside the container, Zest refuses to start isolated while one is mounted beneath the project.
 
    Docker Desktop on macOS can keep a stale view of a folder that was deleted and created again at the same path, such as a repository cloned again into the same folder; mounting it then fails with "bind source path does not exist", and in tests that stayed so for more than 90 seconds. When the probe fails that way, Zest runs one short container that mounts the nearest parent folder read-only (going further up only while that folder is stale too), with no network, and only changes into the project folder, which refreshes Docker's view; then it runs the probe once more.
 6. Zest prints one line saying what isolation does and doesn't contain, and that the changes commands make can't be undone, so commit or stash first.
@@ -40,6 +40,8 @@ Each `bash` call runs `docker run --rm` (or `podman run --rm`) with:
 | Network | `--network none` (only the loopback interface) |
 | Privileges | `--cap-drop ALL`, `--security-opt no-new-privileges` |
 | Init process | `--init`, so signals reach the command and its children are reaped |
+| Processes | `--pids-limit 1024`: at most 1024 processes and threads at once, so a fork bomb stops there. It is lower than the 2048 that Podman's `containers.conf` sets by default; Docker has none by default |
+| Cgroup namespace | `--cgroupns private`, so the probe reads the container's own `pids.max` even when the daemon's default is the host's cgroup namespace (`default-cgroupns-mode: host`) |
 | `/tmp` | a 512 MB tmpfs |
 | User | your user and group ID on rootful Docker and Podman (`--user`), `--userns=keep-id` on rootless Podman, and the container's root user on rootless Docker, which maps to you |
 | Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=false`, `GIT_SEQUENCE_EDITOR=false`, `AGENT=zest`, `ZEST=1`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container |
@@ -57,6 +59,7 @@ On timeout or Ctrl+C, Zest stops the container by name (`docker kill`) and remov
 When each command's container has ended, Zest lists the `.git` entries beneath the project again and compares them with the ones it found at startup:
 
 - A `.git` that wasn't there at startup is renamed on your machine to `zest-quarantined-git-<call ID>` in the same folder, so git no longer finds it, before anything else runs. That includes one you or another program made in the project during the session.
+- A `.git` found at startup that is gone, or that changed type, such as a folder replaced by a file, is a change.
 - A folder Zest can't list, when you own it or could write into it, can't be checked, so it counts as a change too.
 
 Listing the project again takes longer the more files it has. On any change, the run ends with an error that names the path and, for a moved `.git`, where it went, and every later command in that session is refused; start a new session once you have looked at it. Look inside a moved `.git` with `ls` and `cat`, not with git: its settings can run any program. Running git with `-c core.fsmonitor=false -c core.hooksPath=/dev/null` isn't enough, since `core.pager`, `diff.external`, textconv and filter drivers still run.
@@ -118,21 +121,21 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 - **Repositories by another name.** Zest looks for entries named `.git`. Git also treats a folder that holds `HEAD`, `objects` and `refs` as a repository when you run git inside it, whatever the folder is called, so don't run git inside a folder a command created.
 - **Git settings outside the repository.** Zest reads only the repositories' own config files and the files they include. A relative `core.hooksPath` in your global or system git config, or one set through `GIT_CONFIG_*` variables, isn't read; neither is a setting such as `core.fsmonitor` or a filter driver that names a program inside the project, which is ordinary project content.
 - **Container escapes.** The container is as strong as the runtime and the kernel. A flaw in either can let a command out.
-- **macOS.** Docker Desktop and Podman run containers in a Linux virtual machine; the project folder is shared into it through the runtime's file sharing. The Linux check for filesystems mounted beneath the project doesn't apply there: anything below the project folder on macOS, a mounted volume included, is visible inside the container.
+- **macOS.** Docker Desktop and Podman run containers in a Linux virtual machine; the project folder is shared into it through the runtime's file sharing. The Linux check for filesystems mounted beneath the project doesn't apply there, since anything below the project folder on macOS, a mounted volume included, would be visible inside the container: Zest refuses to start isolated while a filesystem is mounted beneath the project, as step 5 above says.
 - **Network.** There is none. The runtime itself may pull the image at startup.
-- **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules; protected paths such as `.git/` always ask (D-42).
-- **Resources.** Zest sets no CPU, memory or process limit; a command can use as much as the runtime allows.
+- **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules; protected paths such as `.git/` always ask.
+- **Resources.** Zest sets no CPU or memory limit; a command can use as much of them as the runtime allows. Only the number of processes is limited, to 1024.
 
 ## Recovery after a crash
 
-If Zest stops while an isolated command runs, the container can keep running without its client. A session records that its commands ran isolated, so resuming it without `--isolate` is refused, and recovery always looks for the container: a running container labelled with the call's process group and created within two minutes of that call's start means the call is still running. In the interactive UI, choosing to terminate it removes the container; `zest --print --resume` reports it and exits 1 without stopping it. `docker ps --filter label=zest.call` lists such containers.
+If Zest stops while an isolated command runs, the container can keep running without its client. A session records that its commands ran isolated, so resuming it without `--isolate` is refused, and recovery always looks for the container: a running container labelled with the call's process group and created between 5 seconds before and 2 minutes after that call's start means the call is still running. In the interactive UI, choosing to terminate it removes the container; `zest --print --resume` reports it and exits 1 without stopping it. `docker ps --filter label=zest.call` lists such containers.
 
 ## Start time per call
 
-Measured with the settings above and `debian:bookworm-slim` running `true`, ten calls each (ISO-07):
+Measured with the settings above and `debian:bookworm-slim` running `true`, ten calls each:
 
 | Runtime | Platform | Version | Mean per call |
 |---|---|---|---|
 | Docker Desktop | macOS 26.5, Apple silicon | Docker 29.9.3 | 0.16 s |
-| Docker | Linux | not measured yet | hand check HC-14 |
-| Podman, rootless | Linux | not measured yet | hand check HC-14 |
+| Docker | Linux | not measured yet | [hand check HC-14](../hand-checks.md) |
+| Podman, rootless | Linux | not measured yet | [hand check HC-14](../hand-checks.md) |
