@@ -187,8 +187,9 @@ type model struct {
 	histPos int
 	draft   string
 
-	queued []queuedPrompt
-	pastes []pastedText
+	queued      []queuedPrompt
+	pastes      []pastedText
+	lastStarted time.Time
 }
 
 func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
@@ -567,7 +568,9 @@ func (m *model) onRunDone() tea.Cmd {
 	m.settlePoll()
 	m.commitInterrupted()
 	m.closeApproval()
+	m.lastStarted = time.Time{}
 	if m.run != nil {
+		m.lastStarted = m.run.started
 		m.run.cancel()
 	}
 	m.run = nil

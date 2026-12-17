@@ -1343,6 +1343,122 @@ scenarios:
           contains: { $.stdout_text: ["◆ Answer to the queued message for ${run.id}", "› Queued for ${run.id}"] }
           excludes: { $.stdout_text: "  queued: " }
 
+  - id: scr-041-timer-carries-over-queue
+    name: when a queued message starts as soon as the run before it finishes, the timer on the activity line keeps counting from when that run started, since the user never got control back; a message sent after Zest went idle starts the timer again from 0s
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow first answer for ${run.id} arriving word by word over many seconds", stream: { pause: 1s } } }
+            - { anthropic: { text: "A slow queued answer for ${run.id} arriving word by word", stream: { pause: 1s } } }
+            - { anthropic: { text: "A slow fresh answer for ${run.id} arriving word by word", stream: { pause: 1s } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: Ctrl+C to stop }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Queued for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queue
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queued-long
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 1[0-9]s · Ctrl\+C to stop\n  queued: Queued for ${run.id}\n.*' }
+      - id: handed-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Queued for ${run.id}", "Ctrl+C to stop"] }
+          excludes: { $.stdout_text: "  queued: " }
+      - id: carried
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working (?:[1-5][0-9]s|[0-9]+m [0-5][0-9]s) · Ctrl\+C to stop\n.*' }
+      - id: second-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["A slow queued answer for ${run.id} arriving word by word", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: idle
+        do: zest.run
+        wait: 3s
+        with: { command: tmux, args: [type, "s-${run.id}", "Fresh for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fresh-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: restarted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working [0-2]s · Ctrl\+C to stop\n.*' }
+      - id: fresh-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["A slow fresh answer for ${run.id} arriving word by word", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].text": "Queued for ${run.id}"
+            "$.entries[2].body.messages[4].content[0].text": "Fresh for ${run.id}"
+
   - id: scr-010-queue-returned
     name: Up takes a queued message back into the input, and a queued message returns to the input when the run is stopped
     steps:
