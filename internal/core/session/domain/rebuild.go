@@ -2,6 +2,8 @@ package domain
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -29,6 +31,8 @@ type Resumed struct {
 	Context                      int64
 	ContextFrom                  int
 	PendingReview                string
+	PendingUndo                  string
+	Undoable                     []Undoable
 }
 
 type ZestMessage struct {
@@ -114,6 +118,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
 	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
+	undo := undoLog{started: map[string]Undoable{}}
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -133,6 +138,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			continue
 		}
+		undo.hook(e)
 		switch e.Type {
 		case RecordUserMessage:
 			if err := closeTurn(e); err != nil {
@@ -146,6 +152,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
 			r.PendingReview = ""
+			r.PendingUndo = ""
 			r.LastEnd = ""
 			r.NoUserMessageSinceCompaction = false
 		case RecordCompaction:
@@ -184,6 +191,16 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Text != "" {
 				r.PendingReview = e.Text
 			}
+		case RecordBackgroundEnded:
+			undo.ended(e)
+		case RecordForked:
+			undo = undoLog{started: map[string]Undoable{}}
+			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text
+		case RecordUndo:
+			if len(e.Undo.Failed) == 0 {
+				undo.undone(e.Undo.ID)
+			}
+			r.PendingUndo = JoinNotices(r.PendingUndo, e.Text)
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
 				continue
@@ -197,6 +214,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := applyCall(open, e, actions); err != nil {
 				return Resumed{}, err
 			}
+			undo.apply(e, actions)
 			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
 				if a, ok := actions[e.CallID]; ok {
 					r.Unknown = append(r.Unknown, a)
@@ -212,6 +230,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 		}
 	}
 	r.Pending = append(r.Pending, nested.running()...)
+	r.Undoable = undo.done
 	return r, nil
 }
 
@@ -316,4 +335,90 @@ func (n *nestedCalls) running() []PendingCall {
 		}
 	}
 	return out
+}
+
+type undoLog struct {
+	blocker map[string]string
+	started map[string]Undoable
+	done    []Undoable
+}
+
+func (u *undoLog) apply(e Entry, actions map[string]Action) {
+	if e.Type == RecordNotRun && e.Before != "" && e.Snapshot != "" && e.ParentCallID == "" {
+		u.done = append(u.done, Undoable{ID: e.CallID, Action: Action{Kind: ActionHook, Tool: "before_tool", Command: u.blocker[e.CallID]}, At: e.Time, Before: e.Before, After: e.Snapshot})
+		return
+	}
+	a, ok := actions[e.CallID]
+	if !ok || !Snapshotted(a) {
+		return
+	}
+	switch e.Type {
+	case RecordToolStarted:
+		u.started[e.CallID] = Undoable{ID: e.CallID, Action: a, At: e.Time, Before: e.Snapshot, Previous: e.Previous}
+	case RecordToolCompleted, RecordRecovery:
+		s, ok := u.started[e.CallID]
+		if !ok || (e.Type == RecordRecovery && (e.Recovery.Pending || e.Snapshot == "")) {
+			return
+		}
+		delete(u.started, e.CallID)
+		s.After, s.Left = e.Snapshot, e.Left
+		u.done = append(u.done, s)
+	}
+}
+
+func (u *undoLog) hook(e Entry) {
+	if e.Type == RecordHookRun && e.CallID != "" && e.Hook.Status == HookStatusFailed {
+		if u.blocker == nil {
+			u.blocker = map[string]string{}
+		}
+		u.blocker[e.CallID] = strings.Join(e.Hook.Command, " ")
+	}
+	if e.HookID == "" || (e.Type != RecordHookStarted && e.Type != RecordHookRun) {
+		return
+	}
+	switch e.Type {
+	case RecordHookStarted:
+		command := strings.Join(e.Hook.Command, " ")
+		if s, ok := u.started[e.HookID]; ok {
+			s.Action.Command += HookCommandSeparator + command
+			u.started[e.HookID] = s
+			return
+		}
+		u.started[e.HookID] = Undoable{ID: e.HookID, Action: Action{Kind: ActionHook, Command: command}, At: e.Time, Before: e.Snapshot}
+	case RecordHookRun:
+		s, ok := u.started[e.HookID]
+		if !ok {
+			return
+		}
+		delete(u.started, e.HookID)
+		s.After = e.Snapshot
+		u.done = append(u.done, s)
+	}
+}
+
+func (u *undoLog) ended(e Entry) {
+	for i := range u.done {
+		if u.done[i].ID == e.CallID && u.done[i].Action.Background {
+			u.done[i].After = e.Snapshot
+		}
+	}
+}
+
+func (u *undoLog) undone(callID string) {
+	for i, d := range slices.Backward(u.done) {
+		if d.ID == callID {
+			u.done = slices.Delete(u.done, i, i+1)
+			return
+		}
+	}
+}
+
+func JoinNotices(first, second string) string {
+	switch {
+	case first == "":
+		return second
+	case second == "":
+		return first
+	}
+	return first + "\n\n" + second
 }

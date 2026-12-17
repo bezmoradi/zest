@@ -47,6 +47,7 @@ type Session struct {
 	Limits        agentports.LimitsSwitch
 	Model         agentports.ModelSwitch
 	Context       agentports.ContextView
+	Undoer        sessionports.Undoer
 	Notes         func() (string, error)
 	Watch         agentports.ShellWatch
 	Provider      *ProviderSwitch
@@ -65,6 +66,7 @@ type Sessions interface {
 	Open(ctx context.Context) (Session, error)
 	New(ctx context.Context, model string) (Session, error)
 	Resume(ctx context.Context, id string) (Session, error)
+	Fork(ctx context.Context, from string, at int64, notice string) (Session, error)
 	List() ([]session.Summary, error)
 	Prompts(root string) ([]string, error)
 	Transcript(id string) (session.Loaded, error)

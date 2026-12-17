@@ -26,6 +26,8 @@ type Header struct {
 	System        string
 	Tools         []conversation.ToolSpec
 	EvalOff       []string
+	ForkedFrom    string
+	ForkedAtSeq   int64
 }
 
 type Loaded struct {
@@ -85,6 +87,7 @@ type Summary struct {
 	Created      time.Time
 	LastActivity time.Time
 	FirstPrompt  string
+	ForkedFrom   string
 	Unreadable   string
 }
 

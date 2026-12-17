@@ -74,6 +74,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	calls := resp.Message.ToolCalls()
 	rn.replies++
 	rn.reply = rn.id + "/" + strconv.Itoa(rn.replies)
+	rn.lastAfter = ""
 	results := make([]conversation.ToolResult, 0, len(calls))
 	var h *halt
 	finish := func(call conversation.ToolCall, out domain.Outcome, ran bool) {
@@ -187,11 +188,14 @@ func (rn *run) toolNames() string {
 }
 
 type admittedCall struct {
-	id       string
-	call     conversation.ToolCall
-	tool     ports.Tool
-	prepared domain.PreparedCall
-	decision permission.Decision
+	id        string
+	call      conversation.ToolCall
+	tool      ports.Tool
+	prepared  domain.PreparedCall
+	decision  permission.Decision
+	snapshots bool
+	before    string
+	previous  *session.FileCopy
 }
 
 type toolRun struct {
@@ -244,11 +248,25 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 
+	reuse := rn.lastAfter
+	rn.lastAfter = ""
+	snapshots := rn.snapshots(prepared.Action)
+	var before string
+	if snapshots {
+		if before, err = rn.snapshotBefore(call.ID, prepared.Action, reuse); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+	}
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
 	autopilot := rn.Autopilot()
-	if out, h, blocked := rn.beforeTool(call, prepared); blocked {
+	if out, h, blocker := rn.beforeTool(call, prepared); blocker != nil {
+		if snapshots && h == nil {
+			if h := rn.snapshotBlocked(call.ID, before, blocker.Hook); h != nil {
+				return nil, out, h
+			}
+		}
 		return nil, out, h
 	}
 	asked := time.Now()
@@ -293,10 +311,21 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("call %s failed the dispatch check", call.ID)}
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
-	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
+	if snapshots && decision.Source == permission.SourceUser && !rn.hasHooks(domain.HookBeforeTool) {
+		if before, err = rn.snapshot("call " + call.ID); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+	}
+	var previous *session.FileCopy
+	if snapshots && before == "" {
+		if previous, err = rn.keepPrevious(call.ID, prepared.Action); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+	}
+	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID, Snapshot: before, Previous: previous}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
-	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision}, domain.Outcome{}, nil
+	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision, snapshots: snapshots, before: before, previous: previous}, domain.Outcome{}, nil
 }
 
 func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
@@ -304,6 +333,9 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	hooks := domain.ExecHooks{Launched: rn.recordLaunch(a.id), Writing: rn.recordWriting(a.id), SaveOutput: saved.save}
 	if rn.canExplore() {
 		hooks.Explore = rn.explore
+	}
+	if a.snapshots && a.prepared.Action.Background {
+		hooks.Ended = rn.backgroundEnded(a.id)
 	}
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit
@@ -313,6 +345,16 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 }
 
 func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
+	out, h := rn.finishRun(a, r)
+	if a.snapshots && (r.err == nil || r.out.Status != 0) && r.out.Status != domain.StatusRejected && r.out.Status != domain.StatusNotRun {
+		if sh := rn.snapshotAfter(a.id, a.prepared.Action, r.started, a.before, a.previous); sh != nil && h == nil {
+			h = sh
+		}
+	}
+	return out, h
+}
+
+func (rn *run) finishRun(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	out, err := r.out, r.err
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started))
 	if h := rn.noteSaved(a.id, r.saved, &out); h != nil {

@@ -46,7 +46,7 @@ The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`
 
 The first time you run `zest` with no API key, it opens a welcome screen: paste your Anthropic API key (it shows only `********` and a count of its characters), pick the default model from a list, and the session opens. Zest stores the key in plain text in its key file, readable only by your account (`zest config path` shows where). The session then shows, once, a notice on what Zest can do with your permissions and an offer to allow three common commands with `/allowlist-defaults`; [Installation](docs/guides/install.md#first-run) lists the rest. `/settings` in a session changes the model, effort, spending limit, theme and notifications later. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`, which skips the welcome screen.
 
-Zest has no undo, so commit or stash your work first. Then start Zest in your project folder:
+`/undo` takes back the file changes of the last command or edit in the project folder, but not what a command did anywhere else, so commit or stash your work first. Then start Zest in your project folder:
 
 ```sh
 cd ~/projects/my-app

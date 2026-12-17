@@ -222,6 +222,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Outputs:      store,
 		Tracer:       tracerOf(tw),
 		Notes:        store,
+		Snapshots:    newSnapshots(cfg.Paths),
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,

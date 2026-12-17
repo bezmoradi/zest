@@ -55,6 +55,10 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.compactCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/retry":
 		return m.retryCommand(args)
+	case "/undo":
+		m.undoCommand(args)
+	case "/fork":
+		return m.forkCommand(args)
 	case "/review":
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/autopilot":
@@ -118,6 +122,8 @@ var slashCommands = []slashCommand{
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
+	{"/undo", "Show what undoing the last file change does; /undo yes undoes it", "/undo"},
+	{"/fork [<n>]", "Start a new session from an earlier prompt of this one", "/fork"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
 	{"/read-only [on|off]", "Offer only the tools that can't change anything, or all again", "/read-only"},

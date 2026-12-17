@@ -26,7 +26,10 @@ func SystemPrompt(f PromptFacts) string {
 	b.WriteString("A result that says a call was not run means it never ran. ")
 	b.WriteString("If it was denied, the user or the approval policy declined it, and the same call will get the same answer unless something has changed; ")
 	b.WriteString("don't try the same thing another way, but ask the user what they want instead. ")
-	b.WriteString("In a non-interactive run there may be no approval channel at all, so a call that needs approval can't run.")
+	b.WriteString("In a non-interactive run there may be no approval channel at all, so a call that needs approval can't run.\n\n")
+	b.WriteString("The user can take back the file changes of your commands and edits with /undo, but only in the session root's files that git doesn't ignore: ")
+	b.WriteString("not .git, ignored files, files outside the session root, network requests, git push, MCP calls or databases. ")
+	b.WriteString("When a message says the user undid an action, read the files it names again before you rely on them.")
 	return b.String()
 }
 

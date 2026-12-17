@@ -111,6 +111,10 @@ specifications:
     path: specs/skills.yaml
   - id: command-tools
     path: specs/command-tools.yaml
+  - id: undo
+    path: specs/undo.yaml
+  - id: fork
+    path: specs/fork.yaml
   - id: hooks
     path: specs/hooks.yaml
   - id: images

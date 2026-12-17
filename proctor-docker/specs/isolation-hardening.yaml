@@ -443,7 +443,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          matches: { $.text: '(?s).*"type":"tool_completed","run_id":"[^"]*","call_id":"[^"]*_0","result":\{"status":"completed","exit_code":0,"truncated":false,"content":"[^"]*planted-${run.id}[^"]*isolation stopped[^"]*","is_error":true\}\}\n.*"type":"not_run","run_id":"[^"]*","call_id":"[^"]*_1","result":\{"status":"not_run","not_run_reason":"interrupted".*"type":"run_failed".*' }
+          matches: { $.text: '(?s).*"type":"tool_completed","run_id":"[^"]*","call_id":"[^"]*_0","result":\{"status":"completed","exit_code":0,"truncated":false,"content":"[^"]*planted-${run.id}[^"]*isolation stopped[^"]*","is_error":true\},"snapshot":"[0-9a-f]{40}"\}\n.*"type":"not_run","run_id":"[^"]*","call_id":"[^"]*_1","result":\{"status":"not_run","not_run_reason":"interrupted".*"type":"run_failed".*' }
       - id: second-not-run
         do: files.read
         with: { root: hostile, path: "ish11-${run.id}/second-${run.id}" }

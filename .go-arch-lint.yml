@@ -55,6 +55,7 @@ components:
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
   journals:              { in: internal/adapters/journals/** }
+  snapshots:             { in: internal/adapters/snapshots/** }
   releases:              { in: internal/adapters/releases/** }
   prompters:             { in: internal/adapters/prompters/** }
   classifiers:           { in: internal/adapters/classifiers/** }
@@ -124,6 +125,8 @@ deps:
   journals:
     mayDependOn: [session-domain, session-ports, conversation-domain, instructions-domain]
     canUse: [x-sys]
+  snapshots:
+    mayDependOn: [session-domain, session-ports]
   releases:
     mayDependOn: [releases-domain, releases-ports]
   prompters:
@@ -148,7 +151,7 @@ deps:
     mayDependOn: [agent-ports, conversation-domain]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
+    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

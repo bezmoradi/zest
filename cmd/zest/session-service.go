@@ -24,6 +24,7 @@ func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cf
 			return isolateInspector(iso, cfg, root, local.NewInspector())
 		},
 		Files:         newFileEditor(),
+		Snapshots:     newSnapshots(cfg.Paths),
 		RetentionDays: cfg.RetentionDays,
 		CreateLazily:  lazy,
 	})

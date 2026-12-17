@@ -15,6 +15,8 @@ type wireHeader struct {
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`
 	EvalOff       []string   `json:"eval_off,omitzero"`
+	ForkedFrom    string     `json:"forked_from,omitzero"`
+	ForkedAtSeq   int64      `json:"forked_at_seq,omitzero"`
 }
 
 type wireTool struct {
@@ -77,6 +79,24 @@ type wireEntry struct {
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`
+	Snapshot    string         `json:"snapshot,omitzero"`
+	Previous    *wirePrevious  `json:"previous,omitzero"`
+	LeftSum     string         `json:"left_sha256,omitzero"`
+	BeforeSnap  string         `json:"before_snapshot,omitzero"`
+	Changed     []string       `json:"changed,omitzero"`
+	HookID      string         `json:"hook_id,omitzero"`
+	Undone      string         `json:"undone_id,omitzero"`
+	Restored    []string       `json:"restored,omitzero"`
+	Removed     []string       `json:"removed,omitzero"`
+	BroughtBack []string       `json:"brought_back,omitzero"`
+	Left        []string       `json:"left,omitzero"`
+	Failed      []string       `json:"failed,omitzero"`
+}
+
+type wirePrevious struct {
+	Path    string `json:"path"`
+	Absent  bool   `json:"absent,omitzero"`
+	Content []byte `json:"content,omitzero"`
 }
 
 type wireAllow struct {

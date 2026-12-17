@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 
@@ -265,6 +266,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ReviewPrompts: prompts,
 		MergeTool:     mergedfindings.Tool{},
 		Notes:         store,
+		Snapshots:     newSnapshots(cfg.Paths),
 		TypedText:     typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion: VERSION,
@@ -480,6 +482,36 @@ func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error)
 	return s.resume(ctx, opened)
 }
 
+func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice string) (tui.Session, error) {
+	loaded, err := s.store.Read(from)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	id, err := agentservices.NewSessionID(time.Now())
+	if err != nil {
+		return tui.Session{}, err
+	}
+	h := loaded.Header
+	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, time.Now(), from, at
+	journal, err := s.store.Create(h)
+	if err != nil {
+		return tui.Session{}, fmt.Errorf("creating the forked session's journal: %w", err)
+	}
+	for _, e := range session.ForkEntries(loaded.Entries, at) {
+		if err := journal.Append(e); err != nil {
+			return tui.Session{}, withJournalClosed(journal, fmt.Errorf("copying the conversation into the forked session: %w", err))
+		}
+	}
+	if err := journal.AppendSync(session.Entry{Type: session.RecordForked, Text: notice}); err != nil {
+		return tui.Session{}, withJournalClosed(journal, fmt.Errorf("recording the fork: %w", err))
+	}
+	if err := journal.Close(); err != nil {
+		return tui.Session{}, fmt.Errorf("closing the forked session's journal: %w", err)
+	}
+	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
+	return s.Resume(ctx, id)
+}
+
 func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
@@ -584,6 +616,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Limits:        runner,
 		Model:         runner,
 		Context:       runner,
+		Undoer:        runner,
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
 		Watch:         started.Watch(),
 		Resumed:       resumed,

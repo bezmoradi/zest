@@ -18,7 +18,7 @@ import (
 )
 
 func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews())
+	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews(), paths.Snapshots())
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
@@ -58,7 +58,7 @@ func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer c
 		if e.Recovery.Pending {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf("session %s: %s: %s", id, callLabel(e.CallID, e.ParentCallID, sanitizer), recoveredStatus(e.Recovery.Result)))
+		notes = append(notes, fmt.Sprintf("session %s: %s: %s%s", id, callLabel(e.CallID, e.ParentCallID, sanitizer), recoveredStatus(e.Recovery.Result), recoveredChanges(e, sanitizer)))
 	}
 	return notes
 }
@@ -135,6 +135,19 @@ func emitBlocked(sink agentports.EventSink, opened sessionports.Opened, report s
 		return fmt.Errorf("writing output: %w", err)
 	}
 	return nil
+}
+
+func recoveredChanges(e session.Entry, sanitizer contracts.Sanitizer) string {
+	r := e.Recovery
+	switch {
+	case r.ChangedUnknown != "":
+		return "; Zest couldn't snapshot the project to see what it changed: " + sanitizer.Reveal(r.ChangedUnknown)
+	case e.Snapshot == "":
+		return ""
+	case len(r.Changed) == 0:
+		return "; no file in the project changed since it started"
+	}
+	return "; files changed since it started: " + sanitizer.Reveal(strings.Join(r.Changed, ", "))
 }
 
 func recoveredStatus(r session.Result) string {

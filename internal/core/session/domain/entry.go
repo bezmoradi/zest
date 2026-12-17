@@ -37,6 +37,9 @@ const (
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
 	RecordReadOnlyChanged     RecordType = "read_only_changed"
+	RecordUndo                RecordType = "undo"
+	RecordBackgroundEnded     RecordType = "background_ended"
+	RecordForked              RecordType = "forked"
 )
 
 const (
@@ -50,6 +53,7 @@ const (
 	ActionShell   = "shell"
 	ActionNotes   = "notes"
 	ActionToolbox = "toolbox"
+	ActionHook    = "hook"
 )
 
 const ShellStop = "stop"
@@ -86,6 +90,12 @@ type Entry struct {
 	Hook         HookRecord
 	Usage        conversation.Usage
 	Review       Review
+	Snapshot     string
+	Before       string
+	Previous     *FileCopy
+	Left         string
+	HookID       string
+	Undo         UndoRecord
 
 	Model    string
 	ReadOnly bool
@@ -206,6 +216,9 @@ type Recovery struct {
 	Identity  string
 	DecidedBy string
 	Choice    RecoveryChoice
+
+	Changed        []string
+	ChangedUnknown string
 }
 
 type RecoveryChoice string

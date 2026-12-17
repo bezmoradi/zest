@@ -43,6 +43,7 @@ type bgShell struct {
 	pgid    int
 	started time.Time
 	termAt  atomic.Int64
+	ended   func()
 	done    chan struct{}
 
 	mu      sync.Mutex
@@ -90,7 +91,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err != nil {
 		return domain.BackgroundShell{}, fmt.Errorf("create launch gate pipe: %w", err)
 	}
-	s := &bgShell{command: opts.Command, done: make(chan struct{})}
+	s := &bgShell{command: opts.Command, ended: opts.Ended, done: make(chan struct{})}
 	cmd := exec.Command(info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
@@ -149,6 +150,9 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
 	s.end = end
 	s.dropReadOutput()
 	s.mu.Unlock()
+	if s.ended != nil {
+		s.ended()
+	}
 	close(s.done)
 }
 

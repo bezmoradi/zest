@@ -96,7 +96,7 @@ func modeOption(current string) configOption {
 		Description:  "Whether commands and edits ask first.",
 		Options: []configChoice{
 			{Value: modeAsk, Name: "Ask", Description: "Every command and edit asks for permission."},
-			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, except the few autopilot still asks for; they can't be undone, so commit first."},
+			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, except the few autopilot still asks for; only their file changes in the project can be undone, with /undo in a terminal session, so commit first."},
 		},
 	}
 }

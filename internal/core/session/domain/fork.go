@@ -1,0 +1,49 @@
+package domain
+
+import (
+	"errors"
+	"strings"
+	"time"
+)
+
+var ErrNoForkPoint = errors.New("this session has no earlier prompt to fork from")
+
+type ForkPoint struct {
+	N    int
+	Seq  int64
+	Time time.Time
+	Text string
+}
+
+func (p ForkPoint) FirstLine() string {
+	line, _, _ := strings.Cut(strings.TrimSpace(p.Text), "\n")
+	return line
+}
+
+func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
+	var out []ForkPoint
+	for _, e := range entries {
+		if e.Type != RecordUserMessage || e.ParentCallID != "" {
+			continue
+		}
+		text := e.Typed
+		if text == "" {
+			text = StripContextBlocks(typedText(e.Text))
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		out = append(out, ForkPoint{N: len(out) + 1, Seq: e.Seq, Time: e.Time, Text: text})
+	}
+	return out
+}
+
+func ForkEntries(entries []Entry, at int64) []Entry {
+	var out []Entry
+	for _, e := range entries {
+		if e.Seq < at {
+			out = append(out, e)
+		}
+	}
+	return out
+}

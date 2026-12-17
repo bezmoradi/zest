@@ -28,6 +28,7 @@ const (
 	openFirst openPurpose = iota
 	openNew
 	openResume
+	openFork
 )
 
 type openingSession struct {
@@ -39,6 +40,7 @@ type openingSession struct {
 	started  time.Time
 	stopping bool
 	waiting  string
+	fork     *forkOpening
 }
 
 func (m *model) openSession(purpose openPurpose, target string, open func(context.Context) (Session, error)) tea.Cmd {
@@ -127,7 +129,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.shellCalls = map[string]permission.Action{}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
 	m.leaving = false
-	if o.purpose == openNew {
+	if o.purpose == openNew || o.purpose == openFork {
 		m.carryReadOnly(m.readOnly)
 	} else {
 		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
@@ -138,6 +140,8 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		}
 	}
 	switch {
+	case o.purpose == openFork:
+		m.forkOpened(msg.session, o.fork)
 	case o.purpose == openNew:
 		m.next = ""
 		m.switchProvider(msg.session.Provider)
@@ -179,6 +183,12 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		return m.quit(agentdomain.ExitError)
 	case openNew:
 		m.commitError("couldn't start a new session: " + text)
+	case openFork:
+		if stopped {
+			m.commitWarning("stopped forking; still in session " + m.reveal(m.session.Info.ID))
+			return nil
+		}
+		m.commitError("couldn't fork the session: " + text)
 	default:
 		if stopped {
 			m.commitWarning("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
@@ -329,6 +339,8 @@ func (m *model) sessionCols(s session.Summary) []string {
 	cols := []string{m.reveal(s.ID), when, m.friendlyModel(s.Model)}
 	if s.Unreadable != "" {
 		cols = append(cols, "("+m.sanitize(s.Unreadable)+")")
+	} else if s.ForkedFrom != "" {
+		cols = append(cols, "(fork of "+m.reveal(s.ForkedFrom)+")")
 	}
 	return cols
 }

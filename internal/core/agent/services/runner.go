@@ -43,6 +43,7 @@ type Deps struct {
 	Reviews       sessionports.ReviewStore
 	Notes         ports.SessionNotes
 	Watch         ports.ShellWatch
+	Snapshots     sessionports.Snapshots
 }
 
 type Config struct {
@@ -76,6 +77,8 @@ type Config struct {
 	ParentCallID          string
 	NeverAsks             string
 	PendingReview         string
+	PendingUndo           string
+	Undoable              []session.Undoable
 	EarlierPrompts        []string
 	HiddenKeys            []string
 }
@@ -110,6 +113,11 @@ type Runner struct {
 	pendingReview    string
 	typed            []string
 	helpers          exploreHelpers
+	pendingUndo      string
+	undoable         []session.Undoable
+	snapshotFailure  string
+	running          map[string]bool
+	backgroundErr    error
 }
 
 var (
@@ -144,6 +152,8 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		contextUsed:      cfg.ContextUsed,
 		compacted:        cfg.ContextFrom > 0,
 		pendingReview:    cfg.PendingReview,
+		pendingUndo:      cfg.PendingUndo,
+		undoable:         slices.Clone(cfg.Undoable),
 	}
 }
 
@@ -167,6 +177,11 @@ type run struct {
 	reply           string
 	readOnlyRun     bool
 	offered         []conversation.ToolSpec
+	after           map[string]afterCall
+	lastAfter       string
+	lastHookAfter   string
+	hookRuns        int
+	backgroundRan   bool
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -230,6 +245,9 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	if notice := rn.takeReadOnlyNotice(); notice != "" {
 		sent, typed = notice+"\n\n"+sent, prompt.Shown()
+	}
+	if undone := rn.takeUndoNotice(); undone != "" {
+		sent, typed = undone+"\n\n"+sent, prompt.Shown()
 	}
 	if len(rn.messages) == 0 || rn.resendBlocks {
 		sent = domain.WithBlocks(sent, rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock())

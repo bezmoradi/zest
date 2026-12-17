@@ -23,6 +23,7 @@ func encodeHook(w *wireEntry, e domain.Entry) {
 		w.Text = &text
 	}
 	w.Hook = &wireHook{Event: h.Event, Command: h.Command, Status: h.Status, Truncated: h.Truncated, Output: h.Output}
+	w.HookID, w.Snapshot = e.HookID, e.Snapshot
 	if h.HasExitCode {
 		code := h.ExitCode
 		w.Hook.ExitCode = &code
@@ -56,12 +57,24 @@ func decodeHook(w wireEntry, e *domain.Entry) error {
 	if h.ExitCode != nil {
 		e.Hook.ExitCode, e.Hook.HasExitCode = *h.ExitCode, true
 	}
+	return decodeHookSnapshot(w, e, "hook_run")
+}
+
+func decodeHookSnapshot(w wireEntry, e *domain.Entry, record string) error {
+	if (w.HookID != "" || w.Snapshot != "") && (e.Hook.Event != "turn_end" || w.CallID != "") {
+		return fmt.Errorf("a %s record with a hook_id or snapshot, which only a turn_end hook has", record)
+	}
+	if w.Snapshot != "" && w.HookID == "" {
+		return fmt.Errorf("a %s record with a snapshot but no hook_id", record)
+	}
+	e.HookID, e.Snapshot = w.HookID, w.Snapshot
 	return nil
 }
 
 func encodeHookStart(w *wireEntry, e domain.Entry) {
 	w.CallID = e.CallID
 	w.HookStart = &wireHookStart{Event: e.Hook.Event, Command: e.Hook.Command}
+	w.HookID, w.Snapshot = e.HookID, e.Snapshot
 }
 
 func decodeHookStart(w wireEntry, e *domain.Entry) error {
@@ -73,5 +86,5 @@ func decodeHookStart(w wireEntry, e *domain.Entry) error {
 		return fmt.Errorf("a hook_started record with an unknown event %q", h.Event)
 	}
 	e.Hook = domain.HookRecord{Event: h.Event, Command: h.Command}
-	return nil
+	return decodeHookSnapshot(w, e, "hook_started")
 }

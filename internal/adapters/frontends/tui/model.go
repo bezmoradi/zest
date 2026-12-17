@@ -147,6 +147,7 @@ type model struct {
 	usage    conversation.Usage
 	run      *activeRun
 	review   *agentdomain.ReviewProgress
+	undoPlan *session.UndoPlan
 	picking  bool
 	picked   int
 	live     *liveText

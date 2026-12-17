@@ -27,6 +27,7 @@ type RecoveryConfig struct {
 	Inspector executionports.ProcessInspector
 	Files     executionports.FileEditor
 	Chooser   ports.RecoveryChooser
+	Snapshots ports.Snapshots
 }
 
 func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (domain.RecoveryReport, error) {
@@ -42,12 +43,18 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (d
 		return domain.RecoveryReport{}, errors.New("recovery: journal or process inspector not configured")
 	}
 	all := append([]domain.Entry(nil), entries...)
+	befores := domain.BeforeSnapshots(entries)
 	for _, p := range resumed.Pending {
 		rec, blocked, err := decide(ctx, cfg, p)
 		if err != nil {
 			return domain.RecoveryReport{}, err
 		}
 		entry := domain.RecoveryEntry(p, rec)
+		if before := befores[p.Call.ID]; before != "" && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
+			if entry, err = changedSince(ctx, cfg.Snapshots, before, entry); err != nil {
+				return domain.RecoveryReport{}, err
+			}
+		}
 		if blocked != nil {
 			if !domain.SamePending(p.Last, entry.Recovery) {
 				if err := cfg.Journal.AppendSync(entry); err != nil {
@@ -163,4 +170,22 @@ func waitGone(ctx context.Context, cfg RecoveryConfig, launch execution.Launch) 
 		case <-ticker.C:
 		}
 	}
+}
+
+func changedSince(ctx context.Context, snapshots ports.Snapshots, before string, entry domain.Entry) (domain.Entry, error) {
+	if snapshots == nil {
+		return entry, nil
+	}
+	now, err := snapshots.Take(ctx)
+	if err != nil {
+		entry.Recovery.ChangedUnknown = err.Error()
+		return entry, nil
+	}
+	changed, err := snapshots.Changed(ctx, before, now)
+	if err != nil {
+		return entry, fmt.Errorf("listing what call %s changed: %w", entry.CallID, err)
+	}
+	entry.Snapshot = now
+	entry.Recovery.Changed = changed
+	return entry, nil
 }

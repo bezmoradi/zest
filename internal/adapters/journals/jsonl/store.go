@@ -28,9 +28,10 @@ const (
 )
 
 type Store struct {
-	dir     string
-	real    string
-	reviews string
+	dir       string
+	real      string
+	reviews   string
+	snapshots string
 }
 
 var (
@@ -39,9 +40,9 @@ var (
 	_ ports.ReviewStore  = (*Store)(nil)
 )
 
-func NewStore(dir, reviews string) (*Store, error) {
-	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
-		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
+func NewStore(dir, reviews, snapshots string) (*Store, error) {
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) || !filepath.IsAbs(snapshots) {
+		return nil, fmt.Errorf("the sessions folder %q, the reviews folder %q or the snapshots folder %q is not an absolute path", dir, reviews, snapshots)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the sessions folder: %w", err)
@@ -65,7 +66,7 @@ func NewStore(dir, reviews string) (*Store, error) {
 	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
 		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
 	}
-	return &Store{dir: dir, real: real, reviews: reviews}, nil
+	return &Store{dir: dir, real: real, reviews: reviews, snapshots: snapshots}, nil
 }
 
 func (s *Store) Dir() string {
@@ -369,7 +370,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		return sum
 	}
 	h := loaded.Header
-	sum.Root, sum.Model, sum.Created = h.Root, h.Model, h.Created
+	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = h.Root, h.Model, h.Created, h.ForkedFrom
 	headerEnd := int64(len(headerLine)) + 1
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
 		line, complete, err := readLine(r)
@@ -493,7 +494,7 @@ func inspect(path, id string) (sum domain.Summary) {
 		sum.Unreadable = err.Error()
 		return sum
 	}
-	sum.Root, sum.Model, sum.Created = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created
+	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created, loaded.Header.ForkedFrom
 	sum.LastActivity = loaded.Header.Created
 	for _, e := range loaded.Entries {
 		sum.LastActivity = e.Time
@@ -536,6 +537,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	}
 	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
 		return false, fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
+	}
+	if err := os.RemoveAll(filepath.Join(s.snapshots, id)); err != nil {
+		return false, fmt.Errorf("delete the snapshots of session %s: %w", id, err)
 	}
 	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
@@ -686,7 +690,27 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 	}
 }
 
-func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
+func (s *Store) readStripped(path string) (domain.Loaded, error) {
+	loaded, err := readJournal(path)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	for i, e := range loaded.Entries {
+		if e.Type == domain.RecordUserMessage {
+			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
+		}
+	}
+	return loaded, nil
+}
+
+func (s *Store) Read(id string) (domain.Loaded, error) {
+	if !domain.ValidSessionID(id) {
+		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
+	}
+	return readJournal(filepath.Join(s.dir, id+journalSuffix))
+}
+
+func readJournal(path string) (_ domain.Loaded, err error) {
 	f, _, err := openForReading(path)
 	if err != nil {
 		return domain.Loaded{}, err
@@ -697,15 +721,7 @@ func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
 		}
 	}()
 	loaded, _, err := parse(f)
-	if err != nil {
-		return domain.Loaded{}, err
-	}
-	for i, e := range loaded.Entries {
-		if e.Type == domain.RecordUserMessage {
-			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-		}
-	}
-	return loaded, nil
+	return loaded, err
 }
 
 func shownPrompt(e domain.Entry) string {

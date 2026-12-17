@@ -57,7 +57,7 @@ func (c Config) startBackground(ctx context.Context, call domain.PreparedCall, h
 		}
 		env = hardened
 	}
-	opts := execution.RunOptions{CallID: call.CallID, Command: call.Action.Command, Dir: c.SessionRoot, Env: env}
+	opts := execution.RunOptions{CallID: call.CallID, Command: call.Action.Command, Dir: c.SessionRoot, Env: env, Ended: hooks.Ended}
 	var hookErr error
 	launched := func(l execution.Launch) error {
 		if hooks.Launched != nil {

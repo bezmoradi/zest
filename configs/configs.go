@@ -82,6 +82,8 @@ func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
 
 func (p Paths) Reviews() string { return filepath.Join(p.State, "reviews") }
 
+func (p Paths) Snapshots() string { return filepath.Join(p.State, "snapshots") }
+
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
 type ProviderFacts struct {

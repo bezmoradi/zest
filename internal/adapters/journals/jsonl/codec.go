@@ -58,6 +58,9 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordHookStarted:     true,
 	domain.RecordReview:          true,
 	domain.RecordReadOnlyChanged: true,
+	domain.RecordUndo:            true,
+	domain.RecordBackgroundEnded: true,
+	domain.RecordForked:          true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -167,6 +170,8 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		ZestVersion:   h.ZestVersion,
 		System:        h.System,
 		Tools:         []wireTool{},
+		ForkedFrom:    h.ForkedFrom,
+		ForkedAtSeq:   h.ForkedAtSeq,
 	}
 	if len(h.EvalOff) > 0 {
 		w.EvalOff = h.EvalOff
@@ -228,6 +233,11 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
 		EvalOff:       w.EvalOff,
+		ForkedFrom:    w.ForkedFrom,
+		ForkedAtSeq:   w.ForkedAtSeq,
+	}
+	if (w.ForkedFrom == "") != (w.ForkedAtSeq == 0) || (w.ForkedFrom != "" && !domain.ValidSessionID(w.ForkedFrom)) || w.ForkedAtSeq < 0 {
+		return domain.Header{}, errors.New("the header has forked_from without forked_at_seq, or the other way round")
 	}
 	for _, t := range w.Tools {
 		native, ok := nativeByName[t.Native]
@@ -267,7 +277,21 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		allowed := e.Approval.Allowed
 		w.CallID, w.Allowed, w.Source, w.Detail, w.Reason = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail, e.Approval.Reason
 	case domain.RecordToolStarted:
-		w.CallID = e.CallID
+		w.CallID, w.Snapshot = e.CallID, e.Snapshot
+		if p := e.Previous; p != nil {
+			w.Previous = &wirePrevious{Path: p.Path, Absent: p.Absent, Content: p.Content}
+		}
+	case domain.RecordBackgroundEnded:
+		w.CallID, w.Snapshot = e.CallID, e.Snapshot
+	case domain.RecordForked:
+		if e.Text != "" {
+			text := e.Text
+			w.Text = &text
+		}
+	case domain.RecordUndo:
+		text := e.Text
+		w.Text, w.Undone = &text, e.Undo.ID
+		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed
 	case domain.RecordToolLaunched:
 		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
 	case domain.RecordEditWriting:
@@ -284,6 +308,12 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 			return nil, err
 		}
 		w.CallID, w.Result = e.CallID, result
+		switch e.Type {
+		case domain.RecordToolCompleted:
+			w.Snapshot, w.LeftSum = e.Snapshot, e.Left
+		case domain.RecordNotRun:
+			w.Snapshot, w.BeforeSnap = e.Snapshot, e.Before
+		}
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
 		code := e.End.ExitCode
 		w.Reason, w.Limit, w.ExitCode, w.Message = e.End.Reason, e.End.Limit, &code, e.End.Message
@@ -545,6 +575,7 @@ func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	if r.Pending {
 		return nil
 	}
+	w.Snapshot, w.Changed = e.Snapshot, r.Changed
 	result, err := encodeResult(r.Result)
 	if err != nil {
 		return err
@@ -651,6 +682,32 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Action = a
+	case domain.RecordToolStarted:
+		e.Snapshot = w.Snapshot
+		if p := w.Previous; p != nil {
+			if p.Path == "" || (p.Absent && len(p.Content) > 0) || len(p.Content) > domain.MaxFileCopy {
+				return domain.Entry{}, errors.New("a tool_started record whose previous content has no path, is too long, or is both absent and present")
+			}
+			e.Previous = &domain.FileCopy{Path: p.Path, Absent: p.Absent, Content: p.Content}
+		}
+	case domain.RecordForked:
+		if w.CallID != "" || (w.Text != nil && *w.Text == "") {
+			return domain.Entry{}, errors.New("a forked record that names a tool call or has empty text")
+		}
+		if w.Text != nil {
+			e.Text = *w.Text
+		}
+	case domain.RecordBackgroundEnded:
+		if w.CallID == "" || w.Snapshot == "" {
+			return domain.Entry{}, errors.New("a background_ended record without its call_id or snapshot")
+		}
+		e.CallID, e.Snapshot = w.CallID, w.Snapshot
+	case domain.RecordUndo:
+		if w.Text == nil || w.Undone == "" || w.CallID != "" {
+			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
+		}
+		e.Text = *w.Text
+		e.Undo = domain.UndoRecord{ID: w.Undone, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed}
 	case domain.RecordApprovalResolved:
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")
@@ -683,6 +740,14 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Result = r
+		switch {
+		case w.LeftSum != "" && e.Type != domain.RecordToolCompleted,
+			w.BeforeSnap != "" && (e.Type != domain.RecordNotRun || w.Snapshot == ""),
+			w.Snapshot != "" && e.Type == domain.RecordToolRejected,
+			w.Snapshot != "" && e.Type == domain.RecordNotRun && w.BeforeSnap == "":
+			return domain.Entry{}, fmt.Errorf("a %s record with snapshots it can't have", e.Type)
+		}
+		e.Snapshot, e.Left, e.Before = w.Snapshot, w.LeftSum, w.BeforeSnap
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
 		if w.Reason == "" || w.ExitCode == nil {
 			return domain.Entry{}, fmt.Errorf("a %s record without its reason or exit code", e.Type)
@@ -693,7 +758,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err != nil {
 			return domain.Entry{}, err
 		}
-		e.Recovery = r
+		if (w.Snapshot != "" || w.Changed != nil) && (r.Pending || r.Result.Status != domain.ResultOutcomeUnknown) {
+			return domain.Entry{}, errors.New("a recovery record with a snapshot or changed paths whose outcome isn't unknown")
+		}
+		e.Recovery, e.Snapshot = r, w.Snapshot
+		e.Recovery.Changed = w.Changed
 	case domain.RecordConfigSnapshot:
 		for _, s := range w.Config {
 			e.Config = append(e.Config, domain.Setting{Name: s.Name, Value: s.Value})

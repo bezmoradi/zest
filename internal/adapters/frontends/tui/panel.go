@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,6 +16,7 @@ const (
 	panelListKeys   = "↑↓ to move · Return/Enter to choose · Esc to go back"
 	panelPickKeys   = "↑↓ to move · Return/Enter to choose · Esc to close"
 	panelSwitchKeys = "↑↓ to move · Return/Enter to switch · Esc to close"
+	panelForkKeys   = "↑↓ to move · Return/Enter to fork from it · Esc to close"
 	panelLimitKeys  = "Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back"
 	panelScopeKeys  = "d or t, or ↑↓ and Return/Enter"
 	scopeAsk        = "ask"
@@ -56,6 +59,7 @@ const (
 	settingNotify
 	settingProvider
 	settingSession
+	settingFork
 )
 
 var settingLabels = map[settingKind]string{
@@ -268,6 +272,16 @@ func (m *model) openSetting(kind settingKind) {
 		}
 		p.pick = pickOf(p.choices, m.shownProvider())
 		p.note = "a new provider takes effect from the next /new"
+	case settingFork:
+		points, ok := m.forkPoints()
+		if !ok {
+			return
+		}
+		for _, pt := range slices.Backward(points) {
+			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), pt.Time.Local().Format("15:04:05"), m.sanitize(pt.FirstLine())}})
+		}
+		p.title = "Fork from a prompt"
+		p.note = "a new session starts with the conversation before the prompt you choose"
 	case settingSession:
 		mine, err := m.folderSessions()
 		if err != nil {
@@ -390,6 +404,9 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	case settingSession:
 		m.panelDone()
 		return m.resumeCommand([]string{value})
+	case settingFork:
+		m.panelDone()
+		return m.forkCommand([]string{value})
 	case settingProvider:
 		if err := m.applyProvider(value); err != nil {
 			m.panel.problem = m.sanitize(err.Error())
@@ -806,6 +823,8 @@ func (m *model) panelLines() []string {
 			keys = panelScopeKeys + " · Esc to go back"
 		case p.kind == settingSession:
 			keys = panelSwitchKeys
+		case p.kind == settingFork:
+			keys = panelForkKeys
 		case p.direct:
 			keys = panelPickKeys
 		}

@@ -4,7 +4,7 @@ This guide assumes Zest is installed and has a key ([Installation](install.md)).
 
 ## Before you start
 
-- **Commit or stash your work.** Zest has no undo: it can't take back a command or an edit once it ran. `git diff` and `git stash` are your way back for files git tracks. Nothing brings back what an approved command deleted or changed outside them, such as untracked files or files outside the project; for work where that matters, use [`--isolate`](#isolated-commands) or run Zest in a virtual machine.
+- **Commit or stash your work.** [`/undo`](../reference/commands.md#undo) takes back the file changes of the last command or edit, but only in the project's files that git doesn't ignore. Nothing brings back what a command did anywhere else, such as ignored files, files outside the project or a `git push`; for work where that matters, use [`--isolate`](#isolated-commands) or run Zest in a virtual machine.
 - **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and autopilot covers every unprotected file below it. Started in your home folder or above it, that would include files such as `~/.ssh/config` and your shell's startup files, so Zest refuses to turn autopilot on there.
 
 ## A first session
@@ -102,7 +102,7 @@ The line under the input always shows it: `autopilot off (Shift+Tab to turn on)`
 - Shift+Tab, or `/autopilot on`: for this session, until Shift+Tab again or `/autopilot off`. A resumed session starts with it off.
 - `zest --autopilot`: on from the start, in every session of this invocation.
 
-Neither works when the session root is your home folder or holds it. `/autopilot` alone opens a list of `off` and `on` with the current one selected, and `/status` shows it too. Autopilot checks what a command says, not what the programs it starts do, and nothing it runs can be undone, so keep your work committed.
+Neither works when the session root is your home folder or holds it. `/autopilot` alone opens a list of `off` and `on` with the current one selected, and `/status` shows it too. Autopilot checks what a command says, not what the programs it starts do, and `/undo` takes back only the file changes its commands and edits made in the project, so keep your work committed.
 
 ## Stopping and quitting
 

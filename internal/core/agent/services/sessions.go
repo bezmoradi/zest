@@ -31,6 +31,7 @@ type SessionDeps struct {
 	MergeTool     ports.MergeTool
 	Notes         ports.SessionNotes
 	TypedText     func(message string) string
+	Snapshots     sessionports.SnapshotStore
 }
 
 type SessionConfig struct {
@@ -91,7 +92,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		return Session{}, err
 	}
 	started := time.Now()
-	id, err := newSessionID(started)
+	id, err := NewSessionID(started)
 	if err != nil {
 		return Session{}, err
 	}
@@ -176,6 +177,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Reviews:       s.deps.Reviews,
 		Notes:         s.deps.Notes,
 		Watch:         sess.workspace.Watch,
+		Snapshots:     s.snapshots(sess.Header),
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
@@ -205,9 +207,18 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
 		PendingReview:         pendingReview(sess.State.PendingReview),
+		PendingUndo:           sess.State.PendingUndo,
+		Undoable:              sess.State.Undoable,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
 	}), nil
+}
+
+func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {
+	if s.deps.Snapshots == nil {
+		return nil
+	}
+	return s.deps.Snapshots.For(h.SessionID, h.Root)
 }
 
 func typedPrompts(state session.Resumed, typedText func(string) string) []string {
@@ -264,7 +275,7 @@ func pendingReview(report string) string {
 	return domain.ReviewAttachment(report, "")
 }
 
-func newSessionID(now time.Time) (string, error) {
+func NewSessionID(now time.Time) (string, error) {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("making a session ID: %w", err)

@@ -29,6 +29,7 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]dom
 	if rn.readOnlyRun {
 		return nil, nil
 	}
+	rn.lastHookAfter = ""
 	var hooks []domain.Hook
 	for _, hook := range rn.cfg.Hooks {
 		if hook.RunsFor(in) {
@@ -63,8 +64,15 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", group[0])}
 		return nil, &halt{end: end, rest: domain.NotRunInterrupted}
 	}
+	var snap hookSnapshot
+	if rn.hookSnapshots(in.Event) {
+		var err error
+		if snap, err = rn.snapshotHooks(group); err != nil {
+			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+	}
 	for _, hook := range group {
-		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
+		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Time: time.Now(), HookID: snap.id, Snapshot: snap.before, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
 		if err := rn.recordSync(start); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
@@ -95,6 +103,12 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 			failed = append(failed, r.run)
 		}
 	}
+	if snap.id != "" {
+		var err error
+		if snap.after, err = rn.snapshotHooksAfter(snap); err != nil {
+			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+	}
 	text := ""
 	if len(failed) > 0 && !cancelled {
 		text = message(failed)
@@ -110,7 +124,9 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		if i == last {
 			own = text
 		}
-		if err := rn.record(hookRecord(r.run, own)); err != nil {
+		rec := hookRecord(r.run, own)
+		rec.HookID, rec.Snapshot = snap.id, snap.after
+		if err := rn.record(rec); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 		if err := rn.emit(domain.Event{Kind: domain.EventHookRun, CallID: in.CallID, Hook: r.run}); err != nil {
@@ -162,13 +178,13 @@ func (rn *run) toolHookInput(event domain.HookEvent, call conversation.ToolCall,
 
 func noHookMessage([]domain.HookRun) string { return "" }
 
-func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, bool) {
+func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, *domain.HookRun) {
 	failed, h := rn.runHooks(rn.toolHookInput(domain.HookBeforeTool, call, prepared), true, noHookMessage)
 	if h != nil {
-		return notRun(h.rest), h, true
+		return notRun(h.rest), h, &domain.HookRun{}
 	}
 	if len(failed) == 0 {
-		return domain.Outcome{}, nil, false
+		return domain.Outcome{}, nil, nil
 	}
 	decision := permission.Decision{Allowed: false, Source: permission.SourceHook, Detail: domain.HookDetail(failed)}
 	resolved := session.Entry{
@@ -177,12 +193,12 @@ func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCa
 		Approval: session.Approval{Allowed: false, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}, true
+		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}, &failed[len(failed)-1]
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventDecision, CallID: call.ID, Action: prepared.Action, Decision: decision}); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}, true
+		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}, &failed[len(failed)-1]
 	}
-	return domain.Outcome{Status: domain.StatusNotRun, NotRun: domain.NotRunDenied, Content: domain.HookBlocked(failed), IsError: true}, nil, true
+	return domain.Outcome{Status: domain.StatusNotRun, NotRun: domain.NotRunDenied, Content: domain.HookBlocked(failed), IsError: true}, nil, &failed[len(failed)-1]
 }
 
 func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCall, out *domain.Outcome) *halt {

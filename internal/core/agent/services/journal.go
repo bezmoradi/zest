@@ -88,8 +88,15 @@ func (rn *run) recordResult(callID string, out domain.Outcome) error {
 		e.Type = session.RecordToolRejected
 	case domain.StatusNotRun:
 		e.Type = session.RecordNotRun
+		if after, ok := rn.after[callID]; ok {
+			e.Snapshot, e.Before = after.snapshot, after.before
+			delete(rn.after, callID)
+			return rn.recordSync(e)
+		}
 	default:
 		e.Type = session.RecordToolCompleted
+		e.Snapshot, e.Left = rn.after[callID].snapshot, rn.after[callID].left
+		delete(rn.after, callID)
 		return rn.recordSync(e)
 	}
 	return rn.record(e)

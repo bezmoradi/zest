@@ -183,7 +183,7 @@ An allowlisted command runs with your permissions and no review. Known traps:
 
   In a project that uses either tool, look at those files after the model edits them, or keep autopilot off.
 - Zest refuses to turn autopilot on when the session root is your home folder or holds it, compared by path and by file identity, since autopilot would then cover files such as `~/.gitconfig`, `~/.ssh/config` and shell startup files: `--autopilot` stops with exit code 2 before anything is sent, and Shift+Tab and `/autopilot on` say to start Zest in a project folder. Everything still works there, with a prompt each.
-- What autopilot runs can't be undone (Zest has no undo), so commit first.
+- [`/undo`](commands.md#undo) takes back only the file changes autopilot's commands and edits made in the project's files that git doesn't ignore, so commit first.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.
 
