@@ -177,7 +177,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Start a session with retention ${run.id}" }
 
   - id: sh-05-older-journal-with-removed-records
-    name: a session journal written by an older Zest, holding a record this Zest no longer writes, is listed with its first prompt rather than as damaged, refused on resume as written by an older version with the file unchanged, and deleted by retention once it expires
+    name: a session journal written by an older Zest, holding a record this Zest no longer writes, is listed with its model and root rather than as damaged, refused on resume as written by an older version with the file unchanged, and deleted by retention once it expires
     steps:
       - id: state
         do: zest.run
@@ -224,7 +224,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ +claude-opus-5-5 +/nonexistent/sh05 +Fixture prompt for sh05-recent\.$.*' }
+          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ +claude-opus-5-5 +/nonexistent/sh05$.*' }
           excludes: { $.stdout_text: damaged }
       - id: resume
         do: zest.run

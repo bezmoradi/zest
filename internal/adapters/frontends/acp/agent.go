@@ -56,11 +56,6 @@ type Pair struct {
 	Value string
 }
 
-type EffortSwitch interface {
-	Effort() string
-	SetEffort(level string) error
-}
-
 type Session struct {
 	Info          agentdomain.SessionInfo
 	Skills        agentdomain.Skills
@@ -69,7 +64,7 @@ type Session struct {
 	Reviewer      agentports.Reviewer
 	Autopilot     permissionports.AutopilotSwitch
 	Model         agentports.ModelSwitch
-	Effort        EffortSwitch
+	Effort        agentports.EffortSwitch
 	Entries       []session.Entry
 	Usage         conversation.Usage
 	Notices       []string

@@ -110,7 +110,7 @@ Zest reads the API key from the provider's own key file in the config folder, `a
 
 | Command | What it does |
 |---|---|
-| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model, folder and first prompt, or, for a session Zest can't read, why. |
+| `zest sessions list` | List saved sessions, the most recent first: ID, last activity, model and folder, and, for a session Zest can't read, why, in parentheses after them. |
 | `zest sessions rm <id>` | Delete a saved session, with its [saved full outputs](read.md#saved-full-output). A session another Zest process is using isn't deleted. |
 
 `zest sessions` alone prints its help.
@@ -140,8 +140,8 @@ While a run is going, the line above the input shows what Zest is doing, how lon
 | `/help` | Show the commands and keys, under the headings Commands and Keys. |
 | `/new` | Start a new session in the same folder. |
 | `/clear` | Clear the screen and the terminal's scrollback. The session goes on with the same conversation; `/new` starts a new one. |
-| `/sessions` | List this folder's saved sessions, newest first: each one's ID, last activity, model and first prompt, with `→` in front of the current session. |
-| `/resume` | Open a picker of this folder's saved sessions, newest first, each with its ID, last activity, model and first prompt, the current one selected; a window too short for the list scrolls it, as it does every picker. Up and Down move, Return/Enter switches to the selected session like `/resume <id>`, and Esc closes it. With no saved session it says so. |
+| `/sessions` | List this folder's saved sessions, newest first: each one's ID, last activity and model, and why for one Zest can't read, with `→` in front of the current session. |
+| `/resume` | Open a picker of this folder's saved sessions, newest first, each with its ID, last activity and model, and why for one Zest can't read, the current one selected; a window too short for the list scrolls it, as it does every picker. Up and Down move, Return/Enter switches to the selected session like `/resume <id>`, and Esc closes it. With no saved session it says so. |
 | `/resume <id>` | Switch to a saved session. |
 | `/model` | Open the model picker, the list `/settings` shows for its Model row, with the session's model selected. Up and Down move, Return/Enter chooses, and Esc closes it and changes nothing. A choice works like `/model <id>`. |
 | `/model <id>` | Switch the model from the next request, in the same session, and save it as `model.id` in the config file in use, so new sessions start with it, or keep it for this session only: a different model first asks, as every changed setting does ([Session-only or saved](#session-only-or-saved)). Choosing the model the session already uses says so, such as `model claude-opus-5-5 is already in use`, asks nothing and still saves it. Only a model the picker lists is taken: any other ID is refused at once, naming the choices, and nothing changes. The conversation so far, thinking blocks included, is sent to the new model unchanged; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it (`--model` when resuming switches it the same way), and each reply is priced at the model that wrote it. The prompt cache starts over, so that request costs more. Choosing the session's own model saves it as the default too. A config file Zest can't change safely is reported in one line; the session still switches. Refused while a run is active. |

@@ -36,7 +36,10 @@ func (s *Store) CreateOutput(sessionID, callID string) (io.WriteCloser, string, 
 		return nil, "", err
 	}
 	path := filepath.Join(dir, callID+outputFileSuffix)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil, "", fmt.Errorf("%s already holds an earlier output saved under the call ID %s, so it isn't overwritten", path, callID)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("create %s: %w", path, err)
 	}
@@ -60,6 +63,42 @@ func privateFolder(dir string) error {
 	if info.Mode().Perm() != 0o700 {
 		if err := os.Chmod(dir, 0o700); err != nil {
 			return fmt.Errorf("make the output folder %s private: %w", dir, err)
+		}
+	}
+	return nil
+}
+
+func privateOutputs(dir string) error {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("check the output folder %s: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	if err := privateFolder(dir); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("read the output folder %s: %w", dir, err)
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		info, err := entry.Info()
+		if err != nil {
+			return fmt.Errorf("check %s: %w", path, err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			if err := os.Chmod(path, 0o600); err != nil {
+				return fmt.Errorf("make %s private: %w", path, err)
+			}
 		}
 	}
 	return nil

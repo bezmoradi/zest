@@ -2782,6 +2782,20 @@ drivers:
           timeout: 10s
           fixed_env:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-no-room:
+          program: /bin/sh
+          args: [-c, "trap '' XFSZ; ulimit -f 0; exec zest --print \"$1\"", print-no-room]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }

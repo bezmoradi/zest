@@ -32,6 +32,16 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Explore calls next to each other in one reply run at the same time instead of one after another, with no limit on how many; when together they reach `agent.max_run_cost_usd`, they all stop.
 - Each explore helper now has an ID, such as `explore-2`, named at the end of its answer, and stays open: Claude can send it a follow-up with `helper`, which it answers from the files it has already read, and closes it with `close` once it has what it needs. Every helper still open closes when the run ends, also on Esc or Ctrl+C, with a line saying which. A question to a closed or unknown helper is refused, naming it. The terminal UI, `--print`, ACP and `/export` show the ID with each question, and the journal, `--output jsonl` and `before_tool` hooks get the action's new `helper` and `operation` fields.
 - `/review` runs every reviewer and every adjudicator at once instead of at most six, so a seventh no longer waits its turn.
+- **Breaking:** `zest sessions list`, `/sessions` and the `/resume` picker no longer show each session's first prompt: `zest sessions list` prints `ID`, `LAST ACTIVITY`, `MODEL` and `ROOT`, and a session Zest can't read ends its row with why, in parentheses. A script that read the `FIRST PROMPT` column must stop. Editors connected over ACP still get the first prompt as the session's title.
+- `--output jsonl` writes a `recovery` record for each call a resumed session found unfinished, right after `session`, with its status: `completed`, `not_run`, `outcome_unknown`, or `still_running` with its process group. When a command may still be running, the stream is `session`, `recovery` and `run_end` with exit code 1; before, stdout was empty.
+- A resume refused for any reason, such as another runner, leaves the session file exactly as it was: an incomplete last line is now cut only when the resumed session writes its next record. The note about it says a crash or a failed write, such as on a full disk, cut it off; before, it blamed a crash only.
+- A session file whose `tool_requested` action has an unknown kind, a command without its command, or a field of another kind of action, or whose `edit_writing` record names a call that isn't an edit, is refused as damaged, naming the line or record; before, Zest resumed it.
+- A saved full output is never overwritten: when a reply reuses a call ID whose output was saved, the earlier file stays and a warning says the new output wasn't saved.
+- When a new session's file can't be written, its `.lock` file is removed too, instead of being left in the sessions folder.
+- Resuming a session makes its saved-output folder 0700 and the files in it 0600 when they had wider modes.
+- An interrupted edit's temporary file is named after its call, `.<name>.zest-<tag>.tmp`, and resuming removes only that file, so another edit's temporary file beside the same target, such as one another Zest is writing, stays.
+- `zest key set` makes an existing config folder that other users can read private, as the other commands already did.
+- Resuming a long session uses less memory: the journal is read line by line instead of whole.
 
 ## 0.3.0 (2026-12-16)
 

@@ -130,7 +130,7 @@ func checkEdit(cfg RecoveryConfig, p domain.PendingCall) (domain.Result, error) 
 		return domain.EditResult(p, false, "", errors.New("no file editor configured")), nil
 	}
 	if p.HasAction && p.Action.Path != "" {
-		if err := cfg.Files.RemoveLeftovers(p.Action.Path); err != nil {
+		if err := cfg.Files.RemoveLeftover(p.Action.Path, execution.TempTag(p.Call.ID)); err != nil {
 			return domain.Result{}, fmt.Errorf("recovering the edit of call %s: %w", p.Call.ID, err)
 		}
 	}

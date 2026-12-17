@@ -245,7 +245,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 			return domain.Outcome{}, fmt.Errorf("edit tool: %w", err)
 		}
 	}
-	notes, err := t.cfg.Files.Write(plan)
+	notes, err := t.cfg.Files.Write(plan, execution.TempTag(call.CallID))
 	if err != nil {
 		if errors.Is(err, execution.ErrFileChanged) {
 			return t.failure(change.Path + " changed after the edit was shown for approval"), nil

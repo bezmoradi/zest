@@ -179,7 +179,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Ask pc02 ${run.id}" }
+          matches: { $.stdout_text: '(?s)ID\s+LAST ACTIVITY.*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: journal
@@ -260,7 +260,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc03-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Make the pc03 marker for ${run.id}" }
+          matches: { $.stdout_text: '(?s)ID\s+LAST ACTIVITY.*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: journal
@@ -503,7 +503,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/pc06-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Ask pc06 ${run.id}" }
+          matches: { $.stdout_text: '(?s)ID\s+LAST ACTIVITY.*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: journal

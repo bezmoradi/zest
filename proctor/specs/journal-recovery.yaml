@@ -1,0 +1,287 @@
+scenarios:
+  - id: jr-01-refused-runner-leaves-journal
+    name: resuming a session whose journal ends with an incomplete line under another runner is refused with exit code 2, and the journal, its incomplete last line included, is left byte for byte as it was
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: journal
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sessions/jr01-${run.id}.jsonl", "{\"schema_version\":3,\"type\":\"header\",\"session_id\":\"jr01-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/jr01-${run.id}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for jr01.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_mes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/jr01-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/jr01-${run.id}.jsonl", format: jsonl }
+        expect:
+          equal: { $.exists: true, $.jsonl_tail: '{"seq":2,"id":"e2","parent_id":"e1","time":"2026-12-01T00:00:00Z","type":"assistant_mes' }
+        save: { sum: $.sha256 }
+      - id: resume
+        do: zest.run
+        with: { command: session-at, args: ["jr01-${run.id}", local, --resume, "jr01-${run.id}", "Resume on the host ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "session jr01-${run.id} uses the runner container, and a session's runner is fixed" }
+          excludes: { $.stderr_text: "incomplete last line" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/jr01-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: jr-03-reused-call-id
+    name: when a later reply reuses a tool call ID whose full output was saved, the earlier saved output is kept, the new one isn't saved, and a warning on stderr says so
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_jr03_${run.id}", name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"jr03 first \" i }'" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr03_${run.id}", name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"jr03 second \" i }'" } } } }
+            - { anthropic: { text: "Reused an ID for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Reuse a call ID ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.types[0]": session }
+          contains: { $.stderr_text: "toolu_jr03_${run.id}.txt already holds an earlier output saved under the call ID toolu_jr03_${run.id}, so it isn't overwritten" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.output/toolu_jr03_${run.id}.txt", format: lines }
+        expect:
+          equal: { $.exists: true, $.mode: "0600", "$.lines[0]": "jr03 first 1", "$.lines[19999]": "jr03 first 20000" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { "$.entries[1].body.messages[1].content[0].id": "toolu_jr03_${run.id}" }
+
+  - id: jr-04-failed-create-removes-lock
+    name: when the new session's journal can't be written, Zest exits 1 naming the journal error and leaves neither the journal nor its lock file behind
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-no-room, args: ["No room for ${run.id}"], env: { ZEST_HOME: "${state}/jr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["creating the session journal: write the session header", "file too large"] }
+      - id: sessions
+        do: files.tree
+        with: { root: state, path: "jr04-${run.id}/sessions", depth: 1 }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.count: 0 }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: jr-08-outputs-private-on-resume
+    name: resuming a session makes its saved-output folder 0700 and the files in it 0600 when they had wider modes
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: journal
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sessions/jr08-${run.id}.jsonl", "{\"schema_version\":3,\"type\":\"header\",\"session_id\":\"jr08-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for jr08.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Earlier answer for jr08.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: output
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sessions/jr08-${run.id}.output/toolu_jr08.txt", "saved output of jr08 ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-file
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/jr08-${run.id}.output/toolu_jr08.txt", "0644"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-folder
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/jr08-${run.id}.output", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-before
+        do: files.read
+        with: { root: state, path: "sessions/jr08-${run.id}.output" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0755" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Resumed jr08 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: print-auto-resume, args: ["jr08-${run.id}", "Resume jr08 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed jr08 for ${run.id}.\n" }
+      - id: folder
+        do: files.read
+        with: { root: state, path: "sessions/jr08-${run.id}.output" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "sessions/jr08-${run.id}.output/toolu_jr08.txt" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600", $.text: "saved output of jr08 ${run.id}\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.messages[1].content[0].text": Earlier answer for jr08. }
+
+  - id: jr-09-jsonl-recovery
+    name: with --output jsonl, resuming a session whose command may still be running writes session, a recovery record with status still_running and its process group, and run_end with exit code 1; once the command ends, the next resume writes a recovery record with status outcome_unknown right after session
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_jr09_${run.id}", name: bash, input: { command: "kill -KILL $PPID; sleep 8; echo once-${run.id} >> mjr09-${run.id}" } } } }
+            - { anthropic: { text: "Recovered jr09 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Crash while running ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 137, $.stdout_json.exit_code: 137, "$.stdout_json.types[0]": session }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: resume-while-running
+        do: zest.run
+        with: { command: jsonl-resume, args: ["${sid}", "Resume jr09 early ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.exit_code: 1
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, recovery, run_end]
+            "$.stdout_json.records[0].session_id": "${sid}"
+            "$.stdout_json.records[1].action_id": "toolu_jr09_${run.id}"
+            "$.stdout_json.records[1].status": still_running
+            "$.stdout_json.records[2].reason": error
+            "$.stdout_json.records[2].exit_code": 1
+          present: ["$.stdout_json.records[1].process_group"]
+          contains: { $.stderr_text: ["may still be running", "mjr09-${run.id}"] }
+      - id: finished-on-its-own
+        do: files.read
+        with: { root: project, path: "mjr09-${run.id}", format: lines }
+        eventually: { within: 20s, every: 250ms }
+        expect:
+          equal: { $.lines: ["once-${run.id}"] }
+      - id: resume-after
+        do: zest.run
+        with: { command: jsonl-resume, args: ["${sid}", "Resume jr09 late ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.types[0]": session
+            "$.stdout_json.types[1]": recovery
+            "$.stdout_json.types[-1]": run_end
+            "$.stdout_json.records[1].action_id": "toolu_jr09_${run.id}"
+            "$.stdout_json.records[1].status": outcome_unknown
+            "$.stdout_json.records[-1].reason": finished
+          absent: ["$.stdout_json.records[1].process_group"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Outcome unknown" }
+
+
+tables:
+  - id: jr-02-strict-actions
+    name: a journal whose tool_requested action has an unknown kind, a command action without its command, a field of another kind of action, or an edit_writing record for a call that isn't an edit is refused as damaged, naming the problem; nothing is sent and the file is left as it was
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${row.session} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: journal
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sessions/${row.session}-${run.id}.jsonl", "{\"schema_version\":3,\"type\":\"header\",\"session_id\":\"${row.session}-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"tool_call\",\"call_id\":\"toolu_jr02\",\"name\":\"bash\",\"input\":\"{\\\"command\\\":\\\"true\\\"}\"}],\"stop\":{\"kind\":\"tool_use\",\"raw\":\"tool_use\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n${row.tail}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/sessions/${row.session}-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "sessions/${row.session}-${run.id}.jsonl" }
+        expect: { equal: { $.exists: true } }
+        save: { sum: $.sha256 }
+      - id: resume
+        do: zest.run
+        with: { command: print-auto-resume, args: ["${row.session}-${run.id}", "Resume ${row.session} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["${row.session}-${run.id}", "${row.diagnostic}"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sessions/${row.session}-${run.id}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${sum}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+    columns: [case, session, tail, diagnostic]
+    rows:
+      - [jr-02-unknown-kind, jr02-unknown-kind, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"bogus\"}}\n", "line 4: an action of unknown kind"]
+      - [jr-02-no-command, jr02-no-command, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"command\"}}\n", "line 4: a command action without its command"]
+      - [jr-02-stray-field, jr02-stray-field, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"read\",\"path\":\"/nonexistent/jr02\",\"location\":\"outside\",\"command\":\"ls\"}}\n", "line 4: a read action with a field that only another kind of action has"]
+      - [jr-02-writing-not-edit, jr02-writing-not-edit, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"command\",\"command\":\"true\"}}\n{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"approval_resolved\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"allowed\":true,\"source\":\"autopilot\"}\n{\"seq\":5,\"id\":\"e5\",\"parent_id\":\"e4\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_started\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\"}\n{\"seq\":6,\"id\":\"e6\",\"parent_id\":\"e5\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"edit_writing\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"before_sha256\":\"\",\"after_sha256\":\"8b2a1c3f00000000000000000000000000000000000000000000000000000000\"}\n", "names call toolu_jr02, whose action isn't an edit"]

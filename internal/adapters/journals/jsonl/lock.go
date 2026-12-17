@@ -3,6 +3,7 @@ package jsonl
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
@@ -38,6 +39,13 @@ func unlock(f *os.File, id string) error {
 		err = fmt.Errorf("unlock session %s: %w", id, err)
 	}
 	return errors.Join(err, closeLock(f, id))
+}
+
+func removeLock(path, id string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete the lock file of session %s: %w", id, err)
+	}
+	return nil
 }
 
 func closeLock(f *os.File, id string) error {

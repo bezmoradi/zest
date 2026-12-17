@@ -114,11 +114,15 @@ tables:
 
 scenarios:
   - id: s15g-edit-leftover
-    name: resuming a session whose edit crashed after edit_writing removes the temporary file that edit left beside its target, keeps other files, and gives the edit its recovered result
+    name: resuming a session whose edit crashed after edit_writing removes the temporary file that edit left beside its target, named after its call ID, keeps another edit's temporary file beside the same target and other files, and gives the edit its recovered result
     steps:
       - id: plant
         do: zest.run
-        with: { command: fixture, args: [write, "project/.f15g-edit.txt.zest-planted01.tmp", "half-written by f15g ${run.id}\n"] }
+        with: { command: fixture, args: [write, "project/.f15g-edit.txt.zest-3ca3d11704b4.tmp", "half-written by f15g ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: foreign
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.f15g-edit.txt.zest-planted01.tmp", "another edit's ${run.id}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: neighbor
         do: zest.run
@@ -126,7 +130,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: planted
         do: files.read
-        with: { root: project, path: ".f15g-edit.txt.zest-planted01.tmp" }
+        with: { root: project, path: ".f15g-edit.txt.zest-3ca3d11704b4.tmp" }
         expect: { equal: { $.exists: true, $.type: file } }
       - id: answer
         do: anthropic.respond
@@ -144,8 +148,12 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed the edit for ${run.id}.\n" }
       - id: leftover-gone
         do: files.read
-        with: { root: project, path: ".f15g-edit.txt.zest-planted01.tmp" }
+        with: { root: project, path: ".f15g-edit.txt.zest-3ca3d11704b4.tmp" }
         expect: { equal: { $.exists: false } }
+      - id: foreign-kept
+        do: files.read
+        with: { root: project, path: ".f15g-edit.txt.zest-planted01.tmp" }
+        expect: { equal: { $.exists: true, $.text: "another edit's ${run.id}\n" } }
       - id: other-kept
         do: files.read
         with: { root: project, path: ".f15g-other.txt.zest-planted01.tmp" }

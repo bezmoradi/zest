@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
-	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
@@ -147,8 +147,13 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 	return cfg, nil
 }
 
-func effortSwitch(provider conversationports.Provider) tui.EffortSwitch {
-	if s, ok := provider.(tui.EffortSwitch); ok {
+var (
+	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
+	_ agentports.EffortSwitch = (*openai.Adapter)(nil)
+)
+
+func effortSwitch(provider conversationports.Provider) agentports.EffortSwitch {
+	if s, ok := provider.(agentports.EffortSwitch); ok {
 		return s
 	}
 	return nil

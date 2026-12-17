@@ -240,8 +240,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		if carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr); err != nil || !carryOn {
+		carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr)
+		if err != nil {
 			return agentdomain.ExitError, err
+		}
+		if !carryOn {
+			if opts.output == "jsonl" {
+				return agentdomain.ExitError, emitBlocked(sink, opened, started.Recovery)
+			}
+			return agentdomain.ExitError, nil
 		}
 	} else {
 		started, err = sessions.Create(ctx, root, settings)
@@ -269,6 +276,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	}
+	if err := emitRecovered(sink, started.Recovery); err != nil {
+		return agentdomain.ExitError, err
 	}
 	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
 		return agentdomain.ExitError, err

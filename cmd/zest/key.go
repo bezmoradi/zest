@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
+	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
@@ -70,6 +71,10 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 	writer, err := keyservices.Writer(sources.configured, sources.writers())
 	if err != nil {
 		return usageError{err.Error()}
+	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {

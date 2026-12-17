@@ -77,6 +77,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.hookRun(ev)
 	case domain.EventOutputLimitContinue:
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
+	case domain.EventRecovery:
+		return s.recovery(ev.Recovery)
 	case domain.EventNotice:
 		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n"); err != nil {
 			return fmt.Errorf("writing a notice to stderr: %w", err)
@@ -183,6 +185,32 @@ func (s *Sink) actionResult(ev domain.Event) error {
 	if o.HasExitCode {
 		code := o.ExitCode
 		rec.ExitCode = &code
+	}
+	return s.write(rec)
+}
+
+var recoveryStatuses = map[domain.RecoveryStatus]string{
+	domain.RecoveryCompleted:      "completed",
+	domain.RecoveryNotRun:         "not_run",
+	domain.RecoveryOutcomeUnknown: "outcome_unknown",
+	domain.RecoveryStillRunning:   "still_running",
+}
+
+func (s *Sink) recovery(c domain.RecoveredCall) error {
+	status, ok := recoveryStatuses[c.Status]
+	if !ok {
+		return fmt.Errorf("jsonl: recovered action %s has unknown status %d", c.CallID, c.Status)
+	}
+	rec := recoveryRecord{
+		header:         head("recovery"),
+		ActionID:       s.exact(c.CallID),
+		ParentActionID: s.exact(c.ParentCallID),
+		Status:         status,
+		NotRunReason:   s.clean(c.NotRun),
+	}
+	if c.Status == domain.RecoveryStillRunning {
+		pgid := c.PGID
+		rec.ProcessGroup = &pgid
 	}
 	return s.write(rec)
 }

@@ -364,8 +364,17 @@ func encodeAction(a domain.Action) *wireAction {
 }
 
 func decodeAction(w *wireAction, tool string) (domain.Action, error) {
-	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Background: w.Background, Path: w.Path, Location: w.Location, Create: w.Create}
-	if w.Kind == domain.ActionShell {
+	if err := strayActionFields(w); err != nil {
+		return domain.Action{}, err
+	}
+	a := domain.Action{Kind: w.Kind, Tool: tool}
+	switch w.Kind {
+	case domain.ActionCommand:
+		if w.Command == "" {
+			return domain.Action{}, errors.New("a command action without its command")
+		}
+		a.Command, a.Background = w.Command, w.Background
+	case domain.ActionShell:
 		if w.Operation == "" || w.ShellID == "" {
 			return domain.Action{}, errors.New("a shell action without its operation or id")
 		}
@@ -373,47 +382,65 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, fmt.Errorf("a shell action with a negative wait_seconds %d", w.WaitSeconds)
 		}
 		a.Operation, a.ShellID, a.WaitSeconds = w.Operation, w.ShellID, w.WaitSeconds
-		return a, nil
-	}
-	if w.Kind == domain.ActionSkill {
+	case domain.ActionSkill:
 		if w.Skill == "" {
 			return domain.Action{}, errors.New("a skill action without its skill")
 		}
 		a.Skill, a.File = w.Skill, w.File
-		return a, nil
-	}
-	if w.Kind == domain.ActionMCP {
+	case domain.ActionMCP:
 		if w.Server == "" || w.Name == "" || w.Args == "" {
 			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
 		}
 		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
-		return a, nil
-	}
-	if w.Kind == domain.ActionRead {
+	case domain.ActionRead:
 		if w.Path == "" || w.Location == "" || w.Offset < 0 || w.Limit < 0 {
 			return domain.Action{}, errors.New("a read action without its path or location, or with a negative offset or limit")
 		}
-		a.Offset, a.Limit = w.Offset, w.Limit
-		return a, nil
-	}
-	if w.Kind == domain.ActionExplore {
+		a.Path, a.Location, a.Offset, a.Limit = w.Path, w.Location, w.Offset, w.Limit
+	case domain.ActionExplore:
 		return decodeExplore(w, a)
-	}
-	if w.Kind == domain.ActionSearch {
+	case domain.ActionSearch:
 		if w.Path == "" || w.Location == "" || w.Pattern == "" && w.Name == "" {
 			return domain.Action{}, errors.New("a search action without its path, location, or a pattern or name")
 		}
-		a.Pattern, a.Name = w.Pattern, w.Name
-		return a, nil
+		a.Path, a.Location, a.Pattern, a.Name = w.Path, w.Location, w.Pattern, w.Name
+	case domain.ActionEdit:
+		if w.Path == "" || w.Location == "" || w.OldText == nil || w.NewText == nil {
+			return domain.Action{}, errors.New("an edit action without its path, location, old_text or new_text")
+		}
+		a.Path, a.Location, a.Create, a.OldText, a.NewText = w.Path, w.Location, w.Create, *w.OldText, *w.NewText
 	}
-	if w.Kind != domain.ActionEdit {
-		return a, nil
-	}
-	if w.Path == "" || w.Location == "" || w.OldText == nil || w.NewText == nil {
-		return domain.Action{}, errors.New("an edit action without its path, location, old_text or new_text")
-	}
-	a.OldText, a.NewText = *w.OldText, *w.NewText
 	return a, nil
+}
+
+func strayActionFields(w *wireAction) error {
+	rest := *w
+	rest.Kind = ""
+	switch w.Kind {
+	case domain.ActionCommand:
+		rest.Command, rest.Background = "", false
+	case domain.ActionShell:
+		rest.Operation, rest.ShellID, rest.WaitSeconds = "", "", 0
+	case domain.ActionSkill:
+		rest.Skill, rest.File = "", ""
+	case domain.ActionMCP:
+		rest.Server, rest.Name, rest.Args = "", "", ""
+	case domain.ActionRead:
+		rest.Path, rest.Location, rest.Offset, rest.Limit = "", "", 0, 0
+	case domain.ActionSearch:
+		rest.Path, rest.Location, rest.Pattern, rest.Name = "", "", "", ""
+	case domain.ActionExplore:
+		rest.Question, rest.Helper, rest.Operation = "", "", ""
+	case domain.ActionEdit:
+		rest.Path, rest.Location, rest.Create, rest.OldText, rest.NewText = "", "", false, nil, nil
+	case domain.ActionNotes:
+	default:
+		return fmt.Errorf("an action of unknown kind %q", w.Kind)
+	}
+	if rest != (wireAction{}) {
+		return fmt.Errorf("a %s action with a field that only another kind of action has", w.Kind)
+	}
+	return nil
 }
 
 func encodeUsage(u conversation.Usage) *wireUsage {

@@ -58,11 +58,6 @@ type Sessions interface {
 	Transcript(id string) (session.Loaded, error)
 }
 
-type EffortSwitch interface {
-	Effort() string
-	SetEffort(level string) error
-}
-
 type Config struct {
 	In           *os.File
 	Out          *os.File
@@ -85,7 +80,7 @@ type Config struct {
 	Models       []ModelChoice
 	Settings     Settings
 	EffortLevels []string
-	Effort       EffortSwitch
+	Effort       agentports.EffortSwitch
 	Update       func(notify func(string) error) (UpdateOutcome, error)
 	Attach       Attacher
 	Notify       Notifier

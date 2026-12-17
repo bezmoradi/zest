@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -283,8 +284,8 @@ func (m *model) sessionsCommand(args []string) {
 	for _, s := range mine {
 		cols := m.sessionCols(s)
 		row := reportRow{
-			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}, {cols[2], m.th.muted}},
-			value: []span{{cols[3], m.th.plain}},
+			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}},
+			value: []span{{strings.Join(slices.DeleteFunc(cols[2:], func(c string) bool { return c == "" }), "  "), m.th.muted}},
 		}
 		if s.ID == m.session.Info.ID {
 			row.mark = span{"→ ", m.th.accent}
@@ -313,11 +314,11 @@ func (m *model) sessionCols(s session.Summary) []string {
 	if !s.LastActivity.IsZero() {
 		when = s.LastActivity.Local().Format("2006-01-02 15:04")
 	}
-	prompt := m.sanitize(s.FirstPrompt)
+	cols := []string{m.reveal(s.ID), when, m.friendlyModel(s.Model)}
 	if s.Unreadable != "" {
-		prompt = "(" + m.sanitize(s.Unreadable) + ")"
+		cols = append(cols, "("+m.sanitize(s.Unreadable)+")")
 	}
-	return []string{m.reveal(s.ID), when, m.friendlyModel(s.Model), prompt}
+	return cols
 }
 
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {

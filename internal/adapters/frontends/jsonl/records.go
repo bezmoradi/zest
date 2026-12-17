@@ -112,6 +112,15 @@ type actionResultRecord struct {
 	Output       string `json:"output"`
 }
 
+type recoveryRecord struct {
+	header
+	ActionID       string `json:"action_id"`
+	ParentActionID string `json:"parent_action_id,omitempty"`
+	Status         string `json:"status"`
+	NotRunReason   string `json:"not_run_reason,omitempty"`
+	ProcessGroup   *int   `json:"process_group,omitempty"`
+}
+
 type usageRecord struct {
 	header
 	InputTokens        int64   `json:"input_tokens"`

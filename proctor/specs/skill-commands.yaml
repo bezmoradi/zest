@@ -77,7 +77,7 @@ scenarios:
             "$.entries[3].body.messages[0].content[0].text": "Help skill body"
 
   - id: skc-02-journal
-    name: the journal keeps the typed line beside the text sent, so --output jsonl and zest sessions list show the typed line and a resumed session sends the same first message again
+    name: the journal keeps the typed line beside the text sent, so --output jsonl and the journal show the typed line and a resumed session sends the same first message again
     steps:
       - id: fixture
         do: zest.run
@@ -103,6 +103,7 @@ scenarios:
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='user_message'].text": "/write-docs the API for ${run.id}"
             "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
       - id: first
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -110,13 +111,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "Write docs about the API for ${run.id} for skc-${run.id}-journal." }
         save: { first_text: "$.entries[0].body.messages[0].content[0].text" }
-      - id: listed
-        do: zest.run
-        with: { command: sessions-list }
+      - id: journaled
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "/write-docs the API for ${run.id}" }
-          excludes: { $.stdout_text: "Write docs about the API for ${run.id}" }
+          contains: { $.text: ['"typed":"/write-docs the API for ${run.id}"', "Write docs about the API for ${run.id}"] }
       - id: resume
         do: zest.run
         with: { command: skills-print, args: ["skc-${run.id}-journal", --continue, "Carry on for ${run.id}"] }

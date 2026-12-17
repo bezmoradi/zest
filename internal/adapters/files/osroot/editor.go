@@ -1,7 +1,6 @@
 package osroot
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -22,7 +20,6 @@ const (
 	newFile    = 0o666
 	keptBits   = fs.ModePerm | fs.ModeSticky
 	tempSuffix = ".tmp"
-	tempRandom = 12
 )
 
 type Editor struct{}
@@ -141,7 +138,7 @@ func removeTemp(r *os.Root, tmp string) error {
 	return nil
 }
 
-func (e *Editor) Write(plan domain.EditPlan) (notes []string, err error) {
+func (e *Editor) Write(plan domain.EditPlan, tag string) (notes []string, err error) {
 	create := plan.Expect.Kind == domain.FileMissing
 	if !create && plan.Expect.Kind != domain.FileRegular {
 		return nil, errors.New("only a regular file or a new file can be written")
@@ -167,7 +164,7 @@ func (e *Editor) Write(plan domain.EditPlan) (notes []string, err error) {
 			return nil, fmt.Errorf("creating the parent folders: %w", err)
 		}
 	}
-	tmp, notes, err := writeTemp(r, name, plan)
+	tmp, notes, err := writeTemp(r, name, plan, tag)
 	if err != nil {
 		return nil, err
 	}
@@ -188,8 +185,8 @@ func (e *Editor) Write(plan domain.EditPlan) (notes []string, err error) {
 	return notes, nil
 }
 
-func (e *Editor) RemoveLeftovers(path string) (err error) {
-	dir, base := filepath.Dir(path), filepath.Base(path)
+func (e *Editor) RemoveLeftover(path, tag string) (err error) {
+	dir := filepath.Dir(path)
 	r, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -198,24 +195,18 @@ func (e *Editor) RemoveLeftovers(path string) (err error) {
 		return fmt.Errorf("opening %s to remove an interrupted edit's temporary file: %w", dir, err)
 	}
 	defer closeRoot(r, &err)
-	pattern := tempPrefix(base) + "*" + tempSuffix
-	matches, err := fs.Glob(r.FS(), pattern)
+	name := tempName(filepath.Base(path), tag)
+	info, err := r.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
-		return fmt.Errorf("looking for an interrupted edit's temporary file in %s: %w", dir, err)
+		return fmt.Errorf("checking %s: %w", filepath.Join(dir, name), err)
 	}
-	for _, m := range matches {
-		info, err := r.Lstat(m)
-		if err != nil {
-			return fmt.Errorf("checking %s: %w", filepath.Join(dir, m), err)
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if err := removeTemp(r, m); err != nil {
-			return err
-		}
+	if !info.Mode().IsRegular() {
+		return nil
 	}
-	return nil
+	return removeTemp(r, name)
 }
 
 func open(loc domain.FileLocation, makeParent bool) (*os.Root, string, error) {
@@ -292,12 +283,12 @@ func readState(r *os.Root, name string, limit int64) (_ domain.FileState, err er
 	return state, nil
 }
 
-func tempPrefix(base string) string {
-	return "." + base + ".zest-"
+func tempName(base, tag string) string {
+	return "." + base + ".zest-" + tag + tempSuffix
 }
 
-func writeTemp(r *os.Root, name string, plan domain.EditPlan) (string, []string, error) {
-	tmp := filepath.Join(filepath.Dir(name), tempPrefix(filepath.Base(name))+strings.ToLower(rand.Text()[:tempRandom])+tempSuffix)
+func writeTemp(r *os.Root, name string, plan domain.EditPlan, tag string) (string, []string, error) {
+	tmp := filepath.Join(filepath.Dir(name), tempName(filepath.Base(name), tag))
 	perm := fs.FileMode(newFile)
 	if plan.Expect.Kind == domain.FileRegular {
 		perm = plan.Expect.Mode & keptBits

@@ -542,3 +542,55 @@ scenarios:
         expect:
           contains: { $.text: "[Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
+
+  - id: k26-set-makes-folder-private
+    name: zest key set makes an existing config folder that other users can read private, mode 0700, and stores the key there with mode 0600
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/k26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-folder
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/k26-${run.id}", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "keys/k26-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0755" }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: key-set-tty, args: ["k26-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "proctor-typed-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stored
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stored the API key in ", "k26-${run.id}/api-key"] }
+      - id: private-folder
+        do: files.read
+        with: { root: state, path: "keys/k26-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/k26-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600", $.text: "proctor-typed-key-not-a-secret\n" }

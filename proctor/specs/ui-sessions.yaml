@@ -361,12 +361,13 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Sessions in /[^\n]*/run/project.*fui-switch-b(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+Fixture prompt for fui-switch-b\..*' }
+          matches: { $.stdout_text: '(?s).*Sessions in /[^\n]*/run/project.*fui-switch-b(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5.*' }
+          excludes: { $.stdout_text: Fixture prompt for fui-switch-b. }
       - id: listed-current
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*→(?:\x1b\[[0-9;:]*m|[ ])+fui-switch-a(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+Fixture prompt for fui-switch-a\..*/resume <id> switches to one.*' }
+          matches: { $.stdout_text: '(?s).*→(?:\x1b\[[0-9;:]*m|[ ])+fui-switch-a(?:\x1b\[[0-9;:]*m|[ ])+[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5.*/resume <id> switches to one.*' }
           excludes: { $.stdout_text: [fui-elsewhere, newest first, (this session), /resume <id> opens one] }
       - id: resume-missing
         do: zest.stdin
@@ -1211,7 +1212,7 @@ scenarios:
             "$.entries[3].body.tool_choice": { type: none }
 
   - id: uis-17-resume-picker
-    name: /resume with no ID, typed or chosen in the / list, opens a picker of this folder's sessions, newest first, each with its ID, last activity, model and first prompt, scrolling in a short window; Esc closes it and changes nothing, Return/Enter switches to the selected session, and /resume with more than one ID shows the usage
+    name: /resume with no ID, typed or chosen in the / list, opens a picker of this folder's sessions, newest first, each with its ID, last activity and model, scrolling in a short window; Esc closes it and changes nothing, Return/Enter switches to the selected session, and /resume with more than one ID shows the usage
     steps:
       - id: state
         do: zest.run
@@ -1276,7 +1277,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nSessions · ↑↓ to move · Return/Enter to switch · Esc to close\n› ${newer} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +Opus 5\.5 +Newer picker prompt ${run.id}\n  ${older} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +Opus 5\.5 +Older picker prompt ${run.id}\nsessions started in [^\n]*/run/project\n.*' }
+          matches: { $.stdout_text: '(?s).*\nSessions · ↑↓ to move · Return/Enter to switch · Esc to close\n› ${newer} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +Opus 5\.5\n  ${older} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +Opus 5\.5\nsessions started in [^\n]*/run/project\n.*' }
       - id: esc
         do: zest.run
         with: { command: tmux, args: [keys, "rp-${run.id}", Escape] }

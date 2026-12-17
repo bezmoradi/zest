@@ -22,6 +22,7 @@ type Journal struct {
 	id     string
 	seq    int64
 	lastID string
+	cutAt  int64
 	broken bool
 	closed bool
 }
@@ -45,6 +46,10 @@ func (j *Journal) append(e domain.Entry, sync bool) error {
 	if j.broken {
 		return errBroken
 	}
+	if err := j.dropCutLine(); err != nil {
+		j.broken = true
+		return err
+	}
 	e.Seq = j.seq + 1
 	e.ID = newRecordID()
 	e.ParentID = j.lastID
@@ -65,6 +70,20 @@ func (j *Journal) append(e domain.Entry, sync bool) error {
 	}
 	j.seq = e.Seq
 	j.lastID = e.ID
+	return nil
+}
+
+func (j *Journal) dropCutLine() error {
+	if j.cutAt == 0 {
+		return nil
+	}
+	if err := j.file.Truncate(j.cutAt); err != nil {
+		return fmt.Errorf("session %s: drop the incomplete last line: %w", j.id, err)
+	}
+	if err := j.file.Sync(); err != nil {
+		return fmt.Errorf("session %s: sync after dropping the incomplete last line: %w", j.id, err)
+	}
+	j.cutAt = 0
 	return nil
 }
 

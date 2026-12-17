@@ -83,10 +83,18 @@ func SamePending(last *Recovery, next Recovery) bool {
 }
 
 func SameAction(a, b Action) bool {
-	return a.Kind == b.Kind && a.Tool == b.Tool && a.Command == b.Command &&
-		a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText &&
-		a.Skill == b.Skill && a.File == b.File && a.Offset == b.Offset && a.Limit == b.Limit &&
-		a.Server == b.Server && a.Name == b.Name && a.Args == b.Args
+	if a.Kind != b.Kind || a.Tool != b.Tool {
+		return false
+	}
+	switch a.Kind {
+	case ActionCommand:
+		return a.Command == b.Command
+	case ActionEdit:
+		return a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText
+	case ActionMCP:
+		return a.Server == b.Server && a.Name == b.Name && a.Args == b.Args
+	}
+	return false
 }
 
 type RunningCall struct {

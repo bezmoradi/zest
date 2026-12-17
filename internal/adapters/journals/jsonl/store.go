@@ -117,7 +117,11 @@ func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("create the journal of session %s: %w", h.SessionID, err), unlock(lock, h.SessionID))
+		err = fmt.Errorf("create the journal of session %s: %w", h.SessionID, err)
+		if !errors.Is(err, fs.ErrExist) {
+			err = errors.Join(err, removeLock(lockPath, h.SessionID))
+		}
+		return nil, errors.Join(err, unlock(lock, h.SessionID))
 	}
 	fail := func(err error) (ports.Journal, error) {
 		if cerr := f.Close(); cerr != nil {
@@ -126,7 +130,7 @@ func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 		if rerr := os.Remove(path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			err = errors.Join(err, fmt.Errorf("remove the journal of session %s: %w", h.SessionID, rerr))
 		}
-		return nil, errors.Join(err, unlock(lock, h.SessionID))
+		return nil, errors.Join(err, removeLock(lockPath, h.SessionID), unlock(lock, h.SessionID))
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("make the journal private: %w", err))
@@ -177,11 +181,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if !info.Mode().IsRegular() {
 		return fail(fmt.Errorf("session %s: its journal is not a regular file", id))
 	}
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return fail(fmt.Errorf("read session %s: %w", id, err))
-	}
-	loaded, valid, err := parse(data)
+	loaded, valid, err := parse(f)
 	if err != nil {
 		return fail(fmt.Errorf("session %s: %w", id, err))
 	}
@@ -191,18 +191,16 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if v := loaded.Header.SchemaVersion; v < domain.SchemaVersion {
 		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged", id, v, domain.SchemaVersion))
 	}
-	if loaded.DroppedBytes > 0 {
-		if err := f.Truncate(int64(valid)); err != nil {
-			return fail(fmt.Errorf("session %s: drop the incomplete last line: %w", id, err))
-		}
-		if err := f.Sync(); err != nil {
-			return fail(fmt.Errorf("session %s: sync after dropping the incomplete last line: %w", id, err))
-		}
-	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("session %s: make its journal private: %w", id, err))
 	}
+	if err := privateOutputs(filepath.Join(s.dir, id+outputSuffix)); err != nil {
+		return fail(fmt.Errorf("session %s: %w", id, err))
+	}
 	j := &Journal{file: f, lock: lock, id: id}
+	if loaded.DroppedBytes > 0 {
+		j.cutAt = valid
+	}
 	if n := len(loaded.Entries); n > 0 {
 		j.seq = loaded.Entries[n-1].Seq
 		j.lastID = loaded.Entries[n-1].ID
@@ -210,31 +208,27 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	return loaded, j, nil
 }
 
-func parse(data []byte) (domain.Loaded, int, error) {
+func parse(r io.Reader) (domain.Loaded, int64, error) {
 	var loaded domain.Loaded
-	valid := 0
-	lineNo := 0
-	for len(data[valid:]) > 0 {
-		rest := data[valid:]
-		end := bytes.IndexByte(rest, '\n')
-		if end < 0 {
-			if lineNo == 0 {
-				return domain.Loaded{}, 0, fmt.Errorf("%w: the header line is incomplete", domain.ErrDamaged)
-			}
-			loaded.DroppedBytes = len(rest)
-			break
+	br := bufio.NewReader(r)
+	var valid int64
+	for lineNo := 1; ; lineNo++ {
+		line, complete, err := readLine(br)
+		if err != nil {
+			return domain.Loaded{}, 0, fmt.Errorf("read line %d: %w", lineNo, err)
 		}
-		lineNo++
-		line := rest[:end]
+		if !complete {
+			if lineNo == 1 {
+				return domain.Loaded{}, 0, incompleteHeader(line)
+			}
+			loaded.DroppedBytes = len(line)
+			return loaded, valid, nil
+		}
 		if err := parseLine(&loaded, lineNo, line); err != nil {
 			return domain.Loaded{}, 0, err
 		}
-		valid += end + 1
+		valid += int64(len(line)) + 1
 	}
-	if lineNo == 0 {
-		return domain.Loaded{}, 0, fmt.Errorf("%w: the journal is empty", domain.ErrDamaged)
-	}
-	return loaded, valid, nil
 }
 
 func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
@@ -470,12 +464,7 @@ func inspect(path, id string) (sum domain.Summary) {
 	}
 	defer closeSummarized(f, &sum)
 	sum.LastActivity = info.ModTime().UTC()
-	data, err := io.ReadAll(f)
-	if err != nil {
-		sum.Unreadable = err.Error()
-		return sum
-	}
-	loaded, _, err := parse(data)
+	loaded, _, err := parse(f)
 	if err != nil {
 		sum.Unreadable = err.Error()
 		return sum
@@ -536,8 +525,8 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 		}
 		return false, fmt.Errorf("delete session %s: %w", id, err)
 	}
-	if err := os.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return true, errors.Join(fmt.Errorf("delete the lock file of session %s: %w", id, err), syncDir(s.dir))
+	if err := removeLock(lockPath, id); err != nil {
+		return true, errors.Join(err, syncDir(s.dir))
 	}
 	return true, syncDir(s.dir)
 }
@@ -683,11 +672,7 @@ func (s *Store) readStripped(path string) (_ domain.Loaded, err error) {
 			err = errors.Join(err, fmt.Errorf("close %s: %w", path, cerr))
 		}
 	}()
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return domain.Loaded{}, err
-	}
-	loaded, _, err := parse(data)
+	loaded, _, err := parse(f)
 	if err != nil {
 		return domain.Loaded{}, err
 	}

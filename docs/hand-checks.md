@@ -122,7 +122,7 @@ Podman isn't installed where the specs run, so its paths were built from its doc
 ### HC-18: Recovery finds a container still running (ISO-05)
 
 - Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
-- Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. `zest --print --isolate --continue` doesn't look for the container until `cmd/zest/journal.go` passes the container-aware inspector.
+- Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. Repeat with `zest --print --isolate --continue` instead: it finds the container too, prints the command and its process group, runs nothing and exits 1, and the container is still there.
 
 ## Eval checks
 
@@ -703,6 +703,13 @@ Proctor can't mount a read-only file system, and Go reopens a closed stderr on /
 
 - Steps: in an interactive session, have Claude start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
 - Expected: the shell's line reads `running · 1h 00m` (or the minutes since, always two digits), and a day later `running · 1d 00h` (or the hours since, always two digits), never a bare count of seconds
+
+### HC-244: An API key held deep inside another value stays redacted (CRT-03)
+
+Zest never prints a key on purpose, so no spec can reach a value that holds one in an unexported field.
+
+- Steps: in a scratch copy of the repository, write a small program under `cmd/` that makes a key with `keys/domain.NewKey("SECRETVALUE123")`, puts it in an unexported field of a struct, and prints that struct with `fmt` (`%v`, `%+v`, `%#v`) and with slog's text and JSON handlers
+- Expected: no output holds `SECRETVALUE123`; `fmt` and the text handler show an address in its place
 
 ## Results
 

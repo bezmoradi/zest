@@ -16,7 +16,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 
 ## Reading the stream
 
-- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
+- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code. A resumed session's `recovery` records, if any, come right after `session`.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
 - Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked the model to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks the model for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
@@ -46,6 +46,22 @@ The session this run belongs to.
 
 ```json
 {"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release"}
+```
+
+### `recovery`
+
+A call that a resumed or continued session (`--resume` or `--continue`) found unfinished, because Zest stopped while it was being decided or run ([Reading and recovery](journal.md#reading-and-recovery)). Each such call gets one, right after `session` and before anything is sent. When a command may still be running, the run ends there: its record has status `still_running`, `run_end` follows with reason `error` and exit code 1, and nothing is sent or run.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | the call, as the earlier run's `action_id` named it |
+| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to |
+| `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
+| `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
+| `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
+
+```json
+{"schema_version":1,"type":"recovery","action_id":"toolu_07","status":"outcome_unknown"}
 ```
 
 ### `user_message`

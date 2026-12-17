@@ -19,6 +19,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -477,7 +478,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		info.Model = h.flagModel
 		w.notices = append(w.notices, note)
 	}
-	effort, ok := w.provider.(acp.EffortSwitch)
+	effort, ok := w.provider.(agentports.EffortSwitch)
 	if !ok {
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, fmt.Errorf("the provider %s can't change its effort level", h.cfg.Provider)

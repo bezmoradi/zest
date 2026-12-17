@@ -386,6 +386,38 @@
           "const": 1
         },
         "type": {
+          "const": "recovery"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "parent_action_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "not_run_reason": {
+          "type": "string"
+        },
+        "process_group": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "status"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
@@ -427,6 +459,7 @@
               "usage",
               "hook_run",
               "output_limit_continue",
+              "recovery",
               "run_end"
             ]
           }

@@ -229,8 +229,18 @@ func applyCall(open *turn, e Entry, actions map[string]Action) error {
 	if e.Type == RecordToolRequested {
 		actions[e.CallID] = e.Action
 	}
+	if err := p.accepts(e); err != nil {
+		return err
+	}
 	if result, done := p.apply(e); done {
 		open.results[e.CallID] = result
+	}
+	return nil
+}
+
+func (p *PendingCall) accepts(e Entry) error {
+	if e.Type == RecordEditWriting && (!p.HasAction || p.Action.Kind != ActionEdit) {
+		return fmt.Errorf("%w: record %d (%s) names call %s, whose action isn't an edit", ErrDamaged, e.Seq, e.Type, e.CallID)
 	}
 	return nil
 }
@@ -288,6 +298,9 @@ func (n *nestedCalls) apply(e Entry) error {
 		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}
 		n.calls[key] = p
 		n.order = append(n.order, key)
+	}
+	if err := p.accepts(e); err != nil {
+		return err
 	}
 	if _, done := p.apply(e); done {
 		n.ended[key] = true

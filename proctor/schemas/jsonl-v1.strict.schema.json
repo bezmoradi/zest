@@ -654,6 +654,45 @@
           "const": 1
         },
         "type": {
+          "const": "recovery"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "parent_action_id": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "not_run",
+            "outcome_unknown",
+            "still_running"
+          ]
+        },
+        "not_run_reason": {
+          "type": "string"
+        },
+        "process_group": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
