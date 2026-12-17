@@ -114,7 +114,7 @@ type model struct {
 	parent        context.Context
 	session       Session
 	next          string
-	chosen        bool
+	sessionOnly   map[settingKind]string
 	limitOverride string
 	providerNext  string
 	home          string

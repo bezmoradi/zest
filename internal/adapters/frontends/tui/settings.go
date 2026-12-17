@@ -89,11 +89,14 @@ func (m *model) reloadCommand(args []string) {
 	}
 	var rows [][]span
 	var now []string
-	if r.Theme != m.theme {
+	_, themeKept := m.sessionOnly[settingTheme]
+	_, notifyKept := m.sessionOnly[settingNotify]
+	_, modelKept := m.sessionOnly[settingModel]
+	if r.Theme != m.theme && !themeKept {
 		now = append(now, "theme "+m.reveal(r.Theme.Name()))
 		m.setTheme(r.Theme)
 	}
-	if m.cfg.Notifier != nil && r.Notify != m.cfg.Notify.setting {
+	if m.cfg.Notifier != nil && r.Notify != m.cfg.Notify.setting && !notifyKept {
 		now = append(now, "notifications "+r.Notify)
 		m.setNotify(m.cfg.Notifier(r.Notify))
 	}
@@ -101,7 +104,6 @@ func (m *model) reloadCommand(args []string) {
 		now = append(now, "settings scope "+r.Scope)
 		m.cfg.Scope = r.Scope
 	}
-	m.limitOverride = ""
 	if len(now) > 0 {
 		rows = append(rows, m.reloadRow("applied now: ", now))
 	}
@@ -109,7 +111,8 @@ func (m *model) reloadCommand(args []string) {
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
 	}
 	m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
-	if r.Model != "" && !m.chosen {
+	m.keepSessionLimit()
+	if r.Model != "" && !modelKept {
 		m.next = r.Model
 		if r.Model == m.session.Info.Model {
 			m.next = ""
@@ -150,4 +153,34 @@ func (m *model) commitFailure(err error, outcome string) {
 	if outcome != "" {
 		m.commitWrapped(span{"  ", m.th.plain}, outcome, m.th.muted)
 	}
+}
+
+func (m *model) keepSessionOnly() {
+	if id, ok := m.sessionOnly[settingModel]; ok && m.session.Model != nil && id != m.session.Info.Model {
+		if err := m.session.Model.SetModel(m.parent, id); err != nil {
+			m.commitWarning("couldn't keep model " + m.reveal(id) + " for this session: " + m.sanitize(err.Error()))
+		} else {
+			m.session.Info.Model = id
+		}
+	}
+	if id, ok := m.sessionOnly[settingEffort]; ok && m.cfg.Effort != nil && id != m.cfg.Effort.Effort() {
+		if err := m.cfg.Effort.SetEffort(id); err != nil {
+			m.commitWarning("couldn't keep effort " + m.reveal(effortLabel(id)) + " for this session: " + m.sanitize(err.Error()))
+		}
+	}
+	m.keepSessionLimit()
+}
+
+func (m *model) keepSessionLimit() {
+	text, ok := m.sessionOnly[settingLimit]
+	if !ok || m.session.Limits == nil {
+		return
+	}
+	micro, _, err := m.cfg.Settings.ParseLimit(text)
+	if err != nil {
+		m.commitWarning("couldn't keep spending limit " + m.reveal(text) + " for this session: " + m.sanitize(err.Error()))
+		return
+	}
+	m.session.Limits.SetRunCostLimit(micro)
+	m.cfg.MaxRunCostMicroUSD = micro
 }

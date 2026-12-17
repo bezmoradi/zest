@@ -394,7 +394,8 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 }
 
 func (m *model) chooseSetting(kind settingKind, value string) error {
-	switch m.scopeFor(m.settingChanged(kind, value)) {
+	_, sessionOnly := m.sessionOnly[kind]
+	switch m.scopeFor(sessionOnly || m.settingChanged(kind, value)) {
 	case scopeAsk:
 		if kind == settingTheme && m.cfg.Themes != nil {
 			if _, err := m.cfg.Themes.Load(value); err != nil {
@@ -437,6 +438,21 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 }
 
 func (m *model) applyScoped(kind settingKind, value string, save bool) error {
+	if err := m.applySettingScope(kind, value, save); err != nil {
+		return err
+	}
+	if save {
+		delete(m.sessionOnly, kind)
+		return nil
+	}
+	if m.sessionOnly == nil {
+		m.sessionOnly = map[settingKind]string{}
+	}
+	m.sessionOnly[kind] = value
+	return nil
+}
+
+func (m *model) applySettingScope(kind settingKind, value string, save bool) error {
 	switch kind {
 	case settingModel:
 		return m.applyModel(value, save)
@@ -544,7 +560,6 @@ func (m *model) applyModel(id string, save bool) error {
 	}
 	m.session.Info.Model = id
 	m.next = ""
-	m.chosen = true
 	if !save {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.reveal(id), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
@@ -649,15 +664,10 @@ func (m *model) sessionLimit(text string) error {
 	if err != nil {
 		return err
 	}
-	if m.session.Limits == nil || m.cfg.Reload == nil {
+	if m.session.Limits == nil {
 		return errors.New("the spending limit can't be changed in this session")
 	}
-	r, err := m.cfg.Reload()
-	if err != nil {
-		return fmt.Errorf("couldn't change the spending limit: %w", err)
-	}
-	r.Limits.MaxRunCostMicroUSD = micro
-	m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
+	m.session.Limits.SetRunCostLimit(micro)
 	m.cfg.MaxRunCostMicroUSD = micro
 	limit := dollarsPerRun(m.reveal(literal))
 	m.limitOverride = limit

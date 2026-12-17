@@ -1227,6 +1227,195 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
+  - id: st-08-session-only-lasts
+    name: a value chosen for this session only asks again when chosen a second time, instead of being saved as the default because it is already in use, and the session-only model and spending limit carry over to the session /new starts, where the limit still stops a run that spends past it, all without writing config.toml
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch st08-${run.id}" } }
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Summary st08 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st8-${run.id}", "100", "40", "st08-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n"] }
+      - id: model-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to go back\n"] }
+      - id: model-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, this session only\n"] }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Down, Down, Enter, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-type
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Spending limit $1 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n"] }
+      - id: limit-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["spending limit $1 per run from the next request, this session only\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "/model claude-sonnet-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to close\n", "  t   this session only\n"] }
+          excludes: { $.stdout_text: ["is the default for new sessions"] }
+      - id: again-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["model claude-sonnet-5-5 is already in use\n"] }
+      - id: not-saved
+        do: files.read
+        with: { root: state, path: "keys/st08-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-session
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session ", "model claude-sonnet-5-5\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "Spend past the limit for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Summary st08 for ${run.id}."] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "st08-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[0].body.model": claude-sonnet-5-5 }
+      - id: still-not-saved
+        do: files.read
+        with: { root: state, path: "keys/st08-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
   - id: st-07-settings-provider
     name: /settings has a Provider row listing Anthropic and OpenAI; a provider with no API key is refused with what to do and nothing is written; one with a key is saved as provider.name for when Zest starts again, model.id goes so the new provider starts with its own default, and this session keeps its provider
     steps:

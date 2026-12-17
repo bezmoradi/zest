@@ -13,6 +13,12 @@ func (r *Runner) SetLimits(maxOutputTokens int, limits domain.Limits) {
 	r.limits = limits
 }
 
+func (r *Runner) SetRunCostLimit(microUSD int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.limits.MaxRunCostMicroUSD = microUSD
+}
+
 func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
