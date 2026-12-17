@@ -1154,7 +1154,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "applied now: theme default, settings scope session\n" }
+          contains: { $.stdout_text: "applied now: settings scope session\n" }
+          excludes: { $.stdout_text: "theme default" }
       - id: effort-high
         do: zest.run
         with: { command: tmux, args: [type, "st6-${run.id}", /effort high] }
