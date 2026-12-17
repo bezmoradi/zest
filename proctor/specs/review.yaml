@@ -5699,3 +5699,84 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[2].content[0].text": ["<review-report>", "You asked the reviewers to start with: first focus rv33 ${run.id}", "</review-report>\n\nAfter the resume rv33 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[2].content[0].text": "second focus rv33" }
+
+tables:
+  - id: rv-50-fetch-age
+    name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
+    steps:
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "rv50r-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv50-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv50-${run.id}-${row.key}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "rv50-${run.id}-${row.key}", "rv50r-${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv50-${run.id}-${row.key}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-branch
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv50-${run.id}-${row.key}", "branch-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fetched
+        do: zest.run
+        with: { command: git-repo, args: [fetched-ago, "rv50-${run.id}-${row.key}", "${row.age}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv50-${run.id}-${row.key}/branch-${run.id}.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: no-fetch-head
+        do: files.read
+        with: { root: project, path: "rv50-${run.id}-${row.key}/.git/FETCH_HEAD" }
+        expect: { equal: { $.exists: false } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}-${row.key}", "200", "50", "rv50-${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}-${row.key}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}-${row.key}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*Main is origin/main at [0-9a-f]+, as fetched ${row.shown} ago \(Zest doesn.t fetch; run git fetch for a newer one\)\..*' }
+    columns: [case, key, age, shown]
+    rows:
+      - [rv-50-under-hour, under-hour, "3541", "59m [0-5][0-9]s"]
+      - [rv-50-hour, hour, "3600", "1h 00m"]
+      - [rv-50-hour-minute, hour-minute, "3660", "1h 01m"]
+      - [rv-50-day, day, "86400", "1d 00h"]
+      - [rv-50-day-hour, day-hour, "90000", "1d 01h"]

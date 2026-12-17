@@ -2073,7 +2073,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: scr-038-elapsed-minutes
-    name: the timer on the activity line counts seconds up to a minute, then shows minutes and seconds, such as 1m 5s, instead of a bare count like 65s
+    name: the timer on the activity line counts seconds up to a minute without padding, 0s, 9s, 10s up to 59s, then shows minutes and two-digit seconds, 1m 00s, 1m 09s, 1m 10s, so the line keeps its width once minutes show, instead of a bare count like 65s or an unpadded 1m 9s
     steps:
       - id: answer
         do: anthropic.respond
@@ -2108,20 +2108,55 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "e-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: seconds
+      - id: zero
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[^\n]* [0-9]{1,2}s · Ctrl\+C to stop\n.*' }
-      - id: minutes
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 0s · Ctrl\+C to stop\n.*' }
+      - id: nine
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
-        eventually: { within: 70s, every: 1s }
+        eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[^\n]* 1m [0-9]{1,2}s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 9s · Ctrl\+C to stop\n.*' }
+      - id: ten
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 10s · Ctrl\+C to stop\n.*' }
+      - id: fifty-nine
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 55s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 59s · Ctrl\+C to stop\n.*' }
+      - id: minute
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 1m 00s · Ctrl\+C to stop\n.*' }
+      - id: minute-nine
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 1m 09s · Ctrl\+C to stop\n.*' }
+      - id: minute-ten
+        do: zest.run
+        with: { command: tmux-screen, args: ["e-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[^\n]* working 1m 10s · Ctrl\+C to stop\n.*' }
       - id: answered
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }

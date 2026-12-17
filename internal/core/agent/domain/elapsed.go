@@ -12,9 +12,9 @@ func FormatElapsed(d time.Duration) string {
 	case total < minute:
 		return fmt.Sprintf("%ds", max(total, 0))
 	case total < hour:
-		return fmt.Sprintf("%dm %ds", total/minute, total%minute)
+		return fmt.Sprintf("%dm %02ds", total/minute, total%minute)
 	case total < day:
-		return fmt.Sprintf("%dh %dm", total/hour, total%hour/minute)
+		return fmt.Sprintf("%dh %02dm", total/hour, total%hour/minute)
 	}
-	return fmt.Sprintf("%dd %dh", total/day, total%day/hour)
+	return fmt.Sprintf("%dd %02dh", total/day, total%day/hour)
 }

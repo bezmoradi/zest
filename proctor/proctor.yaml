@@ -2196,6 +2196,9 @@ drivers:
               rename) g branch -m "$v";;
               orphan) g checkout -q --orphan "$v"; g rm -rq --cached .;;
               origin) g remote add origin "../$v"; g push -q origin HEAD:refs/heads/main; g fetch -q origin; g remote set-head origin main;;
+              fetched-ago) case $v in '' | *[!0-9]*) echo "git-repo: not a number of seconds: $v" >&2; exit 64;; esac;
+              c=$(GIT_COMMITTER_DATE="$(( $(date +%s) - v )) +0000" g commit-tree 'refs/remotes/origin/main^{tree}' -p refs/remotes/origin/main -m fetched);
+              g update-ref -m fetched refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";;
               signed-tip) t=$(g rev-parse 'HEAD^{tree}'); p=$(g rev-parse HEAD);
               c=$(printf 'tree %s\nparent %s\nauthor Proctor <proctor@example.invalid> 1700000000 +0000\ncommitter Proctor <proctor@example.invalid> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\nsigned\n' "$t" "$p" | g hash-object -t commit -w --stdin);
               g update-ref -m signed refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";

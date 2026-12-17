@@ -677,10 +677,10 @@ Proctor can't mount a read-only file system, and Go reopens a closed stderr on /
 
 ### HC-164: Times over an hour in the terminal UI
 
-`scr-038-elapsed-minutes` checks the step from seconds to minutes; a spec can't wait an hour.
+`scr-038-elapsed-minutes` checks the step from seconds to minutes on a live timer, and `rv-50-fetch-age` checks the hour and day formats through `/review`'s fetch age; a spec can't wait an hour on a live timer.
 
 - Steps: in an interactive session, have Claude start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
-- Expected: the shell's line reads `running · 1h 0m` (or the minutes since), and a day later `running · 1d 0h` (or the hours since), never a bare count of seconds
+- Expected: the shell's line reads `running · 1h 00m` (or the minutes since, always two digits), and a day later `running · 1d 00h` (or the hours since, always two digits), never a bare count of seconds
 
 ## Results
 

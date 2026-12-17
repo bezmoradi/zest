@@ -5,6 +5,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - The count of running background shells on the line under the input, such as `1 shell` or `2 shells`, is drawn in plain text instead of the bold accent color, so the model's name stays the one accent on that line.
+- Times in the terminal UI and in `/review`'s report give the smaller unit two digits, such as `4m 01s`, `1h 01m` and `1d 01h`, instead of `4m 1s`, `1h 1m` and `1d 1h`, so the activity line and the text after a time no longer shift when it reaches ten. Seconds under a minute stay as they were, such as `9s` and `10s`.
 
 ## 0.3.0 (2026-12-16)
 
