@@ -120,6 +120,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 			}
 			inside = false
 		}
+		read.Dir = info.IsDir()
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if !saved && t.cfg.NeverAsks != "" && read.Location == permission.LocationProtected {

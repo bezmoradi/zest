@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -201,6 +202,9 @@ func (m *model) commitStatus() {
 	if fill, ok := m.contextFill(); ok {
 		session = append(session, row("Context", plain(fill)))
 	}
+	if n := m.instructionFiles(); n > 0 {
+		session = append(session, row("Instructions", plain(instructionCount(n))))
+	}
 	tokens := strings.Join([]string{
 		conversation.GroupDigits(u.InputTokens) + " in",
 		conversation.GroupDigits(u.OutputTokens) + " out",
@@ -298,4 +302,18 @@ func (m *model) effortCommand(args []string) {
 	default:
 		m.commitUsage("usage: /effort [<level>], with at most one effort level")
 	}
+}
+
+func (m *model) instructionFiles() int {
+	if m.session.Context == nil {
+		return 0
+	}
+	return len(m.session.Context.InstructionFiles())
+}
+
+func instructionCount(n int) string {
+	if n == 1 {
+		return "1 file sent, listed by /context"
+	}
+	return strconv.Itoa(n) + " files sent, listed by /context"
 }

@@ -257,7 +257,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:      lifecycle,
 		Workspaces:    sessions,
-		Instructions:  instructionsFor{sink: ui.Sink(), rules: newInstructionRules(cfg.Paths)},
+		Instructions:  instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:          ui.Sink(),
 		Outputs:       store,
 		Tracer:        tracerOf(tw),

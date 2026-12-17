@@ -350,7 +350,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:      h.lifecycle,
 		Workspaces:    fixedWorkspace(ws),
-		Instructions:  instructionsFor{sink: setup.Sink, rules: newInstructionRules(cfg.Paths)},
+		Instructions:  instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:          setup.Sink,
 		Outputs:       h.store,
 		Changes:       newReviewChanges(cfg),

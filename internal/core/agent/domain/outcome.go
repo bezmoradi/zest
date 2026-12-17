@@ -30,17 +30,18 @@ const (
 )
 
 type Outcome struct {
-	Status      OutcomeStatus
-	NotRun      NotRunReason
-	ExitCode    int
-	HasExitCode bool
-	Signal      string
-	Truncated   bool
-	Content     string
-	IsError     bool
-	Images      []conversation.Image
-	Summary     string
-	SavedNote   string
+	Status       OutcomeStatus
+	NotRun       NotRunReason
+	ExitCode     int
+	HasExitCode  bool
+	Signal       string
+	Truncated    bool
+	Content      string
+	IsError      bool
+	Images       []conversation.Image
+	Summary      string
+	SavedNote    string
+	Instructions InstructionsSent
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {

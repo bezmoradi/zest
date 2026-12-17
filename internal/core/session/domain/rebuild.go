@@ -33,6 +33,7 @@ type Resumed struct {
 	PendingReview                string
 	PendingUndo                  string
 	Undoable                     []Undoable
+	Instructions                 []InstructionsSent
 }
 
 type ZestMessage struct {
@@ -215,6 +216,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			undo.apply(e, actions)
+			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
+				r.Instructions = append(r.Instructions, e.Result.Instructions)
+			}
 			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
 				if a, ok := actions[e.CallID]; ok {
 					r.Unknown = append(r.Unknown, a)

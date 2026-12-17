@@ -11,11 +11,32 @@ import (
 
 type Loaded struct {
 	Files   []domain.File
+	Bytes   int
 	Notices []string
 }
 
 func (l Loaded) Block() string {
 	return domain.Block(l.Files)
+}
+
+func (l Loaded) FolderBlock() string {
+	return domain.FolderBlock(l.Files)
+}
+
+func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, sessionRoot string, folders []string, used int) Loaded {
+	var out Loaded
+	left := max(domain.MaxBytes-used, 0)
+	for _, rel := range folders {
+		folder := domain.Folder{Base: sessionRoot, Rel: rel}
+		for _, names := range folder.Names() {
+			if f, ok := out.readFirst(ctx, src, rules, folder, names, &left); ok {
+				f.Folder = rel
+				out.Files = append(out.Files, f)
+			}
+		}
+	}
+	out.Bytes = max(domain.MaxBytes-used, 0) - left
+	return out
 }
 
 func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, home, sessionRoot string) Loaded {
@@ -42,6 +63,7 @@ func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRule
 			}
 		}
 	}
+	out.Bytes = domain.MaxBytes - left
 	return out
 }
 

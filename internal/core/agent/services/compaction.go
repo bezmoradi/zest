@@ -298,7 +298,7 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock(), session.RequestBlock(rn.asked)); blocks != "" {
+	if blocks := domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(), session.RequestBlock(rn.asked)); blocks != "" {
 		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
 			return err
 		}

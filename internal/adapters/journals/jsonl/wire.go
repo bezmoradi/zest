@@ -180,6 +180,18 @@ type wireResult struct {
 	Content      string      `json:"content"`
 	IsError      bool        `json:"is_error"`
 	Images       []wireImage `json:"images,omitzero"`
+	Instructions *wireSent   `json:"instructions,omitzero"`
+}
+
+type wireSent struct {
+	Folders []string          `json:"folders"`
+	Files   []wireInstruction `json:"files,omitzero"`
+	Text    string            `json:"text,omitzero"`
+}
+
+type wireInstruction struct {
+	Path  string `json:"path"`
+	Bytes int    `json:"bytes"`
 }
 
 type wireSetting struct {

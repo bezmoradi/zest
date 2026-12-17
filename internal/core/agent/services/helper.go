@@ -29,6 +29,8 @@ func (rn *run) helper(h helperRun) *Runner {
 		Sink:     h.sink,
 		Hooks:    rn.deps.Hooks,
 		Tracer:   rn.deps.Tracer,
+
+		Instructions: rn.deps.Instructions,
 	}
 	cfg := Config{
 		Model:                 cmp.Or(h.model, rn.cfg.Model),

@@ -146,11 +146,15 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 }
 
 func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
-	instructions := ""
+	var instructions domain.Instructions
+	var source ports.ProjectInstructions
 	if settings.ReadInstructions {
-		var err error
-		if instructions, err = s.deps.Instructions.Load(ctx, sess.Header.Root); err != nil {
-			return nil, err
+		source = s.deps.Instructions
+		instructions = source.Load(ctx, sess.Header.Root)
+		for _, notice := range instructions.Notices {
+			if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+				return nil, fmt.Errorf("writing output: %w", err)
+			}
 		}
 	}
 	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
@@ -165,6 +169,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,
 		Outputs:  s.deps.Outputs,
+
+		Instructions: source,
 
 		ExploreTools:    sess.workspace.ExploreTools,
 		ExploreApprover: settings.ExploreApprover,
@@ -196,6 +202,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
+		SentInstructions:      sentInstructions(sess.State.Instructions),
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
 		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
@@ -281,4 +288,16 @@ func NewSessionID(now time.Time) (string, error) {
 		return "", fmt.Errorf("making a session ID: %w", err)
 	}
 	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:]), nil
+}
+
+func sentInstructions(recorded []session.InstructionsSent) []domain.InstructionsSent {
+	sent := make([]domain.InstructionsSent, 0, len(recorded))
+	for _, r := range recorded {
+		s := domain.InstructionsSent{Folders: r.Folders, Block: r.Block}
+		for _, f := range r.Files {
+			s.Files = append(s.Files, domain.InstructionFile{Path: f.Path, Bytes: f.Bytes})
+		}
+		sent = append(sent, s)
+	}
+	return sent
 }

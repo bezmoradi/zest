@@ -499,3 +499,225 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": '(?s)^<project-instructions>\n.*<file path="[^"]*/agm-${run.id}-names/CLAUDE\.md">\nClaude root rule agm-${run.id}\.\n</file>\n\n<file path="[^"]*/agm-${run.id}-names/CLAUDE\.local\.md">\nClaude local root rule agm-${run.id}\.\n</file>\n\n<file path="[^"]*/agm-${run.id}-names/sub/AGENTS\.md">\nAgents sub rule agm-${run.id}\.\n</file>\n\n<file path="[^"]*/agm-${run.id}-names/sub/AGENTS\.local\.md">\nAgents local sub rule agm-${run.id}\.\n</file>\n</project-instructions>.*Which rules for ${run.id}$'
           excludes:
             "$.entries[0].body.messages[0].content[0].text": ["Gemini rule", "Claude sub rule", "Claude local sub rule"]
+
+  - id: s13-agentsmd-subfolder-once
+    name: the first read in a folder below the session root sends that folder's instruction files, and those of every folder between, once, with the read's result, each labelled with its folder, AGENTS.md before CLAUDE.md and the local file after the main one, never GEMINI.md or an untouched folder's file; a later call in the same folders sends nothing, and a resumed session keeps the files in its history and doesn't send them again
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [folders, "agm-${run.id}-sub"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: v1-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-sub/api/v1/CLAUDE.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.text: "V1 rule agm-${run.id}-sub.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: api/v1/x.go } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: api/y.go } } } }
+            - { anthropic: { text: "Read the folders for ${run.id}." } }
+            - { anthropic: { tool_use: { name: read, input: { path: api/v1/x.go } } } }
+            - { anthropic: { text: "Resumed in the folders for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-sub", "Read in the folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read the folders for ${run.id}.\n" }
+          excludes: { $.stderr_text: [AGENTS.md, CLAUDE.md, skipped] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+          length:
+            "$.entries[1].body.messages": 3
+            "$.entries[2].body.messages": 5
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)^<project-instructions>\n.*Root rule agm-${run.id}-sub\..*</project-instructions>\n\nRead in the folders for ${run.id}$'
+            "$.entries[1].body.messages[2].content[0].content": '(?s)^.*package v1.*\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-sub/api/AGENTS\.md" folder="api/">\nApi rule agm-${run.id}-sub\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-sub/api/CLAUDE\.local\.md" folder="api/">\nApi local rule agm-${run.id}-sub\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-sub/api/v1/CLAUDE\.md" folder="api/v1/">\nV1 rule agm-${run.id}-sub\.\n</file>\n</project-instructions>$'
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["first time", "can't change what Zest allows"]
+            "$.entries[2].body.messages[4].content[0].content": "package api"
+          excludes:
+            "$.entries[0].body": [Api rule, V1 rule]
+            "$.entries[2].body.messages[4].content[0].content": [project-instructions, Api rule]
+            "$.entries[2].body": [Api Claude rule, Gemini rule, Web rule]
+        save:
+          first_result: "$.entries[1].body.messages[2].content[0].content"
+      - id: resume
+        do: zest.run
+        with: { command: agentsmd-continue, args: ["agm-${run.id}-sub", "Carry on in the folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed in the folders for ${run.id}.\n" }
+      - id: resumed-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            "$.entries[3].body.messages[2].content[0].content": "${first_result}"
+            "$.entries[3].body.messages[6].content[0].text": "Carry on in the folders for ${run.id}"
+          length:
+            "$.entries[3].body.messages": 7
+            "$.entries[4].body.messages": 9
+          contains:
+            "$.entries[4].body.messages[8].content[0].content": "package v1"
+          excludes:
+            "$.entries[4].body.messages[8].content[0].content": [project-instructions, Api rule, V1 rule]
+            "$.entries[3].body.messages[6].content[0].text": [Api rule, V1 rule]
+
+  - id: s13-agentsmd-subfolder-compaction
+    name: a search inside a folder sends its instruction files with the search's result, and after a compaction the folder files sent so far are sent again right after the top-level ones, so the model keeps them
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [folders, "agm-${run.id}-cmp"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: api-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-cmp/api/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.text: "Api rule agm-${run.id}-cmp.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "^package", path: api } } } }
+            - anthropic:
+                content:
+                  - { compaction: { content: "Summary of the folders for ${run.id}.", encrypted_content: "enc-agm-${run.id}", signature: "sig-agm-${run.id}" } }
+                  - { tool_use: { name: read, input: { path: api/y.go } } }
+                usage: { iterations: [{ type: compaction, input_tokens: 160000, output_tokens: 900 }, { type: message, input_tokens: 50, output_tokens: 20 }] }
+            - { anthropic: { text: "Compacted in the folders for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-cmp", "Search the folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Compacted in the folders for ${run.id}.\n" }
+          contains: { $.stderr_text: "compacted to fit the context window" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[0].content[0].type": compaction
+            "$.entries[2].body.messages[1].content[0].type": tool_result
+            "$.entries[2].body.messages[2].role": user
+          length:
+            "$.entries[2].body.messages": 3
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s)^.*package api.*\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/AGENTS\.md" folder="api/">\nApi rule agm-${run.id}-cmp\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/CLAUDE\.local\.md" folder="api/">\nApi local rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>$'
+            "$.entries[2].body.messages[2].content[0].text": '(?s)^<project-instructions>\n[^\n]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/AGENTS\.md">\nRoot rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/AGENTS\.md" folder="api/">\nApi rule agm-${run.id}-cmp\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/CLAUDE\.local\.md" folder="api/">\nApi local rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>\n\n<current-request>\n.*Search the folders for ${run.id}\n</current-request>$'
+          excludes:
+            "$.entries[2].body.messages[1].content[0].content": project-instructions
+            "$.entries[2].body": [V1 rule, Web rule]
+
+  - id: s13-agentsmd-subfolder-explore
+    name: an explore helper that reads in a folder gets that folder's instruction files with its read's result, in its own conversation; the main conversation gets only the helper's answer and still gets the files when it reads there itself
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [folders, "agm-${run.id}-exp"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: api-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-exp/api/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.text: "Api rule agm-${run.id}-exp.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "What is in api for ${run.id}?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: api/y.go } } } }
+            - { anthropic: { text: "api holds package api for ${run.id}." } }
+            - { anthropic: { tool_use: { name: read, input: { path: api/y.go } } } }
+            - { anthropic: { text: "Explored the folders for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-exp", "Explore the folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Explored the folders for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[0].text": "What is in api for ${run.id}?"
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": ["package api", "<project-instructions>", "Api rule agm-${run.id}-exp.", "Api local rule agm-${run.id}-exp."]
+            "$.entries[3].body.messages[2].content[0].content": "api holds package api for ${run.id}."
+            "$.entries[4].body.messages[4].content[0].content": ["package api", "<project-instructions>", "Api rule agm-${run.id}-exp."]
+          excludes:
+            "$.entries[3].body": Api rule
+            "$.entries[2].body": [V1 rule, Root rule]
+
+  - id: s13-agentsmd-subfolder-cap
+    name: an edit in a folder sends its files with the edit's result, under the 32 KiB total that the top-level files count toward; a folder file that would pass it is skipped whole with a notice naming it, and the folder's local file that still fits is sent
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [folders-cap, "agm-${run.id}-cap"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: local-file
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-cap/api/AGENTS.local.md" }
+        expect:
+          equal: { $.exists: true, $.text: "Api local after the cap agm-${run.id}-cap.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: api/new.txt, old_text: "", new_text: "new ${run.id}\n" } } } }
+            - { anthropic: { text: "Edited in the folders for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-cap", --autopilot, "Edit in the folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edited in the folders for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*skipped /[^\n]*/agm-${run.id}-cap/api/AGENTS\.md: instruction files are capped at 32 KiB in total, and it would go past the cap\n.*' }
+      - id: created
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-cap/api/new.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "new ${run.id}\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s)^.*\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cap/api/AGENTS\.local\.md" folder="api/">\nApi local after the cap agm-${run.id}-cap\.\n</file>\n</project-instructions>$'
+          excludes:
+            "$.entries[1].body": Big api rule

@@ -112,6 +112,7 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if problem := kindProblem(info.Mode()); problem != "" {
 		return domain.PreparedCall{}, s.refused(read.Shown + problem)
 	}
+	read.Dir = info.IsDir()
 	if inside && hardLinked(info) {
 		if cfg.InsideOnly != "" {
 			return domain.PreparedCall{}, s.refused(read.Shown + hardLinkedOutside + ", and " + cfg.InsideOnly)

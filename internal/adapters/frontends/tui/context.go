@@ -132,7 +132,7 @@ func (m *model) contextCommand(args []string) {
 		part("System prompt", e.system),
 		part("Tool definitions", e.tools),
 		part("Skills list", e.skillsList),
-		part("AGENTS.md", e.agentsMD),
+		part("Instructions", e.agentsMD),
 		part("Loaded skills", e.loadedSkills),
 		part("Messages", e.messages),
 	}
@@ -140,5 +140,20 @@ func (m *model) contextCommand(args []string) {
 	if measured {
 		how += ", and Messages is what the total leaves"
 	}
-	m.commitReport(report{heading: "Context", groups: [][]reportRow{total, parts}, closing: how})
+	reports := []report{{heading: "Context", groups: [][]reportRow{total, parts}, closing: how}}
+	if files := m.instructionRows(snap.InstructionFiles); len(files) > 0 {
+		reports = append(reports, report{heading: "Instruction files sent", groups: [][]reportRow{files}})
+	}
+	m.commitReport(reports...)
+}
+
+func (m *model) instructionRows(files []agentdomain.InstructionFile) []reportRow {
+	rows := make([]reportRow, 0, len(files))
+	for _, f := range files {
+		rows = append(rows, reportRow{
+			cols:  []span{{conversation.GroupDigits(int64(f.Bytes)) + " bytes", m.th.muted}},
+			value: []span{{shortPath(m.reveal(f.Path), m.home), m.th.plain}},
+		})
+	}
+	return rows
 }

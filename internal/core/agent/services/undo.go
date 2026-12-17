@@ -186,20 +186,28 @@ func snapshotted(a permission.Action) bool {
 }
 
 func (rn *run) snapshot(what string) (string, error) {
+	id, notice := rn.takeSnapshot(what)
+	if notice == "" {
+		return id, nil
+	}
+	return "", rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice})
+}
+
+func (rn *run) takeSnapshot(what string) (string, string) {
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(rn.ctx)
 	rn.trace("snapshot", "of", what, "ok", err == nil, "duration_ms", since(started))
 	if err == nil || rn.ctx.Err() != nil || !rn.noteSnapshotFailure(err) {
-		return id, nil
+		return id, ""
 	}
-	return "", rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("couldn't take a snapshot of the project for %s (%v); /undo can't take back what it changes, except an edit of a file of up to 1 MiB, which the session journal keeps", what, err)})
+	return "", fmt.Sprintf("couldn't take a snapshot of the project for %s (%v); /undo can't take back what it changes, except an edit of a file of up to 1 MiB, which the session journal keeps", what, err)
 }
 
-func (rn *run) snapshotBefore(callID string, a permission.Action, reuse string) (string, error) {
+func (rn *run) snapshotBefore(callID string, a permission.Action, reuse string) (string, string) {
 	if reuse != "" && !a.Background {
-		return reuse, nil
+		return reuse, ""
 	}
-	return rn.snapshot("call " + callID)
+	return rn.takeSnapshot("call " + callID)
 }
 
 func (rn *run) hasHooks(event domain.HookEvent) bool {

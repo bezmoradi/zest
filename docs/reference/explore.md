@@ -19,7 +19,7 @@
 
 ## How it works
 
-- **A conversation of its own, in the same Zest process.** The helper starts with an empty conversation: Zest's own loop, with its own system prompt, the question as its first message, and no `AGENTS.md` or skills. It uses the session's provider, and the session's model unless [`explore.model`](config.md) names another model of that provider.
+- **A conversation of its own, in the same Zest process.** The helper starts with an empty conversation: Zest's own loop, with its own system prompt, the question as its first message, and no `AGENTS.md` or skills, except that its first `read` or `search` in a folder below the session root sends that folder's instruction files with the result, as in the main conversation, under a 32 KiB cap of the helper's own. It uses the session's provider, and the session's model unless [`explore.model`](config.md) names another model of that provider.
 - **Only `read` and `search`.** It can't edit files or run commands, and it reads and searches only inside the project: a path outside is refused. It never asks you anything. A read or search that would ask, such as one of a secret-looking name like `.env`, is refused with that reason, even under autopilot. Any other call that would need approval, such as every read when the session root holds your home folder, isn't run, and its result says the explore helper never asks.
 - **Hooks:** your `before_tool` hooks run before each of its reads and searches, as for any call; `turn_end` and `after_tool` hooks don't run for it.
 - **Its answer is the tool's result.** The main turn waits for it like any tool call.

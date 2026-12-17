@@ -41,7 +41,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\)\n    Free {14}~[1-9][0-9,]* tokens\n\n    System prompt {5} *[1-9][0-9,]*\n    Tool definitions {2} *[1-9][0-9,]*\n    Skills list {7} *[0-9,]+\n    AGENTS\.md {9} *[0-9,]+\n    Loaded skills {5} *0\n    Messages {10} *0\n\n    Estimated: no response yet in this conversation; parts are estimated at about 4 characters a token\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\)\n    Free {14}~[1-9][0-9,]* tokens\n\n    System prompt {5} *[1-9][0-9,]*\n    Tool definitions {2} *[1-9][0-9,]*\n    Skills list {7} *[0-9,]+\n    Instructions {6} *[0-9,]+\n    Loaded skills {5} *0\n    Messages {10} *0\n\n    Estimated: no response yet in this conversation; parts are estimated at about 4 characters a token\n.*' }
           excludes: { $.stdout_text: ["% context", "~0\n"] }
       - id: prompt
         do: zest.run
@@ -74,7 +74,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}251,000 of 1,000,000 tokens \(25%\)\n    Free {14}749,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n    Tool definitions {2} +[1-9][0-9,]*\n    Skills list {7} +[0-9,]+\n    AGENTS\.md {9} +[0-9,]+\n    Loaded skills {11}0\n    Messages {10}2[0-9][0-9],[0-9]{3}\n\n    Measured from the last response; parts are estimated at about 4 characters a token, and Messages is what the total leaves\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}251,000 of 1,000,000 tokens \(25%\)\n    Free {14}749,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n    Tool definitions {2} +[1-9][0-9,]*\n    Skills list {7} +[0-9,]+\n    Instructions {6} +[0-9,]+\n    Loaded skills {11}0\n    Messages {10}2[0-9][0-9],[0-9]{3}\n\n    Measured from the last response; parts are estimated at about 4 characters a token, and Messages is what the total leaves\n.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
@@ -270,3 +270,115 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ctx-05-instruction-files
+    name: /context lists each instruction file sent so far with its size, the files read at the start and those a folder's first read sent, and /status counts them
+    steps:
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ctx5-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: root-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ctx5-${run.id}/AGENTS.md", "Root rule ctx5.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: api-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ctx5-${run.id}/api/CLAUDE.md", "Api rule for ctx5 and more.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ctx5-${run.id}/api/x.go", "package api\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: project, path: "ctx5-${run.id}/api/CLAUDE.md" }
+        expect: { equal: { $.exists: true, $.text: "Api rule for ctx5 and more.\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: api/x.go } } } }
+            - { anthropic: { text: "Read api for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "f-${run.id}", "240", "50", "ctx5-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "f-${run.id}", "Read api for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "f-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Read api for ${run.id}." }
+      - id: context
+        do: zest.run
+        with: { command: tmux, args: [type, "f-${run.id}", /context] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: context-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "f-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Instructions {6} +[1-9][0-9,]*\n.*\n\n  Instruction files sent\n    16 bytes  /[^\n]*/ctx5-${run.id}/AGENTS\.md\n    28 bytes  /[^\n]*/ctx5-${run.id}/api/CLAUDE\.md\n.*' }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "f-${run.id}", /status] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "f-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: counted
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  Status\n.*\n    Instructions  2 files sent, listed by /context\n.*' }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "f-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["package api", "Api rule for ctx5 and more."] }

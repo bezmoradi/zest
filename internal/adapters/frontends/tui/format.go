@@ -99,7 +99,83 @@ func spaceRuns(line string) []string {
 	return runs
 }
 
+const firstRowWindow = 64
+
 func exactRows(text string, first, rest int) []string {
+	if strings.ContainsAny(text, "\x1b\x7f") || !utf8.ValidString(text) {
+		return exactRowsWhole(text, first, rest)
+	}
+	lastEmoji := strings.LastIndex(text, emojiPresentation)
+	width := max(first, 1)
+	var rows []string
+	for {
+		method := cellMethod
+		if lastEmoji >= 0 {
+			method = ansi.GraphemeWidth
+		}
+		head, wider := nextRow(text, width, method)
+		if !wider {
+			return append(rows, text)
+		}
+		rows = append(rows, head)
+		text = text[len(head):]
+		lastEmoji -= len(head)
+		width = max(rest, 1)
+	}
+}
+
+func nextRow(text string, width int, method ansi.Method) (string, bool) {
+	for size := 4*width + firstRowWindow; ; size *= 2 {
+		cut := alwaysBreaksAt(text, min(size, len(text)))
+		window := text[:cut]
+		if method.StringWidth(window) <= width {
+			if cut == len(text) {
+				return "", false
+			}
+			continue
+		}
+		head := method.Truncate(window, width, "")
+		if head == "" {
+			_, size := utf8.DecodeRuneInString(text)
+			head = text[:size]
+		}
+		if len(head) < len(window) || cut == len(text) {
+			return head, true
+		}
+	}
+}
+
+func alwaysBreaksAt(text string, from int) int {
+	for from < len(text) && !utf8.RuneStart(text[from]) {
+		from++
+	}
+	if from == 0 || from >= len(text) {
+		return len(text)
+	}
+	prev, _ := utf8.DecodeLastRuneInString(text[:from])
+	for i := from; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if standsAlone(prev) && standsAlone(r) {
+			return i
+		}
+		prev = r
+		i += size
+	}
+	return len(text)
+}
+
+func standsAlone(r rune) bool {
+	for _, span := range aloneRunes {
+		if r >= span[0] && r <= span[1] {
+			return true
+		}
+	}
+	return false
+}
+
+var aloneRunes = [][2]rune{{' ', '~'}, {0x3041, 0x3096}, {0x30a1, 0x30fa}, {0x4e00, 0x9fff}, {0xac00, 0xd7a3}, {0xff01, 0xff5e}}
+
+func exactRowsWhole(text string, first, rest int) []string {
 	width := max(first, 1)
 	var rows []string
 	for cellWidth(text) > width {

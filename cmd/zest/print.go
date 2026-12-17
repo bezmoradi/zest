@@ -217,7 +217,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   fixedWorkspace(workspace),
-		Instructions: instructionsFor{sink: sink, rules: newInstructionRules(cfg.Paths)},
+		Instructions: instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:         sink,
 		Outputs:      store,
 		Tracer:       tracerOf(tw),

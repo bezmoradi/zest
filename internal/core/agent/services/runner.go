@@ -44,6 +44,7 @@ type Deps struct {
 	Notes         ports.SessionNotes
 	Watch         ports.ShellWatch
 	Snapshots     sessionports.Snapshots
+	Instructions  ports.ProjectInstructions
 }
 
 type Config struct {
@@ -63,7 +64,8 @@ type Config struct {
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
-	Instructions          string
+	Instructions          domain.Instructions
+	SentInstructions      []domain.InstructionsSent
 	Skills                string
 	ResendBlocks          bool
 	ResendNotes           bool
@@ -95,6 +97,9 @@ type Runner struct {
 	resendBlocks     bool
 	resendNotes      bool
 	notesNudged      bool
+	entered          map[string]bool
+	sentFolders      []domain.InstructionsSent
+	instructionBytes int
 
 	mu               sync.Mutex
 	autopilot        bool
@@ -133,7 +138,19 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 	if tools == nil {
 		tools = deps.Tools.Specs()
 	}
+	entered, used := map[string]bool{}, cfg.Instructions.Bytes
+	for _, sent := range cfg.SentInstructions {
+		for _, f := range sent.Folders {
+			entered[f] = true
+		}
+		for _, f := range sent.Files {
+			used += f.Bytes
+		}
+	}
 	return &Runner{
+		entered:          entered,
+		sentFolders:      slices.Clone(cfg.SentInstructions),
+		instructionBytes: used,
 		deps:             deps,
 		cfg:              cfg,
 		tools:            tools,
@@ -250,7 +267,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		sent, typed = undone+"\n\n"+sent, prompt.Shown()
 	}
 	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(sent, rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock())
+		sent = domain.WithBlocks(sent, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock())
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock())
 	}

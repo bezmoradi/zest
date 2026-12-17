@@ -180,14 +180,26 @@ const (
 )
 
 type Result struct {
-	Status      ResultStatus
-	NotRun      string
-	ExitCode    int
-	HasExitCode bool
-	Truncated   bool
-	Content     string
-	IsError     bool
-	Images      []conversation.Image
+	Status       ResultStatus
+	NotRun       string
+	ExitCode     int
+	HasExitCode  bool
+	Truncated    bool
+	Content      string
+	IsError      bool
+	Images       []conversation.Image
+	Instructions InstructionsSent
+}
+
+type InstructionsSent struct {
+	Folders []string
+	Files   []InstructionFile
+	Block   string
+}
+
+type InstructionFile struct {
+	Path  string
+	Bytes int
 }
 
 type RunEnd struct {
@@ -288,7 +300,11 @@ func (e Entry) ResultRecord() bool {
 }
 
 func (r Result) ToolResult(callID string) conversation.ToolResult {
-	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError, Images: r.Images}
+	content := r.Content
+	if r.Instructions.Block != "" {
+		content += "\n\n" + r.Instructions.Block
+	}
+	return conversation.ToolResult{CallID: callID, Content: content, IsError: r.IsError, Images: r.Images}
 }
 
 func (e Entry) Prompt() string {

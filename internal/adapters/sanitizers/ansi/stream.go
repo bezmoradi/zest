@@ -2,6 +2,7 @@ package ansi
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -24,25 +25,96 @@ const (
 	emojiPresentation  = 0xfe0f
 )
 
-type stream struct {
-	parser  *xansi.Parser
-	pending []byte
-	seq     []byte
-	cr      bool
-	prose   bool
-	out     strings.Builder
+type mark struct {
+	set   bool
+	state parser.State
+	cr    bool
+	skip  bool
+	rank  int
 }
+
+type window struct {
+	bytes   []byte
+	marks   []mark
+	parsers []*xansi.Parser
+}
+
+func (w *window) at(i int) mark {
+	if i < len(w.marks) {
+		return w.marks[i]
+	}
+	return mark{}
+}
+
+func (w *window) mark(i int) *mark {
+	for len(w.marks) <= i {
+		w.marks = append(w.marks, mark{})
+	}
+	return &w.marks[i]
+}
+
+func (w *window) truncate() {
+	w.bytes, w.marks = w.bytes[:0], w.marks[:0]
+}
+
+func (w *window) parser() *xansi.Parser {
+	if n := len(w.parsers); n > 0 {
+		p := w.parsers[n-1]
+		w.parsers = w.parsers[:n-1]
+		p.Reset()
+		return p
+	}
+	p := xansi.NewParser()
+	p.SetDataSize(parserDataSize)
+	return p
+}
+
+func (w *window) release(p *xansi.Parser) {
+	if p != nil {
+		w.parsers = append(w.parsers, p)
+	}
+}
+
+type printed struct {
+	pos  int
+	text string
+}
+
+type stream struct {
+	parser    *xansi.Parser
+	pending   []byte
+	win       *window
+	from      int
+	kept      int
+	ordinal   int
+	skipped   int
+	low       []printed
+	high      []printed
+	matched   bool
+	rankAt    int
+	recording bool
+	root      bool
+	cr        bool
+	prose     bool
+	out       strings.Builder
+}
+
+const newByte = -1
 
 var _ contracts.SanitizerStream = (*stream)(nil)
 
 func newStream(prose bool) *stream {
-	return &stream{pending: make([]byte, 0, utf8.UTFMax), prose: prose}
+	return &stream{pending: make([]byte, 0, utf8.UTFMax), win: &window{}, from: -1, skipped: -1, root: true, prose: prose}
+}
+
+func (s *stream) replay() *stream {
+	return &stream{win: s.win, from: -1, skipped: -1, recording: true, prose: s.prose}
 }
 
 func (s *stream) Write(p []byte) string {
 	s.out.Reset()
 	for _, b := range p {
-		s.feed(b)
+		s.feed(b, newByte)
 	}
 	return s.out.String()
 }
@@ -50,10 +122,10 @@ func (s *stream) Write(p []byte) string {
 func (s *stream) Flush() string {
 	s.out.Reset()
 	for s.parser != nil && inString(s.parser.State()) {
-		s.abortString()
+		s.abortString(len(s.win.bytes))
 	}
 	for len(s.pending) > 0 {
-		s.invalidPending()
+		s.invalidPending(newByte)
 	}
 	if s.cr {
 		s.cr = false
@@ -62,11 +134,26 @@ func (s *stream) Flush() string {
 	if s.parser != nil {
 		s.parser.Reset()
 	}
-	s.seq = s.seq[:0]
+	s.dropWindow()
 	return s.out.String()
 }
 
-func (s *stream) feed(b byte) {
+func (s *stream) feed(b byte, pos int) {
+	if s.parser != nil && s.parser.State() != parser.GroundState {
+		start := s.out.Len()
+		if s.cr {
+			s.cr = false
+			if b == '\n' {
+				s.out.WriteByte('\n')
+				s.skipped = s.place(b, pos)
+				s.win.mark(s.skipped).skip = true
+				return
+			}
+			s.visible('\r')
+		}
+		s.inSequence(b, pos, start)
+		return
+	}
 	if s.cr {
 		s.cr = false
 		if b == '\n' {
@@ -75,65 +162,172 @@ func (s *stream) feed(b byte) {
 		}
 		s.visible('\r')
 	}
-	if s.parser != nil && s.parser.State() != parser.GroundState {
-		s.inSequence(b)
-		return
-	}
 	if len(s.pending) > 0 || b >= utf8.RuneSelf {
 		s.pending = append(s.pending, b)
-		s.decodePending()
+		s.decodePending(pos)
 		return
 	}
 	if b == esc {
-		s.startSequence()
+		s.startSequence(pos)
 		return
 	}
 	s.control(b)
 }
 
-func (s *stream) startSequence() {
+func (s *stream) startSequence(pos int) {
 	if s.parser == nil {
-		s.parser = xansi.NewParser()
-		s.parser.SetDataSize(parserDataSize)
+		s.parser = s.win.parser()
 	}
 	s.parser.Advance(esc)
-	s.seq = append(s.seq[:0], esc)
+	s.dropWindow()
+	s.from = s.keep(esc, pos)
+	if s.recording {
+		s.record(s.from, s.out.Len())
+	}
 }
 
-func (s *stream) inSequence(b byte) {
+func (s *stream) keep(b byte, pos int) int {
+	s.kept++
+	if s.recording {
+		s.ordinal++
+	}
+	return s.place(b, pos)
+}
+
+func (s *stream) place(b byte, pos int) int {
+	if pos != newByte {
+		return pos
+	}
+	s.win.bytes = append(s.win.bytes, b)
+	return len(s.win.bytes) - 1
+}
+
+func (s *stream) record(i, start int) {
+	state := s.parser.State()
+	c := s.win.mark(i)
+	s.matched, s.rankAt = c.set && c.state == state && c.cr == s.cr && !c.skip, c.rank
+	*c = mark{set: true, state: state, cr: s.cr, rank: s.ordinal}
+	if s.out.Len() != start {
+		s.high = append(s.high, printed{pos: i, text: s.out.String()[start:]})
+	}
+}
+
+func (s *stream) dropWindow() {
+	if s.root {
+		s.win.truncate()
+	}
+	s.from, s.kept, s.skipped, s.recording = -1, 0, -1, !s.root
+	if s.low != nil || len(s.high) > 0 {
+		s.low, s.high = nil, s.high[:0]
+	}
+}
+
+func (s *stream) inSequence(b byte, pos, start int) {
 	if inString(s.parser.State()) {
-		if b == '\n' || len(s.seq) >= maxStringBytes {
-			s.abortString()
-			s.feed(b)
+		if b == '\n' || s.kept >= maxStringBytes {
+			s.abortString(s.end(pos))
+			s.feed(b, pos)
 			return
 		}
-		s.seq = append(s.seq, b)
+		i := s.keep(b, pos)
 		if b >= utf8.RuneSelf {
+			if s.recording {
+				s.record(i, start)
+			}
 			return
 		}
+		s.advance(b, i, start)
+		return
 	} else if b >= utf8.RuneSelf {
 		s.parser.Reset()
-		s.seq = s.seq[:0]
-		s.feed(b)
+		s.dropWindow()
+		s.feed(b, pos)
 		return
-	} else {
-		s.seq = append(s.seq, b)
+	} else if s.kept >= maxStringBytes {
+		s.abortString(s.end(pos))
+		s.feed(b, pos)
+		return
 	}
+	s.advance(b, s.keep(b, pos), start)
+}
+
+func (s *stream) advance(b byte, i, start int) {
 	if s.parser.Advance(b) == parser.ExecuteAction && b != esc {
 		s.control(b)
 	}
 	if s.parser.State() == parser.GroundState {
-		s.seq = s.seq[:0]
+		s.dropWindow()
+		return
+	}
+	if s.recording {
+		s.record(i, start)
 	}
 }
 
-func (s *stream) abortString() {
-	swallowed := append([]byte(nil), s.seq[1:]...)
-	s.parser.Reset()
-	s.seq = s.seq[:0]
+func (s *stream) end(pos int) int {
+	if pos == newByte {
+		return len(s.win.bytes)
+	}
+	return pos
+}
+
+func (s *stream) abortString(end int) {
 	s.visible(esc)
-	for _, b := range swallowed {
-		s.feed(b)
+	r := s.replay()
+	for p := s.from + 1; p < end; p++ {
+		if s.win.at(p).skip {
+			continue
+		}
+		r.matched = false
+		r.feed(s.win.bytes[p], p)
+		if r.matched && r.from >= 0 && p >= s.skipped {
+			last := s.win.at(end - 1)
+			s.out.WriteString(r.out.String())
+			s.resume(r, p)
+			s.cr = last.cr && !last.skip
+			s.win.release(r.parser)
+			return
+		}
+	}
+	s.out.WriteString(r.out.String())
+	s.adopt(r)
+}
+
+func (s *stream) resume(r *stream, at int) {
+	for len(s.low) > 0 && s.low[len(s.low)-1].pos <= at {
+		s.low = s.low[:len(s.low)-1]
+	}
+	if len(s.low) == 0 {
+		cut := 0
+		for cut < len(s.high) && s.high[cut].pos <= at {
+			cut++
+		}
+		s.high = s.high[cut:]
+	}
+	for _, e := range slices.Backward(s.low) {
+		s.out.WriteString(e.text)
+	}
+	for _, e := range s.high {
+		s.out.WriteString(e.text)
+	}
+	for _, e := range slices.Backward(r.high) {
+		s.low = append(s.low, e)
+	}
+	s.low = append(s.low, r.low...)
+	for i := r.from; i <= at; i++ {
+		if c := s.win.mark(i); c.set && !c.skip {
+			c.rank = r.rankAt - (r.ordinal - c.rank)
+		}
+	}
+	s.from, s.kept, s.skipped = r.from, r.kept+s.ordinal-r.rankAt, r.skipped
+}
+
+func (s *stream) adopt(r *stream) {
+	s.win.release(s.parser)
+	s.parser, s.pending, s.cr, s.from, s.kept, s.ordinal, s.skipped, s.recording, s.low, s.high = r.parser, r.pending, r.cr, r.from, r.kept, r.ordinal, r.skipped, r.recording, r.low, r.high
+	if s.root && s.from < 0 {
+		s.win.truncate()
+		s.recording = false
 	}
 }
 
@@ -145,32 +339,32 @@ func inString(state parser.State) bool {
 	return false
 }
 
-func (s *stream) decodePending() {
+func (s *stream) decodePending(pos int) {
 	if !utf8.FullRune(s.pending) {
 		return
 	}
 	r, size := utf8.DecodeRune(s.pending)
 	if r == utf8.RuneError && size == 1 {
-		s.invalidPending()
+		s.invalidPending(pos)
 		return
 	}
 	s.pending = s.pending[:0]
 	s.rune(r)
 }
 
-func (s *stream) invalidPending() {
+func (s *stream) invalidPending(pos int) {
 	var rest [utf8.UTFMax]byte
 	n := copy(rest[:], s.pending[1:])
 	s.pending = s.pending[:0]
 	s.out.WriteRune(utf8.RuneError)
 	for _, b := range rest[:n] {
-		s.feed(b)
+		s.feed(b, pos)
 	}
 }
 
 func (s *stream) control(b byte) {
 	switch {
-	case b == '\t' || b == '\n':
+	case (b >= ' ' && b < 0x7f) || b == '\t' || b == '\n':
 		s.out.WriteByte(b)
 	case b == '\r':
 		s.cr = true

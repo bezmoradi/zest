@@ -180,3 +180,32 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s18-long-sequence-dropped
+    name: a command whose output opens an escape sequence that never ends, such as ESC [ followed by thousands of digits, has that sequence cut at 4096 bytes and shown as visible text, as an unterminated string is, instead of Zest holding it all in memory and hiding it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: "printf 'start-%s \\033[' ${run.id}; head -c 6000 /dev/zero | tr '\\0' 1; printf 'm end-%s\\n' ${run.id}" }
+            - { anthropic: { text: "Long sequence ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Print a long sequence for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Long sequence ${run.id}.\n" }
+      - id: model-saw-the-drop
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)^exit code: 0\nstdout:\nstart-${run.id} \\u001b\[1{100}.*1m end-${run.id}\n.*' }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "\e" }

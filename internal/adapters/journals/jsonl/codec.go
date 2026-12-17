@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -557,6 +558,12 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		return nil, err
 	}
 	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError, Images: images}
+	if sent := r.Instructions; len(sent.Folders) > 0 {
+		w.Instructions = &wireSent{Folders: sent.Folders, Text: sent.Block}
+		for _, f := range sent.Files {
+			w.Instructions.Files = append(w.Instructions.Files, wireInstruction{Path: f.Path, Bytes: f.Bytes})
+		}
+	}
 	if r.HasExitCode {
 		code := r.ExitCode
 		w.ExitCode = &code
@@ -923,7 +930,36 @@ func decodeResult(w *wireResult) (domain.Result, error) {
 	if w.ExitCode != nil {
 		r.ExitCode, r.HasExitCode = *w.ExitCode, true
 	}
+	if w.Instructions != nil {
+		sent, err := decodeSent(*w.Instructions)
+		if err != nil {
+			return domain.Result{}, err
+		}
+		r.Instructions = sent
+	}
 	return r, nil
+}
+
+func decodeSent(w wireSent) (domain.InstructionsSent, error) {
+	if len(w.Folders) == 0 {
+		return domain.InstructionsSent{}, errors.New("the result's instructions name no folder")
+	}
+	for _, f := range w.Folders {
+		if f == "" || path.IsAbs(f) || path.Clean(f) != f || f == ".." || strings.HasPrefix(f, "../") {
+			return domain.InstructionsSent{}, fmt.Errorf("the result's instructions name the folder %q, which isn't a folder below the session root", f)
+		}
+	}
+	if (len(w.Files) == 0) != (w.Text == "") {
+		return domain.InstructionsSent{}, errors.New("the result's instructions must have both files and text, or neither")
+	}
+	sent := domain.InstructionsSent{Folders: w.Folders, Block: w.Text}
+	for _, f := range w.Files {
+		if f.Path == "" || f.Bytes < 0 {
+			return domain.InstructionsSent{}, fmt.Errorf("the result's instructions name a file %q of %d bytes", f.Path, f.Bytes)
+		}
+		sent.Files = append(sent.Files, domain.InstructionFile{Path: f.Path, Bytes: f.Bytes})
+	}
+	return sent, nil
 }
 
 func decodeRecovery(w wireEntry) (domain.Recovery, error) {

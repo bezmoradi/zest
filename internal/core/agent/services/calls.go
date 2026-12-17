@@ -86,7 +86,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
-		results = append(results, conversation.ToolResult{CallID: call.ID, Content: out.Content, IsError: out.IsError, Images: out.Images})
+		results = append(results, resultRecord(out).ToolResult(call.ID))
 		err := rn.emit(domain.Event{Kind: domain.EventActionResult, CallID: call.ID, Outcome: out})
 		if err != nil && h == nil {
 			h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}
@@ -251,14 +251,17 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 	reuse := rn.lastAfter
 	rn.lastAfter = ""
 	snapshots := rn.snapshots(prepared.Action)
-	var before string
+	var before, notice string
 	if snapshots {
-		if before, err = rn.snapshotBefore(call.ID, prepared.Action, reuse); err != nil {
-			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
-		}
+		before, notice = rn.snapshotBefore(call.ID, prepared.Action, reuse)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+	}
+	if notice != "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
 	}
 	autopilot := rn.Autopilot()
 	if out, h, blocker := rn.beforeTool(call, prepared); blocker != nil {
@@ -368,6 +371,13 @@ func (rn *run) finishRun(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)
+	if out.Status == domain.StatusCompleted || out.Status == domain.StatusFailed {
+		sent, err := rn.enterFolders(a.prepared.Action)
+		if err != nil {
+			return out, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+		out.Instructions = sent
+	}
 	if rn.ctx.Err() != nil {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}

@@ -90,6 +90,7 @@ type FileRead struct {
 	Shown    string
 	Real     string
 	Linked   bool
+	Dir      bool
 	Location Location
 	Offset   int
 	Limit    int

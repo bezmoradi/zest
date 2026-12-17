@@ -124,15 +124,24 @@ func (rn *run) recordWriting(callID string) func(domain.EditHashes) error {
 
 func resultRecord(o domain.Outcome) session.Result {
 	return session.Result{
-		Status:      resultStatuses[o.Status],
-		NotRun:      string(o.NotRun),
-		ExitCode:    o.ExitCode,
-		HasExitCode: o.HasExitCode,
-		Truncated:   o.Truncated,
-		Content:     o.Content,
-		IsError:     o.IsError,
-		Images:      o.Images,
+		Status:       resultStatuses[o.Status],
+		NotRun:       string(o.NotRun),
+		ExitCode:     o.ExitCode,
+		HasExitCode:  o.HasExitCode,
+		Truncated:    o.Truncated,
+		Content:      o.Content,
+		IsError:      o.IsError,
+		Images:       o.Images,
+		Instructions: session.InstructionsSent{Folders: o.Instructions.Folders, Files: recordedFiles(o.Instructions.Files), Block: o.Instructions.Block},
 	}
+}
+
+func recordedFiles(files []domain.InstructionFile) []session.InstructionFile {
+	var recorded []session.InstructionFile
+	for _, f := range files {
+		recorded = append(recorded, session.InstructionFile{Path: f.Path, Bytes: f.Bytes})
+	}
+	return recorded
 }
 
 var locationNames = map[permission.Location]string{
