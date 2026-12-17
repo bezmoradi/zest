@@ -95,7 +95,7 @@ The model asked for an action.
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
 | `action.pattern`, `action.name` | string, optional | for `search`, the regular expression and the file name pattern the model gave; at least one is there |
 | `action.background` | boolean, optional | for `command`, `true` when the command runs in the background ([Background shells](background-shells.md)) |
-| `action.operation`, `action.id` | string | for `shell`, `output` or `stop`, and the shell's ID, such as `bg1` |
+| `action.operation`, `action.id` | string | for `shell`, `output`, `stop`, `watch` or `unwatch`, and the shell's ID, such as `bg1` |
 | `action.wait_seconds` | integer, optional | for a `shell` `output`, the seconds the model asked `shell_output` to wait, 1 to 60; absent when it didn't ask to wait and the read returns at once |
 | `action.helper` | string | for `explore`, the helper's ID, such as `explore-2` |
 | `action.operation` | string | for `explore`, `follow_up` for a further question to an open helper or `close` for closing one; left out for a question that starts a new helper |
@@ -239,7 +239,7 @@ These are the values version 1 writes. Expect new ones.
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |
 | `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
-| `own-shell` | a `shell_output` or `shell_stop` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
+| `own-shell` | a `shell_output`, `shell_stop` or `shell_watch` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
 | `own-notes` | a `notes` call, which only replaces this session's own notes in Zest's state folder and never asks |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |

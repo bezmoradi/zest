@@ -11,6 +11,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -259,6 +260,17 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
+	if !opts.isolate {
+		leftovers, err := findLeftovers(ctx, store, started.Header.Root, logger)
+		if err != nil {
+			return agentdomain.ExitError, err
+		}
+		if len(leftovers) > 0 {
+			if err := printNotice(stderr, leftoverLine(leftovers, sanitizer)); err != nil {
+				return agentdomain.ExitError, err
+			}
+		}
+	}
 	folder, err := store.OutputFolder(started.Header.SessionID)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -318,7 +330,28 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
 	end := runner.Run(ctx, run)
 	logRunEnd(ctx, logger, "run ended", info.ID, end)
+	for end.Reason == agentdomain.EndFinished && started.Watch() != nil && waitForWatch(ctx, started.Watch()) {
+		end = runner.Wake(ctx)
+		logRunEnd(ctx, logger, "woken run ended", info.ID, end)
+	}
 	return end.ExitCode, nil
+}
+
+func waitForWatch(ctx context.Context, watch agentports.ShellWatch) bool {
+	for {
+		if watch.Pending() {
+			return true
+		}
+		if !watch.Watching() {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-watch.Ready():
+			return true
+		}
+	}
 }
 
 func sessionRoot() (string, error) {

@@ -17,6 +17,7 @@ type Workspace struct {
 	HookRunner    HookRunner
 	ExploreTools  ToolRegistry
 	ReviewTools   ToolRegistry
+	Watch         ShellWatch
 }
 
 type Workspaces interface {

@@ -51,11 +51,13 @@ func withShells(ws agentports.Workspace, sh shell, sanitizer contracts.Sanitizer
 	if shells == nil {
 		return ws, nil
 	}
-	for _, tool := range []agentports.Tool{bash.NewShellOutput(shells, sanitizer.Sanitize), bash.NewShellStop(shells, sanitizer.Sanitize)} {
+	watcher := bash.NewWatcher(shells, sanitizer.Sanitize)
+	for _, tool := range []agentports.Tool{bash.NewShellOutput(shells, sanitizer.Sanitize), bash.NewShellStop(shells, sanitizer.Sanitize, watcher), bash.NewShellWatch(watcher)} {
 		if err := ws.Tools.Register(tool); err != nil {
 			return ws, err
 		}
 	}
+	ws.Watch = watcher
 	return ws, nil
 }
 

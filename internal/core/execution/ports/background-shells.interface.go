@@ -11,5 +11,6 @@ type BackgroundShells interface {
 	Output(id string) (domain.ShellOutput, error)
 	Stop(id string) (domain.ShellOutput, error)
 	Has(id string) bool
+	Done(id string) (<-chan struct{}, error)
 	List() []domain.BackgroundShell
 }

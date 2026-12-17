@@ -34,6 +34,7 @@ type Outcome struct {
 	NotRun      NotRunReason
 	ExitCode    int
 	HasExitCode bool
+	Signal      string
 	Truncated   bool
 	Content     string
 	IsError     bool

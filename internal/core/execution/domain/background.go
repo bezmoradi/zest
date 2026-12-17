@@ -11,12 +11,13 @@ const (
 )
 
 type BackgroundShell struct {
-	ID      string
-	Command string
-	PGID    int
-	Started time.Time
-	Running bool
-	End     string
+	ID         string
+	Command    string
+	PGID       int
+	Started    time.Time
+	Running    bool
+	End        string
+	LastOutput time.Time
 }
 
 type ShellOutput struct {

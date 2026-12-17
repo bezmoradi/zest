@@ -111,8 +111,10 @@ func (s ShellOp) WaitSeconds() int {
 }
 
 const (
-	ShellOutput = "output"
-	ShellStop   = "stop"
+	ShellOutput  = "output"
+	ShellStop    = "stop"
+	ShellWatch   = "watch"
+	ShellUnwatch = "unwatch"
 )
 
 type Action struct {

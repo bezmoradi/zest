@@ -77,8 +77,26 @@ func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
 		closeErr := unix.Close(fd)
 		return nil, nil, errors.Join(fmt.Errorf("pointing stdout at stderr: %w", err), closeErr)
 	}
+	if err := pollable(fd); err != nil {
+		closeErr := unix.Close(fd)
+		return nil, nil, errors.Join(err, closeErr)
+	}
 	out := os.NewFile(uintptr(fd), "acp-protocol")
 	return out, out.Close, nil
+}
+
+func pollable(fd int) error {
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return fmt.Errorf("checking what stdout is: %w", err)
+	}
+	if kind := st.Mode & unix.S_IFMT; kind != unix.S_IFIFO && kind != unix.S_IFSOCK {
+		return nil
+	}
+	if err := unix.SetNonblock(fd, true); err != nil {
+		return fmt.Errorf("making the protocol output non-blocking: %w", err)
+	}
+	return nil
 }
 
 func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
@@ -251,6 +269,15 @@ func (h *acpHost) shellFor(root string) (shell, error) {
 		return shell{}, err
 	}
 	h.shells[root] = sh
+	if !h.iso.isolate {
+		leftovers, err := findLeftovers(h.ctx, h.store, root, h.logger)
+		if err != nil {
+			return shell{}, err
+		}
+		if len(leftovers) > 0 {
+			h.logger.Warn(h.ctx, leftoverLine(leftovers, h.sanitizer))
+		}
+	}
 	return sh, nil
 }
 

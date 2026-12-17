@@ -37,7 +37,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
             "$.entries[0].headers.anthropic-version": ["2026-10-21"]
             "$.entries[0].headers.x-api-key": ["[redacted]"]
-          length: { "$.entries[0].body.tools": 8, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 9, "$.entries[0].body.messages": 1 }
           contains:
             "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01
             "$.entries[0].body.system[0].text": "Most calls need approval before they run. "
@@ -259,6 +259,33 @@ scenarios:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[1].type": tool_result }
           matches: { "$.entries[1].body.messages[2].content[1].content": '(?s).*\n/[^\n]*/project\nZ=\[\]\neof-${run.id}\n.*' }
           excludes: { "$.entries[1].body.messages[2].content[1].content": ["Piped secret", "Z=[p07"] }
+
+  - id: prt-08-signal-result
+    name: --print names the signal that ended a command, never calling it completed
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo before-${run.id}; kill -KILL $$" } } } }
+            - { anthropic: { text: "Signal seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Kill the shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Signal seen for ${run.id}.\n" }
+          contains: { $.stderr_text: "\n  ended by signal SIGKILL\n" }
+          excludes: { $.stderr_text: "completed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: none, ended by signal SIGKILL", "before-${run.id}"] }
 
 tables:
   - id: prt-04-piped-input-refused

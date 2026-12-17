@@ -70,21 +70,23 @@ const (
 	promptApproval promptKind = iota
 	promptRecovery
 	promptDefaults
+	promptLeftovers
 )
 
 type pendingApproval struct {
-	kind    promptKind
-	id      uint64
-	req     permission.ApprovalRequest
-	reply   chan<- permission.Answer
-	call    session.RunningCall
-	choose  chan<- session.RecoveryChoice
-	shown   time.Time
-	scroll  int
-	seenAll bool
-	always  *alwaysChoice
-	batch   bool
-	repaint bool
+	kind      promptKind
+	id        uint64
+	req       permission.ApprovalRequest
+	reply     chan<- permission.Answer
+	call      session.RunningCall
+	choose    chan<- session.RecoveryChoice
+	shown     time.Time
+	scroll    int
+	seenAll   bool
+	always    *alwaysChoice
+	batch     bool
+	repaint   bool
+	leftovers []session.Leftover
 }
 
 type alwaysChoice struct {
@@ -123,6 +125,7 @@ type model struct {
 	width, height   int
 	narrowWidth     int
 	stops           chan os.Signal
+	watchStop       chan struct{}
 	releaseTerminal func() error
 	restoreTerminal func() error
 	haveSize        bool
@@ -401,7 +404,17 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		cmd := m.onRunDone()
 		m.retryHint(msg.end)
 		next := m.afterRun(msg.end.Reason == agentdomain.EndFinished)
+		if next == nil && msg.end.Reason == agentdomain.EndFinished {
+			next = m.wakeIfDue()
+		}
 		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
+	case watchReadyMsg:
+		return m.onWatchReady(msg)
+	case leftoversMsg:
+		return m.onLeftovers(msg)
+	case leftoversStoppedMsg:
+		m.onLeftoversStopped(msg)
+		return nil
 	case skillFailedMsg:
 		return m.onSkillFailed(msg)
 	case tea.KeyboardEnhancementsMsg:

@@ -83,6 +83,10 @@ func (b *Background) Has(id string) bool {
 	return b.host.Has(id)
 }
 
+func (b *Background) Done(id string) (<-chan struct{}, error) {
+	return b.host.Done(id)
+}
+
 func (b *Background) List() []domain.BackgroundShell {
 	shells := b.host.List()
 	for i := range shells {

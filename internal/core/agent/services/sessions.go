@@ -72,6 +72,10 @@ type Session struct {
 	workspace     ports.Workspace
 }
 
+func (s Session) Watch() ports.ShellWatch {
+	return s.workspace.Watch
+}
+
 type Sessions struct {
 	deps SessionDeps
 	cfg  SessionConfig
@@ -171,6 +175,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		MergeTool:     s.deps.MergeTool,
 		Reviews:       s.deps.Reviews,
 		Notes:         s.deps.Notes,
+		Watch:         sess.workspace.Watch,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,

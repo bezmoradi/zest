@@ -663,3 +663,291 @@ scenarios:
           matches:
             "$.entries[1].body.messages[2].content[0].content": '^Started in the background as bg1 .*'
             "$.entries[3].body.messages[-1].content[0].content": '^Started in the background as bg2 .*'
+
+  - id: bg-10-watch-wakes
+    name: a background shell the model watches with shell_watch wakes it when it ends, after the model ended its turn, with a notice saying how it ended; the tool is offered with the others and JSON Lines records it as kind shell, operation watch
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 2; echo built-${run.id}; exit 3", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting on the build for ${run.id}." } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
+            - { anthropic: { text: "The build failed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Build and watch for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[?@.tool=='shell_watch' && @.type=='action_requested'].action.operation": watch
+          count:
+            $.stdout_json.records: { where: { type: run_end }, is: 2 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.tools[?@.name=='shell_watch'].description": ["end your turn", "2m 00s", "10m 00s", "watch false"]
+            "$.entries[2].body.messages[4].content[0].content": "Watching bg1."
+            "$.entries[3].body.messages[-1].content[0].text": ["<zest-notice>", "Background shell bg1 that you watch ended: exit code 3.", "Read what it printed with shell_output."]
+            "$.entries[4].body.messages[-1].content[0].content": "built-${run.id}"
+
+  - id: bg-11-watch-during-run
+    name: when a watched background shell ends while the run is still working, the notice goes in with the next request instead of starting a new turn; a shell nobody watches never wakes the model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 3" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 3" } } } }
+            - { anthropic: { text: "Saw it end for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Watch while working for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Saw it end for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+          excludes:
+            "$.entries[5].body.messages[-1].content[0].content": "zest-notice"
+
+  - id: bg-12-unwatch
+    name: shell_watch with watch false stops watching and leaves the shell running, so the model isn't woken and the shell is stopped only when the session ends
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 2; echo late-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: false } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
+            - { anthropic: { text: "Left it unwatched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Watch then stop watching for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Left it unwatched for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[-1].content[0].content": "Stopped watching bg1. It keeps running"
+            "$.entries[4].body.messages[-1].content[0].content": "bg1 is still running"
+
+  - id: bg-13-watch-quiet-nudge
+    name: a watched background shell that prints nothing for 2 minutes gets one notice that says so and how to check, stop or stop watching it, which wakes the idle model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 600", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting quietly for ${run.id}." } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Stopped the quiet one for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-slow, args: ["Watch a quiet command for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Waiting quietly for ${run.id}.\nStopped the quiet one for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[-1].content[0].text": ["Background shell bg1 that you watch still runs and has printed nothing for 2m 0", "shell_stop", "watch false, which leaves it running"]
+
+  - id: bg-14-watch-wakes-ui
+    name: in the terminal UI, a watched background shell that ends while Zest is idle starts a turn by itself, showing the notice and Claude's answer without a prompt from you
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 4; echo built-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting on it for ${run.id}" } }
+            - { anthropic: { text: "Woken by the build for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Build in the background for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["built-", "Run this command in the background?"] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: woken
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Waiting(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])+it.*that(?:\x1b\[[0-9;:]*m|[ ])+you(?:\x1b\[[0-9;:]*m|[ ])+watch(?:\x1b\[[0-9;:]*m|[ ])+ended.*Woken(?:\x1b\[[0-9;:]*m|[ ])+by(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+build.*' }
+      - id: model-got-notice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[3].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0." }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: bg-15-crash-leftovers
+    name: a background command a crashed session left running is named at the next start; --print only reports it, the terminal UI asks once and stops it on y, and then nothing is reported
+    steps:
+      - id: crash-answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90; echo lf-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "kill -KILL $PPID" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: print-auto, args: ["Crash with a shell running for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: -1, $.stdout_text: "" }
+          excludes: { $.stderr_text: "crashed" }
+      - id: crash-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: report-answer
+        do: anthropic.respond
+        as: report_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Reported for ${run.id}." } }
+            - { anthropic: { text: "Clean for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: report
+        do: zest.run
+        with: { command: print-auto, args: ["Start again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Reported for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: 1 background command from a session that crashed still runs: sleep 90; echo lf-${run.id} (process group " }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["Stop these commands a crashed session left running?", "lf-${run.id}"] }
+      - id: stop
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*stopped(?:\x1b\[[0-9;:]*m|[ ])+1(?:\x1b\[[0-9;:]*m|[ ])+command(?:\x1b\[[0-9;:]*m|[ ])+a(?:\x1b\[[0-9;:]*m|[ ])+crashed.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: clean
+        do: zest.run
+        with: { command: print-auto, args: ["Start once more for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Clean for ${run.id}.\n" }
+          excludes: { $.stderr_text: "crashed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.messages[0].content[0].text": "Start again for ${run.id}"
+            "$.entries[3].body.messages[0].content[0].text": "Start once more for ${run.id}"

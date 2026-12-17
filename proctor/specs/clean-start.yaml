@@ -64,7 +64,7 @@ scenarios:
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.messages[0].content[0].text": "/write-docs the README for ${run.id}"
-          length: { "$.entries[0].body.tools": 8, "$.entries[0].body.messages[0].content": 1 }
+          length: { "$.entries[0].body.tools": 9, "$.entries[0].body.messages[0].content": 1 }
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln01-${run.id}/proj/hook-ran" }
@@ -279,7 +279,7 @@ scenarios:
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
             "$.entries[1].body.messages[0].content[0].text": "Second clean question for ${run.id}"
-          length: { "$.entries[0].body.tools": 8, "$.entries[1].body.tools": 8, "$.entries[1].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 9, "$.entries[1].body.tools": 9, "$.entries[1].body.messages": 1 }
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln03-${run.id}/proj/hook-ran" }

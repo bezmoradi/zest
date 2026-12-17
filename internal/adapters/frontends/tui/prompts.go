@@ -66,6 +66,8 @@ func (m *model) actionTitle() string {
 		return "A command from before the crash may still be running"
 	case a.kind == promptDefaults:
 		return "Add these to the allowlist?"
+	case a.kind == promptLeftovers:
+		return "Stop these commands a crashed session left running?"
 	case a.batch:
 		return fmt.Sprintf("Allow these %d calls?", len(a.req.Batch)+1)
 	case a.always != nil:
@@ -99,6 +101,11 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"", th.plain}, e.String(), th.command)
 		}
 		add(span{"to    ", th.muted}, m.reveal(m.cfg.Allowlist.Path()), th.plain)
+	case a.kind == promptLeftovers:
+		for _, l := range a.leftovers {
+			add(span{"", th.plain}, l.Command, th.command)
+			add(span{"", th.plain}, fmt.Sprintf("process group %d, session %s", l.Launch.PGID, l.SessionID), th.muted)
+		}
 	case a.batch:
 		m.addBatch(add, a.batchCalls())
 	case a.always != nil:
@@ -230,7 +237,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	switch {
 	case a.kind == promptRecovery:
 		return m.recoveryInfo(bar, inner)
-	case a.kind == promptDefaults, a.always != nil:
+	case a.kind == promptDefaults, a.kind == promptLeftovers, a.always != nil:
 		return nil
 	case a.batch:
 		for _, call := range a.batchCalls() {
@@ -401,6 +408,8 @@ func (m *model) promptKeys() []span {
 			return join(key("↓", "see the whole request first"), key("n", "don't search"), stop)
 		case a.kind == promptDefaults:
 			return join(key("↓", "read them all first"), key("n", "don't"))
+		case a.kind == promptLeftovers:
+			return join(key("↓", "read them all first"), key("n", "leave them running"))
 		}
 		return join(withBatch(all, key("↓", what), key("n", "don't run"), stop)...)
 	}
@@ -414,6 +423,8 @@ func (m *model) promptKeys() []span {
 		return join(groups...)
 	case a.kind == promptDefaults:
 		return join(yes("add them"), key("n", "don't"))
+	case a.kind == promptLeftovers:
+		return join(yes("stop them"), key("n", "leave them running"))
 	case a.always != nil:
 		return join(yes("add it and run"), key("p", "prefix entry"), key("n", "back"), stop)
 	case a.batch:

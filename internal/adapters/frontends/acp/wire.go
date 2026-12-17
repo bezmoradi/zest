@@ -9,11 +9,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"sync"
+	"time"
 )
 
-const maxLineBytes = 16 << 20
+const (
+	maxLineBytes       = 16 << 20
+	shutdownWriteGrace = 2 * time.Second
+)
+
+type writeDeadliner interface {
+	SetWriteDeadline(t time.Time) error
+}
 
 var errClosed = errors.New("the connection to the editor is closed")
 
@@ -149,6 +158,11 @@ func (c *conn) answered(env envelope) {
 }
 
 func (c *conn) shut() {
+	if out, ok := c.out.(writeDeadliner); ok {
+		if err := out.SetWriteDeadline(time.Now().Add(shutdownWriteGrace)); err != nil && !errors.Is(err, os.ErrNoDeadline) {
+			c.failed(fmt.Errorf("bounding the last writes to the editor: %w", err))
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true

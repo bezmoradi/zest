@@ -214,37 +214,39 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
 	ui := tui.New(tui.Config{
-		In:           in,
-		Out:          out,
-		Sanitizer:    sanitizer,
-		Version:      VERSION,
-		Model:        cfg.Model,
-		Root:         root,
-		Clean:        opts.clean,
-		ConfigFile:   cfg.Paths.UserConfig(),
-		ExportFolder: filepath.Join(cfg.Paths.State, "exports"),
-		Notices:      notices,
-		Prompt:       prompt,
-		Kill:         kills.fire,
-		JobControl:   underJobControl,
-		Allowlist:    allowlist,
-		Theme:        theme,
-		Themes:       themes,
-		Reload:       reload.reload,
-		SaveModel:    reload.saveModel,
-		Models:       uiModels(cfg),
-		Settings:     sessions.settings(cfg.Provider),
-		EffortLevels: providerWirings[cfg.Provider].efforts,
-		Effort:       effortSwitch(provider),
-		Update:       func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
-		Attach:       attach,
-		Notify:       notifier(cfg.Notify),
-		Notifier:     notifier,
-		Shells:       uiShellsFor(sessions),
-		Scope:        cfg.SettingsScope,
-		Provider:     cfg.Provider,
-		Providers:    uiProviders(),
-		Permissions:  permissionsView(allowlist, sessions.mcp, opts.isolate),
+		In:            in,
+		Out:           out,
+		Sanitizer:     sanitizer,
+		Version:       VERSION,
+		Model:         cfg.Model,
+		Root:          root,
+		Clean:         opts.clean,
+		ConfigFile:    cfg.Paths.UserConfig(),
+		ExportFolder:  filepath.Join(cfg.Paths.State, "exports"),
+		Notices:       notices,
+		Prompt:        prompt,
+		Kill:          kills.fire,
+		JobControl:    underJobControl,
+		Allowlist:     allowlist,
+		Theme:         theme,
+		Themes:        themes,
+		Reload:        reload.reload,
+		SaveModel:     reload.saveModel,
+		Models:        uiModels(cfg),
+		Settings:      sessions.settings(cfg.Provider),
+		EffortLevels:  providerWirings[cfg.Provider].efforts,
+		Effort:        effortSwitch(provider),
+		Update:        func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
+		Attach:        attach,
+		Notify:        notifier(cfg.Notify),
+		Notifier:      notifier,
+		Shells:        uiShellsFor(sessions),
+		Leftovers:     leftoverFinder(store, root, logger, opts.isolate),
+		StopLeftovers: stopLeftovers,
+		Scope:         cfg.SettingsScope,
+		Provider:      cfg.Provider,
+		Providers:     uiProviders(),
+		Permissions:   permissionsView(allowlist, sessions.mcp, opts.isolate),
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
@@ -583,6 +585,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Model:         runner,
 		Context:       runner,
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
+		Watch:         started.Watch(),
 		Resumed:       resumed,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
@@ -607,6 +610,11 @@ func (r loggedRunner) Run(ctx context.Context, prompt agentdomain.Prompt) agentd
 func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {
 	r.logger.Info(ctx, "retry started", "session", r.session)
 	return r.ended(ctx, "retry ended", r.runner.Retry(ctx))
+}
+
+func (r loggedRunner) Wake(ctx context.Context) agentdomain.RunEnd {
+	r.logger.Info(ctx, "woken by a watched background shell", "session", r.session)
+	return r.ended(ctx, "woken run ended", r.runner.Wake(ctx))
 }
 
 func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.RunEnd {

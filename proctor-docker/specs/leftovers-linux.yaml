@@ -1,0 +1,65 @@
+scenarios:
+  - id: lin-01-live-shell-kept
+    name: on Linux, a command ending doesn't stop a background shell that is still running, even when that shell has a process Zest adopted from it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 60 &); while true; do echo beat-${run.id}; sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "true" } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }
+            - { anthropic: { text: "Still beating for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-local, args: ["Keep the shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Still beating for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          matches:
+            "$.entries[4].body.messages[8].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\n.*beat-${run.id}\n$'
+
+  - id: lin-02-detached-kept-while-background-runs
+    name: on Linux, a program that detached itself with setsid stays alive while a background command still runs, and is stopped when the session ends
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 60", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "setsid sh -c 'echo $$ > lin02-${run.id}.pid; exec sleep 60' < /dev/null > /dev/null 2>&1 & sleep 1" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1; xargs kill -0 < lin02-${run.id}.pid && echo detached-alive-${run.id}" } } } }
+            - { anthropic: { text: "Detached checked for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "xargs kill -0 < lin02-${run.id}.pid 2>/dev/null && echo still-there-${run.id} || echo gone-${run.id}" } } } }
+            - { anthropic: { text: "Checked again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-local, args: ["Detach a program for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Detached checked for ${run.id}.\n" }
+      - id: after
+        do: zest.run
+        with: { command: print-local, args: ["Look again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Checked again for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[6].content[0].content": "detached-alive-${run.id}"
+            "$.entries[5].body.messages[2].content[0].content": "gone-${run.id}"

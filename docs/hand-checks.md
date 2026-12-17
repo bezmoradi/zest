@@ -238,7 +238,7 @@ Two real processes rarely hit this window, because listing reads only the ends o
 
 ## Linux process cleanup checks
 
-On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner and isn't in Zest's own session. A zombie child in Zest's session that leads no group and isn't in Zest's own process group, such as an MCP server's orphaned worker, is reaped after a command finishes. A process whose state can't be read is skipped. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
+On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner, isn't in the session or process group of one, and isn't in Zest's own session; a child in a session no command started, which a `setsid()` made, is left alone while a background shell runs. `proctor-docker/specs/leftovers-linux.yaml` covers a live background shell's adopted child and a detached program while a background shell runs. A zombie child in Zest's session that leads no group and isn't in Zest's own process group, such as an MCP server's orphaned worker, is reaped after a command finishes. A process whose state can't be read is skipped. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
 
 ### HC-33: Left-behind processes are cleaned up, Zest's other children are not (SHL-04)
 
@@ -717,6 +717,27 @@ Zest never prints a key on purpose, so no spec can reach a value that holds one 
 
 - Steps: in a scratch copy of the repository, write a small program under `cmd/` that makes a key with `keys/domain.NewKey("SECRETVALUE123")`, puts it in an unexported field of a struct, and prints that struct with `fmt` (`%v`, `%+v`, `%#v`) and with slog's text and JSON handlers
 - Expected: no output holds `SECRETVALUE123`; `fmt` and the text handler show an address in its place
+
+### HC-247: A panic in the background-shell watcher restores the terminal
+
+Proctor can't make the goroutine that waits for a background shell panic.
+
+- Steps: in a scratch copy of the repository, add `panic("hc-247")` as the first line after the deferred call in `(*Background).wait` in `internal/adapters/shells/local/background.go`, build, run `zest` in a terminal, and ask the model (or the simulator) for `bash` with `command: "true"` and `background: true`.
+- Expected: Zest ends with the panic's stack trace, and the shell prompt that follows echoes what you type and moves to a new line on Return, without `reset`.
+
+### HC-248: A force quit doesn't signal a background shell that has already ended
+
+Proctor can't make the operating system hand an ended shell's process group number to another program.
+
+- Steps: on Linux, in a scratch copy, run `zest`, ask for `bash` with `command: "true"` and `background: true`, wait until `/shells` lists it as ended, note its process group N, start `setsid sh -c 'sleep 600'` and, with `/proc/sys/kernel/ns_last_pid` set to N-1 as root, start another `setsid sleep 601`, so it leads group N; then press Ctrl+C twice during a run.
+- Expected: `sleep 601` still runs after Zest quits; before this fix it was killed.
+
+### HC-249: A watched shell's later quiet notices, and crash leftovers Zest must leave alone
+
+Proctor can't wait twelve minutes in a run, hold a session's lock from another Zest across a crash, or hand a recorded process group to another program.
+
+- Steps: run `zest` with the simulator answering `bash` with `command: "sleep 1500"` and `background: true`, then `shell_watch` on it, then a text reply each time; wait 13 minutes. Then, in a scratch folder, start a background `sleep 600` from one `zest` window and keep it open, kill a second `zest` in the same folder with `kill -9` after it started its own background `sleep 601`, and start a third `zest` there.
+- Expected: the first session gets a quiet notice at 2 minutes and another at 12 minutes, each starting a turn. The third `zest` asks only about `sleep 601`, never about `sleep 600`, whose session is still open.
 
 ## Results
 

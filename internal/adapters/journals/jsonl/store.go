@@ -208,6 +208,30 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	return loaded, j, nil
 }
 
+func (s *Store) Peek(id string) (_ domain.Loaded, err error) {
+	path, lockPath, err := s.paths(id)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return domain.Loaded{}, err
+	}
+	defer func() { err = errors.Join(err, unlock(lock, id)) }()
+	f, _, err := openForReading(path)
+	if err != nil {
+		return domain.Loaded{}, fmt.Errorf("session %s: %w", id, err)
+	}
+	loaded, _, err := parse(f)
+	if err != nil {
+		err = fmt.Errorf("session %s: %w", id, err)
+	}
+	if cerr := f.Close(); cerr != nil {
+		err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", id, cerr))
+	}
+	return loaded, err
+}
+
 func parse(r io.Reader) (domain.Loaded, int64, error) {
 	var loaded domain.Loaded
 	br := bufio.NewReader(r)

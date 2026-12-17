@@ -48,8 +48,10 @@ var (
 	setupOnce sync.Once
 	setupErr  error
 
-	procMu sync.Mutex
-	shells = map[int]struct{}{}
+	procMu     sync.Mutex
+	shells     = map[int]struct{}{}
+	background = map[int]struct{}{}
+	started    = map[int]struct{}{}
 )
 
 func New(cfg Config) *Runner {
@@ -65,17 +67,22 @@ func (r *Runner) KillActive() error {
 			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
 		}
 	}
-	return errors.Join(append(errs, killAdopted(shells, false))...)
+	return errors.Join(append(errs, killAdopted(false, true))...)
 }
 
-func (r *Runner) start(cmd *exec.Cmd) error {
+func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 	procMu.Lock()
 	defer procMu.Unlock()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	r.live[cmd.Process.Pid] = struct{}{}
-	shells[cmd.Process.Pid] = struct{}{}
+	pid := cmd.Process.Pid
+	r.live[pid] = struct{}{}
+	shells[pid] = struct{}{}
+	started[pid] = struct{}{}
+	if inBackground {
+		background[pid] = struct{}{}
+	}
 	return nil
 }
 
@@ -84,7 +91,8 @@ func (r *Runner) finished(pid int) error {
 	defer procMu.Unlock()
 	delete(r.live, pid)
 	delete(shells, pid)
-	return killAdopted(shells, true)
+	delete(background, pid)
+	return killAdopted(true, false)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
@@ -177,7 +185,7 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 	cmd.Stdout = &out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.WaitDelay = time.Second
-	if err := r.start(cmd); err != nil {
+	if err := r.start(cmd, false); err != nil {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
 	err := cmd.Wait()
@@ -254,7 +262,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		return signalGroup(cmd.Process.Pid, syscall.SIGTERM)
 	}
 
-	err = r.start(cmd)
+	err = r.start(cmd, false)
 	readErr := gateRead.Close()
 	if readErr != nil {
 		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)

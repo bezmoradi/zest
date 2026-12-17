@@ -410,7 +410,9 @@
                 "operation": {
                   "enum": [
                     "output",
-                    "stop"
+                    "stop",
+                    "watch",
+                    "unwatch"
                   ]
                 },
                 "id": {

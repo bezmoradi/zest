@@ -56,12 +56,13 @@ scenarios:
             "$.entries[0].body.tools[2].name": toolbox
             "$.entries[0].body.tools[3].name": explore
             "$.entries[0].body.tools[4].name": shell_output
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
-            "$.entries[1].body.messages[2].content[1].content": 'unknown tool "edit", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
-            "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
-            "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
-            "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
-          length: { "$.entries[0].body.tools": 5 }
+            "$.entries[0].body.tools[5].name": shell_watch
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[1].content": 'unknown tool "edit", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+          length: { "$.entries[0].body.tools": 6 }
           contains:
             "$.entries[0].body.system[0].text": "This session is in read-only mode"
             "$.entries[1].body.messages[2].content[5].content": "ro01-${run.id}-missing.txt"
@@ -143,7 +144,7 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.tools[0].name": read
-          length: { "$.entries[0].body.tools": 4, "$.entries[1].body.tools": 4 }
+          length: { "$.entries[0].body.tools": 5, "$.entries[1].body.tools": 5 }
           contains: { "$.entries[1].body.system[0].text": "This session is in read-only mode" }
       - id: plain
         do: zest.run
@@ -230,8 +231,8 @@ scenarios:
           equal:
             $.count: 2
             "$.entries[0].body.tools[0].name": read
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output'
-          length: { "$.entries[0].body.tools": 4 }
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
+          length: { "$.entries[0].body.tools": 5 }
       - id: bash-not-run
         do: files.read
         with: { root: project, path: "ro03-${run.id}/ro03-${run.id}-bash" }
@@ -438,7 +439,7 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[1].body.tools[0].name": read
             "$.entries[2].body.tools[0].name": bash
-          length: { "$.entries[1].body.tools": 4 }
+          length: { "$.entries[1].body.tools": 5 }
           contains:
             "$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>", "turned read-only mode on", "read, search, explore, shell_output", "Second for ${run.id}"]
             "$.entries[1].body.system[0].text": "This session is in read-only mode"
@@ -650,8 +651,8 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[3].body.messages[6].content[1].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, explore, shell_output'
-          length: { "$.entries[2].body.tools": 4 }
+            "$.entries[3].body.messages[6].content[1].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
+          length: { "$.entries[2].body.tools": 5 }
           matches:
             "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\ntick-0-${run.id}\n.*'
       - id: shells
@@ -894,3 +895,94 @@ scenarios:
           equal: { $.exists: true }
           contains: { $.text: ["started stdio ok", "tools/list"] }
           excludes: { $.text: "call " }
+
+  - id: ro-10-ui-shell-watch
+    name: in read-only mode the model is still offered shell_watch, since it only changes what Zest tells the model and starts nothing, so it can watch and stop watching a background command started before read-only mode was turned on, without asking
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while true; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
+            - { anthropic: { text: "Started for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }
+                  - { tool_use: { name: shell_watch, input: { id: bg1, watch: false } } }
+            - { anthropic: { text: "Watch toggled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ro10-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "autopilot on" }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Started for ${run.id}." }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "read-only: on; 1 background command is still running" }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Watch it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: toggled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Watch toggled for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.tools[4].name": shell_watch
+            "$.entries[3].body.messages[6].content[0].content": "Watching bg1. You can end your turn: when it ends, Zest tells you how, and starts a new turn for it if you are idle."
+            "$.entries[3].body.messages[6].content[1].content": "Stopped watching bg1. It keeps running until it ends, you stop it with shell_stop, or the session ends."
+          length: { "$.entries[2].body.tools": 5 }

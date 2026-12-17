@@ -251,6 +251,8 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.stopOpening()
 		case promptDefaults:
 			m.answerDefaults(false)
+		case promptLeftovers:
+			return m.answerLeftovers(false)
 		default:
 			m.stopRun()
 			m.closeApproval()
@@ -277,6 +279,16 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 		case "n", "shift+n", "esc":
 			m.answerDefaults(false)
+		}
+		return nil
+	case promptLeftovers:
+		switch stroke {
+		case "y", "shift+y", "enter":
+			if m.mayApprove() {
+				return m.answerLeftovers(true)
+			}
+		case "n", "shift+n", "esc":
+			return m.answerLeftovers(false)
 		}
 		return nil
 	}
@@ -409,6 +421,9 @@ func (m *model) answer(choice permission.Choice) {
 		return
 	case promptDefaults:
 		m.answerDefaults(false)
+		return
+	case promptLeftovers:
+		m.closeApproval()
 		return
 	}
 	m.reply(permission.Answer{Choice: choice})

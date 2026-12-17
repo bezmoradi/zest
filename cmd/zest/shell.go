@@ -57,9 +57,9 @@ func (s shell) registerBackground(kills *killSwitch) func() {
 func (s shell) freshBackground() shell {
 	switch {
 	case s.container != nil:
-		s.background = container.NewBackground(s.container, local.NewBackground(s.containerHost))
+		s.background = container.NewBackground(s.container, local.NewBackground(s.containerHost, restoreTerminalOnPanic))
 	case s.host != nil:
-		s.background = local.NewBackground(s.host)
+		s.background = local.NewBackground(s.host, restoreTerminalOnPanic)
 	}
 	return s
 }

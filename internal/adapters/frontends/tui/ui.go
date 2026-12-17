@@ -48,6 +48,7 @@ type Session struct {
 	Model         agentports.ModelSwitch
 	Context       agentports.ContextView
 	Notes         func() (string, error)
+	Watch         agentports.ShellWatch
 	Provider      *ProviderSwitch
 }
 
@@ -70,37 +71,39 @@ type Sessions interface {
 }
 
 type Config struct {
-	In           *os.File
-	Out          *os.File
-	Sanitizer    contracts.Sanitizer
-	Version      string
-	Model        string
-	Root         string
-	Clean        bool
-	ConfigFile   string
-	ExportFolder string
-	Notices      []string
-	Prompt       string
-	Kill         func()
-	JobControl   func() error
-	Allowlist    permissionports.AllowlistStore
-	Theme        Theme
-	Themes       Themes
-	Reload       func() (Reloaded, error)
-	SaveModel    func(id string) error
-	Models       []ModelChoice
-	Settings     Settings
-	EffortLevels []string
-	Effort       agentports.EffortSwitch
-	Update       func(notify func(string) error) (UpdateOutcome, error)
-	Attach       Attacher
-	Notify       Notifier
-	Notifier     func(setting string) Notifier
-	Shells       BackgroundShells
-	Scope        string
-	Provider     string
-	Providers    []ProviderChoice
-	Permissions  func() PermissionsView
+	In            *os.File
+	Out           *os.File
+	Sanitizer     contracts.Sanitizer
+	Version       string
+	Model         string
+	Root          string
+	Clean         bool
+	ConfigFile    string
+	ExportFolder  string
+	Notices       []string
+	Prompt        string
+	Kill          func()
+	JobControl    func() error
+	Allowlist     permissionports.AllowlistStore
+	Theme         Theme
+	Themes        Themes
+	Reload        func() (Reloaded, error)
+	SaveModel     func(id string) error
+	Models        []ModelChoice
+	Settings      Settings
+	EffortLevels  []string
+	Effort        agentports.EffortSwitch
+	Update        func(notify func(string) error) (UpdateOutcome, error)
+	Attach        Attacher
+	Notify        Notifier
+	Notifier      func(setting string) Notifier
+	Shells        BackgroundShells
+	Leftovers     func(ctx context.Context) ([]session.Leftover, error)
+	StopLeftovers func(ctx context.Context, leftovers []session.Leftover) error
+	Scope         string
+	Provider      string
+	Providers     []ProviderChoice
+	Permissions   func() PermissionsView
 
 	MaxRunCostMicroUSD int64
 }

@@ -151,15 +151,19 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
+	listen := m.listenWatch()
+	if o.purpose == openFirst {
+		listen = tea.Batch(listen, m.scanLeftovers())
+	}
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
 		att, ok := m.collect(m.cfg.Prompt)
 		if !ok {
 			m.setInput(m.cfg.Prompt)
-			return nil
+			return listen
 		}
-		return m.startRun(m.cfg.Prompt, m.cfg.Prompt, att)
+		return tea.Batch(listen, m.startRun(m.cfg.Prompt, m.cfg.Prompt, att))
 	}
-	return nil
+	return listen
 }
 
 func (m *model) openFailed(o *openingSession, err error) tea.Cmd {

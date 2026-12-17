@@ -42,6 +42,7 @@ type Deps struct {
 	ReviewPrompts []domain.ReviewerPrompt
 	Reviews       sessionports.ReviewStore
 	Notes         ports.SessionNotes
+	Watch         ports.ShellWatch
 }
 
 type Config struct {
@@ -258,6 +259,9 @@ func (rn *run) turns() domain.RunEnd {
 		}
 		if err := rn.nudgeNotesIfDue(); err != nil {
 			return journalEnd(err)
+		}
+		if end, ok := rn.deliverShellNotices(); !ok {
+			return end
 		}
 		if err := rn.warnNotes(); err != nil {
 			return outputError(err)

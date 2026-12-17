@@ -131,7 +131,7 @@ type adoptee struct {
 	pgrp int
 }
 
-func killAdopted(live map[int]struct{}, reap bool) error {
+func killAdopted(reap, sessionEnds bool) error {
 	if reap {
 		if err := reapOrphanZombies(); err != nil {
 			return err
@@ -141,7 +141,7 @@ func killAdopted(live map[int]struct{}, reap bool) error {
 	deadline := time.Now().Add(killWait)
 	var errs []error
 	for {
-		found, err := adopted(live)
+		found, err := adopted(sessionEnds)
 		if err != nil {
 			return errors.Join(append(errs, err)...)
 		}
@@ -173,7 +173,7 @@ func kill(pid int) error {
 	return nil
 }
 
-func adopted(live map[int]struct{}) ([]adoptee, error) {
+func adopted(sessionEnds bool) ([]adoptee, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, fmt.Errorf("listing processes in /proc: %w", err)
@@ -191,7 +191,7 @@ func adopted(live map[int]struct{}) ([]adoptee, error) {
 		if err != nil || pid == self {
 			continue
 		}
-		if _, ok := live[pid]; ok {
+		if _, ok := shells[pid]; ok {
 			continue
 		}
 		fields, skip, err := liveStat(pid)
@@ -205,9 +205,26 @@ func adopted(live map[int]struct{}) ([]adoptee, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading the process group of process %d: %w", pid, err)
 		}
+		sid, err := strconv.Atoi(fields[3])
+		if err != nil {
+			return nil, fmt.Errorf("reading the session of process %d: %w", pid, err)
+		}
+		if !leftover(pgrp, sid, sessionEnds) {
+			continue
+		}
 		found = append(found, adoptee{pid: pid, pgrp: pgrp})
 	}
 	return found, nil
+}
+
+func leftover(pgrp, sid int, sessionEnds bool) bool {
+	_, liveGroup := shells[pgrp]
+	_, liveSession := shells[sid]
+	if liveGroup || liveSession {
+		return false
+	}
+	_, fromShell := started[sid]
+	return fromShell || sessionEnds || len(background) == 0
 }
 
 func reapOrphanZombies() error {

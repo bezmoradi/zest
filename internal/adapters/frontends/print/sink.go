@@ -127,9 +127,12 @@ func (s *Sink) result(o domain.Outcome) string {
 	switch o.Status {
 	case domain.StatusCompleted:
 		line := "completed"
-		if o.HasExitCode {
+		switch {
+		case o.HasExitCode:
 			line = fmt.Sprintf("exit code %d", o.ExitCode)
-		} else if o.IsError {
+		case o.Signal != "":
+			line = "ended by signal " + s.cfg.Sanitizer.Sanitize(o.Signal)
+		case o.IsError:
 			line = "the tool reported an error: " + s.firstLine(o.Content)
 		}
 		if o.Truncated {

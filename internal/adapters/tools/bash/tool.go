@@ -254,6 +254,7 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.HasExitCode = true
 		fmt.Fprintf(&b, "exit code: %d\n", res.ExitCode)
 	} else {
+		out.Signal = res.Signal
 		fmt.Fprintf(&b, "exit code: none, ended by signal %s\n", res.Signal)
 	}
 	switch {

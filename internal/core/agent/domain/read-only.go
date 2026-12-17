@@ -9,7 +9,7 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-var readOnlyTools = []string{"read", "search", "explore", "skill", "shell_output", "toolbox"}
+var readOnlyTools = []string{"read", "search", "explore", "skill", "shell_output", "shell_watch", "toolbox"}
 
 const readOnlyPrompt = "\n\nThis session is in read-only mode: Zest offers only the tools that can't change anything, " +
 	"so no command, edit, command tool, MCP tool or hook runs, and a call to any other tool is refused as unknown. " +
@@ -24,7 +24,7 @@ func ReadOnlyAction(a permission.Action) bool {
 	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox:
 		return true
 	case permission.ActionShell:
-		return a.Shell.Operation == permission.ShellOutput
+		return slices.Contains([]string{permission.ShellOutput, permission.ShellWatch, permission.ShellUnwatch}, a.Shell.Operation)
 	}
 	return false
 }
