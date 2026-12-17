@@ -29,6 +29,7 @@ scenarios:
         with: { command: version }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\n' }
         save: { line: $.stdout_text }
       - id: flag
         do: zest.run

@@ -1104,6 +1104,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Ask Zest to do something\n" }
           excludes: { $.stdout_text: ["¤", "zest v"] }
       - id: after-clear-narrow
         do: zest.run

@@ -2,7 +2,7 @@ project: zest-docker
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.20"
+  proctor: "0.21"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -139,7 +139,7 @@ drivers:
           program: /bin/sh
           args:
             - -c
-            - exec docker ps --all --format "{{.Names}}" --filter "$1"
+            - docker ps --all --format "{{.Names}}" --filter "$1" && echo listed
             - zest-containers
           kind: observe
           extra_args: 1

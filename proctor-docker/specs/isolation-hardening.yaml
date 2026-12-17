@@ -369,7 +369,7 @@ scenarios:
         with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
         eventually: { within: 15s, every: 500ms }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
 
   - id: ish-10-unlistable-folder-refused
     name: under --isolate a folder inside the project that you own but can't list stops Zest at startup, since a .git could hide in it, and nothing is sent or run

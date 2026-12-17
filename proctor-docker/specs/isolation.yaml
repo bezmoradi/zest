@@ -329,7 +329,7 @@ scenarios:
         with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: 'zest-toolu_sim_${first}_0-[0-9a-f]{8}\n' }
+          matches: { $.stdout_text: 'zest-toolu_sim_${first}_0-[0-9a-f]{8}\nlisted\n' }
       - id: interrupt
         do: zest.signal
         on: zest
@@ -345,7 +345,7 @@ scenarios:
         do: zest.run
         with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "iso06-late-${run.id}" }
