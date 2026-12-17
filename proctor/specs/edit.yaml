@@ -1135,7 +1135,7 @@ scenarios:
 
 tables:
   - id: edt-04-refused-files
-    name: an approved edit that matches zero or two times, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
+    name: an approved edit that matches nothing or more than once, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
     steps:
       - id: file
         do: zest.run
@@ -1182,7 +1182,7 @@ tables:
     columns: [case, key, op, content, old, error, also]
     rows:
       - [zero-matches, zero-matches, format, "only-${run.id}\\n", "absent-${run.id}", "old_text matched nothing in ", "; read it again and copy old_text exactly, without the line numbers read adds"]
-      - [two-matches, two-matches, format, "dup-${run.id}\\ndup-${run.id}\\n", "dup-${run.id}", "old_text matched 2 times in ", "; add nearby lines to old_text so it matches once"]
+      - [two-matches, two-matches, format, "dup-${run.id}\\ndup-${run.id}\\n", "dup-${run.id}", "old_text matched more than once in ", "; add nearby lines to old_text so it matches once"]
       - [too-large, too-large, fill, "1048577", "aaaa", "is larger than 1 MiB", "e04-${run.id}-too-large.txt"]
       - [nul-byte, nul-byte, format, "nul-${run.id}\\000tail\\n", "nul-${run.id}", "contains NUL bytes", "e04-${run.id}-nul-byte.txt"]
       - [invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "bad-${run.id}", "is not valid UTF-8", "e04-${run.id}-invalid-utf8.txt"]
@@ -1297,6 +1297,10 @@ tables:
       - [agents-md, agents-md, AGENTS.md]
       - [nested-agents-md, nested-agents-md, sub/dir/AGENTS.md]
       - [agents-md-case, agents-md-case, agents.md]
+      - [claude-md, claude-md, CLAUDE.md]
+      - [nested-claude-md, nested-claude-md, sub/dir/CLAUDE.md]
+      - [agents-local-md, agents-local-md, AGENTS.local.md]
+      - [claude-local-md, claude-local-md, sub/CLAUDE.local.md]
       - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
       - [agents-folder-file, agents-folder-file, .agents/notes.txt]
       - [git-zwnj, git-zwnj, ".g\u200cit/config"]

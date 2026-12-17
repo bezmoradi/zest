@@ -64,7 +64,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": '^src/deep/notes\.md:3: beta three\nsrc/main\.txt:2: beta\nwide\.txt:1: betax{296}…\n\n\[3 matches in 3 files\. Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for\. Lines starting or ending in … were cut to 300 characters\]$'
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[0].body.tools[3].input_schema.required"]
           contains:
-            "$.entries[0].body.tools[3].description": [grep, rg, find, "regular expression", "no lookaround or backreferences", "no /, ** or {a,b}", "200", "64 KiB", "folder-name order", "absolute outside it", ".gitignore isn't read", .git, without asking]
+            "$.entries[0].body.tools[3].description": [grep, rg, find, "regular expression", "no lookaround or backreferences", "no /, ** or {a,b}", "200", "64 KiB", "folder-name order", "absolute outside it", "Files and folders the project's .gitignore files list are skipped", .git, without asking]
             "$.entries[0].body.tools[0].description": "use the search tool"
           excludes:
             "$.entries[1].body.messages[2].content[0].content": [beta in git, beta-secret, "bin.dat:", ".env:", ".git/"]
@@ -759,3 +759,112 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: sr-14-gitignore
+    name: search leaves out what the .gitignore files list, from the session root down and in each folder it walks, with anchored, folder-only, ** and ! patterns, counts what it left out in the footer, and still searches an ignored folder that path names
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/.gitignore", "node_modules/\n*.log\n/build\n!keep.log\nsub/**/gen\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-0
+        do: files.read
+        with: { root: project, path: "g-${run.id}/.gitignore" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/app.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-1
+        do: files.read
+        with: { root: project, path: "g-${run.id}/app.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/debug.log", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-2
+        do: files.read
+        with: { root: project, path: "g-${run.id}/debug.log" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/keep.log", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-3
+        do: files.read
+        with: { root: project, path: "g-${run.id}/keep.log" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/node_modules/lib/a.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-4
+        do: files.read
+        with: { root: project, path: "g-${run.id}/node_modules/lib/a.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/build/out.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-5
+        do: files.read
+        with: { root: project, path: "g-${run.id}/build/out.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/src/build/x.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-6
+        do: files.read
+        with: { root: project, path: "g-${run.id}/src/build/x.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/src/.gitignore", "local.md\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-7
+        do: files.read
+        with: { root: project, path: "g-${run.id}/src/.gitignore" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/src/local.md", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-8
+        do: files.read
+        with: { root: project, path: "g-${run.id}/src/local.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/sub/a/gen", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-9
+        do: files.read
+        with: { root: project, path: "g-${run.id}/sub/a/gen" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}", path: "g-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}", path: "g-${run.id}/node_modules/lib" } } } }
+            - { anthropic: { text: "Searched ignored files for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Search ignored files for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searched ignored files for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "g-${run.id}/app.txt:1: needle-${run.id}\ng-${run.id}/keep.log:1: needle-${run.id}\ng-${run.id}/src/build/x.txt:1: needle-${run.id}\n\n[3 matches in 3 files. Not searched: 5 files or folders listed in .gitignore]"
+            "$.entries[2].body.messages[4].content[0].content": "g-${run.id}/node_modules/lib/a.txt:1: needle-${run.id}\n\n[1 match in 1 file]"

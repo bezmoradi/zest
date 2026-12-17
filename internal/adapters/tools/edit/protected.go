@@ -15,7 +15,7 @@ const gitFileLimit = 4 << 10
 var protectedNames = []string{
 	".git", ".envrc", ".husky", ".vscode", ".idea",
 	"Makefile", "GNUmakefile", "package.json", "pyproject.toml", "setup.py", "go.mod", ".pre-commit-config.yaml",
-	"mise.toml", ".mise.toml", "conftest.py", "build.rs", "AGENTS.md", ".agents",
+	"mise.toml", ".mise.toml", "conftest.py", "build.rs", "AGENTS.md", "CLAUDE.md", "AGENTS.local.md", "CLAUDE.local.md", ".agents",
 	".npmrc", ".yarnrc.yml", "justfile", "noxfile.py", "tox.ini", "Rakefile", "build.gradle", "build.gradle.kts", "pom.xml",
 }
 

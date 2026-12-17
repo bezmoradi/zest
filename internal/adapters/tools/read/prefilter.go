@@ -8,13 +8,17 @@ import (
 
 const (
 	minRequiredRunes = 3
+	foldWindow       = 64 << 10
 	longS            = "\u017f"
+	kelvin           = "\u212a"
 )
 
 type prefilter struct {
 	needles [][]byte
+	longest int
 	fold    bool
 	foldsS  bool
+	foldsK  bool
 }
 
 func newPrefilter(pattern string) (*prefilter, error) {
@@ -27,10 +31,12 @@ func newPrefilter(pattern string) (*prefilter, error) {
 		return nil, nil
 	}
 	p := &prefilter{needles: needles, fold: fold}
-	if fold {
-		for i, needle := range needles {
+	for i, needle := range needles {
+		p.longest = max(p.longest, len(needle))
+		if fold {
 			needles[i] = bytes.ToLower(needle)
 			p.foldsS = p.foldsS || bytes.IndexByte(needles[i], 's') >= 0
+			p.foldsK = p.foldsK || bytes.IndexByte(needles[i], 'k') >= 0
 		}
 	}
 	return p, nil
@@ -40,19 +46,42 @@ func (p *prefilter) mayMatch(data []byte) bool {
 	if p == nil {
 		return true
 	}
-	hay := data
-	if p.fold {
-		if p.foldsS && bytes.Contains(data, []byte(longS)) {
+	if !p.fold {
+		return p.containsAny(data)
+	}
+	if p.foldsS && bytes.Contains(data, []byte(longS)) || p.foldsK && bytes.Contains(data, []byte(kelvin)) {
+		return true
+	}
+	window := make([]byte, min(len(data), max(foldWindow, 2*p.longest)))
+	for start := 0; ; start += len(window) - p.longest + 1 {
+		end := min(start+len(window), len(data))
+		if p.containsAny(lowerASCII(window, data[start:end])) {
 			return true
 		}
-		hay = bytes.ToLower(data)
+		if end == len(data) {
+			return false
+		}
 	}
+}
+
+func (p *prefilter) containsAny(hay []byte) bool {
 	for _, needle := range p.needles {
 		if bytes.Contains(hay, needle) {
 			return true
 		}
 	}
 	return false
+}
+
+func lowerASCII(dst, src []byte) []byte {
+	dst = dst[:len(src)]
+	for i, c := range src {
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		dst[i] = c
+	}
+	return dst
 }
 
 func requiredText(tree *syntax.Regexp) ([][]byte, bool) {

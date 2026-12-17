@@ -208,7 +208,7 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	case n == 0:
 		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
 	case n > 1:
-		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; add nearby lines to old_text so it matches once", n, path)
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched more than once in %s; add nearby lines to old_text so it matches once", path)
 	}
 	result := replaceOnce(text, oldText, newText)
 	if len(result) > maxFileBytes {

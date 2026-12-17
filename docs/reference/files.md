@@ -5,7 +5,7 @@
 | Config folder: `config.toml`, the key files `api-key` (Anthropic) and `openai-api-key` (OpenAI), the MCP token file `mcp-tokens.json`, `themes/` | `~/.config/zest`, or `$XDG_CONFIG_HOME/zest` | `~/Library/Application Support/zest`, or `$XDG_CONFIG_HOME/zest` |
 | State folder: `sessions/` (each session's journal, its `<id>.output/` folder of [saved full outputs](read.md#saved-full-output), and its `<id>.notes.md`, the [notes](config.md#session-notes) Claude keeps, with any `.<id>.notes-<digits>` copy an interrupted notes write left; each is deleted with its session), `logs/zest.log`, with [`--trace`](trace.md) `logs/trace-<session-id>.jsonl`, `reviews/<session-id>/`, the reports [`/review`](review.md) saved, and `exports/`, where [`/export`](commands.md) writes when you name no file | `~/.local/state/zest`, or `$XDG_STATE_HOME/zest` | the same folder as the config, or `$XDG_STATE_HOME/zest` |
 
-Zest also reads your `~/.agents/AGENTS.md` and [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, files other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them. An edit the model asks for in your own `~/.agents` always asks, even under autopilot.
+Zest also reads your `~/.agents/AGENTS.md` and `~/.agents/AGENTS.local.md`, and [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, files other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them. An edit the model asks for in your own `~/.agents` always asks, even under autopilot.
 
 A few small files sit next to those above:
 

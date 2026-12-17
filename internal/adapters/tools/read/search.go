@@ -37,7 +37,7 @@ const (
 		"and with both, only files with that name are searched for the pattern. Give `pattern`, `name` or both. " +
 		"`path` is the folder or file to search, relative to the session root or absolute; it defaults to the session root. " +
 		"Paths in the result are relative to the session root, or absolute outside it, in folder-name order. " +
-		"At most 200 results or 64 KiB come back, with the total. .gitignore isn't read, so set `path` to keep out folders such as node_modules. " +
+		"At most 200 results or 64 KiB come back, with the total. Files and folders the project's .gitignore files list are skipped, such as node_modules; set `path` to one to search it. " +
 		"Folders named .git and links are skipped, and the pattern isn't searched for in binary files, files over 1 MiB, " +
 		"or files with a secret-looking name such as .env; the result says how many it skipped. " +
 		"Searching inside the project runs without asking."
@@ -197,7 +197,7 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
 	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside}
-	run.guarded = func(rel string) bool { return s.read.guarded(filepath.Join(base, filepath.FromSlash(rel))) }
+	run.guarded = func(rel string) bool { return s.read.guardedByName(filepath.Join(base, filepath.FromSlash(rel))) }
 	folders := s.read.guardedFolders()
 	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
 	if a.Search.Pattern != "" {
@@ -334,6 +334,9 @@ func (r *searchRun) skipped() string {
 	}
 	if failed := r.failed + r.unread + int(r.closeFails.Load()); failed > 0 {
 		parts = append(parts, count(failed, "file or folder", "files or folders")+" that couldn't be read")
+	}
+	if r.ignored > 0 {
+		parts = append(parts, count(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
 	}
 	if r.secret > 0 {
 		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")

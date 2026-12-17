@@ -298,12 +298,8 @@ func kindProblem(mode fs.FileMode) string {
 }
 
 func (t *Tool) guarded(paths ...string) bool {
-	for _, dir := range t.cfg.Guarded {
-		for _, p := range paths {
-			if withinFold(dir, p) {
-				return true
-			}
-		}
+	if t.guardedByName(paths...) {
+		return true
 	}
 	folders := t.guardedFolders()
 	for _, p := range paths {
@@ -313,6 +309,17 @@ func (t *Tool) guarded(paths ...string) bool {
 			}
 			if filepath.Dir(dir) == dir {
 				break
+			}
+		}
+	}
+	return false
+}
+
+func (t *Tool) guardedByName(paths ...string) bool {
+	for _, dir := range t.cfg.Guarded {
+		for _, p := range paths {
+			if withinFold(dir, p) {
+				return true
 			}
 		}
 	}

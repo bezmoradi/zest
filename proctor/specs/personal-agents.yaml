@@ -70,7 +70,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": ["from this repository", "written by the repository's authors"]
 
   - id: pa-03-shared-cap
-    name: the personal file counts toward the same 32 KiB cap, read first, so a 40 KB personal file is cut at the cap and the project's AGENTS.md is skipped, each with a notice
+    name: the personal file counts toward the same 32 KiB cap, read first, so a 40 KB personal file is skipped whole with a notice naming it, and the project's small AGENTS.md is still sent
     steps:
       - id: fixture
         do: zest.run
@@ -90,16 +90,17 @@ scenarios:
         with: { command: skills-print, args: ["pa-${run.id}-big", "Read big for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Capped for ${run.id}.\n" }
-          contains: { $.stderr_text: ["home/.agents/AGENTS.md was cut at the cap", "proj/AGENTS.md: AGENTS.md files are capped at 32 KiB in total, and the cap was already reached"] }
+          contains: { $.stderr_text: "home/.agents/AGENTS.md: instruction files are capped at 32 KiB in total, and it would go past the cap" }
+          excludes: { $.stderr_text: "proj/AGENTS.md" }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
           contains:
-            "$.entries[0].body.messages[0].content[0].text": ["home/.agents/AGENTS.md", "[Zest stopped reading here"]
-          excludes:
             "$.entries[0].body.messages[0].content[0].text": "Project rule for pa-${run.id}-big"
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": ["home/.agents/AGENTS.md", "Zest stopped reading here"]
 
   - id: pa-04-eval-off
     name: --eval-off agents-md leaves out the personal file as well as the project's

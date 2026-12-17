@@ -26,7 +26,7 @@ An approved command doing harm is how Zest works. These are security bugs:
 - a command, edit or MCP call that runs without your approval, outside the allowlist, `permissions.allow_mcp_tools`, autopilot and `--isolate`;
 - an MCP server starting under `--isolate`, or coming from anywhere but your config file and, for one session, the editor running `zest acp`;
 - the `skill` tool reading a file outside the folder of an installed skill, or a project skill's file with a secret-looking name or in Zest's own folders;
-- an `AGENTS.md` with a secret-looking name or in Zest's own folders, by its path or where its link leads, reaching the model;
+- an instruction file (`AGENTS.md`, `CLAUDE.md` or a local file) with a secret-looking name or in Zest's own folders, by its path or where its link leads, reaching the model;
 - the `read` tool reading, without your approval, a file outside the project or one with a secret-looking name, or reading Zest's own config and state folders at all, other than the current session's saved outputs;
 - an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
 - terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;

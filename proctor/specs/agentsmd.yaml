@@ -371,7 +371,7 @@ scenarios:
           length: { "$.entries[0].body.messages[0].content": 1 }
 
   - id: s13-agentsmd-cap
-    name: AGENTS.md content is capped at 32 KiB in total while reading; the cut and the file left out after it are reported, and nothing past the cap is sent
+    name: instruction files are capped at 32 KiB in total; a file that would go past the cap is skipped whole with a notice naming it, and a smaller file after it is still sent
     steps:
       - id: fixture
         do: zest.run
@@ -397,13 +397,105 @@ scenarios:
         with: { command: agentsmd-print, args: ["agm-${run.id}-cap/sub", "Read the long guidance for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Capped for ${run.id}.\n" }
-          contains: { $.stderr_text: ["32 KiB", "agm-${run.id}-cap/AGENTS.md", "agm-${run.id}-cap/sub/AGENTS.md"] }
+          contains: { $.stderr_text: ["agm-${run.id}-cap/AGENTS.md: instruction files are capped at 32 KiB in total, and it would go past the cap"] }
+          excludes: { $.stderr_text: "sub/AGENTS.md" }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
           contains:
-            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Start of the long file agm-${run.id}-cap.", "capped at 32 KiB", "Read the long guidance for ${run.id}"]
+            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Nearest after the cap", "Read the long guidance for ${run.id}"]
           excludes:
-            "$.entries[0].body.messages[0].content[0].text": ["End of the long file", "Nearest after the cap"]
+            "$.entries[0].body.messages[0].content[0].text": ["Start of the long file", "End of the long file", "capped at 32 KiB"]
+
+  - id: s13-agentsmd-claude-and-local
+    name: each folder sends AGENTS.md, or CLAUDE.md when it has no AGENTS.md, never both, then AGENTS.local.md, or CLAUDE.local.md when it has none, right after its main file; GEMINI.md is never sent
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-0
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/.git/HEAD" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/CLAUDE.md", "Claude root rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-1
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/CLAUDE.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/CLAUDE.local.md", "Claude local root rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-2
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/CLAUDE.local.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/GEMINI.md", "Gemini rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-3
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/GEMINI.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/sub/AGENTS.md", "Agents sub rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-4
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/sub/AGENTS.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/sub/CLAUDE.md", "Claude sub rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-5
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/sub/CLAUDE.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/sub/AGENTS.local.md", "Agents local sub rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-6
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/sub/AGENTS.local.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [format, "hostile/agm-${run.id}-names/sub/CLAUDE.local.md", "Claude local sub rule agm-${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-7
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-names/sub/CLAUDE.local.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read the names for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-names/sub", "Which rules for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read the names for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          matches:
+            "$.entries[0].body.messages[0].content[0].text": '(?s)^<project-instructions>\n.*<file path="[^"]*/agm-${run.id}-names/CLAUDE\.md">\nClaude root rule agm-${run.id}\.\n</file>\n\n<file path="[^"]*/agm-${run.id}-names/CLAUDE\.local\.md">\nClaude local root rule agm-${run.id}\.\n</file>\n\n<file path="[^"]*/agm-${run.id}-names/sub/AGENTS\.md">\nAgents sub rule agm-${run.id}\.\n</file>\n\n<file path="[^"]*/agm-${run.id}-names/sub/AGENTS\.local\.md">\nAgents local sub rule agm-${run.id}\.\n</file>\n</project-instructions>.*Which rules for ${run.id}$'
+          excludes:
+            "$.entries[0].body.messages[0].content[0].text": ["Gemini rule", "Claude sub rule", "Claude local sub rule"]
