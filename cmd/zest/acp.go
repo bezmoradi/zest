@@ -372,6 +372,10 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 	if err != nil {
 		return acp.Session{}, err
 	}
+	if err := w.shell.checkLeftovers(ctx, nil); err != nil {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, err
+	}
 	settings := sessionSettings(h.cfg, false, h.iso, evalOff{})
 	started, err := w.core.Create(ctx, setup.Root, settings)
 	if err != nil {
@@ -418,6 +422,10 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	cfg.Model = opened.Loaded.Model()
 	w, err := h.build(ctx, cfg, hdr.Root, setup, &savedOutputFolder{})
 	if err != nil {
+		return acp.Session{}, err
+	}
+	if err := w.shell.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
+		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
 	w.shell.reserveShellIDs(opened.Loaded.Entries)

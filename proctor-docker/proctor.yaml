@@ -175,10 +175,15 @@ drivers:
               below-home) HOME=$base;;
               zest-home) ZEST_HOME=$here/.zest;;
               config) f=$here/isolate.toml;;
+              tmpdir) TMPDIR=$here;;
+              runtime) XDG_RUNTIME_DIR=$here;;
+              in-zest-home) ZEST_HOME=$base;;
+              in-git) mkdir -p .git; cd .git; here=$PWD;;
+              bare) mkdir -p objects refs; printf 'ref: refs/heads/main\n' >HEAD;;
               case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
               *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
               esac;
-              export HOME ZEST_HOME PWD;
+              export HOME ZEST_HOME PWD TMPDIR XDG_RUNTIME_DIR;
               printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
               exec "$ZEST_BIN" --config "$f" --print --isolate "$prompt"
             - zest-isolate-at

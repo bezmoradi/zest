@@ -20,7 +20,6 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
-	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -239,7 +238,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Attach:       attach,
 		Notify:       notifier(cfg.Notify),
 		Notifier:     notifier,
-		Shells:       uiShellsFor(sessions, opts.isolate),
+		Shells:       uiShellsFor(sessions),
 		Scope:        cfg.SettingsScope,
 		Provider:     cfg.Provider,
 		Providers:    uiProviders(),
@@ -408,6 +407,13 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	cfg := s.cfg
 	cfg.Model = model
 	settings := sessionSettings(cfg, s.auto, s.isolateOptions, evalOff{})
+	sh, _, err := s.shellFor(s.cwd)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	if err := sh.checkLeftovers(ctx, nil); err != nil {
+		return tui.Session{}, err
+	}
 	started, err := s.core.Create(ctx, s.cwd, settings)
 	if err != nil {
 		return tui.Session{}, err
@@ -487,6 +493,13 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
 	notices = append(notices, resumeNotes(opened, s.sanitizer)...)
+	own, _, err := s.shellFor(h.Root)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	if err := own.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
+		return tui.Session{}, err
+	}
 	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err
@@ -614,10 +627,10 @@ type uiShells struct {
 
 var _ tui.BackgroundShells = uiShells{}
 
-func (u uiShells) managers() []*local.Background {
+func (u uiShells) managers() []backgroundManager {
 	u.s.mu.Lock()
 	defer u.s.mu.Unlock()
-	var out []*local.Background
+	var out []backgroundManager
 	for _, sh := range slices.AppendSeq(slices.Clone(u.s.retired), maps.Values(u.s.shells)) {
 		if sh.background != nil {
 			out = append(out, sh.background)
@@ -653,10 +666,7 @@ func (u uiShells) Stop(id string) (string, error) {
 	return "", fmt.Errorf("no background shell %s; /shells lists them", id)
 }
 
-func uiShellsFor(s *uiSessions, isolated bool) tui.BackgroundShells {
-	if isolated {
-		return nil
-	}
+func uiShellsFor(s *uiSessions) tui.BackgroundShells {
 	return uiShells{s: s}
 }
 

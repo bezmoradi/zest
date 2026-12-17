@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"strconv"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
@@ -51,6 +52,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		return shell{}, fmt.Errorf(isolateRefusal, err)
 	}
 	sh.runner = runner
+	sh.container, sh.containerHost = runner, host
 	if notice != nil {
 		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
 			sh.release()
@@ -74,6 +76,8 @@ func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config,
 		Env:         commandEnv(cfg),
 		Host:        host,
 		Guarded:     guarded,
+		Private:     zestFolders(cfg.Paths),
+		Shared:      sharedFolders(os.Getenv),
 	})
 	if err != nil {
 		return nil, fmt.Errorf(isolateRefusal, err)
@@ -91,6 +95,23 @@ func isolateGuarded(paths configs.Paths) ([]string, error) {
 		guarded = append(guarded, real)
 	}
 	return guarded, nil
+}
+
+func sharedFolders(getenv func(string) string) []string {
+	folders := []string{"/tmp", "/var/tmp", "/run/user/" + strconv.Itoa(os.Getuid())}
+	for _, name := range []string{"TMPDIR", "XDG_RUNTIME_DIR"} {
+		if dir := getenv(name); dir != "" {
+			folders = append(folders, dir)
+		}
+	}
+	var out []string
+	for _, dir := range folders {
+		out = append(out, dir)
+		if real, ok := realPath(dir); ok && real != dir {
+			out = append(out, real)
+		}
+	}
+	return out
 }
 
 func isolateNotice(runtime, image string) string {

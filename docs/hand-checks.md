@@ -661,6 +661,21 @@ These need a case-insensitive file system, a file system fault or a platform tha
 - Steps: on macOS with Docker Desktop, in a scratch project, `hdiutil create -size 5m -fs HFS+ img.dmg`, `hdiutil attach -nobrowse -mountpoint "$PWD/mnt" img.dmg`, then run `zest --print --isolate hi`. Detach it (`hdiutil detach mnt`) and run it again.
 - Expected: the first run says `can't start isolated: Docker <version> on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at <project>/mnt` and runs nothing; the second starts isolated. Run on 2026-12-13 with Docker 29.9.3: as expected. Without the check, a container showed the image's files at `<project>/mnt`.
 
+### HC-241: A project's own `docker` reached through another spelling of the project path, on macOS (ISO-04)
+
+- Steps: on macOS with Docker Desktop, in a scratch project at `~/scratch/Proj`, put an executable `bin/docker` that runs `touch ran` and exits 1, then run `PATH="$HOME/scratch/proj/bin:$PATH" zest --print --isolate hi` (lower-case `proj`).
+- Expected: Zest refuses the project's `docker` as inside the session root and goes on to the next runtime or refuses to start; no `ran` file appears.
+
+### HC-242: A runtime that doesn't answer, and Ctrl+C while waiting for it (ISO-09)
+
+- Steps: put a `docker` first on `PATH` that runs `sleep 120` for `info` and passes everything else to the real one; run `time zest --print --isolate hi`. Run it again and press Ctrl+C after 5 seconds.
+- Expected: the first run ends after about 30 seconds, not 60, saying `docker info didn't answer within 30s`. The second ends at once and says `docker info was cancelled`, not that it didn't answer.
+
+### HC-243: Recovery leaves another project's container alone (ISO-11)
+
+- Steps: start `zest --isolate` in project A with a model that runs `exec sleep 600`, and kill Zest with `kill -9`. Start a container by hand that carries the same `zest.pgid` label as A's command (the pgid from A's `tool_launched` record) but no `zest.call` label and mounts project B: `docker run -d --label zest.pgid=<pgid> -v "$B:$B" debian:bookworm-slim sleep 600`. Resume A's session in the terminal UI.
+- Expected: recovery finds only A's container; choosing to stop the call removes it, and the container that mounts B keeps running.
+
 ### HC-161: Compacting before the images pass 16 MiB
 
 `ovf-06` checks the window rule with a token count; a run past 16 MiB of images would send Proctor's simulator requests of that size, and it keeps only 64 KiB of each body.

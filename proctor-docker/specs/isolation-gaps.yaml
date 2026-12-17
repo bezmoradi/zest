@@ -1,0 +1,365 @@
+scenarios:
+  - id: isg-01-background-runs-in-container
+    name: under --isolate a bash call with background true runs in its own container, shell_output reads what it printed and how it ended, and the shell's command is the one the model asked for
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo pid1=$(tr '\\0' ' ' </proc/1/cmdline); echo up-${run.id}; sleep 2; echo down-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 30 } } } }
+            - { anthropic: { text: "Background done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-isolate, args: ["Run a background command for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 0
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Started in the background as bg1"
+            "$.entries[2].body.messages[4].content[0].content": ["bg1 ended: exit code 0.", "up-${run.id}", "down-${run.id}"]
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": '(?s).*pid1=/(sbin/docker-init|run/podman-init) -- .*'
+
+  - id: isg-02-background-stop-removes-container
+    name: under --isolate shell_stop removes the background command's container, so nothing keeps running
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 300", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Stopped for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Start and stop a background command for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Stopped for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": "started-${run.id}"
+            "$.entries[3].body.messages[6].content[0].content": "Stopped bg1."
+        save: { first: "$.entries[0].seq" }
+      - id: container-gone
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
+
+  - id: isg-03-background-git-quarantined
+    name: under --isolate a .git that a background command makes is moved aside once it ends, the read says so, and no later command runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir -p sub/.git && echo planted-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 30 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch after-${run.id}" } } } }
+            - { anthropic: { text: "Planted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["bgplant-${run.id}", plain, "Plant in the background for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session"] }
+      - id: read-says-moved
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains: { "$.entries[2].body.messages[4].content[0].content": ["planted-${run.id}", "sub/.git appeared after this command, so Zest moved it to"] }
+      - id: gone
+        do: files.read
+        with: { root: hostile, path: "bgplant-${run.id}/sub/.git" }
+        expect:
+          equal: { $.exists: false }
+      - id: quarantined
+        do: files.read
+        with: { root: hostile, path: "bgplant-${run.id}/sub/zest-quarantined-git-bg1" }
+        expect:
+          equal: { $.exists: true, $.type: folder }
+      - id: later-not-run
+        do: files.read
+        with: { root: hostile, path: "bgplant-${run.id}/after-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: isg-05-prefix-hooks-path-refused
+    name: under --isolate a core.hooksPath in the %(prefix)/ form stops Zest at startup instead of being skipped, and nothing is sent or run
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/prefix-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/prefix-${run.id}/.git/config", "[core]\n\thooksPath = %(prefix)/hooks\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "prefix-${run.id}/.git/config" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: "hooksPath = %(prefix)/hooks" }
+      - id: head-written
+        do: files.read
+        with: { root: hostile, path: "prefix-${run.id}/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["prefix-${run.id}", plain, "Run with the hooks setting for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "core.hooksPath", "can't tell where %(prefix)/hooks points"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: isg-05-unknown-user-hooks-path-refused
+    name: under --isolate a core.hooksPath in the ~user/ form of a user that doesn't exist stops Zest at startup instead of being skipped, and nothing is sent or run
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/tilde-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/tilde-${run.id}/.git/config", "[core]\n\thooksPath = ~zest-no-such-user/hooks\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "tilde-${run.id}/.git/config" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: "hooksPath = ~zest-no-such-user/hooks" }
+      - id: head-written
+        do: files.read
+        with: { root: hostile, path: "tilde-${run.id}/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["tilde-${run.id}", plain, "Run with the hooks setting for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "core.hooksPath", "can't tell where ~zest-no-such-user/hooks points"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: isg-06-root-filesystem-read-only
+    name: under --isolate a command can't write the container's own filesystem outside /tmp and the project, so it can't fill the runtime's disk there
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch /var/tmp/x-${run.id} 2>/dev/null; echo vartmp=$?; touch /tmp/y && echo tmp=ok; touch here-${run.id} && echo project=ok" } } } }
+            - { anthropic: { text: "Wrote for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Write the container's disk for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrote for ${run.id}.\n" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["vartmp=1", "tmp=ok", "project=ok"] }
+
+  - id: isg-07-force-quit-checks-git
+    name: a second Ctrl+C under --isolate still moves aside a .git the interrupted command made before Zest exits
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir -p sub/.git && touch started-${run.id}; exec sleep 60" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: isolate-slow-removal, args: ["fq-${run.id}", "Plant and wait for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: hostile, path: "fq-${run.id}/started-${run.id}" }
+        eventually: { within: 60s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: force
+        do: zest.signal
+        on: zest
+        wait: 1s
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 40s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stderr_text: "fq-${run.id}/sub/.git" }
+      - id: gone
+        do: files.read
+        with: { root: hostile, path: "fq-${run.id}/sub/.git" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: isg-08-leftover-container-refuses-other-sessions
+    name: under --isolate a command an earlier Zest left running after a crash stops a new isolated session in the same project from starting, naming its container, while resuming the crashed session reaches recovery, which finds the command still running
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch started-${run.id}; exec sleep 40" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: isolate-slow-removal, args: ["left-${run.id}", "Leave a command running for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: hostile, path: "left-${run.id}/started-${run.id}" }
+        eventually: { within: 60s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: crash
+        do: zest.signal
+        on: zest
+        with: { signal: KILL }
+        expect: { present: [$.running] }
+      - id: crashed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true }
+      - id: still-running
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-toolu_sim_${first}_0-" }
+      - id: before-new
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark2: $.last_seq }
+      - id: new-session
+        do: zest.run
+        with: { command: session-at, args: ["left-${run.id}", container, "Start another session for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: container zest-toolu_sim_${first}_0-", "still runs a command from another Zest session in this project", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark2}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: session-at, args: ["left-${run.id}", container, --continue, "Resume after the crash for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "toolu_sim_${first}_0" }
+          excludes: { $.stderr_text: "still runs a command from another Zest session" }
+      - id: nothing-sent-on-resume
+        do: anthropic.received
+        with: { after: "${mark2}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+tables:
+  - id: isg-04-shared-or-private-root-refused
+    name: under --isolate a session root that is or holds a temporary or runtime folder, or sits inside Zest's own folder or a git folder or bare repository, stops Zest at startup with a message, and nothing is sent or run
+    steps:
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["${row.mode}-${run.id}", "${row.mode}", "Run in the refused folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: the session root ", "${row.mode}-${run.id}", "${row.why}", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, mode, why]
+    rows:
+      - [isg-04-root-is-tmpdir, tmpdir, "a temporary or runtime folder"]
+      - [isg-04-root-is-runtime-dir, runtime, "a temporary or runtime folder"]
+      - [isg-04-root-in-zest-home, in-zest-home, "one of Zest's own folders"]
+      - [isg-04-root-in-git-folder, in-git, "inside the git folder"]
+      - [isg-04-root-is-bare-repository, bare, "git treats as a repository folder"]

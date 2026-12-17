@@ -29,7 +29,7 @@ const (
 		"it starts after the same approval, the call returns at once with the shell's ID, and the command goes on while you work. " +
 		"Read what it printed with shell_output and stop it with shell_stop; Zest stops it when the session ends. " +
 		"Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."
-	backgroundRefused = "background commands don't run under --isolate: run the command without background"
+	backgroundRefused = "background commands aren't available in this session: run the command without background"
 	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
 	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls, one call per file or line range."
 	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."

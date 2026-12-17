@@ -45,6 +45,8 @@ const (
 
 var runtimeNames = []string{"docker", "podman"}
 
+var errTimedOut = errors.New("timed out")
+
 func detect(ctx context.Context, root string, env []string) (Runtime, error) {
 	names := runtimeNames
 	var problems []string
@@ -63,6 +65,9 @@ func detect(ctx context.Context, root string, env []string) (Runtime, error) {
 			continue
 		}
 		rt, err := identify(ctx, name, path, env)
+		if err != nil && ctx.Err() != nil {
+			return Runtime{}, err
+		}
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s doesn't work: %v", name, err))
 			continue
@@ -84,8 +89,12 @@ func resolveProgram(found, root string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve %s: %w", abs, err)
 	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return "", fmt.Errorf("check the session root: %w", err)
+	}
 	for _, p := range []string{abs, path} {
-		if within(root, p) {
+		if within(root, p) || ancestorIs(p, rootInfo) {
 			return "", fmt.Errorf("refusing %s: it is inside the session root %s, so the project could supply it", p, root)
 		}
 	}
@@ -108,6 +117,9 @@ func identify(ctx context.Context, name, path string, env []string) (Runtime, er
 		if err != nil {
 			if first == nil {
 				first = err
+			}
+			if errors.Is(err, errTimedOut) || ctx.Err() != nil {
+				return Runtime{}, first
 			}
 			continue
 		}
@@ -137,8 +149,8 @@ func (rt Runtime) String() string {
 	return fmt.Sprintf("%s %s%s", rt.Flavor, rt.Version, mode)
 }
 
-func (rt Runtime) output(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+func (rt Runtime) output(parent context.Context, timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, rt.Path, args...)
@@ -151,8 +163,11 @@ func (rt Runtime) output(ctx context.Context, timeout time.Duration, args ...str
 		if msg == "" {
 			msg = clean(stdout.String())
 		}
-		if ctx.Err() != nil {
-			return "", fmt.Errorf("%s %s didn't answer within %s", filepath.Base(rt.Path), args[0], timeout)
+		if parent.Err() != nil {
+			return "", fmt.Errorf("%s %s was cancelled: %w", filepath.Base(rt.Path), args[0], parent.Err())
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Errorf("%s %s didn't answer within %s: %w", filepath.Base(rt.Path), args[0], timeout, errTimedOut)
 		}
 		if msg == "" {
 			return "", err
@@ -177,6 +192,14 @@ func (rt Runtime) listed(name string, all bool) (bool, error) {
 		return false, fmt.Errorf("checking for container %s: %w", name, err)
 	}
 	return strings.TrimSpace(out) != "", nil
+}
+
+func (rt Runtime) projectContainers(ctx context.Context, root, group string) ([]string, error) {
+	out, err := rt.output(ctx, infoTimeout, "ps", "--filter", "label="+LabelGroup+"="+group, "--filter", "volume="+root, "--format", "{{.Names}}")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(out), nil
 }
 
 func clean(s string) string {

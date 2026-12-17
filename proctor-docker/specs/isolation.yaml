@@ -1,6 +1,6 @@
 scenarios:
   - id: iso-01-runs-in-container-without-prompt
-    name: under --isolate the bash tool offers no background option, and a bash call runs without a prompt and with no terminal or --autopilot, in a new container with an init process, recorded with decision source isolated, and a file it creates in the project belongs to the host user
+    name: under --isolate the bash tool offers the background option, and a bash call runs without a prompt and with no terminal or --autopilot, in a new container with an init process, recorded with decision source isolated, and a file it creates in the project belongs to the host user
     steps:
       - id: answer
         do: anthropic.respond
@@ -47,8 +47,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          absent: ["$.entries[0].body.tools[0].input_schema.properties.background"]
-          excludes: { "$.entries[0].body.tools[0].description": background }
+          present: ["$.entries[0].body.tools[0].input_schema.properties.background"]
+          contains: { "$.entries[0].body.tools[0].description": background }
 
   - id: iso-02-no-key-in-container
     name: under --isolate the container's environment holds no API key, no ZEST_ variable and none of the host's other variables, only the fixed ones

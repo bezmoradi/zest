@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
 	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
@@ -22,12 +23,22 @@ import (
 )
 
 type shell struct {
-	runner     executionports.ShellRunner
-	info       execution.ShellInfo
-	isolated   bool
-	host       *local.Runner
-	background *local.Background
-	forget     []func()
+	runner        executionports.ShellRunner
+	info          execution.ShellInfo
+	isolated      bool
+	host          *local.Runner
+	container     *container.Runner
+	containerHost *local.Runner
+	background    backgroundManager
+	forget        []func()
+}
+
+type backgroundManager interface {
+	executionports.BackgroundShells
+	StopWith(id, why string) (execution.ShellOutput, error)
+	StopAll() error
+	KillAll() error
+	Reserve(n int)
 }
 
 func (s shell) withBackground(kills *killSwitch) shell {
@@ -44,7 +55,10 @@ func (s shell) registerBackground(kills *killSwitch) func() {
 }
 
 func (s shell) freshBackground() shell {
-	if s.host != nil {
+	switch {
+	case s.container != nil:
+		s.background = container.NewBackground(s.container, local.NewBackground(s.containerHost))
+	case s.host != nil:
 		s.background = local.NewBackground(s.host)
 	}
 	return s
@@ -72,6 +86,22 @@ func (s shell) reserveShellIDs(entries []session.Entry) {
 		}
 	}
 	s.background.Reserve(highest)
+}
+
+func (s shell) checkLeftovers(ctx context.Context, entries []session.Entry) error {
+	if s.container == nil {
+		return nil
+	}
+	var calls []string
+	for _, e := range entries {
+		if e.CallID != "" {
+			calls = append(calls, e.CallID)
+		}
+	}
+	if err := s.container.CheckLeftovers(ctx, calls); err != nil {
+		return fmt.Errorf(isolateRefusal, err)
+	}
+	return nil
 }
 
 func (s shell) release() {

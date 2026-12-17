@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -275,14 +276,24 @@ func expandGitPath(v, base string) (string, bool, error) {
 	switch {
 	case v == "":
 		return "", false, nil
-	case strings.HasPrefix(v, "~/"):
+	case v == "~", strings.HasPrefix(v, "~/"):
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", false, fmt.Errorf("finding the home folder %s starts from: %w", v, err)
 		}
-		return filepath.Join(home, v[2:]), true, nil
-	case strings.HasPrefix(v, "~"), strings.HasPrefix(v, "%(prefix)/"):
-		return "", false, nil
+		return filepath.Join(home, strings.TrimPrefix(v[1:], "/")), true, nil
+	case strings.HasPrefix(v, "~"):
+		name, rest, _ := strings.Cut(v[1:], "/")
+		u, err := user.Lookup(name)
+		if err != nil {
+			return "", false, fmt.Errorf("can't tell where %s points, since the home folder of user %q can't be found (%w); change the setting before you start", v, name, err)
+		}
+		if u.HomeDir == "" {
+			return "", false, fmt.Errorf("can't tell where %s points, since user %q has no home folder; change the setting before you start", v, name)
+		}
+		return filepath.Join(u.HomeDir, rest), true, nil
+	case strings.HasPrefix(v, "%(prefix)/"):
+		return "", false, fmt.Errorf("can't tell where %s points, since Zest doesn't know git's install prefix; change the setting before you start", v)
 	case filepath.IsAbs(v):
 		return filepath.Clean(v), true, nil
 	}
@@ -470,6 +481,8 @@ func byDepth(paths []string) []string {
 }
 
 func (r *Runner) recheck(callID string) error {
+	r.recheckMu.Lock()
+	defer r.recheckMu.Unlock()
 	now, err := scanGit(r.root)
 	if err != nil {
 		return err
