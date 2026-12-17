@@ -102,6 +102,7 @@ func (s *Sink) session(info domain.SessionInfo) sessionRecord {
 		ZestVersion:  s.exact(info.ZestVersion),
 		ShellPath:    s.exact(info.ShellPath),
 		ShellVersion: s.clean(info.ShellVersion),
+		ReadOnly:     info.ReadOnly,
 	}
 }
 

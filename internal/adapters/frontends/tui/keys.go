@@ -34,6 +34,10 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.panelKey(k)
 	}
 	stroke := k.Keystroke()
+	if m.leaving {
+		m.leavingKey(stroke)
+		return nil
+	}
 	if m.picking {
 		return m.pickKey(stroke)
 	}

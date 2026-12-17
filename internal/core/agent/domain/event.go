@@ -49,6 +49,7 @@ type SessionInfo struct {
 	ZestVersion  string
 	ShellPath    string
 	ShellVersion string
+	ReadOnly     bool
 }
 
 type Event struct {

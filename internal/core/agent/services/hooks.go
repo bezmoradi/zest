@@ -26,6 +26,9 @@ func (rn *run) hookInput(event domain.HookEvent) domain.HookInput {
 }
 
 func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+	if rn.readOnlyRun {
+		return nil, nil
+	}
 	var hooks []domain.Hook
 	for _, hook := range rn.cfg.Hooks {
 		if hook.RunsFor(in) {

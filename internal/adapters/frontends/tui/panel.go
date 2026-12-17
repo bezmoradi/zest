@@ -51,6 +51,7 @@ const (
 	settingLimit
 	settingTheme
 	settingAutopilot
+	settingReadOnly
 	settingNotify
 	settingProvider
 	settingSession
@@ -62,6 +63,7 @@ var settingLabels = map[settingKind]string{
 	settingLimit:     "Spending limit",
 	settingTheme:     "Theme",
 	settingAutopilot: "Autopilot",
+	settingReadOnly:  "Read-only",
 	settingNotify:    "Notifications",
 	settingProvider:  "Provider",
 }
@@ -156,11 +158,10 @@ func (m *model) settingRows() []settingRow {
 	if m.cfg.Themes != nil {
 		rows = append(rows, settingRow{kind: settingTheme, value: m.reveal(m.theme.Name())})
 	}
-	autopilot := "off"
-	if m.autopilotOn {
-		autopilot = "on"
+	rows = append(rows, settingRow{kind: settingAutopilot, value: onOff(m.autopilotOn) + thisSession})
+	if m.session.ReadOnly != nil {
+		rows = append(rows, settingRow{kind: settingReadOnly, value: onOff(m.readOnly) + thisSession})
 	}
-	rows = append(rows, settingRow{kind: settingAutopilot, value: autopilot + thisSession})
 	if len(m.cfg.Providers) > 1 {
 		rows = append(rows, settingRow{kind: settingProvider, value: m.providerRow()})
 	}
@@ -250,6 +251,11 @@ func (m *model) openSetting(kind settingKind) {
 	case settingAutopilot:
 		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
 		if m.autopilotOn {
+			p.pick = 1
+		}
+	case settingReadOnly:
+		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		if m.readOnly {
 			p.pick = 1
 		}
 	case settingNotify:
@@ -375,6 +381,10 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	case settingAutopilot:
 		m.panelDone()
 		m.autopilotCommand([]string{value})
+		return nil
+	case settingReadOnly:
+		m.panelDone()
+		m.readOnlyCommand([]string{value})
 		return nil
 	case settingSession:
 		m.panelDone()

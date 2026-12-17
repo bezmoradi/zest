@@ -32,6 +32,9 @@
         },
         "shell_version": {
           "type": "string"
+        },
+        "read_only": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -41,7 +44,8 @@
         "model",
         "provider",
         "root",
-        "zest_version"
+        "zest_version",
+        "read_only"
       ],
       "additionalProperties": false
     },

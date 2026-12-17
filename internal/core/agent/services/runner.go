@@ -66,6 +66,8 @@ type Config struct {
 	ResendBlocks          bool
 	ResendNotes           bool
 	Autopilot             bool
+	ReadOnly              bool
+	LeftReadOnly          bool
 	LastEnd               string
 	StopRepeats           bool
 	ContextUsed           int64
@@ -90,20 +92,23 @@ type Runner struct {
 	resendNotes      bool
 	notesNudged      bool
 
-	mu              sync.Mutex
-	autopilot       bool
-	activeRun       string
-	lastEnd         string
-	lastResendable  bool
-	maxOutputTokens int
-	limits          domain.Limits
-	recordedModel   string
-	contextUsed     int64
-	compacted       bool
-	review          *reviewRun
-	pendingReview   string
-	typed           []string
-	helpers         exploreHelpers
+	mu               sync.Mutex
+	autopilot        bool
+	readOnly         bool
+	recordedReadOnly bool
+	readOnlySaid     bool
+	activeRun        string
+	lastEnd          string
+	lastResendable   bool
+	maxOutputTokens  int
+	limits           domain.Limits
+	recordedModel    string
+	contextUsed      int64
+	compacted        bool
+	review           *reviewRun
+	pendingReview    string
+	typed            []string
+	helpers          exploreHelpers
 }
 
 var (
@@ -120,21 +125,24 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		tools = deps.Tools.Specs()
 	}
 	return &Runner{
-		deps:            deps,
-		cfg:             cfg,
-		tools:           tools,
-		messages:        slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
-		measuredLen:     len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
-		autopilot:       cfg.Autopilot,
-		lastEnd:         cfg.LastEnd,
-		resendBlocks:    cfg.ResendBlocks,
-		resendNotes:     cfg.ResendNotes,
-		maxOutputTokens: cfg.MaxOutputTokens,
-		limits:          cfg.Limits,
-		recordedModel:   cfg.Model,
-		contextUsed:     cfg.ContextUsed,
-		compacted:       cfg.ContextFrom > 0,
-		pendingReview:   cfg.PendingReview,
+		deps:             deps,
+		cfg:              cfg,
+		tools:            tools,
+		messages:         slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
+		measuredLen:      len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
+		autopilot:        cfg.Autopilot,
+		readOnly:         cfg.ReadOnly || cfg.LeftReadOnly,
+		recordedReadOnly: cfg.LeftReadOnly,
+		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
+		lastEnd:          cfg.LastEnd,
+		resendBlocks:     cfg.ResendBlocks,
+		resendNotes:      cfg.ResendNotes,
+		maxOutputTokens:  cfg.MaxOutputTokens,
+		limits:           cfg.Limits,
+		recordedModel:    cfg.Model,
+		contextUsed:      cfg.ContextUsed,
+		compacted:        cfg.ContextFrom > 0,
+		pendingReview:    cfg.PendingReview,
 	}
 }
 
@@ -156,6 +164,8 @@ type run struct {
 	stopHelpers     context.CancelCauseFunc
 	replies         int
 	reply           string
+	readOnlyRun     bool
+	offered         []conversation.ToolSpec
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -216,6 +226,9 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	sent, typed := prompt.Text, prompt.Typed
 	if attached := rn.takeReview(); attached != "" {
 		sent, typed = attached+"\n\n"+prompt.Text, prompt.Shown()
+	}
+	if notice := rn.takeReadOnlyNotice(); notice != "" {
+		sent, typed = notice+"\n\n"+sent, prompt.Shown()
 	}
 	if len(rn.messages) == 0 || rn.resendBlocks {
 		sent = domain.WithBlocks(sent, rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock())
@@ -367,8 +380,8 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
-			System:          rn.cfg.System,
-			Tools:           rn.tools,
+			System:          domain.SystemFor(rn.cfg.System, rn.readOnlyRun),
+			Tools:           rn.offered,
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,

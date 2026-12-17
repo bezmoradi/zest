@@ -50,13 +50,14 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
 	domain.RecordEditWriting: true, domain.RecordCompaction: true,
-	domain.RecordPolicyChanged: true,
-	domain.RecordModelChanged:  true,
-	domain.RecordHookRun:       true,
-	domain.RecordLimitSummary:  true,
-	domain.RecordUsage:         true,
-	domain.RecordHookStarted:   true,
-	domain.RecordReview:        true,
+	domain.RecordPolicyChanged:   true,
+	domain.RecordModelChanged:    true,
+	domain.RecordHookRun:         true,
+	domain.RecordLimitSummary:    true,
+	domain.RecordUsage:           true,
+	domain.RecordHookStarted:     true,
+	domain.RecordReview:          true,
+	domain.RecordReadOnlyChanged: true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -274,6 +275,9 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
 	case domain.RecordModelChanged:
 		w.Model = e.Model
+	case domain.RecordReadOnlyChanged:
+		on := e.ReadOnly
+		w.ReadOnly = &on
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
 		if err != nil {
@@ -658,6 +662,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, fmt.Errorf("a model_changed record's model %s", problem)
 		}
 		e.Model = w.Model
+	case domain.RecordReadOnlyChanged:
+		if w.ReadOnly == nil {
+			return domain.Entry{}, errors.New("a read_only_changed record without read_only")
+		}
+		e.ReadOnly = *w.ReadOnly
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {

@@ -59,6 +59,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/autopilot":
 		m.autopilotCommand(args)
+	case "/read-only":
+		m.readOnlyCommand(args)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
 	case "/theme":
@@ -118,6 +120,7 @@ var slashCommands = []slashCommand{
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
+	{"/read-only [on|off]", "Offer only the tools that can't change anything, or all again", "/read-only"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
 	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
@@ -205,6 +208,9 @@ func (m *model) commitStatus() {
 	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
 	if m.autopilotOn {
 		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking inside the project, except protected paths", m.th.warning}
+	}
+	if m.readOnly {
+		commands, edits = span{readOnlyCommands, m.th.accent}, span{readOnlyEdits, m.th.accent}
 	}
 	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
 	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})

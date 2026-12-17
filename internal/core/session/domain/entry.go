@@ -36,6 +36,7 @@ const (
 	RecordUsage               RecordType = "usage"
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
+	RecordReadOnlyChanged     RecordType = "read_only_changed"
 )
 
 const (
@@ -85,7 +86,8 @@ type Entry struct {
 	Usage        conversation.Usage
 	Review       Review
 
-	Model string
+	Model    string
+	ReadOnly bool
 }
 
 type Assistant struct {

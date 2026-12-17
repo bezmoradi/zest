@@ -43,9 +43,10 @@ The session this run belongs to.
 | `zest_version` | string | the version of Zest that wrote the stream |
 | `shell_path` | string, optional | the absolute path of the shell commands run in |
 | `shell_version` | string, optional | that shell's version |
+| `read_only` | boolean | whether the run is in [read-only mode](commands.md#read-only-mode) |
 
 ```json
-{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release"}
+{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release","read_only":false}
 ```
 
 ### `recovery`

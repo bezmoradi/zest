@@ -178,6 +178,8 @@ type model struct {
 	explores    map[string]exploreStart
 	shellCalls  map[string]permission.Action
 	autopilotOn bool
+	readOnly    bool
+	leaving     bool
 	localPrompt uint64
 
 	menuFor    string

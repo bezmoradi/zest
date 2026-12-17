@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -184,12 +183,7 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 }
 
 func (rn *run) toolNames() string {
-	specs := rn.deps.Tools.Specs()
-	names := make([]string, 0, len(specs))
-	for _, s := range specs {
-		names = append(names, s.Name)
-	}
-	return strings.Join(names, ", ")
+	return domain.ToolNames(domain.OfferedTools(rn.deps.Tools.Specs(), rn.readOnlyRun))
 }
 
 type admittedCall struct {
@@ -229,7 +223,7 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 	rn.budget.CountToolCall()
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
-	if !ok {
+	if !ok || (rn.readOnlyRun && !domain.ReadOnlyTool(call.Name)) {
 		return nil, rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
@@ -241,6 +235,9 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 	}
 	if prepared.Action.Kind == permission.ActionExplore && prepared.Action.HelperOp == permission.HelperAsk {
 		prepared.Action.Helper = rn.helpers.newID()
+	}
+	if rn.readOnlyRun && !domain.ReadOnlyAction(prepared.Action) {
+		return nil, rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
 	}
 	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
 	if err := rn.record(requested); err != nil {

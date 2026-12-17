@@ -33,8 +33,9 @@ import (
 
 type acpOptions struct {
 	isolateOptions
-	model  string
-	effort string
+	model    string
+	effort   string
+	readOnly bool
 }
 
 func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, sources func() configs.Sources) *cobra.Command {
@@ -59,6 +60,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.model, "model", "", "model for new sessions (default: the config's model.id)")
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
+	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	cmd.AddCommand(newSetupCommand(exitCode, load, sources))
 	return cmd
 }
@@ -141,6 +143,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		cfg:          cfg,
 		iso:          opts.isolateOptions,
 		flagModel:    opts.model,
+		readOnly:     opts.readOnly,
 		store:        store,
 		lifecycle:    lifecycle,
 		sanitizer:    sanitizer,
@@ -196,6 +199,7 @@ type acpHost struct {
 	cfg          configs.Config
 	iso          isolateOptions
 	flagModel    string
+	readOnly     bool
 	store        *jsonl.Store
 	lifecycle    *sessionservices.Sessions
 	sanitizer    contracts.Sanitizer
@@ -377,7 +381,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	settings := sessionSettings(h.cfg, false, h.iso, evalOff{})
+	settings := sessionSettings(h.cfg, false, h.readOnly, h.iso, evalOff{})
 	started, err := w.core.Create(ctx, setup.Root, settings)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
@@ -442,7 +446,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
-	settings := sessionSettings(cfg, false, h.iso, evalOff{})
+	settings := sessionSettings(cfg, false, h.readOnly, h.iso, evalOff{})
 	w.Session = started
 	return h.finish(ctx, w, settings, setup, true)
 }
@@ -470,6 +474,10 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		}
 	}
 	info := w.Info
+	info.ReadOnly = runner.ReadOnly()
+	if info.ReadOnly {
+		w.notices = append(w.notices, readOnlyNotice)
+	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
 			closeMCP(ctx, w.client, h.logger)

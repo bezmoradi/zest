@@ -1212,7 +1212,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "42"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "43"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -1269,7 +1269,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /re\n▸ /reload ", "\n  /resume ", "\n  /retry "] }
+          contains: { $.stdout_text: ["\n› /re\n▸ /read-only ", "\n  /reload ", "\n  /resume ", "\n  /retry "] }
       - id: clear-again
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }

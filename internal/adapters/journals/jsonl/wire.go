@@ -72,6 +72,7 @@ type wireEntry struct {
 	Message     string         `json:"message,omitzero"`
 	Config      []wireSetting  `json:"config,omitzero"`
 	Model       string         `json:"model,omitzero"`
+	ReadOnly    *bool          `json:"read_only,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`

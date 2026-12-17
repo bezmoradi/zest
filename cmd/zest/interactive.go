@@ -118,7 +118,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			}
 		}
 	}()
-	sessions := &uiSessions{ctx: ctx, auto: opts.auto, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
+	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
@@ -304,6 +304,7 @@ type uiSessions struct {
 	ctx       context.Context
 	cfg       configs.Config
 	auto      bool
+	readOnly  bool
 	clean     bool
 	cwd       string
 	store     *jsonl.Store
@@ -407,7 +408,7 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error) {
 	cfg := s.cfg
 	cfg.Model = model
-	settings := sessionSettings(cfg, s.auto, s.isolateOptions, evalOff{})
+	settings := sessionSettings(cfg, s.auto, s.readOnly, s.isolateOptions, evalOff{})
 	sh, _, err := s.shellFor(s.cwd)
 	if err != nil {
 		return tui.Session{}, err
@@ -515,7 +516,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.auto, s.isolateOptions, evalOff{}), true, notices)
+	return s.session(started, sessionSettings(s.cfg, s.auto, s.readOnly, s.isolateOptions, evalOff{}), true, notices)
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
@@ -555,6 +556,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
 		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
 		Autopilot:     policy,
+		ReadOnly:      runner,
 		Limits:        runner,
 		Model:         runner,
 		Context:       runner,

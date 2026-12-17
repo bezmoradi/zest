@@ -125,6 +125,12 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.explores = map[string]exploreStart{}
 	m.shellCalls = map[string]permission.Action{}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
+	m.leaving = false
+	if o.purpose == openNew {
+		m.carryReadOnly(m.readOnly)
+	} else {
+		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
+	}
 	if o.purpose != openFirst {
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))

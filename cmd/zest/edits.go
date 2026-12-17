@@ -13,7 +13,11 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const autopilotUsage = "run commands and edits without asking (risky ones ask)"
+const (
+	autopilotUsage = "run commands and edits without asking (risky ones ask)"
+	readOnlyUsage  = "offer only tools that can't change anything"
+	readOnlyNotice = "read-only mode is on: the model can only read, search and explore; no command, edit, command tool, MCP tool or hook runs."
+)
 
 func newFileEditor() executionports.FileEditor {
 	return osroot.New()

@@ -55,6 +55,7 @@ type SessionSettings struct {
 	ContinueOutputLimit bool
 	SummarizeAtLimit    bool
 	ReadTool            bool
+	ReadOnly            bool
 	ExploreApprover     permissionports.Approver
 }
 
@@ -67,6 +68,7 @@ type Session struct {
 	Journal       sessionports.Journal
 	State         session.Resumed
 	Recovery      session.RecoveryReport
+	LeftReadOnly  bool
 	workspace     ports.Workspace
 }
 
@@ -114,7 +116,9 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 	if err != nil {
 		return Session{}, err
 	}
-	return s.session(header, header.Model, ws, journal, session.Resumed{}), nil
+	created := s.session(header, header.Model, ws, journal, session.Resumed{})
+	created.LeftReadOnly = settings.ReadOnly
+	return created, nil
 }
 
 func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, chooser sessionports.RecoveryChooser) (Session, error) {
@@ -132,6 +136,7 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
 	return resumed, nil
 }
 
@@ -188,6 +193,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
 		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
 		Autopilot:             s.cfg.Autopilot,
+		ReadOnly:              settings.ReadOnly,
+		LeftReadOnly:          sess.LeftReadOnly,
 		LastEnd:               sess.State.LastEnd,
 		StopRepeats:           settings.StopRepeats,
 		ContextUsed:           sess.State.Context,

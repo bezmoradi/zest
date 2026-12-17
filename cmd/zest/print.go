@@ -228,7 +228,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
-	settings := sessionSettings(cfg, opts.auto, opts.isolateOptions, off)
+	settings := sessionSettings(cfg, opts.auto, opts.readOnly, opts.isolateOptions, off)
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -267,6 +267,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	saved.set(folder, started.Header.SessionID)
 
 	info := started.Info
+	info.ReadOnly = opts.readOnly || started.LeftReadOnly
+	if info.ReadOnly {
+		if err := printNotice(stderr, readOnlyNotice); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	switchNote, switching := modelFlagSwitch(info, opts.model)
 	if resuming && switching {
 		if err := printNotice(stderr, sanitizer.Sanitize(switchNote)); err != nil {

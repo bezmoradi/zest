@@ -47,6 +47,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
 	}
+	cfg.LeftReadOnly = rn.readOnlyRun
 	if h.toolRecords && rn.deps.Journal != nil {
 		deps.Journal = toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
 	}

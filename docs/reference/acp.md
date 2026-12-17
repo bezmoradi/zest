@@ -7,7 +7,7 @@ Zest speaks ACP **version 2 only**, which is a Preview: this page follows the sp
 ## Starting it
 
 ```text
-zest acp [--config <file>] [--isolate | --isolate=false] [--model <id>] [--effort <level>]
+zest acp [--config <file>] [--isolate | --isolate=false] [--model <id>] [--effort <level>] [--read-only]
 zest acp setup
 ```
 
@@ -106,13 +106,14 @@ A dismissed request, an answer Zest doesn't recognize and a failed request all c
 
 ## Options and commands
 
-`session/new` and `session/resume` return three options, which `session/set_config_option` changes, answering with all three:
+`session/new` and `session/resume` return four options, which `session/set_config_option` changes, answering with all four:
 
 | `configId` | Category | Values |
 |---|---|---|
 | `model` | `model` | The models Zest knows, and the session's model if it isn't one of them. |
 | `effort` | `thought_level` | `default` (the model's own, until another level is chosen), `low`, `medium`, `high`, and the configured level if it is another. |
 | `mode` | `mode` | `ask`, or `autopilot` ([autopilot](commands.md#autopilot)), which the home-folder guard refuses. |
+| `read_only` | `_read_only` | `on` with `zest acp --read-only`, or `off`; only the current value is offered, since the editor can't switch [read-only mode](commands.md#read-only-mode). In it the model gets only the read tools, so a call to any other tool fails as unknown without a permission request. |
 
 A model or effort chosen during a run applies when the run ends. They also return the commands `compact` and `review`, each with an optional focus, and `retry`, and each skill that can be started as a command, with its description.
 

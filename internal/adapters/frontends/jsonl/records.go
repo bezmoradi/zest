@@ -16,6 +16,7 @@ type sessionRecord struct {
 	ZestVersion  string `json:"zest_version"`
 	ShellPath    string `json:"shell_path,omitempty"`
 	ShellVersion string `json:"shell_version,omitempty"`
+	ReadOnly     bool   `json:"read_only"`
 }
 
 type textRecord struct {

@@ -770,7 +770,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n"] }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Read-only        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n"] }
       - id: row
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Up] }
@@ -1468,7 +1468,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Model            Claude Sonnet 5.5\n  Effort           the model's default\n  Spending limit   no limit\n  Theme            default\n  Autopilot        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n" }
+          contains: { $.stdout_text: "› Model            Claude Sonnet 5.5\n  Effort           the model's default\n  Spending limit   no limit\n  Theme            default\n  Autopilot        off, this session only\n  Read-only        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Up, Up, Enter] }

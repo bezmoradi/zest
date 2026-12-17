@@ -36,6 +36,7 @@ type Session struct {
 	Runner        agentports.Runner
 	Reviewer      agentports.Reviewer
 	Autopilot     permissionports.AutopilotSwitch
+	ReadOnly      agentports.ReadOnlySwitch
 	Resumed       bool
 	History       []conversation.Message
 	Typed         map[int]string

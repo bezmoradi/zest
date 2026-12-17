@@ -1271,7 +1271,7 @@ scenarios:
             $.stdout_json.got.badid.error.code: -32602
             $.stdout_json.got.badtype.error.code: -32602
             $.stdout_json.got.idle.params.update.stopReason: end_turn
-          length: { $.stdout_json.unparsed: 0, $.stdout_json.got.model.result.configOptions: 3, "$.stdout_json.got.effort.result.configOptions[1].options": 5 }
+          length: { $.stdout_json.unparsed: 0, $.stdout_json.got.model.result.configOptions: 4, "$.stdout_json.got.effort.result.configOptions[1].options": 5 }
           any:
             $.stdout_json.messages: { params.update.sessionUpdate: config_option_update, "params.update.configOptions[2].currentValue": autopilot }
           none:

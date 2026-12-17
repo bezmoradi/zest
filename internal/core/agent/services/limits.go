@@ -36,6 +36,11 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	if err := r.recordPendingModel(rn.id); err != nil {
 		return nil, err
 	}
+	if err := r.recordPendingReadOnly(); err != nil {
+		return nil, err
+	}
+	rn.readOnlyRun = r.readOnly
+	rn.offered = domain.OfferedTools(r.tools, r.readOnly)
 	r.activeRun = rn.id
 	return rn, nil
 }

@@ -16,17 +16,18 @@ import (
 )
 
 type options struct {
-	config string
-	print  bool
-	auto   bool
-	output string
-	model  string
-	resume string
-	cont   bool
-	clean  bool
-	effort string
-	images []string
-	trace  bool
+	config   string
+	print    bool
+	auto     bool
+	readOnly bool
+	output   string
+	model    string
+	resume   string
+	cont     bool
+	clean    bool
+	effort   string
+	images   []string
+	trace    bool
 	isolateOptions
 	evalOff evalOff
 }
@@ -118,6 +119,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags := root.Flags()
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
 	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
+	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
 	flags.StringVar(&opts.model, "model", "", "model to use (default: the config's model.id)")
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")

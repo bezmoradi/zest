@@ -141,6 +141,7 @@ func (m *model) bottomLines() []string {
 		lines = append(lines, spans(lead, span{fit(m.hint, m.width-2), style}))
 	}
 	lines = append(lines, m.queuedLines()...)
+	lines = append(lines, m.leavingLines()...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
 	lines = append(lines, strings.Split(m.inputView(), "\n")...)
@@ -152,7 +153,7 @@ func (m *model) bottomLines() []string {
 }
 
 func (m *model) inputOffset() int {
-	n := 1 + len(m.queued) + len(m.activityLines())
+	n := 1 + len(m.queued) + len(m.activityLines()) + len(m.leavingLines())
 	if m.hint != "" {
 		n++
 	}
@@ -267,12 +268,18 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	if c.commands {
 		items = append(items, span{commandsHint, th.muted})
 	}
+	if m.readOnly {
+		items = append(items, span{readOnlyText, th.accent})
+	}
 	if !c.autopilot {
 		return items
 	}
 	text, key, style := autopilotOffText, autopilotOnKey, th.muted
 	if m.autopilotOn {
 		text, key, style = autopilotOnText, autopilotOffKey, th.warning
+	}
+	if m.readOnly {
+		style = th.muted
 	}
 	if c.key {
 		text += key
