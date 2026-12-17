@@ -533,7 +533,7 @@ scenarios:
           excludes: { "$.entries[1].body.messages[2].content[0].content": "never ran" }
 
   - id: ap-09-print-holds-destructive-git
-    name: under --autopilot git work that throws away work or rewrites history still asks, git reset --hard, git clean, deleting a branch with -d, -D or --delete, git rebase, git filter-branch and git filter-repo, also after git's global options, and so does a commit message from a here-document whose delimiter isn't quoted or a $(…) that runs another command; none of them runs and each names its reason
+    name: under --autopilot git work that throws away work or rewrites history still asks, git reset --hard, --merge or --keep, git clean, deleting, overwriting, moving or copying over a branch, git rebase, git filter-branch and git filter-repo, git checkout -f or with paths after --, git restore of the working tree, git switch -f or --discard-changes, git stash drop and clear, deleting or replacing a tag, git update-ref, git reflog expire and git commit --amend, also when a long option is shortened the way git accepts, such as --har, and a git alias, set with -c or in the repository, or a git command Zest doesn't know asks too, also after git's global options, and so does a commit message from a here-document whose delimiter isn't quoted or a $(…) that runs another command; none of them runs and each names its reason
     steps:
       - id: answer
         do: anthropic.respond
@@ -552,6 +552,30 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-rebase && git rebase main" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-filter && git filter-branch --force HEAD" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-filter-repo && git filter-repo --force" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-reset-abbrev && git reset --har HEAD~1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-reset-merge && git reset --merge HEAD~1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-reset-keep && git reset --keep HEAD~1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-abbrev && git branch --del old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-force && git branch -f old HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-move && git branch -M renamed" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-copy && git branch -C copied" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-checkout-force && git checkout -f main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-checkout-paths && git checkout -- ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-checkout-abbrev && git checkout --forc main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-restore && git restore ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-restore-both && git restore --staged --worktree ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-switch-force && git switch -f main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-switch-discard && git switch --discard-changes main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-stash-drop && git stash drop" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-stash-clear && git stash clear" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-tag-delete && git tag -d v1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-tag-replace && git tag -f v1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-update-ref && git update-ref -d refs/heads/old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-reflog && git reflog expire --expire=now --all" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-amend && git commit --amend --no-edit" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-amend-abbrev && git commit --amen --no-edit" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-alias-option && git -c alias.r='reset --hard' r" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-alias-repo && git r" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-heredoc && git commit -m \"$(cat <<EOF\nHome is $HOME\nEOF\n)\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-subst && git commit -m \"$(rm -f ap09-${run.id}-gone)\"" } } }
             - { anthropic: { text: "Held for ${run.id}." } }
@@ -570,6 +594,13 @@ scenarios:
               - "autopilot still asks before git rebase, which rewrites history"
               - "autopilot still asks before rewriting git history"
               - "autopilot still asks before a command with a word Zest can't work out"
+              - "autopilot still asks before git reset --merge or --keep, which can throw away uncommitted work"
+              - "autopilot still asks before overwriting a git branch"
+              - "autopilot still asks before git work that throws away uncommitted changes"
+              - "autopilot still asks before deleting a git stash"
+              - "autopilot still asks before deleting or replacing a git tag"
+              - "autopilot still asks before amending a git commit, which rewrites history"
+              - "autopilot still asks before a git alias or a git command Zest doesn't know"
       - id: not-run-reset
         do: files.read
         with: { root: project, path: "ap09-${run.id}-reset" }
@@ -605,6 +636,102 @@ scenarios:
       - id: not-run-filter-repo
         do: files.read
         with: { root: project, path: "ap09-${run.id}-filter-repo" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-reset-abbrev
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-reset-abbrev" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-reset-merge
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-reset-merge" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-reset-keep
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-reset-keep" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-abbrev
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-abbrev" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-force
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-move
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-move" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-copy
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-copy" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-force
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-checkout-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-paths
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-checkout-paths" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-abbrev
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-checkout-abbrev" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-restore
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-restore" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-restore-both
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-restore-both" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-switch-force
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-switch-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-switch-discard
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-switch-discard" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-stash-drop
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-stash-drop" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-stash-clear
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-stash-clear" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-tag-delete
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-tag-delete" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-tag-replace
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-tag-replace" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-update-ref
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-update-ref" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-reflog
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-reflog" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-amend
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-amend" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-amend-abbrev
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-amend-abbrev" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-alias-option
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-alias-option" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-alias-repo
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-alias-repo" }
         expect: { equal: { $.exists: false } }
       - id: not-run-heredoc
         do: files.read

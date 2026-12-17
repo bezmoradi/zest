@@ -28,11 +28,18 @@ type Asklist struct {
 }
 
 const (
-	HoldGitReset   = autopilotAsks + "git reset --hard, which throws away uncommitted work"
-	HoldGitClean   = autopilotAsks + "git clean, which deletes untracked files"
-	HoldGitBranch  = autopilotAsks + "deleting a git branch"
-	HoldGitRebase  = autopilotAsks + "git rebase, which rewrites history"
-	HoldGitRewrite = autopilotAsks + "rewriting git history"
+	HoldGitReset           = autopilotAsks + "git reset --hard, which throws away uncommitted work"
+	HoldGitClean           = autopilotAsks + "git clean, which deletes untracked files"
+	HoldGitBranch          = autopilotAsks + "deleting a git branch"
+	HoldGitRebase          = autopilotAsks + "git rebase, which rewrites history"
+	HoldGitRewrite         = autopilotAsks + "rewriting git history"
+	HoldGitResetKeep       = autopilotAsks + "git reset --merge or --keep, which can throw away uncommitted work"
+	HoldGitBranchOverwrite = autopilotAsks + "overwriting a git branch"
+	HoldGitDiscard         = autopilotAsks + "git work that throws away uncommitted changes"
+	HoldGitStash           = autopilotAsks + "deleting a git stash"
+	HoldGitTag             = autopilotAsks + "deleting or replacing a git tag"
+	HoldGitAmend           = autopilotAsks + "amending a git commit, which rewrites history"
+	HoldGitUnknown         = autopilotAsks + "a git alias or a git command Zest doesn't know"
 )
 
 func HoldBuiltin(calls [][]string) string {
@@ -40,7 +47,7 @@ func HoldBuiltin(calls [][]string) string {
 		return autopilotAsks + e.String()
 	}
 	for _, words := range calls {
-		if hold := holdGit(withFoldedProgram(words)); hold != "" {
+		if hold := holdGit(words); hold != "" {
 			return hold
 		}
 	}
@@ -48,34 +55,117 @@ func HoldBuiltin(calls [][]string) string {
 }
 
 func holdGit(words []string) string {
-	if len(words) < 2 || words[0] != "git" {
+	folded := withFoldedProgram(words)
+	if len(folded) == 0 || folded[0] != "git" {
 		return ""
 	}
-	args := words[2:]
-	switch words[1] {
+	if setsGitAlias(words[1:]) {
+		return HoldGitUnknown
+	}
+	if len(folded) < 2 {
+		return ""
+	}
+	command, args := folded[1], options(folded[2:])
+	if !slices.Contains(gitCommands, command) {
+		return HoldGitUnknown
+	}
+	return holdGitCommand(command, args, folded[2:])
+}
+
+func holdGitCommand(command string, args, all []string) string {
+	switch command {
 	case "reset":
-		if slices.Contains(args, "--hard") {
-			return HoldGitReset
-		}
+		return holdGitReset(args)
 	case "clean":
 		return HoldGitClean
 	case "branch":
-		if slices.ContainsFunc(args, deletesBranch) {
-			return HoldGitBranch
-		}
+		return holdGitBranch(args)
 	case "rebase":
 		return HoldGitRebase
-	case "filter-branch", "filter-repo":
+	case "filter-branch", "filter-repo", "update-ref":
 		return HoldGitRewrite
+	case "reflog":
+		if len(all) > 0 && (all[0] == "expire" || all[0] == "delete") {
+			return HoldGitRewrite
+		}
+	case "checkout":
+		if slices.Contains(all, "--") || hasShort(args, 'f') || hasLong(args, "--force") {
+			return HoldGitDiscard
+		}
+	case "restore":
+		staged := hasShort(args, 'S') || hasLong(args, "--staged")
+		worktree := hasShort(args, 'W') || hasLong(args, "--worktree")
+		if worktree || !staged {
+			return HoldGitDiscard
+		}
+	case "switch":
+		if hasShort(args, 'f') || hasLong(args, "--force") || hasLong(args, "--discard-changes") {
+			return HoldGitDiscard
+		}
+	case "stash":
+		if len(all) > 0 && (all[0] == "drop" || all[0] == "clear") {
+			return HoldGitStash
+		}
+	case "tag":
+		if hasShort(args, 'd') || hasShort(args, 'f') || hasLong(args, "--delete") || hasLong(args, "--force") {
+			return HoldGitTag
+		}
+	case "commit":
+		if hasLong(args, "--amend") {
+			return HoldGitAmend
+		}
 	}
 	return ""
 }
 
-func deletesBranch(arg string) bool {
-	if arg == "--delete" || strings.HasPrefix(arg, "--delete=") {
-		return true
+func holdGitReset(args []string) string {
+	switch {
+	case hasLong(args, "--hard"):
+		return HoldGitReset
+	case hasLong(args, "--merge"), hasLong(args, "--keep"):
+		return HoldGitResetKeep
 	}
-	return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsAny(arg[1:], "dD")
+	return ""
+}
+
+func holdGitBranch(args []string) string {
+	switch {
+	case hasShort(args, 'd'), hasShort(args, 'D'), hasLong(args, "--delete"):
+		return HoldGitBranch
+	case hasShort(args, 'f'), hasShort(args, 'M'), hasShort(args, 'C'), hasLong(args, "--force"):
+		return HoldGitBranchOverwrite
+	}
+	return ""
+}
+
+func setsGitAlias(words []string) bool {
+	for len(words) > 1 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
+		if (words[0] == "-c" || words[0] == "--config-env") && strings.HasPrefix(strings.ToLower(words[1]), "alias.") {
+			return true
+		}
+		words = words[1:]
+	}
+	return false
+}
+
+func options(args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[:i]
+	}
+	return args
+}
+
+func hasLong(args []string, name string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool {
+		option, _, _ := strings.Cut(arg, "=")
+		return len(option) > len("--") && strings.HasPrefix(name, option)
+	})
+}
+
+func hasShort(args []string, flag rune) bool {
+	return slices.ContainsFunc(args, func(arg string) bool {
+		return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsRune(arg[1:], flag)
+	})
 }
 
 func (a Asklist) Hold(calls [][]string) string {
