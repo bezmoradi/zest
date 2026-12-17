@@ -206,7 +206,8 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 	if rn.ctx.Err() != nil {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}
-	return out, nil
+	h := rn.afterTool(call, prepared, &out)
+	return out, h
 }
 
 func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome) *halt {

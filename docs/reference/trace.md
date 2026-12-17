@@ -28,7 +28,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `compaction` | when a compaction starts | `reason`, and `focus` for `/compact <focus>` |
 | `approval` | after each call's decision | `call_id`, `tool`, `allowed`, `source` and `detail` as the journal records them (such as the allowlist or deny entry that matched), `waited_ms` (how long the decision took, including waiting for your answer) |
 | `tool` | after each call ran | `call_id`, `tool`, `status`, `duration_ms` |
-| `hook` | after each [hook](hooks.md) ran | `call_id` for `before_tool`, `event`, `command`, `status`, `duration_ms` |
+| `hook` | after each [hook](hooks.md) ran | `call_id` for `before_tool` and `after_tool`, `event`, `command`, `status`, `duration_ms` |
 | `repeat_stop` | when a run stops at a repeated call | `call_id`, `tool`, `reason` |
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
 | `mcp_stderr` | for each line a local MCP server writes to stderr, up to 1 MiB per server; then one line, `[Zest traces no more of this server's standard error: it wrote more than 1 MiB]` | `server`, `line` |

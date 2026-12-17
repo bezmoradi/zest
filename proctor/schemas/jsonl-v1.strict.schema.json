@@ -524,7 +524,8 @@
         "event": {
           "enum": [
             "turn_end",
-            "before_tool"
+            "before_tool",
+            "after_tool"
           ]
         },
         "action_id": {

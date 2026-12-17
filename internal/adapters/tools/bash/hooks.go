@@ -122,7 +122,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 
 func encodeHookInput(in domain.HookInput) ([]byte, error) {
 	w := hookInput{Event: string(in.Event), SessionID: in.SessionID, Cwd: in.SessionRoot, CallID: in.CallID, Tool: in.Tool}
-	if in.Event == domain.HookBeforeTool {
+	if in.Event != domain.HookTurnEnd {
 		w.ToolInput = jsontext.Value(in.ToolInput)
 		action, err := encodeHookAction(in.Action)
 		if err != nil {
@@ -161,5 +161,5 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionMCP:
 		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
 	}
-	return nil, fmt.Errorf("encoding the before_tool hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
+	return nil, fmt.Errorf("encoding a hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
 }

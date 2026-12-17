@@ -8,7 +8,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-var hookEvents = []string{"turn_end", "before_tool"}
+var hookEvents = []string{"turn_end", "before_tool", "after_tool"}
 
 var hookStatuses = []string{
 	domain.HookStatusPassed, domain.HookStatusFailed, domain.HookStatusTimedOut,

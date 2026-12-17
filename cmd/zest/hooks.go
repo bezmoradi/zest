@@ -13,7 +13,7 @@ func withHooks(ws agentports.Workspace, cfg configs.Config, root string, sh shel
 		return ws
 	}
 	for _, h := range cfg.User.Hooks {
-		ws.Hooks = append(ws.Hooks, agentdomain.Hook{Event: agentdomain.HookEvent(h.Event), Command: h.Command, Timeout: h.Timeout})
+		ws.Hooks = append(ws.Hooks, agentdomain.Hook{Event: agentdomain.HookEvent(h.Event), Command: h.Command, Timeout: h.Timeout, Tools: h.Tools, Parallel: h.Parallel})
 	}
 	ws.HookRunner = bash.NewHooks(bashConfig(cfg, root, sh, sanitizer))
 	return ws

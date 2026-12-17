@@ -135,13 +135,13 @@ A command that exits nonzero still has status `completed`; check `exit_code`.
 
 ### `hook_run`
 
-A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes between its call's `action_requested` and `decision`; a `turn_end` hook's after the reply's `assistant_text`.
+A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes between its call's `action_requested` and `decision`; an `after_tool` hook's before its call's `action_result`; a `turn_end` hook's after the reply's `assistant_text`.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `event` | string | `turn_end` or `before_tool` |
-| `action_id` | string, optional | with `before_tool`, the action the hook ran for |
-| `command` | array of strings | the hook's program and arguments, from the config |
+| `event` | string | `turn_end`, `before_tool` or `after_tool` |
+| `action_id` | string, optional | with `before_tool` and `after_tool`, the action the hook ran for |
+| `command` | array of strings | the hook's program and arguments, from the config; `["sh", "-c", <line>]` for a command given as one string |
 | `status` | string | how it ended (values below) |
 | `exit_code` | integer, optional | its exit code, when it has one |
 | `truncated` | boolean | `true` if its output was cut to the output cap |
