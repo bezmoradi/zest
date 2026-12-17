@@ -224,7 +224,7 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='action_requested'].tool": explore
-            "$.stdout_json.records[?@.type=='action_result'].output": "gamma is on line 3 of src/main.txt for ${run.id}."
+            "$.stdout_json.records[?@.type=='action_result'].output": "gamma is on line 3 of src/main.txt for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
             "$.stdout_json.records[-1].reason": finished
       - id: requests
         do: anthropic.received
@@ -237,7 +237,7 @@ scenarios:
             "$.entries[1].body.tools[1].name": search
             "$.entries[1].body.input[0].content": "Where is gamma for ${run.id}?"
             "$.entries[2].body.input[2].type": function_call_output
-            "$.entries[3].body.input[2].output": "gamma is on line 3 of src/main.txt for ${run.id}."
+            "$.entries[3].body.input[2].output": "gamma is on line 3 of src/main.txt for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
           length: { "$.entries[1].body.tools": 2 }
           contains:
             "$.entries[2].body.input[2].output": "src/main.txt:3: gamma"

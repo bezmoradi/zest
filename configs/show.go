@@ -19,6 +19,7 @@ func (c Config) Settings() []Setting {
 	settings := []Setting{
 		{Key: "model.id", Value: Quote(c.Model)},
 		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
+		exploreModelSetting(c),
 		{Key: "provider.name", Value: Quote(c.Provider)},
 		{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)},
 		keySourceSetting(provider, c),
@@ -53,6 +54,13 @@ func (c Config) Settings() []Setting {
 		}
 	}
 	return settings
+}
+
+func exploreModelSetting(c Config) Setting {
+	if c.ExploreModel == "" {
+		return Setting{Key: "explore.model", Note: "unset: the session's model"}
+	}
+	return Setting{Key: "explore.model", Value: Quote(c.ExploreModel)}
 }
 
 func keySourceSetting(provider string, c Config) Setting {

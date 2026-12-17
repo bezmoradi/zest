@@ -612,8 +612,8 @@ scenarios:
           excludes:
             $.text: ["model: opus", "tools: Read, Grep", "omitClaudeMd", "code-health"]
 
-  - id: rv-46-six-at-once
-    name: /review runs at most six reviewers at once, so with seven picked the seventh shows waiting its turn until one of the six finishes, then runs, and the review finishes with all seven
+  - id: rv-46-all-at-once
+    name: /review runs every reviewer it picks at once, with no cap, so with seven picked the seventh is asked and shows thinking while the other six still work, and the review finishes with all seven
     steps:
       - id: init
         do: zest.run
@@ -697,7 +697,7 @@ scenarios:
         with:
           route: reviewer_go
           answers:
-            - { anthropic: { text: "Report of the go reviewer rv46.\n\n## Findings table\n\nNo findings.\n" } }
+            - { delay: 6s, anthropic: { text: "Report of the go reviewer rv46.\n\n## Findings table\n\nNo findings.\n" } }
         expect: { equal: { $.active: true } }
       - id: mark
         do: anthropic.received
@@ -728,17 +728,19 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: waiting
+      - id: all-thinking
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  • docker +\$0\.00 +[0-9]+s  thinking\n  • go +\$0\.00 +0s  waiting its turn\n.*' }
-      - id: go-not-asked-yet
+          matches: { $.stdout_text: '(?s).*\n  • docker +\$0\.00 +[0-9]+s  thinking\n  • go +\$0\.00 +[0-9]+s  thinking\n.*' }
+          excludes: { $.stdout_text: "waiting its turn" }
+      - id: go-asked-at-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_go } }
-        expect: { equal: { $.count: 0 } }
+        eventually: { within: 4s, every: 200ms }
+        expect: { equal: { $.count: 1 } }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

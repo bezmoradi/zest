@@ -82,6 +82,7 @@ func withRunnerHint(err error, cfg configs.Config) error {
 func sessionSettings(cfg configs.Config, autopilot bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
 	return agentservices.SessionSettings{
 		Model:           cfg.Model,
+		ExploreModel:    cfg.ExploreModel,
 		Provider:        cfg.Provider,
 		MaxOutputTokens: cfg.MaxOutputTokens,
 		Limits: agentdomain.Limits{

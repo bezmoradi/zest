@@ -301,6 +301,10 @@
                 "kind": {
                   "const": "explore"
                 },
+                "helper": {
+                  "type": "string",
+                  "pattern": "^explore-[1-9][0-9]*$"
+                },
                 "question": {
                   "type": "string",
                   "minLength": 1
@@ -308,7 +312,55 @@
               },
               "required": [
                 "kind",
+                "helper",
                 "question"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "explore"
+                },
+                "operation": {
+                  "const": "follow_up"
+                },
+                "helper": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "operation",
+                "helper",
+                "question"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "explore"
+                },
+                "operation": {
+                  "const": "close"
+                },
+                "helper": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "operation",
+                "helper"
               ],
               "additionalProperties": false
             },

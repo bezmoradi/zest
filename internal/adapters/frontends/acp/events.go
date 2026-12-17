@@ -162,8 +162,11 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "think", "Update the session notes"
 		u.RawInput = map[string]string{"text": reveal(action.Notes)}
 	case permission.ActionExplore:
-		u.Kind, u.Title = "read", "Explore: "+firstLine(reveal(action.Question))
-		u.RawInput = map[string]string{"question": reveal(action.Question)}
+		u.Kind, u.Title = "read", "Explore, "+action.HelperLabel()
+		if action.HelperOp != permission.HelperClose {
+			u.Title += ": " + firstLine(reveal(action.Question))
+		}
+		u.RawInput = map[string]string{"helper": action.Helper, "question": reveal(action.Question)}
 	case permission.ActionSearch:
 		r := action.Read
 		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))

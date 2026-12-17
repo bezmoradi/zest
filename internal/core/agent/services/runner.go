@@ -46,6 +46,7 @@ type Deps struct {
 
 type Config struct {
 	Model                 string
+	ExploreModel          string
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
@@ -102,6 +103,7 @@ type Runner struct {
 	review          *reviewRun
 	pendingReview   string
 	typed           []string
+	helpers         exploreHelpers
 }
 
 var (
@@ -150,6 +152,8 @@ type run struct {
 	textErr         error
 	asked           []string
 	notesWarning    string
+	usageMu         sync.Mutex
+	stopHelpers     context.CancelCauseFunc
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -170,6 +174,9 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	}
 	defer r.setActiveRun("")
 	end := rn.summarize(body(rn))
+	if err := r.closeHelpers(); err != nil && end.Reason != domain.EndCancelled {
+		end = outputError(err)
+	}
 	r.setLastEnd(end)
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
@@ -360,7 +367,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Model:           rn.cfg.Model,
 			System:          rn.cfg.System,
 			Tools:           rn.tools,
-			Messages:        append([]conversation.Message(nil), rn.messages...),
+			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
 			Trace:           rn.scope(),

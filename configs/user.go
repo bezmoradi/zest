@@ -50,6 +50,7 @@ type User struct {
 	SettingsScope      string
 	Found              bool
 	Model              string
+	ExploreModel       string
 	MaxOutputTokens    int
 	Provider           string
 	Providers          map[string]map[string]any
@@ -184,7 +185,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		return User{}, nil
 	}
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -194,7 +195,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -307,6 +308,22 @@ func (d *userDecoder) model(doc map[string]any) error {
 		return prefixed(err, "model.")
 	}
 	d.user.MaxOutputTokens = n
+	return nil
+}
+
+func (d *userDecoder) explore(doc map[string]any) error {
+	t, err := d.table(doc, "explore", "model")
+	if err != nil || t == nil {
+		return err
+	}
+	id, ok, err := d.text(t, "model")
+	if err != nil || !ok {
+		return prefixed(err, "explore.")
+	}
+	if problem := conversation.ModelProblem(id); problem != "" {
+		return d.err("explore.model %s, got %q", problem, id)
+	}
+	d.user.ExploreModel = id
 	return nil
 }
 

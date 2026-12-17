@@ -354,7 +354,7 @@ func encodeAction(a domain.Action) *wireAction {
 		w.Path, w.Location, w.Pattern, w.Name = a.Path, a.Location, a.Pattern, a.Name
 	}
 	if a.Kind == domain.ActionExplore {
-		w.Question = a.Question
+		w.Question, w.Helper, w.Operation = a.Question, a.Helper, a.Operation
 	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
@@ -397,11 +397,7 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 		return a, nil
 	}
 	if w.Kind == domain.ActionExplore {
-		if w.Question == "" {
-			return domain.Action{}, errors.New("an explore action without its question")
-		}
-		a.Question = w.Question
-		return a, nil
+		return decodeExplore(w, a)
 	}
 	if w.Kind == domain.ActionSearch {
 		if w.Path == "" || w.Location == "" || w.Pattern == "" && w.Name == "" {
@@ -840,4 +836,21 @@ func decodeRecovery(w wireEntry) (domain.Recovery, error) {
 	}
 	r.Result = result
 	return r, nil
+}
+
+func decodeExplore(w *wireAction, a domain.Action) (domain.Action, error) {
+	switch w.Operation {
+	case "":
+	case domain.HelperFollowUp, domain.HelperClose:
+		if w.Helper == "" {
+			return domain.Action{}, fmt.Errorf("an explore %s action without its helper", w.Operation)
+		}
+	default:
+		return domain.Action{}, fmt.Errorf("an explore action with an unknown operation %q", w.Operation)
+	}
+	if (w.Question == "") != (w.Operation == domain.HelperClose) {
+		return domain.Action{}, errors.New("an explore action without its question, or a close with one")
+	}
+	a.Question, a.Helper, a.Operation = w.Question, w.Helper, w.Operation
+	return a, nil
 }

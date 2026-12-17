@@ -81,8 +81,10 @@ type notesAction struct {
 }
 
 type exploreAction struct {
-	Kind     string `json:"kind"`
-	Question string `json:"question"`
+	Kind      string `json:"kind"`
+	Operation string `json:"operation,omitzero"`
+	Helper    string `json:"helper"`
+	Question  string `json:"question,omitzero"`
 }
 
 type actionRequestedRecord struct {

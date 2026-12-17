@@ -147,7 +147,7 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 		}
 		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
 	case permission.ActionExplore:
-		rec.Action = exploreAction{Kind: "explore", Question: s.exact(ev.Action.Question)}
+		rec.Action = exploreAction{Kind: "explore", Operation: helperOps[ev.Action.HelperOp], Helper: ev.Action.Helper, Question: s.exact(ev.Action.Question)}
 	case permission.ActionNotes:
 		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
 	case permission.ActionSearch:
@@ -239,4 +239,9 @@ func (s *Sink) clean(text string) string {
 
 func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
+}
+
+var helperOps = map[permission.HelperOp]string{
+	permission.HelperFollowUp: "follow_up",
+	permission.HelperClose:    "close",
 }

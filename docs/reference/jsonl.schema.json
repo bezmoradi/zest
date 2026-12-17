@@ -143,6 +143,9 @@
             "question": {
               "type": "string"
             },
+            "helper": {
+              "type": "string"
+            },
             "background": {
               "type": "boolean"
             },

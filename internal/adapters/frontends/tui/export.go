@@ -245,7 +245,7 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.ShellID))
 		return
 	case session.ActionExplore:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Sanitize(a.Question))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.Reveal(exportHelperLabel(a))+" "+s.Sanitize(a.Question)))
 		return
 	case session.ActionNotes:
 		fmt.Fprintf(b, "\n**%s** updated the session notes\n", s.Reveal(a.Tool))
@@ -297,4 +297,16 @@ func fence(b *strings.Builder, lang, label, body string) {
 		marks += "`"
 	}
 	fmt.Fprintf(b, "\n%s%s\n%s\n%s\n", marks, lang, strings.TrimRight(body, "\n"), marks)
+}
+
+var exportHelperOps = map[string]permission.HelperOp{
+	session.HelperFollowUp: permission.HelperFollowUp,
+	session.HelperClose:    permission.HelperClose,
+}
+
+func exportHelperLabel(a session.Action) string {
+	if a.Helper == "" {
+		return ""
+	}
+	return permission.HelperLabel(a.Helper, exportHelperOps[a.Operation])
 }

@@ -179,6 +179,7 @@ func (m *model) commitStatus() {
 		row("Session", plain(m.reveal(info.ID))),
 		row("Folder", plain(shortPath(m.reveal(info.Root), m.home))),
 		row("Model", plain(m.modelAndEffort(info.Model))),
+		row("Explore", plain(m.exploreModel())),
 	}
 	closing := ""
 	if m.next != "" {
@@ -204,6 +205,13 @@ func (m *model) commitStatus() {
 	}
 	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
 	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})
+}
+
+func (m *model) exploreModel() string {
+	if m.session.ExploreModel == "" {
+		return "the session's model"
+	}
+	return m.friendlyModel(m.session.ExploreModel)
 }
 
 func (m *model) modelAndEffort(id string) string {

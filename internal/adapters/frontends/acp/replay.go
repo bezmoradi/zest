@@ -41,7 +41,14 @@ func recordedAction(a session.Action) permission.Action {
 		Read:       permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
 		Search:     permission.SearchQuery{Pattern: a.Pattern, Name: a.Name},
 		Question:   a.Question,
+		Helper:     a.Helper,
+		HelperOp:   recordedHelperOps[a.Operation],
 	}
+}
+
+var recordedHelperOps = map[string]permission.HelperOp{
+	session.HelperFollowUp: permission.HelperFollowUp,
+	session.HelperClose:    permission.HelperClose,
 }
 
 func resultStatus(r session.Result) string {

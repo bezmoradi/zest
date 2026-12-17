@@ -158,13 +158,18 @@ func actionRecord(a permission.Action) session.Action {
 		r := a.Read
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
 	case permission.ActionExplore:
-		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question}
+		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question, Helper: a.Helper, Operation: helperOps[a.HelperOp]}
 	case permission.ActionNotes:
 		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
 	case permission.ActionSearch:
 		return session.Action{Kind: session.ActionSearch, Tool: a.Tool, Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
+}
+
+var helperOps = map[permission.HelperOp]string{
+	permission.HelperFollowUp: session.HelperFollowUp,
+	permission.HelperClose:    session.HelperClose,
 }
 
 func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {

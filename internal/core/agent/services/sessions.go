@@ -43,6 +43,7 @@ type SessionConfig struct {
 
 type SessionSettings struct {
 	Model               string
+	ExploreModel        string
 	Provider            string
 	MaxOutputTokens     int
 	Limits              domain.Limits
@@ -167,6 +168,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Notes:         s.deps.Notes,
 	}, Config{
 		Model:                 sess.Info.Model,
+		ExploreModel:          settings.ExploreModel,
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,

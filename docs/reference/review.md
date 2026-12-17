@@ -16,7 +16,7 @@
 
 ## Who reviews
 
-Every reviewer Zest carries, picked by the change, at most six at once: a seventh waits its turn, its row saying so, and its time starts when it starts:
+Every reviewer Zest carries, picked by the change, all at once, however many there are; no setting caps them:
 
 - **Always:** `adversarial` and `security`.
 - **For any code:** `slop`, `architecture` and `design-pattern`.
@@ -24,7 +24,7 @@ Every reviewer Zest carries, picked by the change, at most six at once: a sevent
 
 The report lists each reviewer it skipped with the reason, such as `- python (no Python code in the change)`. The prompts are copies of knackpack's reviewers, kept in sync by hand, with their model lines dropped, the part about tools rewritten for Zest, and `CLAUDE.local.md` left out of the instruction files they read, since it is personal and can hold secrets; the code-health reviewer isn't carried, since it reviews a whole code base, not a change.
 
-Each reviewer runs in a fresh conversation of its own, like the [explore helper](explore.md), with the session's model and provider. Its first message holds the change, the base, the focus if you gave one, and every prompt you typed in this session, oldest first, before `/compact` and a resume too (not before `/new`): skill commands as you typed them, pastes in full, images as a note, and without the `AGENTS.md` block or an attached review report. Claude's replies are left out. When the prompts add up to more than 32 KiB, the oldest are left out, with a line counting them; a newest prompt longer than that is cut at 32 KiB.
+Each reviewer runs in a fresh conversation of its own, like the [explore helper](explore.md), with the session's model and provider, never `explore.model`. Its first message holds the change, the base, the focus if you gave one, and every prompt you typed in this session, oldest first, before `/compact` and a resume too (not before `/new`): skill commands as you typed them, pastes in full, images as a note, and without the `AGENTS.md` block or an attached review report. Claude's replies are left out. When the prompts add up to more than 32 KiB, the oldest are left out, with a line counting them; a newest prompt longer than that is cut at 32 KiB.
 
 - **Tools:** `read` and `search` under the session's usual rules, and `bash`, which asks first under the session's usual approval rules, the allowlist and `permissions.deny` included, but never under autopilot: the reviewers read the change's diff, which whoever wrote the change controls, so a reviewer's command asks even while autopilot is on. No edits, background shells, explore, skills or MCP tools.
 - **Hooks:** your `before_tool` hooks run before each of its calls; `turn_end` and `after_tool` hooks don't run for it.
@@ -34,7 +34,7 @@ Each reviewer runs in a fresh conversation of its own, like the [explore helper]
 ## Then
 
 1. **Merge.** When any reviewer reported a finding, one more request gets every report and only one tool, `merged_findings`, to send the merged list: duplicates become one finding naming every reviewer that found it, and open risks are listed apart. A reviewer whose findings table can't be read counts as `findings not counted`; its report still goes to the merge. When the merge fails, such as when the model doesn't call the tool, the report says why and lists each reviewer's findings as it reported them, not adjudicated.
-2. **Adjudicators.** Each Critical or High merged finding goes to a fresh adjudicator of its own, however many reviewers reported it; at most six run at once, as the reviewers do. An adjudicator sees only the finding's claim, its location, the proposed correction and where the change is, and reads the files itself, and answers with a verdict on its first line (`HOLDS`, `HOLDS ONLY IF`, `REFUTED` or `UNRESOLVED`) and whether the fix works (`Fix: works`, `doesn't work` or `untested`). A reply whose first line isn't exactly one verdict leaves the finding where the merge put it, marked `not checked`.
+2. **Adjudicators.** Each Critical or High merged finding goes to a fresh adjudicator of its own, however many reviewers reported it; they all run at once, as the reviewers do. An adjudicator sees only the finding's claim, its location, the proposed correction and where the change is, and reads the files itself, and answers with a verdict on its first line (`HOLDS`, `HOLDS ONLY IF`, `REFUTED` or `UNRESOLVED`) and whether the fix works (`Fix: works`, `doesn't work` or `untested`). A reply whose first line isn't exactly one verdict leaves the finding where the merge put it, marked `not checked`.
 3. **The report.** One report, numbered across three groups so that you can name findings by number:
    - **Fix now**, **Your decision** and **Won't fix**, as the merge sorted them, with Zest's fixed rules on top: `HOLDS` keeps a finding's group, `HOLDS ONLY IF` and `UNRESOLVED` move it to your decision, `REFUTED` moves it to won't fix, and a finding not checked stays. Open risks go under your decision.
    - Each finding shows its severity, title, location and the reviewers that found it, then the adjudicator's verdict for a serious one, its evidence and its fix.

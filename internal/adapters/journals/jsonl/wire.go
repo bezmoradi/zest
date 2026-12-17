@@ -134,6 +134,7 @@ type wireAction struct {
 	Location    string  `json:"location,omitzero"`
 	Pattern     string  `json:"pattern,omitzero"`
 	Question    string  `json:"question,omitzero"`
+	Helper      string  `json:"helper,omitzero"`
 	Background  bool    `json:"background,omitzero"`
 	Operation   string  `json:"operation,omitzero"`
 	ShellID     string  `json:"id,omitzero"`

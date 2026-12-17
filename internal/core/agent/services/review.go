@@ -128,11 +128,8 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	for i, p := range reviewers {
 		ids[i] = rv.addRow(domain.ReviewerRow, p.Name)
 	}
-	slots := rv.slots(ids)
 	for i, p := range reviewers {
-		release := rv.takeSlot(slots, ids[i])
 		wg.Go(func() {
-			defer release()
 			system := domain.ReviewerSystem(p.Name, p.Prompt)
 			rv.finishAgent(ids[i], rv.guardedAgent(ids[i], p.Name+" reviewer", system, brief))
 		})
@@ -301,7 +298,7 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	total := rn.budget.CostMicroUSD()
 	notice := u.PriceAssumed && !rn.priceNoticeShown
 	rn.priceNoticeShown = rn.priceNoticeShown || notice
-	hit := rn.budget.BeforeRequest() == domain.LimitCost && rv.limit == domain.LimitNone
+	hit := rn.budget.OverCost() && rv.limit == domain.LimitNone
 	if hit {
 		rv.limit = domain.LimitCost
 	}
@@ -321,32 +318,6 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	if hit || failed {
 		rv.stopAll()
 	}
-}
-
-const (
-	reviewParallel = 6
-	waitingTurn    = "waiting its turn"
-)
-
-func (rv *reviewRun) slots(ids []int) chan struct{} {
-	for _, id := range ids[min(reviewParallel, len(ids)):] {
-		rv.update(id, func(row *domain.ReviewRow) { row.Doing, row.Started = waitingTurn, time.Time{} })
-	}
-	return make(chan struct{}, reviewParallel)
-}
-
-func (rv *reviewRun) takeSlot(slots chan struct{}, id int) func() {
-	select {
-	case slots <- struct{}{}:
-	case <-rv.ctx.Done():
-		return func() {}
-	}
-	rv.update(id, func(row *domain.ReviewRow) {
-		if row.Doing == waitingTurn {
-			row.Doing, row.Started = "thinking", time.Now()
-		}
-	})
-	return func() { <-slots }
 }
 
 func (rv *reviewRun) guardedAgent(id int, asker, system, brief string) (res agentResult) {
@@ -673,24 +644,19 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Me
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var ids []int
 	serious := map[int]int{}
 	for i, f := range findings {
 		if !f.Serious() || rv.ctx.Err() != nil {
 			continue
 		}
 		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
-		ids = append(ids, serious[i])
 	}
-	slots := rv.slots(ids)
 	for i, f := range findings {
 		id, ok := serious[i]
 		if !ok {
 			continue
 		}
-		release := rv.takeSlot(slots, id)
 		wg.Go(func() {
-			defer release()
 			res := rv.guardedAgent(id, "adjudicator", domain.AdjudicatorSystem(prompt), domain.AdjudicatorBrief(change, f, time.Now()))
 			rv.finishAgent(id, res)
 			row := rv.row(id)

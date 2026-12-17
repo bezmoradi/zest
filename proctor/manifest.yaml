@@ -143,6 +143,8 @@ specifications:
     path: specs/search.yaml
   - id: explore
     path: specs/explore.yaml
+  - id: explore-helpers
+    path: specs/explore-helpers.yaml
   - id: trace
     path: specs/trace.yaml
   - id: shells

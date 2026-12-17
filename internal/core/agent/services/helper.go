@@ -1,12 +1,15 @@
 package services
 
 import (
+	"cmp"
+
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
 type helperRun struct {
+	model        string
 	tools        ports.ToolRegistry
 	approver     permissionports.Approver
 	sink         ports.EventSink
@@ -28,7 +31,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		Tracer:   rn.deps.Tracer,
 	}
 	cfg := Config{
-		Model:                 rn.cfg.Model,
+		Model:                 cmp.Or(h.model, rn.cfg.Model),
 		System:                h.system,
 		MaxOutputTokens:       rn.maxOutputTokens,
 		Limits:                h.limits,

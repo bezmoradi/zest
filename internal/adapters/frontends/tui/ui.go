@@ -29,6 +29,7 @@ var errClosed = errors.New("the terminal UI has closed")
 
 type Session struct {
 	Info          agentdomain.SessionInfo
+	ExploreModel  string
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
 	Hooks         []agentdomain.Hook

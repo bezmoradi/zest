@@ -50,7 +50,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		case permission.ActionSearch:
 			m.searches[ev.CallID] = ev.Action
 		case permission.ActionExplore:
-			m.commitExploreCall(ev.CallID, ev.Action.Question)
+			m.commitExploreCall(ev.CallID, ev.Action)
 		case permission.ActionShell:
 			m.shellCalls[ev.CallID] = ev.Action
 		case permission.ActionNotes:

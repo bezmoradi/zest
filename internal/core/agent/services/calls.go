@@ -1,12 +1,16 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -70,12 +74,8 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	calls := resp.Message.ToolCalls()
 	results := make([]conversation.ToolResult, 0, len(calls))
 	var h *halt
-	for i, call := range calls {
-		var out domain.Outcome
-		if h != nil {
-			out = notRun(h.rest)
-		} else {
-			out, h = rn.call(resp, call, calls[i+1:])
+	finish := func(call conversation.ToolCall, out domain.Outcome, ran bool) {
+		if ran {
 			rn.noteRepeat(call, out)
 			out = out.WithSavedNote()
 		}
@@ -89,11 +89,95 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 	}
+	for i := 0; i < len(calls); {
+		if h != nil {
+			finish(calls[i], notRun(h.rest), false)
+			i++
+			continue
+		}
+		if n := rn.exploreCalls(calls[i:]); n > 1 {
+			outs, ran, halts := rn.callsTogether(resp, calls[i:i+n], calls[i+n:])
+			for k, out := range outs {
+				if h == nil {
+					h = halts[k]
+				}
+				finish(calls[i+k], out, ran[k])
+			}
+			i += n
+			continue
+		}
+		var out domain.Outcome
+		out, h = rn.call(resp, calls[i], calls[i+1:])
+		finish(calls[i], out, true)
+		i++
+	}
 	rn.messages = append(rn.messages, conversation.ToolResults(results))
 	if h != nil {
 		return h.end, true
 	}
 	return domain.RunEnd{}, false
+}
+
+func (rn *run) canExplore() bool {
+	return rn.deps.ExploreTools != nil && rn.deps.ExploreApprover != nil
+}
+
+func (rn *run) exploreCalls(calls []conversation.ToolCall) int {
+	if !rn.canExplore() {
+		return 0
+	}
+	n := 0
+	for _, c := range calls {
+		tool, ok := rn.deps.Tools.Lookup(c.Name)
+		if !ok {
+			break
+		}
+		prepared, err := tool.Prepare(rn.ctx, c.ID, c.Input)
+		if err != nil || prepared.Action.Kind != permission.ActionExplore {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+func (rn *run) callsTogether(resp conversation.Response, batch, later []conversation.ToolCall) ([]domain.Outcome, []bool, []*halt) {
+	outs := make([]domain.Outcome, len(batch))
+	ran := make([]bool, len(batch))
+	halts := make([]*halt, len(batch))
+	admitted := make([]*admittedCall, len(batch))
+	var stop *halt
+	for k, call := range batch {
+		if stop != nil {
+			outs[k] = notRun(stop.rest)
+			continue
+		}
+		ran[k] = true
+		admitted[k], outs[k], halts[k] = rn.admit(resp, call, slices.Concat(batch[k+1:], later))
+		stop = halts[k]
+	}
+	ctx, cancel := context.WithCancelCause(rn.ctx)
+	defer cancel(nil)
+	rn.usageMu.Lock()
+	rn.stopHelpers = cancel
+	rn.usageMu.Unlock()
+	runs := make([]toolRun, len(batch))
+	var wg sync.WaitGroup
+	for k, a := range admitted {
+		if a != nil {
+			wg.Go(func() { runs[k] = rn.runTool(ctx, a) })
+		}
+	}
+	wg.Wait()
+	rn.usageMu.Lock()
+	rn.stopHelpers = nil
+	rn.usageMu.Unlock()
+	for k, a := range admitted {
+		if a != nil {
+			outs[k], halts[k] = rn.finishTool(a, runs[k])
+		}
+	}
+	return outs, ran, halts
 }
 
 func (rn *run) toolNames() string {
@@ -105,47 +189,74 @@ func (rn *run) toolNames() string {
 	return strings.Join(names, ", ")
 }
 
+type admittedCall struct {
+	id       string
+	call     conversation.ToolCall
+	tool     ports.Tool
+	prepared domain.PreparedCall
+	decision permission.Decision
+}
+
+type toolRun struct {
+	out     domain.Outcome
+	err     error
+	saved   *savedOutput
+	started time.Time
+}
+
 func (rn *run) call(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (domain.Outcome, *halt) {
+	a, out, h := rn.admit(resp, call, later)
+	if a == nil {
+		return out, h
+	}
+	return rn.finishTool(a, rn.runTool(rn.ctx, a))
+}
+
+func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (*admittedCall, domain.Outcome, *halt) {
 	if rn.ctx.Err() != nil {
-		return cancelledCall()
+		out, h := cancelledCall()
+		return nil, out, h
 	}
 	if kind := rn.budget.BeforeToolCall(); kind != domain.LimitNone {
-		return notRun(domain.NotRunLimit), &halt{end: rn.limitEnd(kind), rest: domain.NotRunLimit}
+		return nil, notRun(domain.NotRunLimit), &halt{end: rn.limitEnd(kind), rest: domain.NotRunLimit}
 	}
 	if h := rn.repeatStop(call); h != nil {
-		return notRun(domain.NotRunLimit), h
+		return nil, notRun(domain.NotRunLimit), h
 	}
 	rn.budget.CountToolCall()
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
 	if !ok {
-		return rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
+		return nil, rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {
 		if refused, ok := errors.AsType[*domain.RejectedError](err); ok {
-			return rejected(refused.Text), nil
+			return nil, rejected(refused.Text), nil
 		}
-		return rejected(fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err)), nil
+		return nil, rejected(fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err)), nil
+	}
+	if prepared.Action.Kind == permission.ActionExplore && prepared.Action.HelperOp == permission.HelperAsk {
+		prepared.Action.Helper = rn.helpers.newID()
 	}
 	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
 	if err := rn.record(requested); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
 	autopilot := rn.Autopilot()
 	if out, h, blocked := rn.beforeTool(call, prepared); blocked {
-		return out, h
+		return nil, out, h
 	}
 	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, autopilot, later)
 	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
-		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
@@ -153,60 +264,72 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventDecision, CallID: call.ID, Action: prepared.Action, Decision: decision}); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
 	if !decision.Allowed {
 		switch decision.Source {
 		case permission.SourceNoChannel:
 			rn.noChannel++
-			return rn.noChannelCall(decision.Detail), nil
+			return nil, rn.noChannelCall(decision.Detail), nil
 		case permission.SourceCancelled:
-			return cancelledCall()
+			out, h := cancelledCall()
+			return nil, out, h
 		case permission.SourceDenyRule:
-			return refusedByRule(decision.Detail), nil
+			return nil, refusedByRule(decision.Detail), nil
 		default:
-			return notRun(domain.NotRunDenied), nil
+			return nil, notRun(domain.NotRunDenied), nil
 		}
 	}
 
 	if rn.ctx.Err() != nil {
-		return cancelledCall()
+		out, h := cancelledCall()
+		return nil, out, h
 	}
 	check := domain.DispatchCheck{Response: resp, CallID: call.ID, Registered: true, Prepared: true, Decision: decision}
 	if !domain.MayDispatch(check) {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("call %s failed the dispatch check", call.ID)}
-		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
-	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: call.ID}
-	hooks := domain.ExecHooks{Launched: rn.recordLaunch(call.ID), Writing: rn.recordWriting(call.ID), SaveOutput: saved.save}
-	if rn.deps.ExploreTools != nil && rn.deps.ExploreApprover != nil {
+	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision}, domain.Outcome{}, nil
+}
+
+func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
+	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: a.id}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(a.id), Writing: rn.recordWriting(a.id), SaveOutput: saved.save}
+	if rn.canExplore() {
 		hooks.Explore = rn.explore
 	}
-	prepared.HardenGit = decision.HardenGit
+	prepared := a.prepared
+	prepared.HardenGit = a.decision.HardenGit
 	started := time.Now()
-	out, err := tool.Execute(rn.ctx, prepared, hooks)
-	rn.trace("tool", "call_id", call.ID, "tool", prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(started))
-	if h := rn.noteSaved(call.ID, saved, &out); h != nil {
+	out, err := a.tool.Execute(ctx, prepared, hooks)
+	return toolRun{out: out, err: err, saved: saved, started: started}
+}
+
+func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
+	out, err := r.out, r.err
+	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started))
+	if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
 		return out, h
 	}
 	if err != nil {
-		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", call.ID, err)}
+		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}
 		if out.Status != 0 {
 			return out, &halt{end: end, rest: domain.NotRunInterrupted}
 		}
 		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
-	rn.unasked = domain.AddUnasked(rn.unasked, prepared.Action.Kind, decision)
+	rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)
 	if rn.ctx.Err() != nil {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}
-	h := rn.afterTool(call, prepared, &out)
+	h := rn.afterTool(a.call, a.prepared, &out)
 	return out, h
 }
 

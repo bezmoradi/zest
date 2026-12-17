@@ -30,6 +30,10 @@ func (b *Budget) BeforeToolCall() LimitKind {
 	return b.costHit()
 }
 
+func (b *Budget) OverCost() bool {
+	return b.costHit() != LimitNone
+}
+
 func (b *Budget) costHit() LimitKind {
 	if b.limits.MaxRunCostMicroUSD > 0 && b.costMicroUSD >= b.limits.MaxRunCostMicroUSD {
 		return LimitCost

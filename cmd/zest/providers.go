@@ -188,6 +188,9 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
+	if err := checkExploreModel(cfg, wiring); err != nil {
+		return nil, err
+	}
 	adapter, err := wiring.build(cfg, keys, logger, tracer, personPauses)
 	if err != nil {
 		return nil, err
@@ -242,4 +245,18 @@ func providerLabel(name string) string {
 		return w.label
 	}
 	return name
+}
+
+func checkExploreModel(cfg configs.Config, wiring providerWiring) error {
+	if cfg.ExploreModel == "" {
+		return nil
+	}
+	var ids []string
+	for _, c := range wiring.models() {
+		if c.id == cfg.ExploreModel {
+			return nil
+		}
+		ids = append(ids, c.id)
+	}
+	return fmt.Errorf("explore.model %q isn't a model of the %s provider; its models are %s", cfg.ExploreModel, cfg.Provider, strings.Join(ids, ", "))
 }

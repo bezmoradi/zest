@@ -77,6 +77,7 @@ timeout_seconds = 300
 | `schema_version` | none: required | `1` |
 | `model.id` | `"claude-opus-5-5"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it. A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it. |
 | `model.max_output_tokens` | `64000` | A whole number from 1 to 128000, the most the Anthropic API takes for any current model. A model that writes less rejects a larger value. |
+| `explore.model` | unset | The model the [explore](explore.md) helpers use; unset, they use the session's model. It must be a model of the session's provider, such as `claude-haiku-5-5` for Anthropic, or Zest refuses to start with `explore.model "gpt-5" isn't a model of the anthropic provider` and the provider's models. It applies to explore only: [`/review`](review.md)'s reviewers always use the session's model. `/status` shows it. |
 | `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic` or `openai` ([OpenAI](openai.md)). With `openai` and no `model.id`, the model is `gpt-6.2-sol`. |
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
 | `provider.anthropic.key_source` | unset: the key file `api-key` if it exists, else the variable | `"file"` or `"env"`; when set, Zest uses only that source. |

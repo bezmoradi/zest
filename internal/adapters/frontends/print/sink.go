@@ -69,7 +69,7 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionShell:
 		return "» " + a.Tool + " " + s.exact(a.Shell.ID)
 	case permission.ActionExplore:
-		return "» explore " + strings.ReplaceAll(s.exact(a.Question), "\n", " ")
+		return strings.TrimSpace("» " + a.HelperLabel() + " " + strings.ReplaceAll(s.exact(a.Question), "\n", " "))
 	case permission.ActionNotes:
 		return "» notes"
 	case permission.ActionSearch:

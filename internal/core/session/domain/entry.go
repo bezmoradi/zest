@@ -52,6 +52,11 @@ const (
 
 const ShellStop = "stop"
 
+const (
+	HelperFollowUp = "follow_up"
+	HelperClose    = "close"
+)
+
 type Entry struct {
 	Seq      int64
 	ID       string
@@ -118,6 +123,7 @@ type Action struct {
 	Args        string
 	Pattern     string
 	Question    string
+	Helper      string
 	Background  bool
 	Operation   string
 	ShellID     string

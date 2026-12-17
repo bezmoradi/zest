@@ -547,6 +547,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.mu.Unlock()
 	return tui.Session{
 		Info:          started.Info,
+		ExploreModel:  settings.ExploreModel,
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,

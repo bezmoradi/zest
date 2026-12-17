@@ -36,6 +36,7 @@ type hookAction struct {
 	Location    string  `json:"location,omitzero"`
 	Pattern     string  `json:"pattern,omitzero"`
 	Question    string  `json:"question,omitzero"`
+	Helper      string  `json:"helper,omitzero"`
 	Background  bool    `json:"background,omitzero"`
 	Operation   string  `json:"operation,omitzero"`
 	ID          string  `json:"id,omitzero"`
@@ -152,7 +153,7 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		r := a.Read
 		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
 	case permission.ActionExplore:
-		return &hookAction{Kind: "explore", Question: a.Question}, nil
+		return &hookAction{Kind: "explore", Question: a.Question, Helper: a.Helper, Operation: hookHelperOps[a.HelperOp]}, nil
 	case permission.ActionNotes:
 		text := a.Notes
 		return &hookAction{Kind: "notes", Text: &text}, nil
@@ -162,4 +163,9 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
 	}
 	return nil, fmt.Errorf("encoding a hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
+}
+
+var hookHelperOps = map[permission.HelperOp]string{
+	permission.HelperFollowUp: "follow_up",
+	permission.HelperClose:    "close",
 }

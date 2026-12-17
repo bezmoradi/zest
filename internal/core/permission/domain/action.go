@@ -88,5 +88,32 @@ type Action struct {
 	Read       FileRead
 	Search     SearchQuery
 	Question   string
+	Helper     string
+	HelperOp   HelperOp
 	Notes      string
+}
+
+type HelperOp int
+
+const (
+	HelperAsk HelperOp = iota
+	HelperFollowUp
+	HelperClose
+)
+
+func (a Action) HelperLabel() string {
+	return HelperLabel(a.Helper, a.HelperOp)
+}
+
+func HelperLabel(id string, op HelperOp) string {
+	switch op {
+	case HelperFollowUp:
+		return id + " follow-up"
+	case HelperClose:
+		return "close " + id
+	}
+	if id == "" {
+		return "explore"
+	}
+	return id
 }

@@ -38,6 +38,7 @@ const (
 
 type Config struct {
 	Model              string
+	ExploreModel       string
 	Provider           string
 	APIKeyEnv          string
 	OtherKeyEnvs       []string
@@ -167,6 +168,7 @@ func Defaults(paths Paths) Config {
 
 func (c *Config) apply(u User) {
 	setString(&c.Model, u.Model)
+	setString(&c.ExploreModel, u.ExploreModel)
 	setInt(&c.MaxOutputTokens, u.MaxOutputTokens)
 	setString(&c.Provider, u.Provider)
 	setInt(&c.MaxTurns, u.MaxTurns)
