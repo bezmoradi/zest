@@ -2,6 +2,10 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
+## Unreleased
+
+- The count of running background shells on the line under the input, such as `1 shell` or `2 shells`, is drawn in plain text instead of the bold accent color, so the model's name stays the one accent on that line.
+
 ## 0.3.0 (2026-12-16)
 
 - **Breaking:** the session journal is now in [schema version 3](docs/reference/journal.md#versions). A session saved by Zest 0.2.0 is still listed, keeps its prompts in the history and is deleted by retention, but `--resume`, `--continue` and `/resume` refuse it as written by an older version of Zest and leave it as it was; finish it with Zest 0.2.0. Zest 0.2.0 refuses sessions saved by this version as written by a newer version of Zest.

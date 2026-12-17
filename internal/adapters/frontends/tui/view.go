@@ -252,7 +252,7 @@ func (m *model) statusLine(empty bool) string {
 		parts = append(parts, sep, fill)
 	}
 	if shells != "" {
-		parts = append(parts, sep, span{shells, th.accent})
+		parts = append(parts, sep, span{shells, th.plain})
 	}
 	rightText := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
 	leftText := spans(leftSpans...)

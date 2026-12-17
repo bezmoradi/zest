@@ -371,6 +371,89 @@ scenarios:
         expect:
           equal: { $.count: 2 }
 
+  - id: bg-09-ui-count-plain
+    name: in the terminal UI the running shells' count on the status line, 1 shell and then 2 shells, is drawn in the plain text style, number and word alike, not in the accent color or bold, while the model's name keeps its accent color
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg09-first-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started the first for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg09-second-${run.id}", background: true } } } }
+            - { anthropic: { text: "Started the second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "160", "30", "bg09-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start the first shell for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Started the first for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n─{160}\n[^\n]* · 1 shell · \$[0-9.]+\n.*' }
+      - id: one-plain
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;195;232;79mOpus 5\.5[^\n]* · (?:\x1b\[(?:0|22|39|49)?m)+1 shell(?:\x1b\[[0-9;]*m)* · [^\n]*\n.*' }
+          excludes: { $.stdout_text: ["\x1b[38;2;195;232;79m1 shell", "\x1b[1m1 shell"] }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start the second shell for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Started the second for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n─{160}\n[^\n]* · 2 shells · \$[0-9.]+\n.*' }
+      - id: two-plain
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;195;232;79mOpus 5\.5[^\n]* · (?:\x1b\[(?:0|22|39|49)?m)+2 shells(?:\x1b\[[0-9;]*m)* · [^\n]*\n.*' }
+          excludes: { $.stdout_text: ["\x1b[38;2;195;232;79m2 shells", "\x1b[1m2 shells"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+
   - id: bg-08-ui-reads-one-line
     name: in the terminal UI, reads of the same background shell in a row share one line that counts them, instead of one line per read; any other line ends the group
     steps:
