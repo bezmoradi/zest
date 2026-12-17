@@ -60,6 +60,10 @@ func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
 		return true, nil
 	}
 	for _, rel := range rels {
+		inside, err := t.insideGitDir(rel)
+		if err != nil || inside {
+			return inside, err
+		}
 		dirs, err := t.gitDirs(rel)
 		if err != nil {
 			return false, err
@@ -141,6 +145,47 @@ func (t *Tool) gitDirs(rel string) ([]string, error) {
 		}
 	}
 	return dirs, nil
+}
+
+func (t *Tool) insideGitDir(rel string) (bool, error) {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i := range parts {
+		folder := filepath.Join(t.cfg.SessionRoot, filepath.Join(parts[:i]...))
+		found, err := t.isGitDir(folder)
+		if err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
+func (t *Tool) isGitDir(folder string) (bool, error) {
+	head, err := t.state(filepath.Join(folder, "HEAD"))
+	if err != nil || head.Kind != execution.FileRegular {
+		return false, err
+	}
+	for _, name := range []string{"objects", "refs"} {
+		inner, err := t.state(filepath.Join(folder, name))
+		if err != nil || inner.Kind == execution.FileMissing {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (t *Tool) state(path string) (execution.FileState, error) {
+	loc, err := t.cfg.Files.Locate(t.cfg.SessionRoot, path)
+	if err != nil {
+		return execution.FileState{}, err
+	}
+	if !loc.Inside {
+		return execution.FileState{Kind: execution.FileMissing}, nil
+	}
+	state, err := t.cfg.Files.Read(loc, 0)
+	if err != nil {
+		return execution.FileState{}, fmt.Errorf("reading %s: %w", loc.Rel, err)
+	}
+	return state, nil
 }
 
 func gitDirLine(content string) (string, bool) {

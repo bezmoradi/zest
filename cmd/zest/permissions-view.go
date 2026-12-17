@@ -1,0 +1,48 @@
+package main
+
+import (
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+func permissionsView(store *userConfig, mcpTools *uiMCP, isolated bool) func() tui.PermissionsView {
+	return func() tui.PermissionsView {
+		path := store.Path()
+		view := tui.PermissionsView{
+			Isolate: isolated,
+			Allow:   sourced(store.Current().Entries, path),
+			Deny:    sourced(store.Denylist().Entries, path),
+			Ask:     append(sourced(permission.BuiltinAsk(), tui.SourceBuiltIn), sourced(store.Asklist().Entries, path)...),
+		}
+		offered := mcpTools.fingerprints()
+		for _, entry := range store.MCPTools() {
+			fingerprint, ok := offered[entry.Tool]
+			view.MCPTools = append(view.MCPTools, tui.MCPToolState{Tool: entry.Tool, Offered: ok, Changed: ok && fingerprint != entry.Fingerprint})
+		}
+		return view
+	}
+}
+
+func sourced(entries []permission.Entry, source string) []tui.PermissionEntry {
+	out := make([]tui.PermissionEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, tui.PermissionEntry{Entry: e, Source: source})
+	}
+	return out
+}
+
+func (u *uiMCP) fingerprints() map[string]string {
+	u.mu.Lock()
+	client := u.client
+	u.mu.Unlock()
+	out := map[string]string{}
+	if client == nil {
+		return out
+	}
+	for _, state := range client.States() {
+		for _, tool := range state.Tools {
+			out[tool.Name()] = tool.Fingerprint()
+		}
+	}
+	return out
+}

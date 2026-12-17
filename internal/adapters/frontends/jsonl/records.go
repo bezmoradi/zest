@@ -100,6 +100,7 @@ type decisionRecord struct {
 	Allowed  bool   `json:"allowed"`
 	Source   string `json:"source"`
 	Detail   string `json:"detail,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 type actionResultRecord struct {

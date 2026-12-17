@@ -264,7 +264,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.Action = encodeAction(e.Action)
 	case domain.RecordApprovalResolved:
 		allowed := e.Approval.Allowed
-		w.CallID, w.Allowed, w.Source, w.Detail = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail
+		w.CallID, w.Allowed, w.Source, w.Detail, w.Reason = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail, e.Approval.Reason
 	case domain.RecordToolStarted:
 		w.CallID = e.CallID
 	case domain.RecordToolLaunched:
@@ -641,7 +641,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")
 		}
-		e.Approval = domain.Approval{Allowed: *w.Allowed, Source: w.Source, Detail: w.Detail}
+		e.Approval = domain.Approval{Allowed: *w.Allowed, Source: w.Source, Detail: w.Detail, Reason: w.Reason}
 	case domain.RecordToolLaunched:
 		launch, err := decodeLaunch(w)
 		if err != nil {

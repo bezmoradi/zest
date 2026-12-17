@@ -1,12 +1,15 @@
 package gitconfig
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -21,6 +24,7 @@ const (
 	maxErrorBytes  = 512
 	scopeLocal     = "local"
 	scopeWorktree  = "worktree"
+	gitlinkMode    = "160000 "
 )
 
 type Reader struct {
@@ -40,7 +44,87 @@ func (r *Reader) RepositoryKeys(ctx context.Context, dir string) ([]string, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "config", "--list", "--show-scope", "--name-only", "-z")
+	return treeKeys(ctx, env, dir, true)
+}
+
+func treeKeys(ctx context.Context, env []string, dir string, top bool) ([]string, error) {
+	keys, err := localKeysAt(ctx, env, dir)
+	if err != nil || (top && len(keys) == 0) {
+		return keys, err
+	}
+	worktree, err := output(ctx, env, dir, "rev-parse", "--is-inside-work-tree")
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(strings.TrimSuffix(worktree, "\x00")) != "true" {
+		return keys, nil
+	}
+	subs, err := populatedSubmodules(ctx, env, dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, sub := range subs {
+		more, err := treeKeys(ctx, env, sub, false)
+		if err != nil {
+			return nil, fmt.Errorf("submodule %s: %w", sub, err)
+		}
+		keys = append(keys, more...)
+	}
+	return keys, nil
+}
+
+func localKeysAt(ctx context.Context, env []string, dir string) ([]string, error) {
+	out, err := output(ctx, env, dir, "config", "--list", "--show-scope", "--name-only", "-z")
+	if err != nil {
+		return nil, err
+	}
+	return localKeys(out)
+}
+
+func populatedSubmodules(ctx context.Context, env []string, dir string) ([]string, error) {
+	var subs []string
+	err := stream(ctx, env, dir, func(record string) error {
+		if !strings.HasPrefix(record, gitlinkMode) {
+			return nil
+		}
+		_, path, ok := strings.Cut(record, "\t")
+		if !ok || path == "" {
+			return fmt.Errorf("git ls-files printed an entry without a path: %q", record)
+		}
+		sub := filepath.Join(dir, filepath.FromSlash(path))
+		if _, err := os.Lstat(filepath.Join(sub, ".git")); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("check submodule %s: %w", path, err)
+		}
+		subs = append(subs, sub)
+		return nil
+	}, "ls-files", "--stage", "-z")
+	return subs, err
+}
+
+func output(ctx context.Context, env []string, dir string, args ...string) (string, error) {
+	var out strings.Builder
+	err := stream(ctx, env, dir, func(record string) error {
+		if out.Len()+len(record) > maxOutputBytes {
+			return fmt.Errorf("git %s printed more than %d KiB", args[0], maxOutputBytes/1024)
+		}
+		out.WriteString(record)
+		out.WriteByte(0)
+		return nil
+	}, args...)
+	if err != nil {
+		return "", err
+	}
+	return out.String(), nil
+}
+
+func stream(ctx context.Context, env []string, dir string, each func(string) error, args ...string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	what := "git " + args[0]
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.WaitDelay = waitDelay
@@ -48,25 +132,41 @@ func (r *Reader) RepositoryKeys(ctx context.Context, dir string) ([]string, erro
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: maxErrorBytes}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("run git config: %w", err)
+		return fmt.Errorf("run %s: %w", what, err)
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("run git config: %w", err)
+		return fmt.Errorf("run %s: %w", what, err)
 	}
-	out, readErr := io.ReadAll(io.LimitReader(stdout, maxOutputBytes+1))
-	if len(out) > maxOutputBytes {
+	eachErr := readRecords(stdout, each)
+	if eachErr != nil {
 		cancel()
 	}
 	waitErr := cmd.Wait()
 	switch {
-	case len(out) > maxOutputBytes:
-		return nil, fmt.Errorf("git config listed more than %d KiB of keys", maxOutputBytes/1024)
-	case readErr != nil:
-		return nil, fmt.Errorf("read git config's output: %w", readErr)
+	case eachErr != nil:
+		return fmt.Errorf("read %s's output: %w", what, eachErr)
 	case waitErr != nil:
-		return nil, fmt.Errorf("git config failed: %w%s", waitErr, firstLine(stderr.String()))
+		return fmt.Errorf("%s failed: %w%s", what, waitErr, firstLine(stderr.String()))
 	}
-	return localKeys(string(out))
+	return nil
+}
+
+func readRecords(r io.Reader, each func(string) error) error {
+	br := bufio.NewReader(r)
+	for {
+		record, err := br.ReadString(0)
+		if record = strings.TrimSuffix(record, "\x00"); record != "" || err == nil {
+			if eachErr := each(record); eachErr != nil {
+				return eachErr
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 }
 
 func localKeys(out string) ([]string, error) {

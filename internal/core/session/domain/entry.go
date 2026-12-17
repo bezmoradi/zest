@@ -146,6 +146,7 @@ type Approval struct {
 	Allowed bool
 	Source  string
 	Detail  string
+	Reason  string
 }
 
 type Launch struct {

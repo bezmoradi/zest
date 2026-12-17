@@ -2,7 +2,6 @@ package domain
 
 import (
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 )
@@ -37,7 +36,7 @@ var harmlessGitKeys = []gitKey{
 }
 
 func GitCommand(words []string) bool {
-	return len(words) > 0 && path.Base(words[0]) == "git"
+	return len(words) > 0 && ProgramKey(words[0]) == "git"
 }
 
 func HarmlessGitKey(key string) bool {

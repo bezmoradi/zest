@@ -146,6 +146,7 @@ scenarios:
             "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
           contains:
             "$.stdout_json.records[?@.type=='decision'].detail": ["fake__echo changed since you allowed it", "no terminal to ask on"]
+            "$.stdout_json.records[?@.type=='decision'].reason": "asks: the MCP tool fake__echo changed since you allowed it"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -397,7 +398,7 @@ scenarios:
         on: zest
         eventually: { within: 30s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["fake__echo changed since you allowed it", "Call this MCP tool?", "always allow this tool"] }
+          contains: { $.stdout_text: ["asks: the MCP tool fake__echo changed since you allowed it", "Call this MCP tool?", "always allow this tool"] }
       - id: not-called-yet
         do: files.read
         with: { root: state, path: "fp05-${run.id}/fake.log" }

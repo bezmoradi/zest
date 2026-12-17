@@ -23,5 +23,5 @@ func MCPToolNames(entries []MCPAllowEntry) []string {
 }
 
 func MCPChangedNotice(tool string) string {
-	return tool + " changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, so it asks again"
+	return "the MCP tool " + tool + " changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema"
 }

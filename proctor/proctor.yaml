@@ -1564,6 +1564,24 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        tty-short:
+          program: "${instance.dir}/run/bin/zest-tty"
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TTY_ROWS: "24"
+            ZEST_TTY_COLS: "80"
         edits-at:
           program: /bin/sh
           args:
@@ -2231,6 +2249,10 @@ drivers:
               git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
               g -c protocol.file.allow=always submodule add -q "../$s" sub; g commit -q -m sub;
               git -C "$name/sub" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$name/sub/sub.txt";;
+              embedded) s="$name/inner"; git init -q "$s"; printf 'sub\n' >"$s/sub.txt"; printf '* filter=proctorsub\n' >"$s/.gitattributes";
+              git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
+              g -c advice.addEmbeddedRepo=false add inner; g commit -q -m inner;
+              git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$s/sub.txt";;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"

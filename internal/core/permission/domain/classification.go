@@ -19,4 +19,5 @@ type Classification struct {
 	DeletesOutside bool
 	Paths          []string
 	UnclearWord    bool
+	Unclear        string
 }

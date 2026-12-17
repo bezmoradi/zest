@@ -33,10 +33,12 @@ type Decision struct {
 	Source    Source
 	Detail    string
 	HardenGit bool
+	Reason    string
 }
 
 type ApprovalRequest struct {
 	CallID               string
+	Reply                string
 	Action               Action
 	SessionRoot          string
 	SavedOutput          string
@@ -45,6 +47,7 @@ type ApprovalRequest struct {
 	Shell                Classification
 	Offer                Offer
 	Notice               string
+	Reason               string
 	Later                func() []ApprovalRequest
 	Batch                []ApprovalRequest
 	Asker                string

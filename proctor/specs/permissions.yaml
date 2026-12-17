@@ -1,0 +1,354 @@
+scenarios:
+  - id: pm-01-print-autopilot-reason-named
+    name: under --autopilot with no terminal, a hold on a word Zest can't work out names that exact word, and a git push names its rule, on stderr, in the decision Claude is told about and as reason in the journal's approval record, and neither runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo \"$(whoami)\" > pm01-${run.id}-word.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-push && git push origin main" } } }
+            - { anthropic: { text: "Reasons named for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Run the held calls for ${run.id}"], env: { ZEST_HOME: "${state}/pm01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Reasons named for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$(whoami)\"; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: git push always asks; approval is unavailable: no terminal to ask on"
+      - id: word-not-run
+        do: files.read
+        with: { root: project, path: "pm01-${run.id}-word.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: push-not-run
+        do: files.read
+        with: { root: project, path: "pm01-${run.id}-push" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: can't work out the word \"$(whoami)\", and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: git push always asks, and nobody could approve it in this non-interactive run, so it never ran."
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "pm01-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pm01-${run.id}/sessions/${journal}" }
+        expect:
+          contains:
+            $.text:
+              - "\"source\":\"no-approval-channel\",\"detail\":\"autopilot asks: can't work out the word \\\"$(whoami)\\\"; approval is unavailable: no terminal to ask on\",\"reason\":\"autopilot asks: can't work out the word \\\"$(whoami)\\\"\""
+              - "\"reason\":\"autopilot asks: git push always asks\""
+
+  - id: pm-02-line-reason
+    name: with --print on a terminal and autopilot off, a command that isn't allowlisted shows why it asks, not on your allowlist, on a why line of its prompt, and n records that reason with the user's answer in the journal and in --output jsonl's decision
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pm02-${run.id}" } } } }
+            - { anthropic: { text: "Line reason shown for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pm02-${run.id}-jsonl" } } } }
+            - { anthropic: { text: "JSONL reason for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Ask with a reason for ${run.id}"], env: { ZEST_HOME: "${state}/pm02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch pm02-${run.id}\s+why:     asks: not on your allowlist\s.*Allow\? \[y\]es once.*' }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: ["Line reason shown for ${run.id}.", "zest-exit=0"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "pm02-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "pm02-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "pm02-${run.id}/sessions/${journal}" }
+        expect:
+          contains: { $.text: "\"allowed\":false,\"source\":\"user\",\"reason\":\"asks: not on your allowlist\"" }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl-home, args: ["Ask in JSONL for ${run.id}"], env: { ZEST_HOME: "${state}/pm02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='decision'].reason": "asks: not on your allowlist"
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
+
+  - id: pm-03-ui-reason
+    name: in the UI with autopilot off, the prompt for a command that isn't allowlisted has a line under the command saying asks, not on your allowlist, and n denies it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pm03-${run.id}" } } } }
+            - { anthropic: { text: "UI reason shown for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Ask in the UI for ${run.id}"], env: { ZEST_HOME: "${state}/pm03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch pm03-${run.id}.*asks: not on your allowlist.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*UI reason shown for ${run.id}.*' }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "pm03-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
+
+  - id: pm-04-acp-reason
+    name: over ACP, the permission request for a command that isn't allowlisted carries the same reason in its description, asks, not on your allowlist
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/pm04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pm04-${run.id}" } } } }
+            - { anthropic: { text: "ACP reason for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/pm04-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Ask over ACP for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "reject_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "pm04-${run.id}/script.json" }
+        expect: { contains: { $.text: "Ask over ACP for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/pm04-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/pm04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          contains:
+            $.stdout_json.got.perm.params.description: ["touch pm04-${run.id}", "asks: not on your allowlist"]
+          absent: [$.stdout_json.error]
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "pm04-${run.id}/pm04-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: pm-05-ui-permissions-panel
+    name: in the UI, /permissions shows autopilot off, that commands run on this computer, the allow, deny and ask entries each with the config file it comes from, the built-in ask entries as built-in, an always-allowed MCP tool whose fingerprint changed as changed, will ask again, and what autopilot always asks for, works during a run, and changes no file
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/pm05-${run.id}/config.toml", 'schema_version = 1\n\n[permissions]\nallow = [{ prefix = ["ls"] }]\ndeny = [{ prefix = ["rm"] }]\nask = [{ prefix = ["docker"] }]\nallow_mcp_tools = [\n  { tool = "fake__echo", fingerprint = "0000000000000000000000000000000000000000000000000000000000000000" },\n]\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/pm05-${run.id}/fake.log", "--tool", "${state}/pm05-${run.id}/echo.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/pm05-${run.id}/echo.json", '{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-before
+        do: files.read
+        with: { root: state, path: "pm05-${run.id}/config.toml" }
+        expect: { contains: { $.text: "fake__echo" } }
+        save: { before: $.sha256 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 5" } } } }
+            - { anthropic: { text: "Panel checked for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Wait while the panel shows for ${run.id}"], env: { ZEST_HOME: "${state}/pm05-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*sleep 5.*' }
+      - id: panel
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: typed
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/permissions\r" }
+        expect: { equal: { $.closed: false } }
+      - id: shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot asks: git push always asks.*' }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Panel checked for ${run.id}.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: config-after
+        do: files.read
+        with: { root: state, path: "pm05-${run.id}/config.toml" }
+        expect: { equal: { $.sha256: "${before}" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

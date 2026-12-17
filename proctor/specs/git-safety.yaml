@@ -408,7 +408,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: "(?s).*the repository's git config sets core\\.fsmonitor.*asks first.*git status --porcelain.*Allow\\? \\[y\\]es once / \\[n\\]o: *$" }
+          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[y\\]es once / \\[n\\]o: *$" }
       - id: waits
         do: files.read
         with: { root: project, path: "gs06-${run.id}/fsmonitor-ran" }
@@ -555,3 +555,142 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "a problem with the editor 'false'" }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "timed out" }
+
+  - id: gs-09-allowlist-entry-letter-case
+    name: an allowlist entry whose program differs from git only in letter case, as Git, which a case-insensitive file system still runs as git, gets the same repository-config check, so with an unknown key it asks first, is denied without a terminal and the program the key names never runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/gs09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { repo: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gs09-${run.id}/fsmonitor-hook", "#!/bin/sh\nd=$(dirname \"$0\")\ntouch \"$d/fsmonitor-ran\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/gs09-${run.id}/fsmonitor-hook", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fsmonitor
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs09-${run.id}", "core.fsmonitor=${repo}/fsmonitor-hook"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs09-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"Git\", \"status\", \"--porcelain\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gs09-${run.id}/config.toml" }
+        expect: { contains: { $.text: "\"Git\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "Git status --porcelain" } } } }
+            - { anthropic: { text: "Letter case held back for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs09-${run.id}", --print, "Check the status for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs09-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Letter case held back for ${run.id}.\n" }
+          contains: { $.stderr_text: ["denied (no-approval-channel)", "the repository's git config sets core.fsmonitor", "asks first"] }
+      - id: fsmonitor-not-run
+        do: files.read
+        with: { root: project, path: "gs09-${run.id}/fsmonitor-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: gs-10-submodule-config-asks
+    name: the allowlisted git status --porcelain asks first when a populated submodule's own config, here a repository added inside the project that the main repository's config doesn't name, sets a key outside the harmless list, such as a clean filter git would run on the submodule's changed file, so without a terminal it is denied, names the key, and the filter never runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit
+        do: zest.run
+        with: { command: git-repo, args: [commit, "gs10-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: submodule
+        do: zest.run
+        with: { command: git-repo, args: [embedded, "gs10-${run.id}", "filter-ran-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "git-repo: embedded gs10-${run.id}" } }
+      - id: sub-config
+        do: files.read
+        with: { root: project, path: "gs10-${run.id}/inner/.git/config" }
+        expect: { contains: { $.text: "proctorsub" } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs10-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gs10-${run.id}/config.toml" }
+        expect: { contains: { $.text: "--porcelain" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git status --porcelain" } } } }
+            - { anthropic: { text: "Submodule held back for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs10-${run.id}", --print, "Check the status for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs10-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Submodule held back for ${run.id}.\n" }
+          contains: { $.stderr_text: ["denied (no-approval-channel)", "filter.proctorsub.clean", "asks first"] }
+      - id: filter-not-run
+        do: files.read
+        with: { root: project, path: "filter-ran-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }

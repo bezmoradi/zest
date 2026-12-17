@@ -15,6 +15,7 @@ const (
 	optionAllowAlways = "allow-always"
 	optionReject      = "reject-once"
 	mcpAllowKey       = "permissions.allow_mcp_tools"
+	escapedWarning    = "Warning: this change holds characters shown above as escapes, such as hidden, control or look-alike characters; the diff your editor shows may show them as they are."
 )
 
 var _ permissionports.Prompter = (*sess)(nil)
@@ -143,6 +144,7 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		if a.Edit.Target != "" {
 			b.WriteString("\nIt is a symbolic link to " + fenced(reveal(a.Edit.Target)))
 		}
+		b.WriteString(s.editChange(a.Edit))
 	case permission.ActionRead:
 		r := a.Read
 		b.WriteString(fenced(reveal(r.Shown)))
@@ -165,6 +167,28 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 	}
 	if req.Notice != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))
+	}
+	if req.Reason != "" {
+		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Reason))
+	}
+	return b.String()
+}
+
+func (s *sess) editChange(e permission.EditChange) string {
+	reveal := s.a.cfg.Sanitizer.Reveal
+	parts := []string{e.Diff}
+	var b strings.Builder
+	if e.Diff != "" && e.Location != permission.LocationOutside {
+		b.WriteString("\nThe change:\n" + fenced(reveal(e.Diff)))
+	} else {
+		parts = []string{e.OldText, e.NewText}
+		b.WriteString("\nOld text:\n" + fenced(reveal(e.OldText)) + "\nNew text:\n" + fenced(reveal(e.NewText)))
+	}
+	for _, part := range parts {
+		if reveal(part) != part {
+			b.WriteString("\n" + escapedWarning)
+			break
+		}
 	}
 	return b.String()
 }

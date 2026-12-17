@@ -653,9 +653,9 @@ scenarios:
         expect:
           contains:
             $.text:
-              - '"call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 2"}'
+              - '"call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: not on your allowlist"}'
               - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"[\"touch\", \"dn10-${run.id}-two\"]"}'
-              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: not on your allowlist"}'
 
   - id: dn-11-reload
     name: in the UI under --autopilot, /reload after permissions.deny is added names it as applying from the next request, and the next request's matching command is refused
@@ -1227,3 +1227,58 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+
+  - id: dn-20-wrapper-case
+    name: without a terminal, a denied command behind a wrapper, shell, find or eval whose name differs only in letter case, as ENV, Bash -c, NOHUP, XARGS, Find -exec and EVAL, which a case-insensitive file system still runs, is refused by the deny entry, and zest exits 0 because nothing needed approval
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn20-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"rm\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn20-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rm" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "ENV DN=1 rm dn20-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "Bash -c \"rm dn20-${run.id}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "NOHUP rm dn20-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo dn20-${run.id} | XARGS rm" } } }
+                  - { tool_use: { name: bash, input: { command: "Find . -maxdepth 0 -exec rm dn20-${run.id} \\;" } } }
+                  - { tool_use: { name: bash, input: { command: "EVAL rm dn20-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/bin/Env.exe rm dn20-${run.id}" } } }
+            - { anthropic: { text: "Wrapper cases checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the wrapper cases for ${run.id}"], env: { ZEST_HOME: "${state}/dn20-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrapper cases checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."

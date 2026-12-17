@@ -154,6 +154,8 @@ type run struct {
 	notesWarning    string
 	usageMu         sync.Mutex
 	stopHelpers     context.CancelCauseFunc
+	replies         int
+	reply           string
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {

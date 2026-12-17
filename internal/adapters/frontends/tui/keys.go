@@ -183,6 +183,11 @@ func (m *model) submit() tea.Cmd {
 	}
 	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
+		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
+			m.input.Reset()
+			m.remember(trimmed)
+			return m.slash(trimmed, trimmed)
+		}
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}

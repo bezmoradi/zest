@@ -66,6 +66,7 @@ func (s *Sink) Emit(ev domain.Event) error {
 			Allowed:  ev.Decision.Allowed,
 			Source:   s.clean(string(ev.Decision.Source)),
 			Detail:   s.clean(ev.Decision.Detail),
+			Reason:   s.clean(ev.Decision.Reason),
 		})
 	case domain.EventActionResult:
 		return s.actionResult(ev)

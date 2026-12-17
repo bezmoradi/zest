@@ -242,6 +242,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Scope:        cfg.SettingsScope,
 		Provider:     cfg.Provider,
 		Providers:    uiProviders(),
+		Permissions:  permissionsView(allowlist, sessions.mcp, opts.isolate),
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})

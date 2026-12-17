@@ -121,6 +121,9 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
+	if a.kind == promptApproval && !a.batch && a.always == nil && a.req.Reason != "" {
+		add(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
+	}
 	return out
 }
 
@@ -157,6 +160,9 @@ func (m *model) addBatch(add func(span, string, lipgloss.Style), calls []permiss
 			what = "edit"
 		}
 		add(span{"", th.plain}, fmt.Sprintf("call %d of %d%s%s", i+1, len(calls), separator, what), th.muted)
+		if call.Reason != "" {
+			add(span{"", th.plain}, m.sanitize(call.Reason), th.muted)
+		}
 		if call.Action.Kind == permission.ActionEdit {
 			m.addEdit(add, call.Action.Edit)
 			continue

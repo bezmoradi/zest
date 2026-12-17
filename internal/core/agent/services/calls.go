@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,6 +73,8 @@ func notRunResults(calls []conversation.ToolCall, reason domain.NotRunReason) []
 
 func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	calls := resp.Message.ToolCalls()
+	rn.replies++
+	rn.reply = rn.id + "/" + strconv.Itoa(rn.replies)
 	results := make([]conversation.ToolResult, 0, len(calls))
 	var h *halt
 	finish := func(call conversation.ToolCall, out domain.Outcome, ran bool) {
@@ -261,7 +264,7 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
 		CallID:   call.ID,
-		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail},
+		Approval: session.Approval{Allowed: decision.Allowed, Source: string(decision.Source), Detail: decision.Detail, Reason: decision.Reason},
 	}
 	if err := rn.record(resolved); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
@@ -350,6 +353,7 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot bool, later []conversation.ToolCall) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
+		Reply:                rn.reply,
 		Action:               prepared.Action,
 		SessionRoot:          rn.cfg.SessionRoot,
 		SavedOutput:          rn.cfg.SavedOutput,

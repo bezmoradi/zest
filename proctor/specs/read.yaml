@@ -287,7 +287,7 @@ scenarios:
             "$.stdout_json.records[?@.type=='decision'].allowed": false
             "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
-            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot still asks before reading a secret-looking file, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot asks: a secret-looking file, and nobody could approve it in this non-interactive run, so it never ran."
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -299,7 +299,7 @@ scenarios:
             "$.entries[5].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
-            "$.entries[5].body.messages[2].content[0].content": "autopilot still asks before reading a secret-looking file"
+            "$.entries[5].body.messages[2].content[0].content": "autopilot asks: a secret-looking file"
           excludes:
             "$.entries[5].body.messages[2].content[0].content": rd-env-value
 

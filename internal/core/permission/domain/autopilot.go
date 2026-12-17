@@ -1,25 +1,38 @@
 package domain
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
 const (
-	autopilotAsks       = "autopilot still asks before "
-	HoldUnreadable      = autopilotAsks + "a command Zest can't read clearly"
-	HoldUnclearWord     = autopilotAsks + "a command with a word Zest can't work out, such as $(…) or a variable it doesn't know"
-	HoldDeleteOutside   = autopilotAsks + "a delete outside the project"
-	HoldSecretWord      = autopilotAsks + "a command that names a secret-looking file"
-	HoldOwnFiles        = autopilotAsks + "a command that names Zest's own files"
+	autopilotAsks       = "autopilot asks: "
+	HoldUnreadable      = autopilotAsks + "can't read this command clearly"
+	holdUnclearWord     = autopilotAsks + "can't work out the word %s"
+	HoldUnclear         = autopilotAsks + "can't work out a word in this command"
+	HoldDeleteOutside   = autopilotAsks + "it deletes something outside the project"
+	HoldSecretWord      = autopilotAsks + "it names a secret-looking file"
+	HoldOwnFiles        = autopilotAsks + "it names Zest's own files"
 	HoldEditOutside     = autopilotAsks + "an edit outside the project"
 	HoldEditProtected   = autopilotAsks + "an edit of a protected path"
-	HoldReadSecret      = autopilotAsks + "reading a secret-looking file"
-	askListFromSettings = " from permissions.ask"
+	HoldReadSecret      = autopilotAsks + "a secret-looking file"
+	askListFromSettings = " is on your ask list (permissions.ask)"
+	alwaysAsks          = " always asks"
 )
 
-var HoldNesting = autopilotAsks + "a command with " + DenyNestingDetail
+var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
+
+func HoldUnclearWord(word string) string {
+	if word == "" {
+		return HoldUnclear
+	}
+	if line, _, more := strings.Cut(word, "\n"); more {
+		word = line + "…"
+	}
+	return fmt.Sprintf(holdUnclearWord, shortKey(word))
+}
 
 var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("git", "push")}
 
@@ -28,23 +41,23 @@ type Asklist struct {
 }
 
 const (
-	HoldGitReset           = autopilotAsks + "git reset --hard, which throws away uncommitted work"
-	HoldGitClean           = autopilotAsks + "git clean, which deletes untracked files"
-	HoldGitBranch          = autopilotAsks + "deleting a git branch"
-	HoldGitRebase          = autopilotAsks + "git rebase, which rewrites history"
-	HoldGitRewrite         = autopilotAsks + "rewriting git history"
-	HoldGitResetKeep       = autopilotAsks + "git reset --merge or --keep, which can throw away uncommitted work"
-	HoldGitBranchOverwrite = autopilotAsks + "overwriting a git branch"
-	HoldGitDiscard         = autopilotAsks + "git work that throws away uncommitted changes"
-	HoldGitStash           = autopilotAsks + "deleting a git stash"
-	HoldGitTag             = autopilotAsks + "deleting or replacing a git tag"
-	HoldGitAmend           = autopilotAsks + "amending a git commit, which rewrites history"
+	HoldGitReset           = autopilotAsks + "git reset --hard throws away uncommitted work"
+	HoldGitClean           = autopilotAsks + "git clean deletes untracked files"
+	HoldGitBranch          = autopilotAsks + "it deletes a git branch"
+	HoldGitRebase          = autopilotAsks + "git rebase rewrites history"
+	HoldGitRewrite         = autopilotAsks + "it rewrites git history"
+	HoldGitResetKeep       = autopilotAsks + "git reset --merge or --keep can throw away uncommitted work"
+	HoldGitBranchOverwrite = autopilotAsks + "it overwrites a git branch"
+	HoldGitDiscard         = autopilotAsks + "it throws away uncommitted git changes"
+	HoldGitStash           = autopilotAsks + "it deletes a git stash"
+	HoldGitTag             = autopilotAsks + "it deletes or replaces a git tag"
+	HoldGitAmend           = autopilotAsks + "git commit --amend rewrites history"
 	HoldGitUnknown         = autopilotAsks + "a git alias or a git command Zest doesn't know"
 )
 
 func HoldBuiltin(calls [][]string) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
-		return autopilotAsks + e.String()
+		return autopilotAsks + strings.Join(e.Words, " ") + alwaysAsks
 	}
 	for _, words := range calls {
 		if hold := holdGit(words); hold != "" {
@@ -202,4 +215,21 @@ func within(path, folder string) bool {
 		return false
 	}
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+func BuiltinAsk() []Entry {
+	return slices.Clone(builtinAsk)
+}
+
+func AutopilotAlwaysAsks() []string {
+	out := make([]string, 0, len(builtinAsk)+20)
+	for _, e := range builtinAsk {
+		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
+	}
+	return append(out,
+		HoldSecretWord, HoldReadSecret, HoldOwnFiles, HoldEditOutside, HoldEditProtected, HoldDeleteOutside,
+		HoldGitReset, HoldGitResetKeep, HoldGitClean, HoldGitBranch, HoldGitBranchOverwrite, HoldGitRebase, HoldGitRewrite,
+		HoldGitDiscard, HoldGitStash, HoldGitTag, HoldGitAmend, HoldGitUnknown,
+		HoldUnreadable, HoldUnclear, HoldNesting, AsksReviewer, AsksRepeat,
+	)
 }

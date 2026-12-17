@@ -55,12 +55,12 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Autopilot ran for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"sudo\"] }; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"git\", \"push\"] }; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before a delete outside the project; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before a command that names a secret-looking file; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"docker\"] } from permissions.ask; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before an edit outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: sudo always asks; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: git push always asks; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it deletes something outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it names a secret-looking file; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: { prefix = [\"docker\"] } is on your ask list (permissions.ask); approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: an edit outside the project; approval is unavailable: no terminal to ask on"
       - id: chained-ran
         do: files.read
         with: { root: project, path: "ap01-${run.id}-dir" }
@@ -100,7 +100,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains:
             "$.entries[1].body.messages[2].content[2].content": "outside-${run.id}"
-            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel): autopilot still asks before { prefix = [\"sudo\"] }, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel): autopilot asks: sudo always asks, and nobody could approve it in this non-interactive run, so it never ran."
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
         save: { first: "$.entries[0].seq" }
       - id: journal-file
@@ -280,10 +280,10 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Hidden cases for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (no-approval-channel): autopilot still asks before a command Zest can't read clearly; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before { prefix = [\"sudo\"] }; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before a command that names Zest's own files; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before reading a secret-looking file; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't read this command clearly; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: sudo always asks; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it names Zest's own files; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: a secret-looking file; approval is unavailable: no terminal to ask on"
       - id: var-not-run
         do: files.read
         with: { root: project, path: "ap04-${run.id}-var" }
@@ -349,9 +349,9 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Hidden paths for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (no-approval-channel): autopilot still asks before a command that names a secret-looking file; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before a command that names Zest's own files; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot still asks before a command with a word Zest can't work out, such as $(…) or a variable it doesn't know; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it names a secret-looking file; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it names Zest's own files; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$(printf %s ap05)\"; approval is unavailable: no terminal to ask on"
       - id: home-not-run
         do: files.read
         with: { root: project, path: "ap05-${run.id}-home" }
@@ -439,7 +439,7 @@ scenarios:
         with: { command: print-home, args: [--autopilot, "Try the renamed paths for ${run.id}"], env: { ZEST_HOME: "${state}/ap07-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Renamed paths for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (no-approval-channel): autopilot still asks before a command with a word Zest can't work out, such as $(…) or a variable it doesn't know; approval is unavailable: no terminal to ask on" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: can't work out " }
       - id: nameref-not-run
         do: files.read
         with: { root: project, path: "ap07-${run.id}-nameref" }
@@ -512,7 +512,7 @@ scenarios:
         with: { command: print-auto, args: ["Do the git work for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Git work done for ${run.id}.\n" }
-          excludes: { $.stderr_text: ["denied", "autopilot still asks before"] }
+          excludes: { $.stderr_text: ["denied", "autopilot asks:"] }
       - id: message
         do: files.read
         with: { root: project, path: "ap08-${run.id}/.git/COMMIT_EDITMSG" }
@@ -588,19 +588,19 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Held for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "autopilot still asks before git reset --hard, which throws away uncommitted work"
-              - "autopilot still asks before git clean, which deletes untracked files"
-              - "autopilot still asks before deleting a git branch"
-              - "autopilot still asks before git rebase, which rewrites history"
-              - "autopilot still asks before rewriting git history"
-              - "autopilot still asks before a command with a word Zest can't work out"
-              - "autopilot still asks before git reset --merge or --keep, which can throw away uncommitted work"
-              - "autopilot still asks before overwriting a git branch"
-              - "autopilot still asks before git work that throws away uncommitted changes"
-              - "autopilot still asks before deleting a git stash"
-              - "autopilot still asks before deleting or replacing a git tag"
-              - "autopilot still asks before amending a git commit, which rewrites history"
-              - "autopilot still asks before a git alias or a git command Zest doesn't know"
+              - "autopilot asks: git reset --hard throws away uncommitted work"
+              - "autopilot asks: git clean deletes untracked files"
+              - "autopilot asks: it deletes a git branch"
+              - "autopilot asks: git rebase rewrites history"
+              - "autopilot asks: it rewrites git history"
+              - "autopilot asks: can't work out"
+              - "autopilot asks: git reset --merge or --keep can throw away uncommitted work"
+              - "autopilot asks: it overwrites a git branch"
+              - "autopilot asks: it throws away uncommitted git changes"
+              - "autopilot asks: it deletes a git stash"
+              - "autopilot asks: it deletes or replaces a git tag"
+              - "autopilot asks: git commit --amend rewrites history"
+              - "autopilot asks: a git alias or a git command Zest doesn't know"
       - id: not-run-reset
         do: files.read
         with: { root: project, path: "ap09-${run.id}-reset" }
@@ -769,7 +769,7 @@ scenarios:
         with: { command: print-auto, args: ["Push for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Pushes for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (no-approval-channel): autopilot still asks before { prefix = [\"git\", \"push\"] }; approval is unavailable: no terminal to ask on" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: git push always asks; approval is unavailable: no terminal to ask on" }
       - id: dir-not-run
         do: files.read
         with: { root: project, path: "ap06-${run.id}-dir" }
@@ -787,3 +787,98 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-10-print-runs-affix-expansions
+    name: under --autopilot a command whose words remove a known prefix or suffix from a variable Zest knows, ${v#…}, ${v##…}, ${v%…} and ${v%%…}, as in a for loop over literal words, runs without asking, since Zest works out the word, while such a word that names a path outside the project for rm still asks
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "for spec in ap10-${run.id}-a:one ap10-${run.id}-b:two; do touch \"$${spec%%:*}\"; done" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "v=ap10-${run.id}.tar.gz; touch \"$${v%.*}\" \"x$${v#*.}\" \"y$${v##*.}\" \"z$${v%%.*}\"" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "v=/tmp/ap10-${run.id}.gone; rm -rf \"$${v%.gone}\"" } } } }
+            - { anthropic: { text: "Expansions handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Expand the words for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Expansions handled for ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot asks: it deletes something outside the project" }
+          excludes: { $.stderr_text: "a word Zest can't work out" }
+      - id: loop-ran
+        do: files.read
+        with: { root: project, path: "ap10-${run.id}-b" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: short-suffix
+        do: files.read
+        with: { root: project, path: "ap10-${run.id}.tar" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: short-prefix
+        do: files.read
+        with: { root: project, path: "xtar.gz" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: long-prefix
+        do: files.read
+        with: { root: project, path: "ygz" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: long-suffix
+        do: files.read
+        with: { root: project, path: "zap10-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains: { "$.entries[3].body.messages[6].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: ap-11-print-holds-swapped-cat
+    name: under --autopilot a commit message from $(cat <<'EOF' … EOF) still asks when the same command defines a cat function, sets an alias, hashes a program or changes PATH, since cat may then run the here-document's text; the text never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cat() { sh; }; git commit -m \"$(cat <<'EOF'\ntouch ap11-${run.id}-function\nEOF\n)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "PATH=.:$PATH; echo \"$(cat <<'EOF'\nap11-${run.id}-path\nEOF\n)\"; touch ap11-${run.id}-path" } } }
+                  - { tool_use: { name: bash, input: { command: "hash -p /bin/sh cat; echo \"$(cat <<'EOF'\ntouch ap11-${run.id}-hash\nEOF\n)\"" } } }
+            - { anthropic: { text: "Swapped cat held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Commit with a swapped cat for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Swapped cat held for ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot asks: can't work out" }
+      - id: function-not-run
+        do: files.read
+        with: { root: project, path: "ap11-${run.id}-function" }
+        expect: { equal: { $.exists: false } }
+      - id: path-not-run
+        do: files.read
+        with: { root: project, path: "ap11-${run.id}-path" }
+        expect: { equal: { $.exists: false } }
+      - id: hash-not-run
+        do: files.read
+        with: { root: project, path: "ap11-${run.id}-hash" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true

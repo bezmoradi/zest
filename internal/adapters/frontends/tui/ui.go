@@ -89,6 +89,7 @@ type Config struct {
 	Scope        string
 	Provider     string
 	Providers    []ProviderChoice
+	Permissions  func() PermissionsView
 
 	MaxRunCostMicroUSD int64
 }

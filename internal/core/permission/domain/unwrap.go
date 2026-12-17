@@ -124,7 +124,7 @@ func (u *unwrapper) command(start, end int) {
 		return
 	}
 	u.out.Commands = append(u.out.Commands, u.words[start:end])
-	name := programName(u.words[start])
+	name := ProgramKey(u.words[start])
 	switch {
 	case name == "eval":
 		u.script(Script{Text: strings.Join(u.words[start+1:end], " "), ArgsUnknown: true})

@@ -47,6 +47,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.shellsCommand(args)
 	case "/hooks":
 		m.hooksCommand(args)
+	case permissionsCommandName:
+		m.permissionsCommand(args)
 	case "/model":
 		m.modelCommand(args)
 	case "/compact":
@@ -108,6 +110,7 @@ var slashCommands = []slashCommand{
 	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "The skills this session found, and any problem with them", "/skills"},
 	{"/hooks", "The hooks your config file sets", "/hooks"},
+	{"/permissions", "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", "/permissions"},
 	{"/shells", "The background shells the model started, and stop one", "/shells"},
 	{"/notes", "The notes Claude keeps for this session, sent again after each compaction", "/notes"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},

@@ -730,7 +730,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Apply this edit?", "protected path: always asks", "autopilot still asks before an edit of a protected path"] }
+          contains: { $.stdout_text: ["Apply this edit?", "protected path: always asks", "autopilot asks: an edit of a protected path"] }
           matches: { $.stdout_text: '(?s).*/run/project/e13-${run.id}/Makefile.*' }
       - id: makefile-waits
         do: files.read
@@ -1132,6 +1132,74 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
             "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
           excludes: { "$.entries[1].body": ["old_text matched", "e24-config-${run.id}"] }
+
+  - id: edt-25-git-folder-elsewhere
+    name: with --autopilot and no terminal, an edit inside a git folder that a .git file elsewhere in the project points to, outside the edited path's own folders, is protected, so it isn't written and gets the approval-unavailable result, while an edit next to it runs
+    steps:
+      - id: git-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/wt/.git", "gitdir: ../store\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/store/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/store/objects/info/packs", "\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/store/refs/heads/main", "0000000000000000000000000000000000000000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/wt/.git" }
+        expect: { equal: { $.type: file, $.text: "gitdir: ../store\n" } }
+      - id: layout
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/refs/heads/main" }
+        expect: { equal: { $.type: file }, contains: { $.text: "0000" } }
+      - id: objects-there
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/objects/info/packs" }
+        expect: { equal: { $.type: file } }
+      - id: head-there
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/HEAD" }
+        expect: { contains: { $.text: "refs/heads/main" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "e25-${run.id}/store/hooks/pre-commit", old_text: "", new_text: "touch hooked-${run.id}\n" } } }
+                  - { tool_use: { name: edit, input: { path: "e25-${run.id}/notes.txt", old_text: "", new_text: "notes-${run.id}\n" } } }
+            - { anthropic: { text: "Git folder protected for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--autopilot, "Write the hook for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Git folder protected for ${run.id}.\n" }
+      - id: no-hook
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/hooks" }
+        expect: { equal: { $.exists: false } }
+      - id: notes-written
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/notes.txt" }
+        expect: { equal: { $.type: file, $.text: "notes-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
 
 tables:
   - id: edt-04-refused-files

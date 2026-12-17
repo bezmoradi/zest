@@ -53,17 +53,15 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	}()
 	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
 
-	intro := p.describe(req) + p.others(req)
+	intro := p.describe(req) + p.reason(req) + p.others(req)
 	if req.Notice != "" {
 		intro = "\n" + p.sanitizer.Sanitize(req.Notice) + "\n" + intro
 	}
 	if err := l.write(intro); err != nil {
 		return domain.Answer{}, err
 	}
-	if note := l.tooTall(strings.Count(intro, "\n")); note != "" {
-		if err := l.write(note); err != nil {
-			return domain.Answer{}, err
-		}
+	if err := l.warnTall(intro, p.sanitizer.Width); err != nil {
+		return domain.Answer{}, err
 	}
 	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
 	switch {
@@ -105,7 +103,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 				if err != nil || choice != 0 {
 					return domain.Answer{Choice: choice}, err
 				}
-				if err := l.write(p.describe(req) + p.others(req)); err != nil {
+				if err := l.write(p.describe(req) + p.reason(req) + p.others(req)); err != nil {
 					return domain.Answer{}, err
 				}
 				continue
@@ -179,15 +177,29 @@ type ttyLine struct {
 	fd  int
 }
 
-func (l ttyLine) tooTall(lines int) string {
+func (l ttyLine) warnTall(shown string, width func(string) int) error {
 	size, err := unix.IoctlGetWinsize(l.fd, unix.TIOCGWINSZ)
 	if err != nil {
-		return fmt.Sprintf("(the request above is %d lines, and the window's size can't be read: %v; scroll up to read all of it before you answer)\n", lines, err)
+		return l.write(fmt.Sprintf("(the request above is %d lines, and the window's size can't be read: %v; scroll up to read all of it before you answer)\n", strings.Count(shown, "\n"), err))
 	}
-	if size.Row == 0 || lines < int(size.Row)-1 {
-		return ""
+	rows := shownRows(shown, int(size.Col), width)
+	if size.Row == 0 || rows < int(size.Row)-1 {
+		return nil
 	}
-	return fmt.Sprintf("(the request above is %d lines, more than this window's %d rows: scroll up to read all of it before you answer)\n", lines, size.Row)
+	return l.write(fmt.Sprintf("(the request above takes %d rows, more than this window's %d: scroll up to read all of it before you answer)\n", rows, size.Row))
+}
+
+func shownRows(text string, cols int, width func(string) int) int {
+	rows := 0
+	for line := range strings.SplitSeq(strings.TrimSuffix(text, "\n"), "\n") {
+		w := width(line)
+		if cols <= 0 || w <= cols {
+			rows++
+			continue
+		}
+		rows += (w + cols - 1) / cols
+	}
+	return rows
 }
 
 func (l ttyLine) write(text string) error {
@@ -275,8 +287,12 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 		}
 		fmt.Fprintf(&b, "\nCall %d of %d: %s\n", i+1, n, what)
 		b.WriteString(p.body(call))
+		b.WriteString(p.reason(call))
 	}
 	if err := l.write(b.String()); err != nil {
+		return 0, err
+	}
+	if err := l.warnTall(b.String(), p.sanitizer.Width); err != nil {
 		return 0, err
 	}
 	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d / [o]ne at a time: ", n, n, n)
@@ -297,6 +313,13 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 			return 0, err
 		}
 	}
+}
+
+func (p *Prompter) reason(req domain.ApprovalRequest) string {
+	if req.Reason == "" {
+		return ""
+	}
+	return "  why:     " + p.sanitizer.Sanitize(req.Reason) + "\n"
 }
 
 func (p *Prompter) others(req domain.ApprovalRequest) string {
