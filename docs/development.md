@@ -56,6 +56,15 @@ These reasons used to live in comments, which the project doesn't allow.
 - **The rulesets are saved** in `.github/rulesets/` (`main.json`, `tags.json`), in the shape GitHub's rulesets API returns them. GitHub doesn't read these files: they record the live settings for review, and a change to either is made in both places.
 - **`setup-go` reads `go-version-file: go.mod` with `check-latest: true`**, so CI builds with exactly the version in `go.mod`, which is raised with each Go security patch.
 
+## How snapshots stay fast
+
+Zest snapshots the project before and after every command and edit (`internal/adapters/snapshots/gitdir`), so a reply with many calls takes many snapshots, and each must cost as little as it can while still holding every change git would see.
+
+- **Zest writes the tree objects itself.** After git updates the snapshot index, Zest reads the index and writes the trees, as `git write-tree` would, so a snapshot runs one git process fewer. It remembers the trees it has stored in the session, so an unchanged folder costs a hash and no file access.
+- **Up to 512 folders, one `git add -A`.** Git walks every folder to find new files, which is cheap in a small project, so one process does the whole snapshot.
+- **Above 512 folders, `git status` first.** Its untracked cache (`core.untrackedCache`, which needs `status.showUntrackedFiles=all` to cover `--untracked-files=all`) skips folders whose modification time hasn't changed, then `git add` gets only the changed paths, or none at all when nothing changed. That's one process more, so it pays only once walking the folders costs more than starting git: on a Mac the two ways cost the same at about 500 folders. More than 256 changed paths go to one `git add -A` instead, since matching many paths costs git more than walking.
+- **Racily clean files stay exact.** Both ways let git compare the index with the files, and git rereads a file whose modification time isn't older than the index, so a change made in the same second as the previous snapshot is still caught.
+
 ## Pinned versions
 
 | Tool | Version | Where |

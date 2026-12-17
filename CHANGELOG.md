@@ -17,6 +17,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - **Breaking:** a config file with no keys, empty or only comments, is refused with `schema_version is missing`, as the docs said; add `schema_version = 1`.
 - When a run stops before some calls of a reply start, such as Ctrl+C at an approval, each of those calls shows its command above its `not run (cancelled)` line, and `--output jsonl` gives it an `action_requested` before its `action_result`.
 - `/help` lists Ctrl+V and says `/export` writes to `exports/` in Zest's state folder; the commands reference lists the search and background prompts and the hidden `--eval-off` flag, and `--config` says `zest config set` and `zest config path` take a file that doesn't exist.
+- Undo snapshots are faster: each takes one git process instead of two in a project of up to 512 folders, and in a larger one git reads only the files and folders that changed since the last snapshot. A reply with 100 commands in a small project spends about half as long on snapshots, and one in a project of 50,000 files in 5,000 folders about a third less.
 
 - Under `--isolate`, a `.git` that a command made while Zest crashed or was killed is moved aside at the next isolated start in the project, which then refuses to start once and names it. Zest keeps the project's list of `.git` entries in `isolate/` in its state folder for this.
 

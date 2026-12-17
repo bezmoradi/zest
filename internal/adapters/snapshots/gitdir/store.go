@@ -42,8 +42,10 @@ type Repo struct {
 	id    string
 	root  string
 
-	mu  sync.Mutex
-	off error
+	mu      sync.Mutex
+	off     error
+	stored  map[string]bool
+	folders int
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -65,6 +67,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		if _, err := g.run(ctx, nil, "init", "-q"); err != nil {
 			return nil, err
 		}
+		r.stored = nil
 		if err := r.seed(gitDir); err != nil {
 			return nil, err
 		}
@@ -93,25 +96,23 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 		}
 	} else if err != nil {
 		return "", fmt.Errorf("reading the snapshot index: %w", err)
-	} else if err := r.checkIndexed(index); err != nil {
+	} else if idx, err := readIndex(index); err != nil {
+		return "", err
+	} else if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
-	id, err := take(limited, g)
+	id, idx, err := r.take(limited, g)
 	if err != nil {
 		return "", r.stopOnTimeout(ctx, limited, err)
 	}
-	if err := r.checkIndexed(index); err != nil {
+	if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
-func (r *Repo) checkIndexed(index string) error {
-	total, err := indexedSize(index)
-	if err != nil {
-		return err
-	}
-	if total > sizeLimit {
+func (r *Repo) checkIndexed(idx snapshotIndex) error {
+	if idx.size > sizeLimit {
 		r.off = tooBig()
 		return r.off
 	}
@@ -164,7 +165,7 @@ func (r *Repo) checkSize(ctx context.Context, g *git) (err error) {
 	return nil
 }
 
-func take(ctx context.Context, g *git) (id string, err error) {
+func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, err error) {
 	defer func() {
 		if err == nil || ctx.Err() == nil {
 			return
@@ -173,22 +174,77 @@ func take(ctx context.Context, g *git) (id string, err error) {
 			err = errors.Join(err, fmt.Errorf("removing the lock git left when it was stopped: %w", rmErr))
 		}
 	}()
-	add := []string{"add", "-A", "--ignore-errors", "--", "."}
-	if _, err := os.Stat(filepath.Join(g.gitDir, "index")); errors.Is(err, fs.ErrNotExist) {
-		add = slices.Insert(add, 0, "-c", packEveryFile)
-	} else if err != nil {
-		return "", fmt.Errorf("reading the snapshot index: %w", err)
+	index := filepath.Join(g.gitDir, "index")
+	if err := r.stage(ctx, g, index); err != nil {
+		return "", snapshotIndex{}, err
 	}
-	if _, err := g.run(ctx, nil, add...); err != nil {
-		if ge, ok := errors.AsType[*gitError](err); !ok || !ge.onlyUnreadable() {
-			return "", err
+	idx, err = readIndex(index)
+	if err != nil {
+		return "", snapshotIndex{}, err
+	}
+	if r.stored == nil {
+		r.stored = map[string]bool{}
+	}
+	w := treeWriter{objects: filepath.Join(g.gitDir, "objects"), stored: r.stored}
+	id, err = w.write(idx.entries)
+	if err != nil {
+		return "", snapshotIndex{}, err
+	}
+	r.folders = w.trees
+	return id, idx, nil
+}
+
+func (r *Repo) stage(ctx context.Context, g *git, index string) error {
+	if _, err := os.Stat(index); errors.Is(err, fs.ErrNotExist) {
+		return addAll(ctx, g, "-c", packEveryFile)
+	} else if err != nil {
+		return fmt.Errorf("reading the snapshot index: %w", err)
+	}
+	if r.folders <= scanFolderLimit {
+		return addAll(ctx, g)
+	}
+	changed, err := status(ctx, g)
+	switch {
+	case err != nil:
+		return err
+	case len(changed) == 0:
+		return nil
+	case len(changed) > pathspecLimit:
+		return addAll(ctx, g)
+	}
+	list := []byte(strings.Join(changed, "\x00") + "\x00")
+	return ignoreUnreadable(g.run(ctx, list, "add", "-A", "--ignore-errors", "--pathspec-from-file=-", "--pathspec-file-nul"))
+}
+
+func addAll(ctx context.Context, g *git, settings ...string) error {
+	return ignoreUnreadable(g.run(ctx, nil, append(settings, "add", "-A", "--ignore-errors", "--", ".")...))
+}
+
+func ignoreUnreadable(_ []byte, err error) error {
+	if ge, ok := errors.AsType[*gitError](err); ok && ge.onlyUnreadable() {
+		return nil
+	}
+	return err
+}
+
+func status(ctx context.Context, g *git) ([]string, error) {
+	out, err := g.run(ctx, nil, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	var changed []string
+	for entry := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+		if len(entry) < 4 || entry[2] != ' ' {
+			return nil, fmt.Errorf("git status printed a line Zest can't read: %q", entry)
+		}
+		if entry[0] == '?' || entry[1] != ' ' {
+			changed = append(changed, string(entry[3:]))
 		}
 	}
-	out, err := g.run(ctx, nil, "write-tree")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
+	return changed, nil
 }
 
 type change struct {
@@ -216,24 +272,30 @@ func diff(ctx context.Context, g *git, from, to string) (map[string]change, erro
 const absent = "000000"
 
 const (
-	packEveryFile       = "core.bigFileThreshold=1"
-	sizeLimit     int64 = 200 << 20
+	packEveryFile         = "core.bigFileThreshold=1"
+	sizeLimit       int64 = 200 << 20
+	scanFolderLimit       = 512
+	pathspecLimit         = 256
 )
 
 func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
 	if target.Previous != nil {
 		return r.planCopy(target)
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 3*takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {
 		return domain.UndoPlan{}, err
 	}
-	return plan(ctx, g, target)
+	return r.plan(ctx, g, target)
 }
 
 func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
@@ -247,8 +309,8 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
 	return slices.Sorted(maps.Keys(changes)), nil
 }
 
-func plan(ctx context.Context, g *git, target domain.Undoable) (domain.UndoPlan, error) {
-	now, err := take(ctx, g)
+func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain.UndoPlan, error) {
+	now, _, err := r.take(ctx, g)
 	if err != nil {
 		return domain.UndoPlan{}, err
 	}
@@ -281,13 +343,15 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	if shown.Target.Previous != nil {
 		return r.undoCopy(shown, overwrite)
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 4*takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	p, err := plan(ctx, g, shown.Target)
+	p, err := r.plan(ctx, g, shown.Target)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
@@ -323,7 +387,7 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 			return domain.UndoRecord{}, err
 		}
 	}
-	final, err := take(ctx, g)
+	final, _, err := r.take(ctx, g)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
