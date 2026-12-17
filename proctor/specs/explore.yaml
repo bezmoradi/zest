@@ -321,7 +321,7 @@ scenarios:
         with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${off_sid}",.*"eval_off":\["explore"\].*\}' }
+          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${off_sid}",.*"eval_off":\["explore"\].*\}' }
 
   - id: ex-06-never-asks-reason
     name: with the session root at the home folder, a read inside explore needs approval, so it doesn't run, and its result says the explore helper never asks rather than blaming a non-interactive run; the file's text never reaches the model

@@ -32,7 +32,7 @@ scenarios:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           length: { $.lines: 11 }
           matches:
-            "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${sid}",.*'
+            "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message".*'
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message".*'
@@ -507,7 +507,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${sid}",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*' }
       - id: list
         do: zest.run
         with: { command: sessions-list }
@@ -527,29 +527,48 @@ scenarios:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session f32-v1 was written by an older version of Zest (journal schema version 1; this Zest writes version 3), so it can't be continued; the file is unchanged\n"
+            $.stderr_text: "zest: session f32-v1 was written by an older version of Zest (journal schema version 1; this Zest writes version 4), so it can't be continued; the file is unchanged\n"
       - id: v1-unchanged
         do: files.read
         with: { root: state, path: sessions/f32-v1.jsonl }
         expect:
           equal: { $.exists: true, $.sha256: "${v1sum}" }
+      - id: v3old-before
+        do: files.read
+        with: { root: state, path: sessions/f32-v3.jsonl }
+        expect:
+          equal: { $.exists: true }
+        save: { v3oldsum: $.sha256 }
+      - id: v3old-resume
+        do: zest.run
+        with: { command: print-auto-resume, args: [f32-v3, "Resume version three ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: ""
+            $.stderr_text: "zest: session f32-v3 was written by an older version of Zest (journal schema version 3; this Zest writes version 4), so it can't be continued; the file is unchanged\n"
+      - id: v3old-unchanged
+        do: files.read
+        with: { root: state, path: sessions/f32-v3.jsonl }
+        expect:
+          equal: { $.exists: true, $.sha256: "${v3oldsum}" }
       - id: v3-before
         do: files.read
-        with: { root: state, path: sessions/f32-v4.jsonl }
+        with: { root: state, path: sessions/f32-v5.jsonl }
         expect:
           equal: { $.exists: true }
         save: { v3sum: $.sha256 }
       - id: v3-resume
         do: zest.run
-        with: { command: print-auto-resume, args: [f32-v4, "Resume version four ${run.id}"] }
+        with: { command: print-auto-resume, args: [f32-v5, "Resume version five ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session f32-v4: written by a newer version of Zest (journal schema version 4; this Zest reads version 3)\n"
+            $.stderr_text: "zest: session f32-v5: written by a newer version of Zest (journal schema version 5; this Zest reads version 4)\n"
       - id: v3-unchanged
         do: files.read
-        with: { root: state, path: sessions/f32-v4.jsonl }
+        with: { root: state, path: sessions/f32-v5.jsonl }
         expect:
           equal: { $.exists: true, $.sha256: "${v3sum}" }
       - id: requests
@@ -563,7 +582,7 @@ scenarios:
     steps:
       - id: newer-before
         do: files.read
-        with: { root: state, path: sessions/f32-v4.jsonl }
+        with: { root: state, path: sessions/f32-v5.jsonl }
         expect:
           equal: { $.exists: true }
         save: { newer: $.sha256 }
@@ -578,7 +597,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f32-v4 +[0-9-]+ [0-9:]+ +\(written by a newer version of Zest \(journal schema version 4; this Zest reads version [0-9]+\)\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^f32-v5 +[0-9-]+ [0-9:]+ +\(written by a newer version of Zest \(journal schema version 5; this Zest reads version [0-9]+\)\)$.*' }
           excludes: { $.stdout_text: "(damaged: written by" }
       - id: list-damaged
         do: zest.run
@@ -589,7 +608,7 @@ scenarios:
           excludes: { $.stdout_text: "damaged: damaged" }
       - id: newer-unchanged
         do: files.read
-        with: { root: state, path: sessions/f32-v4.jsonl }
+        with: { root: state, path: sessions/f32-v5.jsonl }
         expect:
           equal: { $.exists: true, $.sha256: "${newer}" }
       - id: damaged-unchanged

@@ -14,7 +14,7 @@ The first line is the header:
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | `3` ([Versions](#versions)) |
+| `schema_version` | `4` ([Versions](#versions)) |
 | `type` | `header` |
 | `session_id`, `created` | ID and creation time (RFC 3339, UTC) |
 | `root` | canonical session root |
@@ -118,7 +118,9 @@ A journal in an older version is read as far as listing, the prompt history and 
 
 `shell_runner`, the `policy_changed` and `model_changed` records and `config_snapshot`'s `accept_edits` setting joined version 1 before Zest's first release, so a version 1 journal may lack them.
 
-The rule: a change to what is written, such as a new record type, field or value, a removed one, or a changed meaning, raises `schema_version` in the same change, unless the version it would join hasn't been released yet: version 3 takes every change until the release after 0.2.0 ships. A Zest resumes only journals of its own version: it refuses an older one as written by an older version of Zest and a newer one as written by a newer version, and changes neither; Zest keeps no code to continue an older version.
+Version 4 is the format after Zest 0.3.0. It adds the records `read_only_changed`, `undo`, `background_ended` and `forked`; the header's `forked_from` and `forked_at_seq`; the action kinds `toolbox` and `hook`; `helper` and `operation` on an `explore` action; the shell operations `watch` and `unwatch`; `reason` on `approval_resolved`; `snapshot`, `previous`, `left_sha256` and `instructions` on results; `hook_id` and `snapshot` on hook records; and `snapshot` and `changed` on `recovery`. Zest refuses to resume a version 3 journal as written by an older version of Zest, and leaves the file as it was.
+
+The rule: a change to what is written, such as a new record type, field or value, a removed one, or a changed meaning, raises `schema_version` in the same change, unless the version it would join hasn't been released yet: version 4 takes every change until the release after 0.3.0 ships. A Zest resumes only journals of its own version: it refuses an older one as written by an older version of Zest and a newer one as written by a newer version, and changes neither; Zest keeps no code to continue an older version.
 
 ## Listing
 

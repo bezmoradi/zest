@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 const maxSessionIDLength = 128
 

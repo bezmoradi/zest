@@ -174,7 +174,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/fork01-${run.id}/sessions/${fork}.jsonl" }
         expect:
-          matches: { $.text: '(?s)^\{"schema_version":3,"type":"header","session_id":"${fork}",[^\n]*,"forked_from":"${original}","forked_at_seq":[1-9][0-9]*\}\n.*"type":"forked"[^\n]*\n.*' }
+          matches: { $.text: '(?s)^\{"schema_version":4,"type":"header","session_id":"${fork}",[^\n]*,"forked_from":"${original}","forked_at_seq":[1-9][0-9]*\}\n.*"type":"forked"[^\n]*\n.*' }
       - id: original-journal
         do: files.read
         with: { root: state, path: "keys/fork01-${run.id}/sessions/${original}.jsonl" }
