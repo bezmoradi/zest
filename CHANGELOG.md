@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Messages that meant the model no longer say Claude, since Zest also runs OpenAI's models: `/notes` and its line in `/help`, and the `/review` error when its copy for the model can't be saved.
 - **Breaking:** session journals are now version 4 ([journal.md](docs/reference/journal.md#versions)); a session saved by Zest 0.3.0 or earlier is still listed but can't be resumed, and its file is left as it was.
 - Two `/review`s finished within the same second no longer fail with `saving the review's copy for Claude: … already holds an earlier output`; the copy's name now carries the run's ID.
 - During a run, Return/Enter steers it: the model gets the text with its next request, marked as a correction sent while it worked, and the conversation shows it. Alt+Return queues a prompt as a new task, as Return/Enter did before; the line under the input names both keys while a run works.

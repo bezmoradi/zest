@@ -238,7 +238,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*the session notes Claude keeps, sent again after each compaction:.*Next steps.*Shown nt05 ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*the session notes the model keeps, sent again after each compaction:.*Next steps.*Shown nt05 ${run.id}.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -268,6 +268,63 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: nt-07-no-notes-names-the-model
+    name: before the model saves any notes, /notes says the model writes them, and /help describes /notes as the notes the model keeps, never naming one provider's models
+    steps:
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Ask Zest to do something.*' }
+      - id: notes
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/notes\r" }
+        expect: { equal: { $.closed: false } }
+      - id: none-yet
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "no notes yet: the model writes them with the notes tool as the work goes on" }
+      - id: help
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/help\r" }
+        expect: { equal: { $.closed: false } }
+      - id: listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/notes(?:\x1b\[[0-9;:]*[A-Za-z]|[ ])+The notes the model keeps for this session, resent after each compaction.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: clean
+        do: zest.output
+        on: zest
+        expect:
+          contains: { $.stdout_text: "no notes yet" }
+          excludes: { $.stdout_text: [Claude] }
 
   - id: nt-06-no-reminder-right-after-compaction
     name: right after a reply with an automatic compaction, the context is measured from the reply's own step, without the compaction's cache write, so Zest doesn't remind the model to update its notes in the next request

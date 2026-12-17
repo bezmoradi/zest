@@ -148,7 +148,7 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
-  - id: isg-05-unknown-user-hooks-path-refused
+  - id: isg-11-unknown-user-hooks-path-refused
     name: under --isolate a core.hooksPath in the ~user/ form of a user that doesn't exist stops Zest at startup instead of being skipped, and nothing is sent or run
     steps:
       - id: head

@@ -640,7 +640,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
 
-  - id: cc-03-blocks-after-on-demand-compaction-in-a-run
+  - id: cc-05-blocks-after-on-demand-compaction-in-a-run
     name: when Zest compacts on demand in the middle of a run, after a tool call, the request right after the new block carries the AGENTS.md block, the skills list and the run's own prompt, word for word, in a user message of its own
     steps:
       - id: fixture

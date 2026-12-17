@@ -560,6 +560,8 @@ scenarios:
               - "Main is the local branch main at "
               - "python (no Python code in the change)"
               - "terraform (no Terraform in the change)"
+              - "cursor-row=› Ask Zest to do something\n"
+          matches: { $.stdout_text: '(?s).*\n  Saved to /[^\n]*/reviews/[0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md\n.*' }
           excludes: { $.stdout_text: "code-health" }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: all

@@ -753,6 +753,13 @@ Proctor can't wait twelve minutes in a run, hold a session's lock from another Z
 - Steps: run `zest` with the simulator answering `bash` with `command: "sleep 1500"` and `background: true`, then `shell_watch` on it, then a text reply each time; wait 13 minutes. Then, in a scratch folder, start a background `sleep 600` from one `zest` window and keep it open, kill a second `zest` in the same folder with `kill -9` after it started its own background `sleep 601`, and start a third `zest` there.
 - Expected: the first session gets a quiet notice at 2 minutes and another at 12 minutes, each starting a turn. The third `zest` asks only about `sleep 601`, never about `sleep 600`, whose session is still open.
 
+### HC-262: /review can't save the copy it sends the model
+
+Proctor can't make one output file fail to save while the review's own file and the reviewers' outputs still save, since every output's name carries the time and the run's ID.
+
+- Steps: in a scratch Git repository on a branch with one commit past `main`, run `zest` with the simulator answering every reviewer and the merge, and type `/review`; while the merge runs, make the session's output folder under `ZEST_HOME` read-only (`chmod 0500`).
+- Expected: the review ends with an error that starts `saving the review's copy for the model:` and names the path; no message names Claude.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

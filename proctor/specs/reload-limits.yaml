@@ -119,7 +119,7 @@ scenarios:
             "$.entries[0].body.tools[0].description": "after 120 s is stopped"
             "$.entries[2].body.tools[0].description": "after 30 s is stopped"
 
-  - id: rl-07-reload-hooks-and-tools-wait
+  - id: rl-09-reload-hooks-and-tools-wait
     name: /reload names a changed hooks and tools list among the settings that wait for /new; the running session keeps its tools and runs no hook, and the session /new opens offers the command tool and runs the hook
     steps:
       - id: state

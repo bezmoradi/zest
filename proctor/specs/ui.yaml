@@ -308,7 +308,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: ui-004-enter-approves
+  - id: ui-017-enter-approves
     name: Enter at the approval prompt, after the guard, runs the command once, which creates its marker, and the UI shows exit 0
     steps:
       - id: answer
@@ -658,7 +658,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: ui-006-double-ctrl-c
+  - id: ui-018-double-ctrl-c
     name: a second Ctrl+C while the run is still active quits with exit code 130 and kills the command and everything it started
     steps:
       - id: answer

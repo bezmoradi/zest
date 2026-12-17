@@ -121,7 +121,7 @@ var slashCommands = []slashCommand{
 	{"/hooks", "The hooks your config file sets", "/hooks"},
 	{"/permissions", "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", "/permissions"},
 	{"/shells", "The background shells the model started, and stop one", "/shells"},
-	{"/notes", "The notes Claude keeps for this session, sent again after each compaction", "/notes"},
+	{"/notes", "The notes the model keeps for this session, resent after each compaction", "/notes"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},

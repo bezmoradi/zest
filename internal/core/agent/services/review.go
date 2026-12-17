@@ -523,7 +523,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	}
 	copyPath, err := rn.saveReviewOutput("review", rv.progress.Started, full)
 	if err != nil {
-		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for Claude: " + err.Error()}
+		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for the model: " + err.Error()}
 	}
 	if err := rn.recordReview(text, domain.ReviewFinished, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}

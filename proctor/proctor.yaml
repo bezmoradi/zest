@@ -1130,6 +1130,7 @@ drivers:
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
+              sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
               while [ "$i" -le "$v" ]; do
@@ -2651,8 +2652,8 @@ drivers:
               ;;
               search-wide)
               mkdir -p "$d/proj/zz"
-              awk 'BEGIN { for (i = 0; i < 60; i++) print "d" i }' | (cd "$d/proj" && xargs mkdir)
-              awk 'BEGIN { for (i = 0; i < 60000; i++) print "d" int(i / 1000) "/f" i }' | (cd "$d/proj" && xargs touch)
+              awk 'BEGIN { for (i = 0; i < 50; i++) print "d" i }' | (cd "$d/proj" && xargs mkdir)
+              awk 'BEGIN { for (i = 0; i < 50050; i++) print "d" int(i / 1001) "/f" i }' | (cd "$d/proj" && xargs -P 4 -n 2000 touch)
               printf 'needle\n' >"$d/proj/zz/needle.txt"
               cd "$d"
               printf '%s' "$(pwd -P)"

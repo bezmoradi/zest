@@ -62,7 +62,7 @@ scenarios:
           length: { "$.entries[1].body.messages[2].content": 2 }
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error"]
 
-  - id: al-01-jsonl-source
+  - id: al-10-jsonl-source
     name: an allowlisted call's JSONL decision says allowed, source allowlist and the matching entry, in records the strict schema accepts
     steps:
       - id: state

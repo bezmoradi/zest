@@ -793,7 +793,7 @@ scenarios:
           equal: { $.exists: true, $.type: file }
           contains: { $.text: ['"type":"compaction"', '"reason":"compaction_failed"', "declined ca05 for ${run.id}", "Uncompacted answer ca05 for ${run.id}."] }
 
-  - id: ca-04-tool-results-count-toward-the-trigger
+  - id: ca-06-tool-results-count-toward-the-trigger
     name: after /compact, a tool-use reply below compact_at_tokens whose tool result pushes the next request past it makes Zest compact on demand before that request, since the decision counts what was added after the reply
     steps:
       - id: state

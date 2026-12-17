@@ -454,7 +454,7 @@ scenarios:
         expect:
           equal: { $.count: 4 }
 
-  - id: bg-08-ui-reads-one-line
+  - id: bg-17-ui-reads-one-line
     name: in the terminal UI, reads of the same background shell in a row share one line that counts them, instead of one line per read; any other line ends the group
     steps:
       - id: answer
@@ -528,7 +528,7 @@ scenarios:
         expect:
           equal: { $.count: 6 }
 
-  - id: bg-05-reload-keeps-shells
+  - id: bg-16-reload-keeps-shells
     name: after /reload changes a shell setting, the background shells started before it still show in /shells, and Zest stops them when it exits
     steps:
       - id: state

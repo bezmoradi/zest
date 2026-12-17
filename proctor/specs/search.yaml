@@ -526,7 +526,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: fixture-check
         do: files.read
-        with: { root: project, path: "sr-${run.id}-wide/proj/d59/f59999" }
+        with: { root: project, path: "sr-${run.id}-wide/proj/d49/f50049" }
         expect: { equal: { $.exists: true, $.type: file } }
       - id: answer
         do: anthropic.respond
@@ -760,7 +760,7 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
-  - id: sr-14-gitignore
+  - id: sr-15-gitignore
     name: search leaves out what the .gitignore files list, from the session root down and in each folder it walks, with anchored, folder-only, ** and ! patterns, counts what it left out in the footer, and still searches an ignored folder that path names
     steps:
       - id: file-0

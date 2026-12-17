@@ -1,5 +1,5 @@
 scenarios:
-  - id: ae-01-bash-call
+  - id: ae-09-bash-call
     name: a bash call Zest runs for Claude gets AGENT=zest and ZEST=1 in its environment, overriding the values the user's own environment had for them, while ZEST_ variables stay out
     steps:
       - id: state
@@ -80,7 +80,7 @@ scenarios:
         expect:
           equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1]\n" }
 
-  - id: ae-03-turn-end-hook
+  - id: ae-10-turn-end-hook
     name: a turn_end hook gets AGENT=zest and ZEST=1 in its environment, overriding the user's own values
     steps:
       - id: state

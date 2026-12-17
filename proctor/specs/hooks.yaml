@@ -1066,7 +1066,7 @@ scenarios:
           contains: { $.stdout_text: "\n› /hooks\n  hooks are off for this run: Zest started with --clean\n" }
           excludes: { $.stdout_text: "echo hk15-${run.id}" }
 
-  - id: hk-11-crash-during-a-hook
+  - id: hk-20-crash-during-a-hook
     name: Zest records a hook's start before running it, so when Zest is killed while a turn_end hook runs, resuming the session says that hook was running and may still be
     steps:
       - id: state

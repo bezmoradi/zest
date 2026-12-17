@@ -639,7 +639,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: big
         do: zest.run
-        with: { command: fixture, args: [fill, "project/un06-${run.id}/big.bin", "210000000"] }
+        with: { command: fixture, args: [sparse, "project/un06-${run.id}/big.bin", "210000000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
