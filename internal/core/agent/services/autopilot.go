@@ -16,4 +16,7 @@ func (r *Runner) setActiveRun(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.activeRun = id
+	if id == "" {
+		r.steers = nil
+	}
 }

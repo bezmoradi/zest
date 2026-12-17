@@ -75,6 +75,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	rn.replies++
 	rn.reply = rn.id + "/" + strconv.Itoa(rn.replies)
 	rn.lastAfter = ""
+	rn.shown = map[string]bool{}
 	results := make([]conversation.ToolResult, 0, len(calls))
 	var h *halt
 	finish := func(call conversation.ToolCall, out domain.Outcome, ran bool) {
@@ -83,6 +84,11 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			out = out.WithSavedNote()
 		}
 		out = out.WithoutKeys(rn.cfg.HiddenKeys)
+		if out.Status == domain.StatusNotRun && !rn.shown[call.ID] {
+			if err := rn.showUnrun(call); err != nil && h == nil {
+				h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			}
+		}
 		if err := rn.recordResult(call.ID, out); err != nil && h == nil {
 			h = &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
@@ -255,6 +261,7 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 	if snapshots {
 		before, notice = rn.snapshotBefore(call.ID, prepared.Action, reuse)
 	}
+	rn.shown[call.ID] = true
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
@@ -329,6 +336,19 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision, snapshots: snapshots, before: before, previous: previous}, domain.Outcome{}, nil
+}
+
+func (rn *run) showUnrun(call conversation.ToolCall) error {
+	tool, ok := rn.deps.Tools.Lookup(call.Name)
+	if !ok {
+		return nil
+	}
+	prepared, err := tool.Prepare(context.WithoutCancel(rn.ctx), call.ID, call.Input)
+	if err == nil {
+		rn.shown[call.ID] = true
+		return rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action})
+	}
+	return nil
 }
 
 func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {

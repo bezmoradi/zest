@@ -194,7 +194,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["closed the explore helper explore-1 as the run ended", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["closed the explore helper explore-1 as the run ended", "cursor-row=› continue · Tab to use it\n"] }
       - id: prompt-two
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Explore slowly again for ${run.id}"] }
@@ -221,7 +221,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["closed the explore helper explore-2 as the run ended", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["closed the explore helper explore-2 as the run ended", "cursor-row=› continue · Tab to use it\n"] }
           excludes: { $.stdout_text: ["Too late eh03", "Too late again eh03"] }
       - id: requests
         do: anthropic.received

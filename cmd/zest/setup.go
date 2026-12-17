@@ -212,12 +212,13 @@ func welcomeDefaults(cfg configs.Config) string {
 
 type uiSettings struct {
 	src      configs.Sources
+	path     string
 	provider string
 	chosen   func(name string)
 }
 
 func (s uiSettings) File() string {
-	return s.src.File
+	return s.path
 }
 
 func (s uiSettings) Limit() (string, error) {
@@ -256,6 +257,11 @@ func (s uiSettings) SaveEffort(level string) error {
 
 func (s uiSettings) SaveTheme(name string) error {
 	_, err := configs.SetValue(s.src, themeKey, name)
+	return err
+}
+
+func (s uiSettings) SaveVerbosity(level string) error {
+	_, err := configs.SetValue(s.src, "ui.verbosity", level)
 	return err
 }
 

@@ -187,11 +187,19 @@ type model struct {
 	leaving      bool
 	localPrompt  uint64
 
-	menuFor    string
-	menuSel    int
-	menuTop    int
-	menuClosed string
-	updating   bool
+	menuFor      string
+	menuSel      int
+	menuTop      int
+	menuClosed   string
+	at           fileCompletion
+	haveSymbols  bool
+	resume       string
+	steering     []queuedPrompt
+	last         *lastOutput
+	detail       *detailView
+	callCommands map[string]string
+	wideSymbols  bool
+	updating     bool
 
 	history []string
 	histPos int
@@ -217,6 +225,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		skillReads:   map[string]permission.SkillRead{},
 		notesCalls:   map[string]int{},
 		toolboxCalls: map[string]permission.ToolboxLookup{},
+		callCommands: map[string]string{},
 		fileReads:    map[string]permission.FileRead{},
 		searches:     map[string]permission.Action{},
 		explores:     map[string]exploreStart{},
@@ -297,6 +306,7 @@ func (m *model) styleInput() {
 
 func (m *model) Init() tea.Cmd {
 	return tea.Batch(
+		m.probeSymbols(),
 		tea.RequestBackgroundColor,
 		tea.Tick(backgroundWait, func(time.Time) tea.Msg { return backgroundTimeout{} }),
 	)
@@ -304,19 +314,25 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	m.refreshPlaceholder()
 	return m, tea.Batch(cmd, m.flush())
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case tea.CursorPositionMsg:
+		return m.onSymbolProbe(&msg)
+	case symbolProbeTimeout:
+		return m.onSymbolProbe(nil)
 	case tea.WindowSizeMsg:
 		width := max(msg.Width, minWidth)
+		wasNarrow := m.narrowWidth > 0
 		m.narrowWidth = 0
 		if msg.Width < minWidth {
 			m.narrowWidth = max(msg.Width, 1)
 		}
 		var redraw tea.Cmd
-		if m.haveSize && width != m.width {
+		if m.haveSize && (width != m.width || wasNarrow && m.narrowWidth == 0) {
 			m.resizeGen++
 			gen := m.resizeGen
 			redraw = tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
@@ -437,6 +453,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case historyMsg:
 		m.onHistory(msg)
 		return nil
+	case filesMsg:
+		m.onFiles(msg)
+		return nil
 	case sessionMsg:
 		return m.onSession(msg)
 	case printedMsg:
@@ -489,7 +508,7 @@ func (m *model) restyle() {
 }
 
 func (m *model) checkReady() tea.Cmd {
-	if m.ready || !m.haveSize || !m.haveProfile || !m.haveColors {
+	if m.ready || !m.haveSize || !m.haveProfile || !m.haveColors || !m.haveSymbols {
 		return nil
 	}
 	m.ready = true
@@ -518,7 +537,7 @@ func (m *model) flush() tea.Cmd {
 	if len(blocks) == 0 {
 		return m.flush()
 	}
-	body := strings.Join(blocks, "\n")
+	body := m.plain(strings.Join(blocks, "\n"))
 	if m.unstyled {
 		body = ansi.Strip(body)
 	}
@@ -562,6 +581,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.parent)
 	done := make(chan struct{})
+	m.resume = ""
 	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
 	m.frameGen++
 	run := func() tea.Msg {

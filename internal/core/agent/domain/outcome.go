@@ -42,6 +42,7 @@ type Outcome struct {
 	Summary      string
 	SavedNote    string
 	Instructions InstructionsSent
+	Hidden       int
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {

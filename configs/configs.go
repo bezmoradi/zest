@@ -25,6 +25,9 @@ const (
 	NotifyAuto             = "auto"
 	NotifyBell             = "bell"
 	NotifyOff              = "off"
+	VerbosityMinimal       = "minimal"
+	VerbosityNormal        = "normal"
+	VerbosityVerbose       = "verbose"
 	ScopeAsk               = "ask"
 	ScopeSession           = "session"
 	ScopeDefault           = "default"
@@ -62,6 +65,7 @@ type Config struct {
 	Theme              string
 	Notify             string
 	SettingsScope      string
+	Verbosity          string
 	MCPServers         []MCPServer
 	Paths              Paths
 	User               User
@@ -164,6 +168,7 @@ func Defaults(paths Paths) Config {
 		Theme:           DefaultTheme,
 		Notify:          NotifyAuto,
 		SettingsScope:   ScopeAsk,
+		Verbosity:       VerbosityMinimal,
 		Paths:           paths,
 	}
 }
@@ -194,6 +199,7 @@ func (c *Config) apply(u User) {
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)
 	setString(&c.SettingsScope, u.SettingsScope)
+	setString(&c.Verbosity, u.Verbosity)
 	c.MCPServers = u.MCPServers
 }
 
@@ -227,7 +233,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		return userError(path, "%v", err)
 	}
 	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
-		return userError(path, "provider.%s.key_source must be one of %s, got %q", c.Provider, quotedList(src.KeySources), facts.KeySource)
+		return userError(path, "provider.%s.key_source must be %s, got %q", c.Provider, orList(src.KeySources), facts.KeySource)
 	}
 	c.APIKeyEnv = facts.APIKeyEnv
 	c.KeySource = facts.KeySource

@@ -44,6 +44,20 @@ The toolbox's lookups and calls are specs, but whether a real model finds and ca
 - Steps: with the maintainer's own key and a fresh `ZEST_HOME`, configure one or two real MCP servers with at least 30 tools between them (for example a GitHub server), then run `zest --print` with five typical tasks that each need one MCP tool (find an open issue by words, read a file of a repository, list pull requests, create a draft issue in a test repository and deny it, search code)
 - Expected: in each run the model reaches the right tool through `search` or `list`, opens it and calls it with arguments its schema accepts, in at most four toolbox calls; each call asks with the real server, tool and arguments; record the runs where it didn't and what it did instead
 
+### HC-260: No data race when the terminal UI exits (CON-02)
+
+The terminal UI hands Ctrl+Z to Bubble Tea from a goroutine that runs until the UI ends; Proctor runs the release build, which has no race detector, so whether that goroutine and the exit path touch the same variable is checked by hand.
+
+- Steps: build with `go build -race -o /tmp/zest-race ./cmd/zest`; with a fresh `ZEST_HOME`, a dummy key and `ANTHROPIC_BASE_URL` pointing at Proctor's simulator, start `/tmp/zest-race` in a terminal, press Ctrl+Z and bring it back with `fg` three times, send one prompt, then quit with `/exit`; start it again and quit with Ctrl+D on an empty input, then again and quit with Ctrl+C twice
+- Expected: every run ends with its usual exit code and prints no `WARNING: DATA RACE` report
+
+### HC-261: Zest measures ambiguous-width symbols at start
+
+tmux draws every ambiguous-width symbol one cell wide, so `scr-046` sets `ZEST_SYMBOL_WIDTH` instead of letting the probe measure.
+
+- Steps: start `zest` against the simulator in a terminal set to draw ambiguous-width characters two cells wide (iTerm2 with "Ambiguous characters are double-width", or GNOME Terminal with Compatibility › Ambiguous-width characters set to Wide), then in the same terminal set back to narrow; then in a terminal that doesn't answer `ESC[6n`, such as `script -q /dev/null zest` under a program that doesn't reply
+- Expected: the wide terminal shows `>` as the input mark and `-` for the rules, the narrow one `›` and `─`; the start line shows no stray `§`; the one that doesn't answer starts after about 300 ms with the usual symbols
+
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 
 - Steps: run the process-cleanup and edit specs' scenarios by hand on WSL 2, then in a project under `/mnt/c`.

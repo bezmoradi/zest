@@ -25,6 +25,7 @@ type Reloaded struct {
 	Theme           Theme
 	Notify          string
 	Scope           string
+	Verbosity       string
 	Model           string
 	MaxOutputTokens int
 	Limits          agentdomain.Limits
@@ -93,6 +94,7 @@ func (m *model) reloadCommand(args []string) {
 	_, themeKept := m.sessionOnly[settingTheme]
 	_, notifyKept := m.sessionOnly[settingNotify]
 	_, modelKept := m.sessionOnly[settingModel]
+	_, verbosityKept := m.sessionOnly[settingVerbosity]
 	if r.Theme != m.theme && !themeKept {
 		now = append(now, "theme "+m.reveal(r.Theme.Name()))
 		m.setTheme(r.Theme)
@@ -100,6 +102,10 @@ func (m *model) reloadCommand(args []string) {
 	if m.cfg.Notifier != nil && r.Notify != m.cfg.Notify.setting && !notifyKept {
 		now = append(now, "notifications "+r.Notify)
 		m.setNotify(m.cfg.Notifier(r.Notify))
+	}
+	if r.Verbosity != "" && r.Verbosity != m.cfg.Verbosity && !verbosityKept {
+		now = append(now, "verbosity "+r.Verbosity)
+		m.cfg.Verbosity = r.Verbosity
 	}
 	if r.Provider == m.cfg.Provider {
 		m.providerNext = ""

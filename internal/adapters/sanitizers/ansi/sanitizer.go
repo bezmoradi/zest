@@ -27,9 +27,15 @@ func (Sanitizer) Sanitize(text string) string {
 	return s.Write([]byte(text)) + s.Flush()
 }
 
-func (Sanitizer) Prose(text string) string {
+func (z Sanitizer) Prose(text string) string {
+	out, _ := z.ProseCounted(text)
+	return out
+}
+
+func (Sanitizer) ProseCounted(text string) (string, int) {
 	s := newStream(true)
-	return s.Write([]byte(text)) + s.Flush()
+	out := s.Write([]byte(text)) + s.Flush()
+	return out, s.hidden
 }
 
 func (Sanitizer) Reveal(text string) string {

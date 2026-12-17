@@ -100,7 +100,7 @@ Every action that asks in the terminal UI asks the editor with `session/request_
 | Always allow | a simple command not yet on the allowlist; an MCP tool | Adds the exact command to the allowlist in your config, the same list the terminal UI uses, or adds the MCP tool to `permissions.allow_mcp_tools`. The option's name says which. |
 | Reject | every request | Doesn't run it; the model gets *not run (denied)*. |
 
-The request's description shows what you approve with hidden, control and look-alike characters as visible escapes, as the terminal does. For an edit it holds the change itself, the diff or the old and new text, and a warning line when something in it was escaped, since the diff your editor draws from the tool call shows those characters as they are.
+The request's title is the terminal UI's prompt title, such as `Run this command?`, `Run this command in the background?`, `Apply this edit?`, `Read this file?`, `Search outside the project?` or `Call this MCP tool?`, except that an edit creating a file asks `Write this file?`. The request's description shows what you approve with hidden, control and look-alike characters as visible escapes, as the terminal does. For an edit it holds the change itself, the diff or the old and new text, and a warning line when something in it was escaped, since the diff your editor draws from the tool call shows those characters as they are.
 
 A dismissed request, an answer Zest doesn't recognize and a failed request all count as a rejection. `session/cancel` withdraws the pending request with `$/cancel_request`.
 

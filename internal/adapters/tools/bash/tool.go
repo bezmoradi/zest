@@ -267,31 +267,30 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.IsError = true
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
 	}
-	c.writeStream(&b, "stdout", res.Stdout)
-	c.writeStream(&b, "stderr", res.Stderr)
+	out.Hidden = c.writeStream(&b, "stdout", res.Stdout) + c.writeStream(&b, "stderr", res.Stderr)
 	out.Content = strings.TrimSuffix(b.String(), "\n")
 	return out
 }
 
-func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) {
+func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) int {
 	if captured.Total == 0 {
 		fmt.Fprintf(b, "%s: empty\n", label)
-		return
+		return 0
 	}
 	if !captured.Truncated() {
 		fmt.Fprintf(b, "%s:\n", label)
-		writeLine(b, c.sanitize(lastFrames(append(append([]byte{}, captured.Head...), captured.Tail...))))
-		return
+		return c.writeSanitized(b, lastFrames(append(append([]byte{}, captured.Head...), captured.Tail...)))
 	}
 	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(captured.Head), len(captured.Tail), captured.Total)
-	writeLine(b, c.sanitize(lastFrames(captured.Head)))
+	hidden := c.writeSanitized(b, lastFrames(captured.Head))
 	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", captured.Total-int64(len(captured.Head)+len(captured.Tail)))
-	writeLine(b, c.sanitize(lastFrames(captured.Tail)))
+	return hidden + c.writeSanitized(b, lastFrames(captured.Tail))
 }
 
-func (c Config) sanitize(segment []byte) string {
+func (c Config) writeSanitized(b *strings.Builder, segment []byte) int {
 	stream := c.Sanitizer.NewStream()
-	return stream.Write(segment) + stream.Flush()
+	writeLine(b, stream.Write(segment)+stream.Flush())
+	return stream.Hidden()
 }
 
 func lastFrames(text []byte) []byte {

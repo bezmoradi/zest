@@ -76,8 +76,14 @@ func (w *window) release(p *xansi.Parser) {
 }
 
 type printed struct {
-	pos  int
-	text string
+	pos    int
+	text   string
+	hidden int
+}
+
+type cursor struct {
+	out    int
+	hidden int
 }
 
 type stream struct {
@@ -96,6 +102,7 @@ type stream struct {
 	root      bool
 	cr        bool
 	prose     bool
+	hidden    int
 	out       strings.Builder
 }
 
@@ -119,6 +126,10 @@ func (s *stream) Write(p []byte) string {
 	return s.out.String()
 }
 
+func (s *stream) Hidden() int {
+	return s.hidden
+}
+
 func (s *stream) Flush() string {
 	s.out.Reset()
 	for s.parser != nil && inString(s.parser.State()) {
@@ -140,7 +151,7 @@ func (s *stream) Flush() string {
 
 func (s *stream) feed(b byte, pos int) {
 	if s.parser != nil && s.parser.State() != parser.GroundState {
-		start := s.out.Len()
+		start := cursor{out: s.out.Len(), hidden: s.hidden}
 		if s.cr {
 			s.cr = false
 			if b == '\n' {
@@ -181,8 +192,9 @@ func (s *stream) startSequence(pos int) {
 	s.parser.Advance(esc)
 	s.dropWindow()
 	s.from = s.keep(esc, pos)
+	s.hidden++
 	if s.recording {
-		s.record(s.from, s.out.Len())
+		s.record(s.from, cursor{out: s.out.Len(), hidden: s.hidden - 1})
 	}
 }
 
@@ -202,13 +214,13 @@ func (s *stream) place(b byte, pos int) int {
 	return len(s.win.bytes) - 1
 }
 
-func (s *stream) record(i, start int) {
+func (s *stream) record(i int, start cursor) {
 	state := s.parser.State()
 	c := s.win.mark(i)
 	s.matched, s.rankAt = c.set && c.state == state && c.cr == s.cr && !c.skip, c.rank
 	*c = mark{set: true, state: state, cr: s.cr, rank: s.ordinal}
-	if s.out.Len() != start {
-		s.high = append(s.high, printed{pos: i, text: s.out.String()[start:]})
+	if s.out.Len() != start.out || s.hidden != start.hidden {
+		s.high = append(s.high, printed{pos: i, text: s.out.String()[start.out:], hidden: s.hidden - start.hidden})
 	}
 }
 
@@ -222,7 +234,7 @@ func (s *stream) dropWindow() {
 	}
 }
 
-func (s *stream) inSequence(b byte, pos, start int) {
+func (s *stream) inSequence(b byte, pos int, start cursor) {
 	if inString(s.parser.State()) {
 		if b == '\n' || s.kept >= maxStringBytes {
 			s.abortString(s.end(pos))
@@ -251,7 +263,7 @@ func (s *stream) inSequence(b byte, pos, start int) {
 	s.advance(b, s.keep(b, pos), start)
 }
 
-func (s *stream) advance(b byte, i, start int) {
+func (s *stream) advance(b byte, i int, start cursor) {
 	if s.parser.Advance(b) == parser.ExecuteAction && b != esc {
 		s.control(b)
 	}
@@ -272,6 +284,7 @@ func (s *stream) end(pos int) int {
 }
 
 func (s *stream) abortString(end int) {
+	s.hidden--
 	s.visible(esc)
 	r := s.replay()
 	for p := s.from + 1; p < end; p++ {
@@ -282,15 +295,20 @@ func (s *stream) abortString(end int) {
 		r.feed(s.win.bytes[p], p)
 		if r.matched && r.from >= 0 && p >= s.skipped {
 			last := s.win.at(end - 1)
-			s.out.WriteString(r.out.String())
+			s.emit(r.out.String(), r.hidden)
 			s.resume(r, p)
 			s.cr = last.cr && !last.skip
 			s.win.release(r.parser)
 			return
 		}
 	}
-	s.out.WriteString(r.out.String())
+	s.emit(r.out.String(), r.hidden)
 	s.adopt(r)
+}
+
+func (s *stream) emit(text string, hidden int) {
+	s.out.WriteString(text)
+	s.hidden += hidden
 }
 
 func (s *stream) resume(r *stream, at int) {
@@ -305,10 +323,10 @@ func (s *stream) resume(r *stream, at int) {
 		s.high = s.high[cut:]
 	}
 	for _, e := range slices.Backward(s.low) {
-		s.out.WriteString(e.text)
+		s.emit(e.text, e.hidden)
 	}
 	for _, e := range s.high {
-		s.out.WriteString(e.text)
+		s.emit(e.text, e.hidden)
 	}
 	for _, e := range slices.Backward(r.high) {
 		s.low = append(s.low, e)
@@ -384,6 +402,7 @@ func (s *stream) rune(r rune) {
 }
 
 func (s *stream) visible(r rune) {
+	s.hidden++
 	writeEscape(&s.out, r)
 }
 

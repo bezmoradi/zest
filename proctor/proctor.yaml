@@ -397,6 +397,22 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        tty-jsonl-start:
+          program: "${instance.dir}/run/bin/zest-tty"
+          args: [--print, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         quit-zest:
           program: /bin/sh
           args: [-c, 'case "$1" in "^zest "?*) ;; *) echo "quit-zest: the pattern must start with ^zest and name the run" >&2; exit 64;; esac; exec pkill -QUIT -U "$(id -u)" -f -- "$1"', quit-zest]

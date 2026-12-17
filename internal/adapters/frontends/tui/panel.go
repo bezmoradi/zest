@@ -39,6 +39,7 @@ type Settings interface {
 	SaveEffort(level string) error
 	SaveTheme(name string) error
 	SaveNotify(setting string) error
+	SaveVerbosity(level string) error
 	SaveProvider(name string) (bool, error)
 }
 
@@ -57,6 +58,7 @@ const (
 	settingAutopilot
 	settingReadOnly
 	settingNotify
+	settingVerbosity
 	settingProvider
 	settingSession
 	settingFork
@@ -70,6 +72,7 @@ var settingLabels = map[settingKind]string{
 	settingAutopilot: "Autopilot",
 	settingReadOnly:  "Read-only",
 	settingNotify:    "Notifications",
+	settingVerbosity: "Verbosity",
 	settingProvider:  "Provider",
 }
 
@@ -266,6 +269,9 @@ func (m *model) openSetting(kind settingKind) {
 	case settingNotify:
 		p.choices = notifyChoices()
 		p.pick = pickOf(p.choices, m.cfg.Notify.setting)
+	case settingVerbosity:
+		p.choices = verbosityChoices()
+		p.pick = pickOf(p.choices, m.cfg.Verbosity)
 	case settingProvider:
 		for _, c := range m.cfg.Providers {
 			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
@@ -462,6 +468,8 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 		return value != m.theme.Name()
 	case settingNotify:
 		return value != m.cfg.Notify.setting
+	case settingVerbosity:
+		return value != m.cfg.Verbosity
 	case settingLimit:
 		micro, _, err := m.cfg.Settings.ParseLimit(value)
 		return err == nil && micro != m.cfg.MaxRunCostMicroUSD
@@ -494,6 +502,8 @@ func (m *model) applySettingScope(kind settingKind, value string, save bool) err
 		return m.applyTheme(value, save)
 	case settingNotify:
 		return m.applyNotify(value, save)
+	case settingVerbosity:
+		return m.applyVerbosity(value, save)
 	case settingLimit:
 		return m.applyLimit(value, save)
 	}

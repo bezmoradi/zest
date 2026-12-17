@@ -47,6 +47,7 @@ func (c Config) Settings() []Setting {
 		{Key: hooksKey, Value: hooksValue(c)},
 		{Key: "ui.notify", Value: Quote(c.Notify)},
 		{Key: "ui.settings_scope", Value: Quote(c.SettingsScope)},
+		{Key: "ui.verbosity", Value: Quote(c.Verbosity)},
 	}
 	for _, server := range c.MCPServers {
 		if len(server.Tools) > 0 {

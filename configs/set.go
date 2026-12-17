@@ -102,8 +102,8 @@ func lastProviderKey(keys []string) int {
 }
 
 func ValidRunCost(dollars string) bool {
-	_, want, err := parseValue(runCostKey, dollars)
-	return err == nil && runCostAllowed(dollarAmount(want))
+	_, _, err := ParseRunCost(dollars)
+	return err == nil
 }
 
 func ParseRunCost(dollars string) (int64, string, error) {
@@ -111,11 +111,11 @@ func ParseRunCost(dollars string) (int64, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	usd := dollarAmount(want)
-	if !runCostAllowed(usd) {
-		return 0, "", &ValueError{Problem: fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, literal)}
+	micro, problem := runCostMicroUSD(dollarAmount(want), literal)
+	if problem != "" {
+		return 0, "", &ValueError{Problem: problem}
 	}
-	return int64(math.Round(usd * microUSDPerUSD)), literal, nil
+	return micro, literal, nil
 }
 
 func SetValue(src Sources, key, value string) (Change, error) {

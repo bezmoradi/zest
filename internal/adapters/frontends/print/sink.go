@@ -105,7 +105,12 @@ func (s *Sink) end(end domain.RunEnd) error {
 	if s.final == "" {
 		return nil
 	}
-	answer := s.cfg.Sanitizer.Prose(s.final)
+	answer, hidden := s.cfg.Sanitizer.ProseCounted(s.final)
+	if hidden > 0 {
+		if err := s.progress(fmt.Sprintf("zest: the answer had %d hidden %s, removed or shown escaped", hidden, pluralWord(hidden, "character", "characters"))); err != nil {
+			return err
+		}
+	}
 	if !strings.HasSuffix(answer, "\n") {
 		answer += "\n"
 	}
@@ -170,4 +175,11 @@ func (s *Sink) progress(line string) error {
 		return fmt.Errorf("write progress to stderr: %w", err)
 	}
 	return nil
+}
+
+func pluralWord(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

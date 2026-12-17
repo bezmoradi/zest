@@ -1058,10 +1058,10 @@ scenarios:
             - anthropic:
                 content:
                   - { tool_use: { name: bash, input: { command: "touch ba12-${run.id}-started; sleep 30" } } }
-                  - { tool_use: { id: toolu_ba12_second, name: bash, input: { command: "touch ba12-${run.id}-stale" } } }
+                  - { tool_use: { id: toolu_batch12_second, name: bash, input: { command: "touch ba12-${run.id}-stale" } } }
             - anthropic:
                 content:
-                  - { tool_use: { id: toolu_ba12_second, name: bash, input: { command: "touch ba12-${run.id}-stale" } } }
+                  - { tool_use: { id: toolu_batch12_second, name: bash, input: { command: "touch ba12-${run.id}-stale" } } }
             - { anthropic: { text: "Asked again for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1156,7 +1156,7 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[2].body.messages[5].content[0].tool_use_id": toolu_ba12_second
+            "$.entries[2].body.messages[5].content[0].tool_use_id": toolu_batch12_second
           contains: { "$.entries[2].body.messages[5].content[0].content": "Not run (denied)" }
 
   - id: ba-13-line-wrapped-rows-warn

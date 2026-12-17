@@ -1,7 +1,20 @@
 scenarios:
   - id: uo-001-success-folds
-    name: a command that succeeds shows its command and a result line that counts its output lines, without the output itself
+    name: with ui.verbosity normal, a command that succeeds shows its command and a result line that counts its output lines, without the output itself
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/uo01-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "uo01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "verbosity = \"normal\"" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -15,7 +28,7 @@ scenarios:
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui }
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/uo01-${run.id}" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: zest.output

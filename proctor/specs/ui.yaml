@@ -183,7 +183,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0 · 1 line.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made for ${run.id}.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -367,7 +367,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0.*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made with Enter for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Marker made with Enter for ${run.id}.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1205,6 +1205,70 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-016-cancelled-calls-show-their-command
+    name: after Ctrl+C at the first of two approval prompts, the second call shows its command above its not run (cancelled) line, not a bare line
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo one-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo two-${run.id}" } } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "u16-${run.id}", "100", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u16-${run.id}", "Two commands for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "u16-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["u16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "echo one-${run.id}"] }
+          excludes: { $.stdout_text: "echo two-${run.id}" }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "u16-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["u16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
+          matches: { $.stdout_text: '(?s).*\n\$ echo two-${run.id}\n  ↳ not run \(cancelled\)\n.*' }
+      - id: asked-once
+        do: anthropic.received
+        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Two commands for ${run.id}" } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
 tables:
   - id: ui-011-quit
     name: an idle UI quits with exit code 0 on /exit, on Ctrl+D in an empty box and on two Ctrl+C, Ctrl+C first clears a box with text in it, and nothing reaches the model

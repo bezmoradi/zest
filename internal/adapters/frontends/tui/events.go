@@ -27,6 +27,10 @@ func (m *model) reveal(text string) string {
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	switch ev.Kind {
 	case agentdomain.EventUserMessage:
+		if ev.Steer {
+			m.onSteered(ev.Text)
+			return nil
+		}
 		if ev.Skill != "" {
 			m.commitSkillStarted(ev.Skill)
 		}
@@ -35,7 +39,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventAssistantText:
 		skip := m.liveDoneBlocks()
 		m.dropLive()
-		m.commitAssistant(m.prose(ev.Text), "", skip)
+		text, hidden := m.cfg.Sanitizer.ProseCounted(ev.Text)
+		m.commitAssistant(text, "", skip)
+		m.commitHidden(hidden)
 	case agentdomain.EventActionRequested:
 		switch ev.Action.Kind {
 		case permission.ActionEdit:
@@ -61,6 +67,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			if ev.Action.Background {
 				m.shellCalls[ev.CallID] = ev.Action
 			}
+			m.callCommands[ev.CallID] = ev.Action.Command
 			m.commitCommand(ev.Action.Command)
 		}
 	case agentdomain.EventDecision:
@@ -68,6 +75,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitDenied(ev.Decision)
 		}
 	case agentdomain.EventActionResult:
+		m.noteOutput(m.outputTitle(ev.CallID), ev.Outcome.Content)
 		if change, ok := m.edits[ev.CallID]; ok {
 			delete(m.edits, ev.CallID)
 			m.commitEditResult(ev.Outcome, change)
@@ -219,12 +227,13 @@ func (m *model) commitLiveRest(mark string) {
 		return
 	}
 	text := m.live.text.String() + m.live.stream.Flush()
-	skip := m.live.doneBlocks
+	skip, hidden := m.live.doneBlocks, m.live.stream.Hidden()
 	m.live = nil
 	if strings.TrimSpace(text) == "" {
 		return
 	}
 	m.commitAssistant(text, mark, skip)
+	m.commitHidden(hidden)
 }
 
 func (m *model) commitHeader() {
@@ -302,12 +311,22 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 		output[i] = expandTabs(m.sanitize(line))
 	}
 	shown, earlier := output, 0
-	if succeeded(o) {
+	ok := succeeded(o)
+	if ok && m.cfg.Verbosity == VerbosityMinimal {
+		return
+	}
+	if ok {
 		text += separator + lineCount(len(output))
+	}
+	if ok && m.cfg.Verbosity != VerbosityVerbose {
 		shown = nil
 	} else if len(shown) > shownOutputLines {
 		earlier = len(shown) - shownOutputLines
 		shown = shown[earlier:]
+	}
+	hidden := 0
+	if len(shown) > 0 {
+		hidden = o.Hidden
 	}
 	m.commit(func() string {
 		th := m.th
@@ -324,6 +343,9 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 		}
 		for _, line := range shown {
 			lines = append(lines, spans(span{"    ", th.plain}, span{fit(line, m.width-4), th.faint}))
+		}
+		if hidden > 0 {
+			lines = append(lines, th.muted.Render(fit("    "+hiddenText(hidden), m.width)))
 		}
 		return strings.Join(lines, "\n")
 	})
@@ -350,6 +372,10 @@ func (m *model) commitEnd(end agentdomain.RunEnd) {
 }
 
 func (m *model) commitEndReason(end agentdomain.RunEnd) {
+	m.resume = ""
+	if end.Reason == agentdomain.EndCancelled || end.Reason == agentdomain.EndLimit {
+		m.resume = suggestContinue
+	}
 	message := m.sanitize(end.Message)
 	switch end.Reason {
 	case agentdomain.EndFinished:
@@ -413,4 +439,15 @@ func (m *model) commitInfo(lines ...[]span) {
 		}
 		return strings.Join(out, "\n")
 	})
+}
+
+func hiddenText(n int) string {
+	return plural(n, "hidden character", "hidden characters") + " removed or shown escaped"
+}
+
+func (m *model) commitHidden(n int) {
+	if n == 0 {
+		return
+	}
+	m.commit(func() string { return m.th.muted.Render(fit("  "+hiddenText(n), m.width)) })
 }

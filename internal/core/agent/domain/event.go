@@ -66,6 +66,7 @@ type Event struct {
 	End             RunEnd
 	Hook            HookRun
 	Skill           string
+	Steer           bool
 	Continue        OutputLimitContinue
 	Review          ReviewProgress
 	Recovery        RecoveredCall

@@ -370,10 +370,11 @@ tables:
       - [cs-03-turns-word, turns-word, agent.max_turns, many, "agent.max_turns takes a whole number, got \"many\""]
       - [cs-03-cost-word, cost-word, agent.max_run_cost_usd, lots, "agent.max_run_cost_usd takes a number of dollars, got \"lots\""]
       - [cs-03-cost-huge, cost-huge, agent.max_run_cost_usd, "20000", "agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000, got 20000"]
+      - [cs-03-cost-rounds-to-nothing, cost-rounds-to-nothing, agent.max_run_cost_usd, "0.0000004", "agent.max_run_cost_usd must be 0 (no limit) or at least 0.000001, got 0.0000004"]
       - [cs-03-check-yes, check-yes, updates.check, "yes", "updates.check takes true or false, got \"yes\""]
       - [cs-03-model-spaced, model-spaced, model.id, "claude opus", "model.id must have no spaces or control characters"]
       - [cs-03-runner, runner, shell.runner, vm, "shell.runner must be \"local\" or \"container\", got \"vm\""]
-      - [cs-03-key-source, key-source, provider.anthropic.key_source, keychain, "provider.anthropic.key_source must be one of"]
+      - [cs-03-key-source, key-source, provider.anthropic.key_source, keychain, "provider.anthropic.key_source must be \"file\" or \"env\", got \"keychain\""]
       - [cs-03-base-url, base-url, provider.anthropic.base_url, "http://example.com", "provider.anthropic.base_url is not usable"]
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 
@@ -406,7 +407,7 @@ tables:
       - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session"]
       - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"]
       - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: edit the file by hand"]
-      - [cs-04-list-end, list-end, ui.colour, "sessions.retention_days, isolate.image, updates.check, ui.theme, ui.notify and ui.settings_scope"]
+      - [cs-04-list-end, list-end, ui.colour, "sessions.retention_days, isolate.image, updates.check, ui.theme, ui.notify, ui.settings_scope and ui.verbosity"]
 
   - id: cs-05-set-refuses-what-it-cant-edit-safely
     name: zest config set refuses, with exit 2 and a message to edit the file by hand, a key written as a dotted key or inside an inline table, and a table defined by dotted keys, and leaves the file as it was

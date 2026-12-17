@@ -4,6 +4,19 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Two `/review`s finished within the same second no longer fail with `saving the review's copy for Claude: … already holds an earlier output`; the copy's name now carries the run's ID.
+- During a run, Return/Enter steers it: the model gets the text with its next request, marked as a correction sent while it worked, and the conversation shows it. Alt+Return queues a prompt as a new task, as Return/Enter did before; the line under the input names both keys while a run works.
+- **Breaking:** new `/verbosity minimal|normal|verbose`, also as `ui.verbosity`, sets how much of each tool call the conversation shows; the default is `minimal`, so a command that succeeds shows no `exit 0` line any more. Set `normal` for the old view.
+- Ctrl+O shows the last tool call's whole result in a scrolling view; Esc brings the conversation back.
+- After a run you stopped or that stopped at a limit, the empty input suggests `continue`; Tab takes the suggestion.
+- Zest measures at start whether the terminal draws symbols such as `─`, `›` and `…` two cells wide, and then draws one-cell stand-ins; `ZEST_SYMBOL_WIDTH=1` or `2` sets it instead.
+- A muted line under the model's answer, or a failed command's shown output, says how many hidden characters and escape sequences were removed or shown escaped; `--print` says it on stderr for the answer.
+- In the input, `@` followed by part of a path lists the project's matching files; Tab fills in the path. Files `.gitignore` lists and secret-looking ones are left out. See [Commands](docs/reference/commands.md).
+- A spending limit above 0 that would round to no limit, below $0.000001, is refused instead of turning the limit off; `/settings` names the config file it saves to; below 20 columns the conversation is no longer printed again behind the `too narrow` line; config errors say `schema_version must be the whole number 1, got 1.0` and `key_source must be "file" or "env"`.
+- **Breaking:** a config file with no keys, empty or only comments, is refused with `schema_version is missing`, as the docs said; add `schema_version = 1`.
+- When a run stops before some calls of a reply start, such as Ctrl+C at an approval, each of those calls shows its command above its `not run (cancelled)` line, and `--output jsonl` gives it an `action_requested` before its `action_result`.
+- `/help` lists Ctrl+V and says `/export` writes to `exports/` in Zest's state folder; the commands reference lists the search and background prompts and the hidden `--eval-off` flag, and `--config` says `zest config set` and `zest config path` take a file that doesn't exist.
+
 - Under `--isolate`, a `.git` that a command made while Zest crashed or was killed is moved aside at the next isolated start in the project, which then refuses to start once and names it. Zest keeps the project's list of `.git` entries in `isolate/` in its state folder for this.
 
 - Under `--isolate`, `bash` offers `background` too: a background command runs in a container of its own, `shell_output`, `shell_stop` and `/shells` work as without `--isolate`, stopping the shell removes its container, and the `.git` check runs once it has ended.

@@ -106,6 +106,9 @@ type Config struct {
 	Provider      string
 	Providers     []ProviderChoice
 	Permissions   func() PermissionsView
+	ProjectFiles  func(context.Context) ([]string, error)
+	SymbolWidth   int
+	Verbosity     string
 
 	MaxRunCostMicroUSD int64
 }

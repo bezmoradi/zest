@@ -50,6 +50,7 @@ scenarios:
               - "  Theme            default\n"
               - "  Autopilot        off, this session only\n"
               - "↑↓ to move · Return/Enter to change · Esc to close"
+          matches: { $.stdout_text: '(?s).*\nSettings · saved in /[^\n]+\n.*' }
       - id: model-open
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
@@ -136,6 +137,25 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "agent.max_run_cost_usd takes a number of dollars, got \"abc\"; nothing was written" }
           excludes: { $.stdout_text: "› abc" }
+      - id: limit-tiny
+        do: zest.run
+        with: { command: tmux, args: [type, "st1-${run.id}", "0.0000004"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-tiny-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-tiny-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["agent.max_run_cost_usd must be 0 (no limit) or at least 0.000001, got 0.0000004", "› 0.0000004"] }
+      - id: limit-tiny-clear
+        do: zest.run
+        with: { command: tmux, args: [repeat, "st1-${run.id}", "9", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: limit-fixed
         do: zest.run
         with: { command: tmux, args: [type, "st1-${run.id}", "5"] }

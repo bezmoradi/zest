@@ -125,10 +125,12 @@ func updateArray(path string, u arrayUpdate) (_ User, err error) {
 		if err != nil {
 			return User{}, err
 		}
-		if old, err = validateUser(path, doc); err != nil {
-			return User{}, err
-		}
 		blank = len(doc) == 0
+		if !blank {
+			if old, err = validateUser(path, doc); err != nil {
+				return User{}, err
+			}
+		}
 	}
 	updated, err := u.edit(old, data, blank)
 	if err != nil {

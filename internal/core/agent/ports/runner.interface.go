@@ -13,4 +13,5 @@ type Runner interface {
 	Compact(ctx context.Context, focus string) domain.RunEnd
 	CanRetry() error
 	CanCompact() error
+	Steer(text string) bool
 }

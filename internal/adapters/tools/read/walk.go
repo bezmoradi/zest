@@ -40,6 +40,8 @@ type searchRun struct {
 	base          string
 	start         string
 	inside        bool
+	listing       bool
+	listed        []string
 	shown         []string
 	bytes         int
 	results       int
@@ -259,6 +261,16 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		if !matched {
 			return nil
 		}
+	}
+	if r.listing {
+		if permission.SecretName(p) {
+			return nil
+		}
+		if len(r.listed) == maxProjectFiles {
+			return errWalkStopped
+		}
+		r.listed = append(r.listed, p)
+		return nil
 	}
 	if r.re == nil {
 		r.add(shownLine{text: r.show(p)})

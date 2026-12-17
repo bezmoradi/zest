@@ -103,6 +103,9 @@ func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
 		m.commitResult(o)
 		return
 	}
+	if m.cfg.Verbosity == VerbosityMinimal && a.Kind != permission.ActionShell && !a.Background {
+		return
+	}
 	text := m.sanitize(o.Summary)
 	if a.Kind == permission.ActionShell {
 		text = a.Tool + " " + text

@@ -99,6 +99,7 @@ func (m *model) resumeCommand(args []string) tea.Cmd {
 }
 
 func (m *model) onSession(msg sessionMsg) tea.Cmd {
+	m.resume = ""
 	if msg.open != m.opening {
 		if msg.err == nil {
 			if err := closeSession(msg.session); err != nil {

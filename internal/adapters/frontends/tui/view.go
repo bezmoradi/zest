@@ -13,6 +13,12 @@ import (
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
 func (m *model) View() tea.View {
+	v := m.view()
+	v.Content = m.plain(v.Content)
+	return v
+}
+
+func (m *model) view() tea.View {
 	v := tea.View{ReportFocus: m.cfg.Notify.on()}
 	if m.quitting || !m.ready {
 		return v
@@ -26,6 +32,10 @@ func (m *model) View() tea.View {
 		lines := append([]string{""}, m.approvalLines(m.approvalRoom())...)
 		lines = append(lines, bottom...)
 		v.SetContent(strings.Join(lines, "\n"))
+		return v
+	}
+	if m.detail != nil {
+		v.SetContent(strings.Join(m.detailLines(), "\n"))
 		return v
 	}
 	if m.panel != nil {
@@ -140,6 +150,7 @@ func (m *model) bottomLines() []string {
 		}
 		lines = append(lines, spans(lead, span{fit(m.hint, m.width-2), style}))
 	}
+	lines = append(lines, m.steeringLines()...)
 	lines = append(lines, m.queuedLines()...)
 	lines = append(lines, m.leavingLines()...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
@@ -147,13 +158,15 @@ func (m *model) bottomLines() []string {
 	lines = append(lines, strings.Split(m.inputView(), "\n")...)
 	if items := m.menuItems(); len(items) > 0 {
 		lines = append(lines, m.menuLines(items, m.height-len(lines)-3)...)
+	} else if items := m.fileItems(); len(items) > 0 {
+		lines = append(lines, m.fileLines(items, m.height-len(lines)-4)...)
 	}
 	lines = append(lines, rule, m.statusLine(m.input.Value() == ""))
 	return lines
 }
 
 func (m *model) inputOffset() int {
-	n := 1 + len(m.queued) + len(m.activityLines()) + len(m.leavingLines())
+	n := 1 + len(m.steering) + len(m.queued) + len(m.activityLines()) + len(m.leavingLines())
 	if m.hint != "" {
 		n++
 	}
@@ -266,7 +279,11 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	th := m.th
 	var items []span
 	if c.commands {
-		items = append(items, span{commandsHint, th.muted})
+		hint := commandsHint
+		if m.run != nil {
+			hint = runKeysHint
+		}
+		items = append(items, span{hint, th.muted})
 	}
 	if m.readOnly {
 		items = append(items, span{readOnlyText, th.accent})

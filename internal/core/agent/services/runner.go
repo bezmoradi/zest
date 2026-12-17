@@ -107,6 +107,7 @@ type Runner struct {
 	recordedReadOnly bool
 	readOnlySaid     bool
 	activeRun        string
+	steers           []string
 	lastEnd          string
 	lastResendable   bool
 	maxOutputTokens  int
@@ -191,6 +192,7 @@ type run struct {
 	usageMu         sync.Mutex
 	stopHelpers     context.CancelCauseFunc
 	replies         int
+	shown           map[string]bool
 	reply           string
 	readOnlyRun     bool
 	offered         []conversation.ToolSpec
@@ -318,6 +320,11 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
+			if end, ok, steered := rn.applySteers(); !ok {
+				return end
+			} else if steered {
+				continue
+			}
 			if end, again := rn.turnEnd(); !again {
 				return end
 			}
@@ -332,6 +339,9 @@ func (rn *run) turns() domain.RunEnd {
 				return end
 			}
 			if end, stop := rn.runCalls(resp); stop {
+				return end
+			}
+			if end, ok, _ := rn.applySteers(); !ok {
 				return end
 			}
 		case conversation.StopOutputLimit:

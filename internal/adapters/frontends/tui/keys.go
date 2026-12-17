@@ -34,6 +34,12 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.panelKey(k)
 	}
 	stroke := k.Keystroke()
+	if m.detail != nil {
+		return m.detailKey(stroke)
+	}
+	if stroke == "ctrl+o" {
+		return m.openDetail()
+	}
 	if m.leaving {
 		m.leavingKey(stroke)
 		return nil
@@ -48,6 +54,12 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		if cmd, done := m.menuKey(stroke, items); done {
 			return cmd
 		}
+	}
+	if items := m.fileItems(); len(items) > 0 && m.fileKey(stroke, items) {
+		return m.listFiles()
+	}
+	if stroke == "tab" && m.takeSuggestion() {
+		return nil
 	}
 	switch stroke {
 	case "ctrl+c":
@@ -73,7 +85,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 			m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 			return nil
 		}
-		return m.submit()
+		return m.submit(false)
+	case "alt+enter":
+		return m.submit(true)
 	case "ctrl+v":
 		return m.readClipboard()
 	case "tab":
@@ -118,7 +132,10 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
-	return cmd
+	if m.input.Value() != m.at.closed {
+		m.at.closed = ""
+	}
+	return tea.Batch(cmd, m.listFiles())
 }
 
 func (m *model) continueLine() bool {
@@ -179,7 +196,7 @@ func commandLine(line string) bool {
 	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
 }
 
-func (m *model) submit() tea.Cmd {
+func (m *model) submit(queue bool) tea.Cmd {
 	text := m.input.Value()
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
@@ -195,7 +212,7 @@ func (m *model) submit() tea.Cmd {
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(text); ok {
+		if att, ok := m.collect(text); ok && (queue || commandLine(trimmed) || !m.steer(text, m.expandPastes(text), att)) {
 			m.queuePrompt(text, m.expandPastes(text), att)
 		}
 		return nil
@@ -236,10 +253,11 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	if msg.req.Notice != "" {
 		m.commitWarning(m.sanitize(msg.req.Notice))
 	}
+	closed := m.closeDetail()
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	return m.notify(notifyApproval)
+	return tea.Batch(closed, m.notify(notifyApproval))
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {

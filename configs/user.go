@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -47,6 +48,7 @@ type User struct {
 	CompactAtTokens    int
 	Theme              string
 	Notify             string
+	Verbosity          string
 	SettingsScope      string
 	Found              bool
 	Model              string
@@ -181,9 +183,6 @@ type userDecoder struct {
 }
 
 func validateUser(path string, doc map[string]any) (User, error) {
-	if len(doc) == 0 {
-		return User{}, nil
-	}
 	d := &userDecoder{path: path}
 	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp"); err != nil {
 		return User{}, err
@@ -193,7 +192,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		return User{}, userError(path, "schema_version is missing; set schema_version = %d", UserSchemaVersion)
 	}
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
-		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
+		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
 	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp} {
 		if err := step(doc); err != nil {
@@ -378,11 +377,10 @@ func (d *userDecoder) agent(doc map[string]any) error {
 	if !ok {
 		return nil
 	}
-	usd := dollarAmount(raw)
-	if !runCostAllowed(usd) {
-		return d.err("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, show(raw))
+	micro, problem := runCostMicroUSD(dollarAmount(raw), show(raw))
+	if problem != "" {
+		return d.err("%s", problem)
 	}
-	micro := int64(math.Round(usd * microUSDPerUSD))
 	d.user.MaxRunCostMicroUSD = &micro
 	return nil
 }
@@ -397,8 +395,15 @@ func dollarAmount(v any) float64 {
 	return math.NaN()
 }
 
-func runCostAllowed(usd float64) bool {
-	return !math.IsNaN(usd) && usd >= 0 && usd <= MaxRunCostUSD
+func runCostMicroUSD(usd float64, shown string) (int64, string) {
+	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
+		return 0, fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, shown)
+	}
+	micro := int64(math.Round(usd * microUSDPerUSD))
+	if usd > 0 && micro == 0 {
+		return 0, fmt.Sprintf("%s must be 0 (no limit) or at least 0.000001, got %s", runCostKey, shown)
+	}
+	return micro, ""
 }
 
 func (d *userDecoder) shell(doc map[string]any) error {
@@ -536,7 +541,7 @@ func (d *userDecoder) updates(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity")
 	if err != nil || t == nil {
 		return err
 	}
@@ -544,6 +549,9 @@ func (d *userDecoder) ui(doc map[string]any) error {
 		return prefixed(err, "ui.")
 	}
 	if d.user.SettingsScope, err = d.choice(t, "settings_scope", ScopeAsk, ScopeSession, ScopeDefault); err != nil {
+		return prefixed(err, "ui.")
+	}
+	if d.user.Verbosity, err = d.choice(t, "verbosity", VerbosityMinimal, VerbosityNormal, VerbosityVerbose); err != nil {
 		return prefixed(err, "ui.")
 	}
 	value, ok := t["theme"]
@@ -577,6 +585,8 @@ func prefixed(err error, prefix string) error {
 	return err
 }
 
+const largestPlainFloat = 1e21
+
 func show(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -591,7 +601,15 @@ func show(v any) string {
 			}
 			return "-inf"
 		}
-		return fmt.Sprintf("%v", x)
+		format := byte('f')
+		if math.Abs(x) >= largestPlainFloat {
+			format = 'g'
+		}
+		text := strconv.FormatFloat(x, format, -1, 64)
+		if !strings.ContainsAny(text, ".e") {
+			text += ".0"
+		}
+		return text
 	case map[string]any:
 		return "a table"
 	case []any:

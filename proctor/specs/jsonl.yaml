@@ -126,3 +126,47 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 401 }
+
+  - id: s20-cancelled-calls-requested
+    name: Ctrl+C at the first of two approval prompts gives the second call an action_requested with its command before its action_result, not run because cancelled, so every result follows its request
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo one-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo two-${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-jsonl-start, args: ["Two prompts for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / "] }
+      - id: ctrl-c
+        do: zest.stdin
+        on: tty
+        with: { text: "\x03" }
+        expect: { equal: { $.bytes: 1 } }
+      - id: records
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: "zest-exit=130" }
+          matches: { $.stdout_text: '(?s).*"type":"action_requested"[^\n]*"command":"echo two-${run.id}".*"type":"action_result"[^\n]*"not_run_reason":"cancelled".*' }
+      - id: asked-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Two prompts for ${run.id}" } }
+        expect: { equal: { $.count: 1 } }

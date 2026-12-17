@@ -1094,7 +1094,7 @@ scenarios:
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: [write, "project/e24-${run.id}/config.toml", "# e24-config-${run.id}\n# same\n# same\n"] }
+        with: { command: fixture, args: [write, "project/e24-${run.id}/config.toml", "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -1118,7 +1118,7 @@ scenarios:
       - id: after
         do: files.read
         with: { root: project, path: "e24-${run.id}/config.toml" }
-        expect: { equal: { $.type: file, $.text: "# e24-config-${run.id}\n# same\n# same\n" } }
+        expect: { equal: { $.type: file, $.text: "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

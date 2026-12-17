@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
+	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	"io"
 	"maps"
 	"os"
@@ -49,6 +50,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
+	}
+	symbolWidth, err := symbolWidthSetting(os.Getenv)
+	if err != nil {
+		return agentdomain.ExitUsage, err
 	}
 	prompts, err := reviewPrompts()
 	if err != nil {
@@ -162,7 +167,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	sessions.provider, sessions.configFile = provider, cfg.Paths.File
+	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
 	if _, _, err := sessions.shellFor(root); err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -248,6 +253,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Provider:      cfg.Provider,
 		Providers:     uiProviders(),
 		Permissions:   permissionsView(allowlist, sessions.mcp, opts.isolate),
+		SymbolWidth:   symbolWidth,
+		Verbosity:     cfg.Verbosity,
+		ProjectFiles: func(ctx context.Context) ([]string, error) {
+			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
+		},
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
@@ -326,6 +336,7 @@ type uiSessions struct {
 	mcp        *uiMCP
 	provider   conversationports.Provider
 	configFile string
+	configPath string
 
 	mu           sync.Mutex
 	first        *sessionports.Opened
@@ -663,6 +674,10 @@ func (r loggedRunner) CanCompact() error {
 	return r.runner.CanCompact()
 }
 
+func (r loggedRunner) Steer(text string) bool {
+	return r.runner.Steer(text)
+}
+
 func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
 	logRunEnd(ctx, r.logger, what, r.session, end)
 	return end
@@ -760,4 +775,19 @@ func firstSet(getenv func(string) string, names ...string) string {
 		}
 	}
 	return ""
+}
+
+const symbolWidthVariable = "ZEST_SYMBOL_WIDTH"
+
+func symbolWidthSetting(getenv func(string) string) (int, error) {
+	switch value := getenv(symbolWidthVariable); value {
+	case "":
+		return tui.SymbolWidthProbe, nil
+	case "1":
+		return tui.SymbolWidthOne, nil
+	case "2":
+		return tui.SymbolWidthTwo, nil
+	default:
+		return 0, usageError{fmt.Sprintf("%s must be 1 or 2, got %q", symbolWidthVariable, value)}
+	}
 }

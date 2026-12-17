@@ -14,7 +14,7 @@ const (
 )
 
 func (m *model) reprint(gen int) tea.Cmd {
-	if gen != m.resizeGen {
+	if gen != m.resizeGen || m.narrowWidth > 0 {
 		return nil
 	}
 	if m.printing || len(m.queue) > 0 {
@@ -26,7 +26,7 @@ func (m *model) reprint(gen int) tea.Cmd {
 			blocks = append(blocks, b)
 		}
 	}
-	body := strings.Join(blocks, "\n")
+	body := m.plain(strings.Join(blocks, "\n"))
 	if m.unstyled {
 		body = ansi.Strip(body)
 	}

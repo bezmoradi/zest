@@ -191,7 +191,7 @@ func baseName(c domain.ReviewChange) string {
 }
 
 func (rn *run) saveReviewOutput(name string, at time.Time, text string) (string, error) {
-	w, path, err := rn.deps.Outputs.CreateOutput(rn.cfg.SessionID, name+"-"+at.UTC().Format("20060102-150405"))
+	w, path, err := rn.deps.Outputs.CreateOutput(rn.cfg.SessionID, name+"-"+at.UTC().Format("20060102-150405")+"-"+rn.id)
 	if err != nil {
 		return "", err
 	}

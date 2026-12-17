@@ -75,7 +75,7 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 		m.menuClosed = m.input.Value()
 	case "enter":
 		m.setInput(items[m.menuSel].fill)
-		return m.submit(), true
+		return m.submit(false), true
 	default:
 		return nil, false
 	}
@@ -216,6 +216,7 @@ func (m *model) restoreQueued(q queuedPrompt, around string) string {
 func (m *model) afterRun(finished bool) tea.Cmd {
 	since := m.lastStarted
 	m.lastStarted = time.Time{}
+	m.unsteered()
 	if len(m.queued) == 0 || m.quitting {
 		return nil
 	}

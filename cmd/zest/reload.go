@@ -124,7 +124,7 @@ var reloadKeys = map[string]reloadKey{
 	"MCPServers":         {"mcp.servers", afterRestart},
 }
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "User": true, "Paths": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true}
 
 type reloader struct {
 	sessions   *uiSessions
@@ -193,6 +193,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	out.Theme = theme
 	out.Notify = fresh.Notify
 	out.Scope = fresh.SettingsScope
+	out.Verbosity = fresh.Verbosity
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
 		MaxTurns:           next.MaxTurns,

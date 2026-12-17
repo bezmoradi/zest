@@ -74,6 +74,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.reloadCommand(args)
 	case "/effort":
 		m.effortCommand(args)
+	case "/verbosity":
+		m.verbosityCommand(args)
 	case "/settings":
 		m.settingsCommand(args)
 	case "/export":
@@ -125,11 +127,12 @@ var slashCommands = []slashCommand{
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
 	{"/undo", "Show what undoing the last file change does; /undo yes undoes it", "/undo"},
 	{"/fork [<n>]", "Start a new session from an earlier prompt of this one", "/fork"},
-	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
+	{"/export [<file>]", "Save the conversation as Markdown, by default in Zest's exports/ folder", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
 	{"/read-only [on|off]", "Offer only the tools that can't change anything, or all again", "/read-only"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
+	{"/verbosity [<name>]", "How much of each tool call the conversation shows", "/verbosity"},
 	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
 	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "Read config.toml and the theme again", "/reload"},
@@ -150,13 +153,17 @@ func (m *model) keyRows() [][2]string {
 		newLine = "Shift+Return/Enter or Ctrl+J"
 	}
 	return [][2]string{
-		{"Return/Enter", "Send; during a run, queue the prompt until the run ends"},
+		{"Return/Enter", "Send; during a run, steer it: the model reads it at its next step"},
+		{"Alt+Return", "During a run, queue the prompt until the run ends"},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
 		{"Esc", "Stop the run, or close the command list"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
+		{"Ctrl+V", "Attach the clipboard's image"},
+		{"Ctrl+O", "Show the last tool output in full; Esc closes it"},
+		{"Tab", "On an empty input, take the suggested prompt"},
 		{"Ctrl+Z", "Suspend; fg in your shell brings Zest back"},
 		{"Shift+Tab", "Turn autopilot on or off"},
 	}

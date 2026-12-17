@@ -97,5 +97,5 @@ func (s *uiSessions) currentProvider() conversationports.Provider {
 }
 
 func (s *uiSessions) settings(provider string) uiSettings {
-	return uiSettings{src: configSources(s.configFile), provider: provider, chosen: s.markProvider}
+	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, chosen: s.markProvider}
 }
