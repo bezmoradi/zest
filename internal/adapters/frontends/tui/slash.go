@@ -245,7 +245,7 @@ func (m *model) modelCommand(args []string) {
 		if !m.listed(choices, args[0], "model") {
 			return
 		}
-		if err := m.applyModel(args[0]); err != nil {
+		if err := m.chooseSetting(settingModel, args[0]); err != nil {
 			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
 		}
 	default:
@@ -265,7 +265,7 @@ func (m *model) effortCommand(args []string) {
 		if !m.listed(m.effortChoices(), args[0], "effort") {
 			return
 		}
-		if err := m.applyEffort(args[0]); err != nil {
+		if err := m.chooseSetting(settingEffort, args[0]); err != nil {
 			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
 		}
 	default:

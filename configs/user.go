@@ -47,6 +47,7 @@ type User struct {
 	CompactAtTokens    int
 	Theme              string
 	Notify             string
+	SettingsScope      string
 	Found              bool
 	Model              string
 	MaxOutputTokens    int
@@ -518,11 +519,14 @@ func (d *userDecoder) updates(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope")
 	if err != nil || t == nil {
 		return err
 	}
 	if d.user.Notify, err = d.choice(t, "notify", NotifyAuto, NotifyBell, NotifyOff); err != nil {
+		return prefixed(err, "ui.")
+	}
+	if d.user.SettingsScope, err = d.choice(t, "settings_scope", ScopeAsk, ScopeSession, ScopeDefault); err != nil {
 		return prefixed(err, "ui.")
 	}
 	value, ok := t["theme"]

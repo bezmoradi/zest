@@ -651,6 +651,12 @@ scenarios:
         wait: 500ms
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
+      - id: choose-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest

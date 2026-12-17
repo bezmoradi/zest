@@ -15,6 +15,10 @@ const (
 	panelPickKeys   = "↑↓ to move · Return/Enter to choose · Esc to close"
 	panelSwitchKeys = "↑↓ to move · Return/Enter to switch · Esc to close"
 	panelLimitKeys  = "Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back"
+	panelScopeKeys  = "d or t, or ↑↓ and Return/Enter"
+	scopeAsk        = "ask"
+	scopeSession    = "session"
+	scopeDefault    = "default"
 	modelDefault    = "the model's default"
 	thisSession     = ", this session only"
 	limitFieldMax   = 32
@@ -27,6 +31,7 @@ type Settings interface {
 	Limit() (string, error)
 	SaveLimit(dollars string) (string, error)
 	ValidLimit(dollars string) bool
+	ParseLimit(dollars string) (int64, string, error)
 	SaveEffort(level string) error
 	SaveTheme(name string) error
 	SaveNotify(setting string) error
@@ -77,6 +82,19 @@ type settingsPanel struct {
 	field   lineField
 	text    bool
 	problem string
+	scope   *scopeQuestion
+}
+
+type scopeQuestion struct {
+	kind    settingKind
+	value   string
+	title   string
+	choices []settingChoice
+	pick    int
+	top     int
+	text    bool
+	note    string
+	alone   bool
 }
 
 func (m *model) settingsCommand(args []string) {
@@ -158,6 +176,9 @@ func effortLabel(level string) string {
 }
 
 func (m *model) readLimit() string {
+	if m.limitOverride != "" {
+		return m.limitOverride
+	}
 	saved, err := m.cfg.Settings.Limit()
 	if err != nil {
 		return "can't be read: " + m.sanitize(err.Error())
@@ -291,6 +312,10 @@ func pickOf(choices []settingChoice, value string) int {
 func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	p := m.panel
 	stroke := k.Keystroke()
+	if p.scope != nil {
+		m.scopeKey(stroke)
+		return nil
+	}
 	if stroke == "esc" || stroke == "ctrl+c" {
 		m.panelDone()
 		return nil
@@ -301,7 +326,7 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 			m.limitEdited()
 			return nil
 		}
-		m.applyLimit(strings.TrimSpace(p.field.text()))
+		m.enterLimit(strings.TrimSpace(p.field.text()))
 		return nil
 	}
 	switch stroke {
@@ -325,16 +350,7 @@ func (m *model) limitEdited() {
 }
 
 func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
-	var err error
 	switch kind {
-	case settingModel:
-		err = m.applyModel(value)
-	case settingEffort:
-		err = m.applyEffort(value)
-	case settingTheme:
-		err = m.applyTheme(value)
-	case settingNotify:
-		err = m.applyNotify(value)
 	case settingAutopilot:
 		m.panelDone()
 		m.autopilotCommand([]string{value})
@@ -343,12 +359,144 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		m.panelDone()
 		return m.resumeCommand([]string{value})
 	}
-	if err != nil {
+	if err := m.chooseSetting(kind, value); err != nil {
 		m.panel.problem = m.sanitize(err.Error())
 		return nil
 	}
-	m.panelDone()
+	if m.panel != nil && m.panel.scope == nil {
+		m.panelDone()
+	}
 	return nil
+}
+
+func (m *model) chooseSetting(kind settingKind, value string) error {
+	switch m.scopeFor(m.settingChanged(kind, value)) {
+	case scopeAsk:
+		if kind == settingTheme && m.cfg.Themes != nil {
+			if _, err := m.cfg.Themes.Load(value); err != nil {
+				return err
+			}
+		}
+		m.askScope(kind, value)
+		return nil
+	case scopeSession:
+		return m.applyScoped(kind, value, false)
+	}
+	return m.applyScoped(kind, value, true)
+}
+
+func (m *model) scopeFor(changed bool) string {
+	switch {
+	case m.cfg.Scope == scopeSession:
+		return scopeSession
+	case m.cfg.Scope == scopeDefault || !changed:
+		return scopeDefault
+	}
+	return scopeAsk
+}
+
+func (m *model) settingChanged(kind settingKind, value string) bool {
+	switch kind {
+	case settingModel:
+		return value != m.session.Info.Model || m.next != ""
+	case settingEffort:
+		return m.cfg.Effort != nil && value != m.cfg.Effort.Effort()
+	case settingTheme:
+		return value != m.theme.Name()
+	case settingNotify:
+		return value != m.cfg.Notify.setting
+	case settingLimit:
+		micro, _, err := m.cfg.Settings.ParseLimit(value)
+		return err == nil && micro != m.cfg.MaxRunCostMicroUSD
+	}
+	return false
+}
+
+func (m *model) applyScoped(kind settingKind, value string, save bool) error {
+	switch kind {
+	case settingModel:
+		return m.applyModel(value, save)
+	case settingEffort:
+		return m.applyEffort(value, save)
+	case settingTheme:
+		return m.applyTheme(value, save)
+	case settingNotify:
+		return m.applyNotify(value, save)
+	case settingLimit:
+		return m.applyLimit(value, save)
+	}
+	return nil
+}
+
+func (m *model) askScope(kind settingKind, value string) {
+	alone := m.panel == nil
+	if alone {
+		m.panel = &settingsPanel{direct: true, editing: true, kind: kind}
+	}
+	p := m.panel
+	p.scope = &scopeQuestion{kind: kind, value: value, title: settingLabels[kind] + " " + m.scopeValue(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
+	p.choices = []settingChoice{
+		{value: scopeDefault, cols: []string{"d", "save as the default for new sessions"}},
+		{value: scopeSession, cols: []string{"t", "this session only"}},
+	}
+	p.pick, p.top, p.text, p.note, p.problem = 0, 0, false, "", ""
+}
+
+func (m *model) scopeValue(kind settingKind, value string) string {
+	switch kind {
+	case settingModel:
+		return m.modelName(value)
+	case settingEffort:
+		return effortLabel(value)
+	case settingLimit:
+		if _, literal, err := m.cfg.Settings.ParseLimit(value); err == nil {
+			return dollarsPerRun(m.reveal(literal))
+		}
+	}
+	return m.reveal(value)
+}
+
+func (m *model) scopeKey(stroke string) {
+	p := m.panel
+	q := p.scope
+	switch stroke {
+	case "esc", "ctrl+c":
+		m.scopeBack()
+	case "up", "down":
+		p.pick = 1 - p.pick
+	case "d", "t", "enter":
+		save := stroke == "d" || (stroke == "enter" && p.choices[p.pick].value == scopeDefault)
+		m.scopeBack()
+		if err := m.applyScoped(q.kind, q.value, save); err != nil {
+			if m.panel == nil {
+				m.commitFailure(err, "")
+				return
+			}
+			m.panel.problem = m.sanitize(err.Error())
+			return
+		}
+		if m.panel != nil {
+			m.panelDone()
+		}
+	}
+}
+
+func (m *model) scopeBack() {
+	p := m.panel
+	q := p.scope
+	if q.alone {
+		m.panel = nil
+		return
+	}
+	p.scope = nil
+	p.choices, p.pick, p.top, p.text, p.note = q.choices, q.pick, q.top, q.text, q.note
+}
+
+func sessionLine(when string) string {
+	if when == alreadyInUse {
+		return when
+	}
+	return when + thisSession
 }
 
 func (m *model) panelDone() {
@@ -359,8 +507,8 @@ func (m *model) panelDone() {
 	m.panel.editing, m.panel.problem = false, ""
 }
 
-func (m *model) applyModel(id string) error {
-	if m.session.Model == nil || m.cfg.SaveModel == nil {
+func (m *model) applyModel(id string, save bool) error {
+	if m.session.Model == nil || (save && m.cfg.SaveModel == nil) {
 		return errors.New("the model can't be changed in this session")
 	}
 	when := " from the next request"
@@ -373,6 +521,10 @@ func (m *model) applyModel(id string) error {
 	m.session.Info.Model = id
 	m.next = ""
 	m.chosen = true
+	if !save {
+		m.commitChoice(when, span{"model ", m.th.muted}, span{m.reveal(id), m.th.plain}, span{sessionLine(when), m.th.muted})
+		return nil
+	}
 	if err := m.cfg.SaveModel(id); err != nil {
 		m.commitWarning("model " + m.reveal(id) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
@@ -385,7 +537,7 @@ func (m *model) applyModel(id string) error {
 	return nil
 }
 
-func (m *model) applyEffort(level string) error {
+func (m *model) applyEffort(level string, save bool) error {
 	if m.cfg.Effort == nil || m.cfg.Settings == nil {
 		return errors.New("the effort can't be changed in this session")
 	}
@@ -399,6 +551,10 @@ func (m *model) applyEffort(level string) error {
 	shown := "effort " + effortLabel(level)
 	if level == "" {
 		shown = "effort: " + modelDefault
+	}
+	if !save {
+		m.commitChoice(when, span{m.reveal(shown), m.th.plain}, span{sessionLine(when), m.th.muted})
+		return nil
 	}
 	if err := m.cfg.Settings.SaveEffort(level); err != nil {
 		m.commitWarning(m.reveal(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
@@ -423,28 +579,72 @@ func savedLine(when string) string {
 	return when + ", and " + savedForNew
 }
 
-func (m *model) applyLimit(text string) {
-	saved, err := m.cfg.Settings.SaveLimit(text)
-	if err != nil {
+func (m *model) enterLimit(text string) {
+	if _, _, err := m.cfg.Settings.ParseLimit(text); err != nil {
 		m.panel.problem = m.sanitize(err.Error())
 		return
 	}
-	m.panelDone()
-	m.panel.limit = dollarsPerRun(m.reveal(saved))
-	shown := "spending limit " + m.panel.limit
+	if err := m.chooseSetting(settingLimit, text); err != nil {
+		m.panel.problem = m.sanitize(err.Error())
+		return
+	}
+	if m.panel.scope == nil {
+		m.panelDone()
+	}
+}
+
+func (m *model) applyLimit(text string, save bool) error {
+	if !save {
+		return m.sessionLimit(text)
+	}
+	saved, err := m.cfg.Settings.SaveLimit(text)
+	if err != nil {
+		return err
+	}
+	m.limitOverride = ""
+	limit := dollarsPerRun(m.reveal(saved))
+	if m.panel != nil {
+		m.panel.limit = limit
+	}
+	shown := "spending limit " + limit
 	if m.session.Limits != nil && m.cfg.Reload != nil {
 		r, err := m.cfg.Reload()
 		if err != nil {
 			m.commitWarning(shown + " is saved, but it couldn't be applied to this session: " + m.sanitize(err.Error()))
-			return
+			return nil
 		}
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
 		m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
 	}
 	m.commitDone([]span{{shown, m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
+	return nil
 }
 
-func (m *model) applyTheme(name string) error {
+func (m *model) sessionLimit(text string) error {
+	micro, literal, err := m.cfg.Settings.ParseLimit(text)
+	if err != nil {
+		return err
+	}
+	if m.session.Limits == nil || m.cfg.Reload == nil {
+		return errors.New("the spending limit can't be changed in this session")
+	}
+	r, err := m.cfg.Reload()
+	if err != nil {
+		return fmt.Errorf("couldn't change the spending limit: %w", err)
+	}
+	r.Limits.MaxRunCostMicroUSD = micro
+	m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
+	m.cfg.MaxRunCostMicroUSD = micro
+	limit := dollarsPerRun(m.reveal(literal))
+	m.limitOverride = limit
+	if m.panel != nil {
+		m.panel.limit = limit
+	}
+	m.commitDone([]span{{"spending limit " + limit, m.th.plain}, {" from the next request" + thisSession, m.th.muted}})
+	return nil
+}
+
+func (m *model) applyTheme(name string, save bool) error {
 	if m.cfg.Themes == nil || m.cfg.Settings == nil {
 		return errors.New("the theme can't be changed in this session")
 	}
@@ -457,6 +657,10 @@ func (m *model) applyTheme(name string) error {
 		return err
 	}
 	m.setTheme(t)
+	if !save {
+		m.commitChoice(when, span{"theme " + m.reveal(name), m.th.plain}, span{sessionLine(when), m.th.muted})
+		return nil
+	}
 	if err := m.cfg.Settings.SaveTheme(name); err != nil {
 		m.commitWarning("theme " + m.reveal(name) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
@@ -489,12 +693,20 @@ func (m *model) panelLines() []string {
 	} else {
 		keys := panelListKeys
 		switch {
+		case p.scope != nil && p.scope.alone:
+			keys = panelScopeKeys + " · Esc to close"
+		case p.scope != nil:
+			keys = panelScopeKeys + " · Esc to go back"
 		case p.kind == settingSession:
 			keys = panelSwitchKeys
 		case p.direct:
 			keys = panelPickKeys
 		}
-		lines = append(lines, fit(spans(span{p.title, th.strong}, span{separator + keys, th.muted}), m.width))
+		title := p.title
+		if p.scope != nil {
+			title = p.scope.title
+		}
+		lines = append(lines, fit(spans(span{title, th.strong}, span{separator + keys, th.muted}), m.width))
 		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width))...)
 		if p.note != "" {
 			lines = append(lines, th.muted.Render(fit(p.note, m.width)))

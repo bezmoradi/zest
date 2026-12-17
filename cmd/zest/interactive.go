@@ -240,6 +240,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notify:       notifier(cfg.Notify),
 		Notifier:     notifier,
 		Shells:       uiShellsFor(sessions, opts.isolate),
+		Scope:        cfg.SettingsScope,
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})

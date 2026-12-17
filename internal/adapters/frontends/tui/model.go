@@ -109,13 +109,14 @@ type liveRender struct {
 }
 
 type model struct {
-	cfg      Config
-	sessions Sessions
-	parent   context.Context
-	session  Session
-	next     string
-	chosen   bool
-	home     string
+	cfg           Config
+	sessions      Sessions
+	parent        context.Context
+	session       Session
+	next          string
+	chosen        bool
+	limitOverride string
+	home          string
 
 	width, height   int
 	narrowWidth     int

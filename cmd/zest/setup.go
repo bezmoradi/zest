@@ -234,6 +234,10 @@ func (s uiSettings) ValidLimit(dollars string) bool {
 	return configs.ValidRunCost(dollars)
 }
 
+func (s uiSettings) ParseLimit(dollars string) (int64, string, error) {
+	return configs.ParseRunCost(dollars)
+}
+
 func (s uiSettings) SaveEffort(level string) error {
 	key := "provider." + s.provider + ".effort"
 	if level == "" {

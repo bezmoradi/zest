@@ -67,6 +67,12 @@ scenarios:
         wait: 500ms
         with: { text: "/model claude-sonnet-5-5\r" }
         expect: { equal: { $.closed: false } }
+      - id: switch-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
@@ -276,6 +282,12 @@ scenarios:
         wait: 500ms
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
+      - id: switch-now-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
@@ -400,6 +412,12 @@ scenarios:
         on: zest
         wait: 1s
         with: { text: "/model claude-opus-5-5\r" }
+        expect: { equal: { $.closed: false } }
+      - id: switch-back-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
         expect: { equal: { $.closed: false } }
       - id: switched-back
         do: zest.output
@@ -628,6 +646,12 @@ scenarios:
         wait: 500ms
         with: { text: "/model claude-haiku-5-5\r" }
         expect: { equal: { $.closed: false } }
+      - id: switch-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
@@ -717,6 +741,12 @@ scenarios:
         on: zest
         wait: 500ms
         with: { text: "/model claude-haiku-5-5\r" }
+        expect: { equal: { $.closed: false } }
+      - id: switch-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
         expect: { equal: { $.closed: false } }
       - id: not-saved
         do: zest.output

@@ -25,6 +25,9 @@ const (
 	NotifyAuto             = "auto"
 	NotifyBell             = "bell"
 	NotifyOff              = "off"
+	ScopeAsk               = "ask"
+	ScopeSession           = "session"
+	ScopeDefault           = "default"
 	MinCompactAtTokens     = 50_000
 	RunnerLocal            = "local"
 	RunnerContainer        = "container"
@@ -57,6 +60,7 @@ type Config struct {
 	UpdatesCheck       bool
 	Theme              string
 	Notify             string
+	SettingsScope      string
 	MCPServers         []MCPServer
 	Paths              Paths
 	User               User
@@ -156,6 +160,7 @@ func Defaults(paths Paths) Config {
 		UpdatesCheck:    true,
 		Theme:           DefaultTheme,
 		Notify:          NotifyAuto,
+		SettingsScope:   ScopeAsk,
 		Paths:           paths,
 	}
 }
@@ -184,6 +189,7 @@ func (c *Config) apply(u User) {
 	}
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)
+	setString(&c.SettingsScope, u.SettingsScope)
 	c.MCPServers = u.MCPServers
 }
 

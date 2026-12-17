@@ -310,6 +310,12 @@ scenarios:
         wait: 300ms
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
+      - id: switch-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
@@ -645,6 +651,12 @@ scenarios:
         on: zest
         wait: 500ms
         with: { text: "/theme calm\r" }
+        expect: { equal: { $.closed: false } }
+      - id: calm-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
         expect: { equal: { $.closed: false } }
       - id: calm-set
         do: zest.output

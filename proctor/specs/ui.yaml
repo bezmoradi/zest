@@ -897,6 +897,12 @@ scenarios:
         on: zest
         with: { text: "/model claude-sonnet-5-5\r" }
         expect: { equal: { $.closed: false } }
+      - id: model-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: model-shown
         do: zest.output
         on: zest

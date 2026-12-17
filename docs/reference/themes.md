@@ -43,7 +43,7 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 /reload          read config.toml and the theme it names again
 ```
 
-The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does. `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you answer `t` to the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
 ## The format
 
@@ -120,7 +120,7 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 
 | When | Settings |
 |---|---|
-| applied now | the theme (`ui.theme`, or a changed theme file) and `ui.notify` ([Desktop notifications](config.md#desktop-notifications)) |
+| applied now | the theme (`ui.theme`, or a changed theme file), `ui.notify` ([Desktop notifications](config.md#desktop-notifications)) and `ui.settings_scope` ([Session-only or saved](commands.md#session-only-or-saved)) |
 | from the next request | `permissions.allow`, `permissions.deny`, `permissions.allow_mcp_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
 | with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
 | when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers` and the provider's settings |

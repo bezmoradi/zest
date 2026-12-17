@@ -90,6 +90,7 @@ type Config struct {
 	Notify       Notifier
 	Notifier     func(setting string) Notifier
 	Shells       BackgroundShells
+	Scope        string
 
 	MaxRunCostMicroUSD int64
 }

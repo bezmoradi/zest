@@ -24,6 +24,7 @@ type Themes interface {
 type Reloaded struct {
 	Theme           Theme
 	Notify          string
+	Scope           string
 	Model           string
 	MaxOutputTokens int
 	Limits          agentdomain.Limits
@@ -49,7 +50,7 @@ func (m *model) themeCommand(args []string) {
 		if !m.listed(choices, args[0], "theme") {
 			return
 		}
-		if err := m.applyTheme(args[0]); err != nil {
+		if err := m.chooseSetting(settingTheme, args[0]); err != nil {
 			m.commitFailure(err, "the theme stays "+m.reveal(m.theme.Name()))
 		}
 	default:
@@ -96,6 +97,11 @@ func (m *model) reloadCommand(args []string) {
 		now = append(now, "notifications "+r.Notify)
 		m.setNotify(m.cfg.Notifier(r.Notify))
 	}
+	if r.Scope != "" && r.Scope != m.cfg.Scope {
+		now = append(now, "settings scope "+r.Scope)
+		m.cfg.Scope = r.Scope
+	}
+	m.limitOverride = ""
 	if len(now) > 0 {
 		rows = append(rows, m.reloadRow("applied now: ", now))
 	}

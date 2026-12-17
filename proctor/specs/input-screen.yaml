@@ -106,7 +106,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: switch-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: switched
         do: zest.run
@@ -1510,7 +1510,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-changed
         do: zest.run
@@ -1663,7 +1663,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-marked
         do: zest.run
