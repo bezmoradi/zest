@@ -10,7 +10,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-var frames = []string{"▰▱▱", "▰▰▱", "▰▰▰", "▱▰▰", "▱▱▰", "▱▱▱"}
+var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
 func (m *model) View() tea.View {
 	v := tea.View{ReportFocus: m.cfg.Notify.on()}

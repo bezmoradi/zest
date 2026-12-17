@@ -7,6 +7,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The count of running background shells on the line under the input, such as `1 shell` or `2 shells`, is drawn in plain text instead of the bold accent color, so the model's name stays the one accent on that line.
 - Times in the terminal UI and in `/review`'s report give the smaller unit two digits, such as `4m 01s`, `1h 01m` and `1d 01h`, instead of `4m 1s`, `1h 1m` and `1d 1h`, so the activity line and the text after a time no longer shift when it reaches ten. Seconds under a minute stay as they were, such as `9s` and `10s`.
 - The timer on the line above the input no longer starts again from `0s` when a queued prompt starts as the run before it ends, after a prompt, `/compact` or `/review`: it counts from when Zest started working, since you never got the input back. A prompt sent once Zest is idle still starts it from `0s`.
+- The animation on the line that shows a run or `/review` is going draws dots, `•··` to `···`, instead of the parallelograms `▰▱▱` to `▱▱▱`, which fonts such as Ubuntu Mono lack and WSL's Ubuntu showed as empty boxes.
 
 ## 0.3.0 (2026-12-16)
 
