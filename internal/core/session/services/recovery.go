@@ -43,14 +43,14 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (d
 		return domain.RecoveryReport{}, errors.New("recovery: journal or process inspector not configured")
 	}
 	all := append([]domain.Entry(nil), entries...)
-	befores := domain.BeforeSnapshots(entries)
+	snapshotsBefore := domain.BeforeSnapshots(entries)
 	for _, p := range resumed.Pending {
 		rec, blocked, err := decide(ctx, cfg, p)
 		if err != nil {
 			return domain.RecoveryReport{}, err
 		}
 		entry := domain.RecoveryEntry(p, rec)
-		if before := befores[p.Call.ID]; before != "" && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
+		if before := snapshotsBefore[p.Call.ID]; before != "" && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
 			if entry, err = changedSince(ctx, cfg.Snapshots, before, entry); err != nil {
 				return domain.RecoveryReport{}, err
 			}
