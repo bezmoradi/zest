@@ -445,6 +445,12 @@ func (e *expander) quoted(parts []syntax.WordPart) ([]string, bool) {
 			alts = values
 		case *syntax.ArithmExp:
 			alts = []string{numberPattern}
+		case *syntax.CmdSubst:
+			text, ok := heredocText(p)
+			if !ok {
+				return nil, false
+			}
+			alts = []string{escapeGlob(text)}
 		default:
 			return nil, false
 		}
@@ -750,4 +756,63 @@ func wholeSpread(w *syntax.Word) bool {
 		return len(q.Parts) == 1 && spreadParam(q.Parts[0])
 	}
 	return spreadParam(w.Parts[0])
+}
+
+func heredocText(c *syntax.CmdSubst) (string, bool) {
+	if c.Backquotes || c.TempFile || c.ReplyVar || len(c.Stmts) != 1 || len(c.Last) != 0 {
+		return "", false
+	}
+	s := c.Stmts[0]
+	if len(s.Comments) != 0 || s.Semicolon.IsValid() || s.Negated || s.Background || s.Coprocess || s.Disown || len(s.Redirs) != 1 {
+		return "", false
+	}
+	call, ok := s.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) != 0 || len(call.Args) != 1 {
+		return "", false
+	}
+	if name, ok := plainLiteral(call.Args[0]); !ok || name != "cat" {
+		return "", false
+	}
+	r := s.Redirs[0]
+	if r.Op != syntax.Hdoc || r.N != nil || !quotedDelimiter(r.Word) {
+		return "", false
+	}
+	var b strings.Builder
+	if r.Hdoc != nil {
+		for _, part := range r.Hdoc.Parts {
+			lit, ok := part.(*syntax.Lit)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(lit.Value)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n"), true
+}
+
+func quotedDelimiter(w *syntax.Word) bool {
+	if w == nil {
+		return false
+	}
+	quoted := false
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.SglQuoted:
+			if p.Dollar {
+				return false
+			}
+			quoted = true
+		case *syntax.DblQuoted:
+			for _, inner := range p.Parts {
+				if _, ok := inner.(*syntax.Lit); !ok {
+					return false
+				}
+			}
+			quoted = true
+		case *syntax.Lit:
+		default:
+			return false
+		}
+	}
+	return quoted
 }

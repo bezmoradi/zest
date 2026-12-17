@@ -494,7 +494,7 @@ scenarios:
           excludes: { "$.entries[1].body.messages[2].content[0].content": "timed out" }
 
   - id: gs-08-interactive-rebase
-    name: git rebase -i fails at once with git's own editor error instead of waiting for the sequence editor your environment names until the command time limit
+    name: git rebase -i, allowed by the allowlist since autopilot asks before a rebase, fails at once with git's own editor error instead of waiting for the sequence editor your environment names until the command time limit
     steps:
       - id: state
         do: zest.run
@@ -520,7 +520,7 @@ scenarios:
           args:
             - write
             - "zest-home/gs08-${run.id}/config.toml"
-            - "schema_version = 1\n\n[shell]\ntimeout_seconds = 20\n"
+            - "schema_version = 1\n\n[shell]\ntimeout_seconds = 20\n\n[permissions]\nallow = [\n  { prefix = [\"git\", \"rebase\"] },\n]\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: files.read
@@ -536,7 +536,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "git rebase -i HEAD~1" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "git rebase -i HEAD^" } } } }
             - { anthropic: { text: "Interactive rebase tried for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

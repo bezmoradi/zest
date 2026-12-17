@@ -2,6 +2,7 @@ package domain
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -26,11 +27,55 @@ type Asklist struct {
 	Entries []Entry
 }
 
+const (
+	HoldGitReset   = autopilotAsks + "git reset --hard, which throws away uncommitted work"
+	HoldGitClean   = autopilotAsks + "git clean, which deletes untracked files"
+	HoldGitBranch  = autopilotAsks + "deleting a git branch"
+	HoldGitRebase  = autopilotAsks + "git rebase, which rewrites history"
+	HoldGitRewrite = autopilotAsks + "rewriting git history"
+)
+
 func HoldBuiltin(calls [][]string) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return autopilotAsks + e.String()
 	}
+	for _, words := range calls {
+		if hold := holdGit(withFoldedProgram(words)); hold != "" {
+			return hold
+		}
+	}
 	return ""
+}
+
+func holdGit(words []string) string {
+	if len(words) < 2 || words[0] != "git" {
+		return ""
+	}
+	args := words[2:]
+	switch words[1] {
+	case "reset":
+		if slices.Contains(args, "--hard") {
+			return HoldGitReset
+		}
+	case "clean":
+		return HoldGitClean
+	case "branch":
+		if slices.ContainsFunc(args, deletesBranch) {
+			return HoldGitBranch
+		}
+	case "rebase":
+		return HoldGitRebase
+	case "filter-branch", "filter-repo":
+		return HoldGitRewrite
+	}
+	return ""
+}
+
+func deletesBranch(arg string) bool {
+	if arg == "--delete" || strings.HasPrefix(arg, "--delete=") {
+		return true
+	}
+	return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsAny(arg[1:], "dD")
 }
 
 func (a Asklist) Hold(calls [][]string) string {

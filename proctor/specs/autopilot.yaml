@@ -463,6 +463,163 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           excludes: { "$.entries[1].body.messages[2].content": "own-${run.id}" }
 
+  - id: ap-08-print-runs-routine-git
+    name: under --autopilot everyday git work runs without asking, git add, a commit whose message comes from $(cat <<'EOF' … EOF) with a quoted delimiter, git switch -c, git checkout -b, git stash, git fetch and git pull, since the quoted here-document runs nothing and its text is known, and the commit gets that text as its message
+    steps:
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "ap08r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "ap08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "ap08-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "ap08-${run.id}", "ap08r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name
+        do: zest.run
+        with: { command: git-repo, args: [config, "ap08-${run.id}", "user.name=Proctor"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: email
+        do: zest.run
+        with: { command: git-repo, args: [config, "ap08-${run.id}", "user.email=proctor@example.invalid"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/base.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && echo new > new.txt && git add -A && git commit -q -m \"$(cat <<'EOF'\nRoutine commit ap08 ${run.id}\n\nWith a body line.\nEOF\n)\"" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && git switch -q -c feature-ap08 && git checkout -q -b other-ap08" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && echo stash > stash.txt && git add stash.txt && git stash -q" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && git fetch -q origin && git pull -q --no-rebase origin main" } } } }
+            - { anthropic: { text: "Git work done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Do the git work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Git work done for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["denied", "autopilot still asks before"] }
+      - id: message
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/.git/COMMIT_EDITMSG" }
+        expect: { equal: { $.exists: true, $.text: "Routine commit ap08 ${run.id}\n\nWith a body line.\n" } }
+      - id: branch
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/.git/refs/heads/other-ap08" }
+        expect: { equal: { $.exists: true } }
+      - id: stashed
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/.git/refs/stash" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "never ran" }
+
+  - id: ap-09-print-holds-destructive-git
+    name: under --autopilot git work that throws away work or rewrites history still asks, git reset --hard, git clean, deleting a branch with -d, -D or --delete, git rebase, git filter-branch and git filter-repo, also after git's global options, and so does a commit message from a here-document whose delimiter isn't quoted or a $(…) that runs another command; none of them runs and each names its reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-reset && git reset --hard HEAD~1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-reset-late && git -C . reset HEAD --hard" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-clean && git clean -fd" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-d && git branch -d old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-dd && git branch -D old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-branch-delete && git branch --delete old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-rebase && git rebase main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-filter && git filter-branch --force HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-filter-repo && git filter-repo --force" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-heredoc && git commit -m \"$(cat <<EOF\nHome is $HOME\nEOF\n)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap09-${run.id}-subst && git commit -m \"$(rm -f ap09-${run.id}-gone)\"" } } }
+            - { anthropic: { text: "Held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Throw work away for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Held for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot still asks before git reset --hard, which throws away uncommitted work"
+              - "autopilot still asks before git clean, which deletes untracked files"
+              - "autopilot still asks before deleting a git branch"
+              - "autopilot still asks before git rebase, which rewrites history"
+              - "autopilot still asks before rewriting git history"
+              - "autopilot still asks before a command with a word Zest can't work out"
+      - id: not-run-reset
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-reset" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-reset-late
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-reset-late" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-clean
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-clean" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-d
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-d" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-dd
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-dd" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-branch-delete
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-branch-delete" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-rebase
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-filter
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-filter" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-filter-repo
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-filter-repo" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-heredoc
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-heredoc" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-subst
+        do: files.read
+        with: { root: project, path: "ap09-${run.id}-subst" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
   - id: ap-06-print-holds-git-push-after-options
     name: under --autopilot git push is held also after git's global options, as in git -C . push, git -c key=value push and git --no-pager push, and none of them runs
     steps:

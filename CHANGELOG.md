@@ -9,6 +9,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The timer on the line above the input no longer starts again from `0s` when a queued prompt starts as the run before it ends, after a prompt, `/compact` or `/review`: it counts from when Zest started working, since you never got the input back. A prompt sent once Zest is idle still starts it from `0s`.
 - The animation on the line that shows a run or `/review` is going draws dots, `•··` to `···`, instead of the parallelograms `▰▱▱` to `▱▱▱`, which fonts such as Ubuntu Mono lack and WSL's Ubuntu showed as empty boxes.
 - A symbol followed by the emoji selector U+FE0F, such as `⚠️` or `✔️`, counts as two cells wide, as most terminals draw it, so a Markdown table column that mixes `⚠️` and `×` keeps a straight edge; before, it counted as one and its row ran a cell past the others. GNOME Terminal and xterm, which draw it one cell wide, now show it one cell short instead.
+- Autopilot runs a commit whose message comes from `"$(cat <<'EOF' … EOF)"` with a quoted delimiter without asking, since it runs nothing else and Zest reads its text as written; before, every `$(…)` asked, so most commits Claude made stopped for approval. Any other `$(…)`, and a here-document whose delimiter isn't quoted, still asks.
+- Autopilot now asks before git work that throws work away or rewrites history: `git reset --hard`, `git clean`, deleting a branch (`git branch -d`, `-D`, `--delete`), `git rebase`, `git filter-branch` and `git filter-repo`, also after git's own options; before, they ran without asking. `git add`, `commit`, `switch`, `checkout -b`, `stash`, `fetch` and `pull` still run without asking.
 
 ## 0.3.0 (2026-12-16)
 
