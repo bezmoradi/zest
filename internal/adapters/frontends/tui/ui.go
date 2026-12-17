@@ -164,10 +164,11 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		case <-watchDone:
 		}
 	}()
+	stops := m.stops
 	go func() {
 		for {
 			select {
-			case <-m.stops:
+			case <-stops:
 				p.Send(suspendMsg{})
 			case <-watchDone:
 				return

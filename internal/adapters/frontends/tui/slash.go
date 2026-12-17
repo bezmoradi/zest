@@ -10,6 +10,8 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
+var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/status"}
+
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
 	name, args := fields[0], fields[1:]
@@ -18,9 +20,11 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return clearScreen()
 	}
 	m.commitUser(line)
+	if len(args) > 0 && slices.Contains(noArgumentCommands, name) {
+		m.commitUsage("usage: " + name + ", with no arguments")
+		return nil
+	}
 	switch name {
-	case "/clear":
-		m.commitUsage("usage: /clear, with no arguments")
 	case "/help":
 		m.commitHelp()
 	case "/exit":

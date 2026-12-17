@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	approvalGuard   = 400 * time.Millisecond
+	keyGuard        = 400 * time.Millisecond
 	minWidth        = 20
 	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
 	tooNarrow       = "too narrow: widen the window"
@@ -110,6 +110,7 @@ type liveRender struct {
 
 type model struct {
 	cfg           Config
+	pasted        time.Time
 	sessions      Sessions
 	parent        context.Context
 	session       Session
@@ -356,6 +357,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
+		m.pasted = time.Now()
 		if m.dropImages(msg.Content) || m.paste(msg.Content) {
 			return nil
 		}

@@ -162,7 +162,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: wl-02-bad-key-then-ctrl-c
-    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+C then quits with exit 130 and nothing is written
+    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+U doesn't clear the field; Ctrl+C then quits with exit 130 and nothing is written
     steps:
       - id: mark
         do: anthropic.received
@@ -234,6 +234,21 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "? API key  ******** 2 characters\n" }
           excludes: { $.stdout_text: ["the API key is empty or contains spaces or control characters", "✗"] }
+      - id: ctrl-u
+        do: zest.run
+        with: { command: tmux, args: [keys, "w2-${run.id}", C-u] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: after-ctrl-u
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ctrl-u-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 3 characters\n" }
       - id: ctrl-c
         do: zest.run
         with: { command: tmux, args: [keys, "w2-${run.id}", C-c] }

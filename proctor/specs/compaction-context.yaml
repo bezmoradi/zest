@@ -545,6 +545,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
       - id: long-enter
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: long-refused
@@ -576,6 +577,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
       - id: cap-enter
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: cap-compacted
@@ -609,6 +611,7 @@ scenarios:
           contains: { $.stdout_text: "[pasted text, 5 lines]" }
       - id: paste-enter
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: paste-compacted

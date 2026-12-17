@@ -84,7 +84,7 @@ scenarios:
               - "echo exported-${run.id} # \\u001b]0;t-${run.id}\\u0007"
               - "exit 0"
               - "exported-${run.id}\n"
-              - "## Claude\n\nDone red-${run.id} here\n"
+              - "## Opus 5.5\n\nDone red-${run.id} here\n"
           excludes: { $.text: "\e" }
         save: { hash: $.sha256 }
       - id: again

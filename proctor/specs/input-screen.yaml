@@ -1165,6 +1165,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
@@ -1808,3 +1809,91 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.exited: true } }
+
+  - id: ins-23-no-argument-commands
+    name: /help, /status, /new and /exit refuse arguments with a usage line, as /clear does, and Zest keeps running in the same session
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "50", "ins23-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/help now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /help now\n✗ usage: /help, with no arguments\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/status now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /status now\n✗ usage: /status, with no arguments\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/new now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /new now\n✗ usage: /new, with no arguments\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /exit now\n✗ usage: /exit, with no arguments\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: still-running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=0\n" }
+          excludes: { $.stdout_text: "\n  Status\n" }

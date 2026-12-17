@@ -365,6 +365,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "i-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
@@ -583,6 +584,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› [image 1: clipboard, 84 B] and [image 2: clipboard-${run.id}.png, 84 B]\n" }
       - id: send
         do: zest.run
+        wait: 500ms
         with: { command: img-tmux, args: [keys, "t-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered

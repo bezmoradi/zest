@@ -221,7 +221,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: ["## You\n\nCut off ol04 for ${run.id}\n", "## Zest\n\nYour last reply hit the output token limit", "smaller steps", "## Claude\n\nSession answer ol04 for ${run.id}\n"] }
+          contains: { $.text: ["## You\n\nCut off ol04 for ${run.id}\n", "## Zest\n\nYour last reply hit the output token limit", "smaller steps", "## Opus 5.5\n\nSession answer ol04 for ${run.id}\n"] }
       - id: no-marker
         do: files.read
         with: { root: project, path: "ol04-${run.id}" }

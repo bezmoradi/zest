@@ -64,7 +64,7 @@ func (m *model) exportCommand(args []string) {
 			return
 		}
 	}
-	created, err := writeExport(name, markdown(loaded, m.cfg.Sanitizer))
+	created, err := writeExport(name, markdown(loaded, m.cfg.Sanitizer, m.exportModelName))
 	_, folderFailed := errors.AsType[*folderError](err)
 	switch {
 	case errors.Is(err, fs.ErrExist) && !folderFailed:
@@ -155,13 +155,14 @@ func writeNewFile(name, content string) error {
 	return nil
 }
 
-func markdown(l session.Loaded, s contracts.Sanitizer) string {
+func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) string) string {
 	var b strings.Builder
 	h := l.Header
 	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Reveal(h.SessionID))
 	fmt.Fprintf(&b, "- Folder: %s\n", s.Reveal(h.Root))
 	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(h.Model))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
+	current := h.Model
 	for _, e := range l.Entries {
 		if e.ParentCallID != "" {
 			continue
@@ -174,7 +175,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer) string {
 			}
 		case session.RecordAssistantMessage:
 			if e.Assistant.Kept {
-				section(&b, "## Claude", s.Sanitize(assistantText(e.Assistant.Message)))
+				section(&b, "## "+s.Sanitize(modelName(current)), s.Sanitize(assistantText(e.Assistant.Message)))
 			}
 		case session.RecordToolRequested:
 			writeCall(&b, e.Action, s)
@@ -195,6 +196,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer) string {
 		case session.RecordOutputLimitContinue, session.RecordLimitSummary:
 			section(&b, "## Zest", s.Sanitize(e.Text))
 		case session.RecordModelChanged:
+			current = e.Model
 			section(&b, "", "*The model changed to "+s.Sanitize(e.Model)+".*")
 		case session.RecordRunCancelled:
 			section(&b, "", "*Stopped.*")

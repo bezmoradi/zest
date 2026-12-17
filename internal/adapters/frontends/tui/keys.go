@@ -65,6 +65,10 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		if m.continueLine() {
 			return nil
 		}
+		if time.Since(m.pasted) < keyGuard {
+			m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+			return nil
+		}
 		return m.submit()
 	case "ctrl+v":
 		return m.readClipboard()
@@ -244,7 +248,7 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if time.Since(m.approval.shown) < approvalGuard {
+	if time.Since(m.approval.shown) < keyGuard {
 		return nil
 	}
 	if m.scrollKey(stroke) {

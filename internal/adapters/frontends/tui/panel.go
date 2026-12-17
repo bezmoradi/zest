@@ -171,12 +171,16 @@ func (m *model) settingRows() []settingRow {
 }
 
 func (m *model) modelName(id string) string {
+	return m.reveal(m.configuredName(id))
+}
+
+func (m *model) configuredName(id string) string {
 	for _, c := range m.cfg.Models {
 		if c.ID == id {
-			return m.reveal(c.Name)
+			return c.Name
 		}
 	}
-	return m.reveal(id)
+	return id
 }
 
 func effortLabel(level string) string {
