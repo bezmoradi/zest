@@ -241,6 +241,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notifier:     notifier,
 		Shells:       uiShellsFor(sessions, opts.isolate),
 		Scope:        cfg.SettingsScope,
+		Provider:     cfg.Provider,
+		Providers:    uiProviders(),
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})

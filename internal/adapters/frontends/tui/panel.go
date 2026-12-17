@@ -35,6 +35,12 @@ type Settings interface {
 	SaveEffort(level string) error
 	SaveTheme(name string) error
 	SaveNotify(setting string) error
+	SaveProvider(name string) (bool, error)
+}
+
+type ProviderChoice struct {
+	Name  string
+	Label string
 }
 
 type settingKind int
@@ -46,6 +52,7 @@ const (
 	settingTheme
 	settingAutopilot
 	settingNotify
+	settingProvider
 	settingSession
 )
 
@@ -56,6 +63,7 @@ var settingLabels = map[settingKind]string{
 	settingTheme:     "Theme",
 	settingAutopilot: "Autopilot",
 	settingNotify:    "Notifications",
+	settingProvider:  "Provider",
 }
 
 type settingRow struct {
@@ -153,6 +161,9 @@ func (m *model) settingRows() []settingRow {
 		autopilot = "on"
 	}
 	rows = append(rows, settingRow{kind: settingAutopilot, value: autopilot + thisSession})
+	if len(m.cfg.Providers) > 1 {
+		rows = append(rows, settingRow{kind: settingProvider, value: m.providerRow()})
+	}
 	if m.cfg.Notifier != nil {
 		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
 	}
@@ -240,6 +251,12 @@ func (m *model) openSetting(kind settingKind) {
 	case settingNotify:
 		p.choices = notifyChoices()
 		p.pick = pickOf(p.choices, m.cfg.Notify.setting)
+	case settingProvider:
+		for _, c := range m.cfg.Providers {
+			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
+		}
+		p.pick = pickOf(p.choices, m.shownProvider())
+		p.note = "a new provider takes effect when Zest starts again"
 	case settingSession:
 		mine, err := m.folderSessions()
 		if err != nil {
@@ -358,6 +375,13 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	case settingSession:
 		m.panelDone()
 		return m.resumeCommand([]string{value})
+	case settingProvider:
+		if err := m.applyProvider(value); err != nil {
+			m.panel.problem = m.sanitize(err.Error())
+			return nil
+		}
+		m.panelDone()
+		return nil
 	}
 	if err := m.chooseSetting(kind, value); err != nil {
 		m.panel.problem = m.sanitize(err.Error())
@@ -641,6 +665,49 @@ func (m *model) sessionLimit(text string) error {
 		m.panel.limit = limit
 	}
 	m.commitDone([]span{{"spending limit " + limit, m.th.plain}, {" from the next request" + thisSession, m.th.muted}})
+	return nil
+}
+
+func (m *model) shownProvider() string {
+	if m.providerNext != "" {
+		return m.providerNext
+	}
+	return m.cfg.Provider
+}
+
+func (m *model) providerLabel(name string) string {
+	for _, c := range m.cfg.Providers {
+		if c.Name == name {
+			return c.Label
+		}
+	}
+	return m.reveal(name)
+}
+
+func (m *model) providerRow() string {
+	if m.providerNext != "" && m.providerNext != m.cfg.Provider {
+		return m.providerLabel(m.providerNext) + ", when Zest starts again"
+	}
+	return m.providerLabel(m.cfg.Provider)
+}
+
+func (m *model) applyProvider(name string) error {
+	dropped, err := m.cfg.Settings.SaveProvider(name)
+	if err != nil {
+		return err
+	}
+	label := m.providerLabel(name)
+	if name == m.cfg.Provider {
+		m.providerNext = ""
+		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {alreadyInUse + ", and is " + savedForNew, m.th.muted}})
+		return nil
+	}
+	m.providerNext = name
+	tail := " when Zest starts again, and " + savedForNew
+	if dropped {
+		tail += "; model.id is removed, so " + label + "'s default model is used"
+	}
+	m.commitDone([]span{{"provider " + label, m.th.plain}, {tail, m.th.muted}})
 	return nil
 }
 

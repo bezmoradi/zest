@@ -116,6 +116,7 @@ type model struct {
 	next          string
 	chosen        bool
 	limitOverride string
+	providerNext  string
 	home          string
 
 	width, height   int

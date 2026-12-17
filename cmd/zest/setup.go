@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	"github.com/bezmoradi/zest/internal/adapters/keys/env"
+	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
@@ -21,6 +25,7 @@ const (
 	costKey       = "agent.max_run_cost_usd"
 	themeKey      = "ui.theme"
 	notifyKey     = "ui.notify"
+	providerKey   = "provider.name"
 	setupNoTTY    = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
 	setupDone     = "Setup is done."
 	setupSettings = "Change these later with /settings."
@@ -256,4 +261,58 @@ func (s uiSettings) SaveTheme(name string) error {
 func (s uiSettings) SaveNotify(setting string) error {
 	_, err := configs.SetValue(s.src, notifyKey, setting)
 	return err
+}
+
+func (s uiSettings) SaveProvider(name string) (bool, error) {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return false, err
+	}
+	if name == cfg.Provider {
+		_, err := configs.SetValue(s.src, providerKey, name)
+		return false, err
+	}
+	wiring, ok := providerWirings[name]
+	if !ok {
+		return false, fmt.Errorf("%q isn't a provider this Zest has", name)
+	}
+	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)
+	if err != nil {
+		return false, err
+	}
+	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv)}
+	if _, err := keyservices.Select(context.Background(), facts.KeySource, sources.stores()); err != nil {
+		if errors.Is(err, keydomain.ErrKeyMissing) {
+			return false, missingProviderKey(wiring.label, facts)
+		}
+		return false, fmt.Errorf("%w; nothing was written", err)
+	}
+	if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
+		return false, err
+	}
+	if cfg.User.Model == "" {
+		return false, nil
+	}
+	if _, err := configs.UnsetValue(s.src, modelKey); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func missingProviderKey(label string, facts configs.ProviderFacts) error {
+	switch facts.KeySource {
+	case env.New("").Source():
+		return fmt.Errorf("no %s API key: set $%s; nothing was written", label, facts.APIKeyEnv)
+	case file.New("", "").Source():
+		return fmt.Errorf("no %s API key in its key file: add one with zest key set once %s is the provider; nothing was written", label, label)
+	}
+	return fmt.Errorf("no %s API key: set $%s, or add one with zest key set once %s is the provider; nothing was written", label, facts.APIKeyEnv, label)
+}
+
+func uiProviders() []tui.ProviderChoice {
+	choices := make([]tui.ProviderChoice, 0, len(providerWirings))
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		choices = append(choices, tui.ProviderChoice{Name: name, Label: providerWirings[name].label})
+	}
+	return choices
 }

@@ -160,7 +160,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	s.mu.Lock()
 	extensions := extensionsChanged(s.cfg.User, fresh.User)
 	next, out := reloadedConfig(s.cfg, fresh)
-	if r.flagModel == "" && fresh.Model != r.fileModel {
+	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == s.cfg.Provider {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
 		out.NextSession = append([]string{modelKey}, out.NextSession...)

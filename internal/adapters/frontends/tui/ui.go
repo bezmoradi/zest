@@ -91,6 +91,8 @@ type Config struct {
 	Notifier     func(setting string) Notifier
 	Shells       BackgroundShells
 	Scope        string
+	Provider     string
+	Providers    []ProviderChoice
 
 	MaxRunCostMicroUSD int64
 }
