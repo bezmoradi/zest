@@ -1,6 +1,6 @@
 # The read tool
 
-`read` gives Claude one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files. To find files or text in them, the model has [the search tool](search.md).
+`read` gives the model one file or folder at a time, so it doesn't need `cat`, `head`, `tail` or `sed -n` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for files. To find files or text in them, the model has [the search tool](search.md).
 
 ## Input
 
@@ -40,20 +40,20 @@ Under [autopilot](commands.md#autopilot), a read outside the project runs withou
 
 ## Saved full output
 
-When a `bash` call, a [command tool](command-tools.md) or an [MCP tool](mcp.md) gives more output than `shell.max_output_bytes`, Claude gets only its head and tail, with `[... N bytes omitted ...]` between them. Zest also saves the whole output to a file and ends the result with one more line that gives the file's absolute path:
+When a `bash` call, a [command tool](command-tools.md) or an [MCP tool](mcp.md) gives more output than `shell.max_output_bytes`, the model gets only its head and tail, with `[... N bytes omitted ...]` between them. Zest also saves the whole output to a file and ends the result with one more line that gives the file's absolute path:
 
 ```text
 The full output is saved in /home/you/.local/state/zest/sessions/20261211-101500-1a2b3c4d.output/toolu_01AbC.txt; read it with the read tool.
 ```
 
-So Claude can read the part it missed, with `offset` and `limit`, instead of running the command again.
+So the model can read the part it missed, with `offset` and `limit`, instead of running the command again.
 
 - **Where:** one folder per session, `sessions/<session-id>.output/` in Zest's state folder ([Where Zest keeps its files](files.md)), holding one file per cut result, named after the tool call's ID with `.txt` added. Zest creates the folder (mode 0700) and the file (mode 0600) only when a result is cut, so a session whose results all fit has no folder.
 - **What:** the output as the tool gave it, before sanitizing. For a command it holds stdout and stderr together, in the order they came, as a terminal would show them. Zest writes it while the command runs and never holds it all in memory.
 - **How much:** at most 32 MiB per file. Past that, Zest stops saving and ends the file with the line `[the saved copy was cut at 32 MiB; the rest of the output wasn't saved]`, and the result says `The first 32 MiB of the output is saved in …`.
 - **Who can read it:** the read tool reads this session's saved files without asking. Other sessions' saved files, and everything else in Zest's folders, stay refused. A [hook](hooks.md)'s output is never saved.
 - **When it goes:** `zest sessions rm <id>` and [retention](journal.md#retention) delete the folder with the session.
-- **If saving fails**, for example when the disk is full, Claude gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so the model got only the cut output: <reason>`. The call itself isn't affected.
+- **If saving fails**, for example when the disk is full, the model gets the cut result without the path line, and Zest shows one warning: `warning: couldn't save the full output of call <id>, so the model got only the cut output: <reason>`. The call itself isn't affected.
 
 Between the check and the read, Zest makes sure the file is still the one it checked: it reads a file inside the project through a handle that can't leave the project folder, and refuses a path that leads somewhere else by the time it is opened.
 

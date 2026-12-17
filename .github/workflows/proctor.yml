@@ -195,6 +195,7 @@ jobs:
       VM_PORT_BASE: "18443"
       SIM_BASE_PINNED: gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
       SIM_BASE_IMAGE: zest-proctor-sim-base:pinned
+      ISOLATE_PINNED: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
       ISOLATE_IMAGE: debian:bookworm-slim
     steps:
       - name: Check that the runner can run Docker's VM
@@ -238,7 +239,8 @@ jobs:
           echo "$VM_DOCKER_SHA256  $vm/docker.tgz" | sha256sum --check --strict
           docker pull --quiet "$SIM_BASE_PINNED"
           docker tag "$SIM_BASE_PINNED" "$SIM_BASE_IMAGE"
-          docker pull --quiet "$ISOLATE_IMAGE"
+          docker pull --quiet "$ISOLATE_PINNED"
+          docker tag "$ISOLATE_PINNED" "$ISOLATE_IMAGE"
           docker save -o "$vm/images.tar" "$SIM_BASE_IMAGE" "$ISOLATE_IMAGE"
           docker image inspect --format '{{.Id}}' "$SIM_BASE_IMAGE" > "$vm/sim-base.id"
           docker image inspect --format '{{.Id}}' "$ISOLATE_IMAGE" > "$vm/isolate.id"
@@ -301,7 +303,13 @@ jobs:
             fi
             sleep 3
           done
-          ssh -F "$vm/ssh_config" vm 'cloud-init status --wait' || true
+          status=0
+          ssh -F "$vm/ssh_config" vm 'cloud-init status --wait' || status=$?
+          if [ "$status" -ne 0 ]; then
+            ssh -F "$vm/ssh_config" vm 'cloud-init status --long' || true
+            echo "::error::cloud-init in the VM ended with status $status, not 0."
+            exit 1
+          fi
           echo "the VM answered SSH after $(( $(date +%s) - start )) s: $(ssh -F "$vm/ssh_config" vm 'uname -sr')"
       - name: Mount the shared folder and start Docker in the VM, forward its socket, and load the public images
         run: |

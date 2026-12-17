@@ -8,5 +8,11 @@
 /.gitleaks.toml @bezmoradi
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
-/.typos.toml @bezmoradi
-/.markdownlint-cli2.yaml @bezmoradi
+.markdownlint* @bezmoradi
+.typos.toml @bezmoradi
+_typos.toml @bezmoradi
+typos.toml @bezmoradi
+lychee.toml @bezmoradi
+.shellcheckrc @bezmoradi
+.gitleaksignore @bezmoradi
+.lycheeignore @bezmoradi

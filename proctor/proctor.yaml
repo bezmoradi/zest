@@ -61,6 +61,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-yes-stdin-file:
+          program: /bin/sh
+          args: [-c, 'case $2 in "" | /* | *..*) echo "print-yes-stdin-file: $2 must be a file in the project" >&2; exit 64;; esac; exec zest --print --autopilot "$1" <"$2"', print-yes-stdin-file]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-odd-config:
           program: /bin/sh
           args: [-c, 'exec zest --print --config "$PWD/$1$(printf "\033]0;pwned\007").toml" hello', print-odd-config]
@@ -76,7 +90,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-own-home:
           program: /bin/sh
-          args: [-c, 'd="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print --autopilot "$@"', print-own-home]
+          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home: $2 must be a folder name under the project" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print --autopilot "$@"', print-own-home]
           kind: act
           targets: [model]
           extra_args: 3
@@ -384,8 +398,8 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         quit-zest:
-          program: pkill
-          args: [-QUIT, -f]
+          program: /bin/sh
+          args: [-c, 'case "$1" in "^zest "?*) ;; *) echo "quit-zest: the pattern must start with ^zest and name the run" >&2; exit 64;; esac; exec pkill -QUIT -U "$(id -u)" -f -- "$1"', quit-zest]
           kind: act
           targets: [model]
           extra_args: 1
@@ -1082,10 +1096,16 @@ drivers:
               format) mk "$p"; printf "$v" >"$p";;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
-              hardlink) mk "$p"; ln "$v" "$p";;
+              hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
+              sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
+              mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
+              while [ "$i" -le "$v" ]; do
+              t=$(printf '2026-01-01T%02d:%02d:%02dZ' $((i / 3600)) $((i / 60 % 60)) $((i % 60)));
+              printf '{"schema_version":3,"type":"header","session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
+              i=$((i + 1)); done;;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;
@@ -2419,7 +2439,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-home:
           program: /bin/sh
-          args: [-c, 'OPENAI_BASE_URL="$${OPENAI_BASE_URL-$ANTHROPIC_BASE_URL/v1}"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec "$@"', openai-home]
+          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${OPENAI_BASE_URL-$ANTHROPIC_BASE_URL/v1}"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec "$@"', openai-home]
           kind: act
           targets: [model]
           extra_args: 6
@@ -2434,7 +2454,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         trace-count:
           program: /bin/sh
-          args: [-c, 'test -f "$1" || { echo "trace-count: $1 is missing" >&2; exit 2; }; n=$(grep -cF -- "$2" "$1") || true; echo "$n"', trace-count]
+          args: [-c, 'case "$1" in *..*) echo "trace-count: $1 has a .. part" >&2; exit 64;; /*/logs/trace-*.jsonl) ;; *) echo "trace-count: $1 is not a trace file under logs" >&2; exit 64;; esac; test -f "$1" || { echo "trace-count: $1 is missing" >&2; exit 2; }; n=$(grep -cF -- "$2" "$1") || true; echo "$n"', trace-count]
           kind: observe
           extra_args: 2
           timeout: 10s

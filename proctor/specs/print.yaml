@@ -222,6 +222,44 @@ scenarios:
           matches: { $.text: '(?s).*\ntime=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z level=INFO msg="run ended" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} exit_code=0 reason=finished\n.*' }
           excludes: { $.text: ["reason=1", "limit=\"\"", "-05:00", "-04:00"] }
 
+  - id: prt-07-fresh-shell-no-stdin
+    name: each bash call gets a fresh shell in the project, so a cd and an export don't carry over to the next call, and its stdin is empty even when Zest's own stdin holds text
+    steps:
+      - id: stdin
+        do: zest.run
+        with: { command: fixture, args: [write, "project/p07-${run.id}.txt", "Piped secret p07-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stdin-written
+        do: files.read
+        with: { root: project, path: "p07-${run.id}.txt" }
+        expect: { equal: { $.text: "Piped secret p07-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cd /tmp && export Z=p07-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "pwd; echo \"Z=[$Z]\"; cat; echo eof-${run.id}" } } }
+            - { anthropic: { text: "Fresh shells ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes-stdin-file, args: ["Fresh shells ${run.id}", "p07-${run.id}.txt"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Fresh shells ${run.id}." }
+      - id: results
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[1].type": tool_result }
+          matches: { "$.entries[1].body.messages[2].content[1].content": '(?s).*\n/[^\n]*/project\nZ=\[\]\neof-${run.id}\n.*' }
+          excludes: { "$.entries[1].body.messages[2].content[1].content": ["Piped secret", "Z=[p07"] }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

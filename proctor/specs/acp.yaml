@@ -1704,8 +1704,8 @@ scenarios:
           absent: [$.stdout_json.error]
       - id: stopped
         do: files.read
-        wait: 5s
         with: { root: project, path: "a20-${run.id}/late-${run.id}" }
+        consistently: { for: 5s, every: 500ms }
         expect: { equal: { $.exists: false } }
       - id: requests
         do: anthropic.received

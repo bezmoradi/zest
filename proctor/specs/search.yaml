@@ -593,7 +593,7 @@ scenarios:
             "$.entries[4].body.messages[8].content[0].content": "run.go:1: if err := runError(ctx); err != nil {\n\n[1 match in 1 file]"
             "$.entries[5].body.messages[10].content[0].content": "bad.txt:1: x \uFFFDneedle here\n\n[1 match in 1 file]"
 
-  - id: sr-09-secret-file-asks
+  - id: sr-14-secret-file-asks
     name: a search whose path is a secret-looking file inside the project asks under the title Search inside the project?, and once approved it searches that file
     steps:
       - id: fixture

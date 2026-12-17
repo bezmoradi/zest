@@ -17,6 +17,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 - An instruction file that would take the total past 32 KiB is skipped whole with a notice naming it, instead of being cut at the cap, so a smaller file after it is still sent.
 - An `edit` whose `old_text` matches more than once says `old_text matched more than once` instead of counting every match, which took up to a minute on a large file with a long, repetitive `old_text`.
 - A case-insensitive `search` no longer copies each file into a lowered second buffer, so each file it reads takes at most 64 KiB more memory instead of as much again as the file.
+- `zest update` refuses a latest release whose tag has a leading zero, such as `v00.3.0`, with `the latest release's tag isn't a version vMAJOR.MINOR.PATCH`, instead of downloading from the path of `v0.3.0`
+- The install script, run where `zest` is a link to a file, replaces that file and keeps the link, as `zest update` does, instead of replacing the link with a copy
+- The documentation says "the model" instead of "Claude" wherever the fact isn't Anthropic's own, and says that the checksums `zest update` checks catch a damaged download, not a replaced release
 
 - The count of running background shells on the line under the input, such as `1 shell` or `2 shells`, is drawn in plain text instead of the bold accent color, so the model's name stays the one accent on that line.
 - Times in the terminal UI and in `/review`'s report give the smaller unit two digits, such as `4m 01s`, `1h 01m` and `1d 01h`, instead of `4m 1s`, `1h 1m` and `1d 1h`, so the activity line and the text after a time no longer shift when it reaches ten. Seconds under a minute stay as they were, such as `9s` and `10s`.

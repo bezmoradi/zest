@@ -10,7 +10,7 @@ usage='usage: scripts/release-install.sh VERSION DIST (DIST holds the archives a
 }
 version=$1
 dist=$2
-printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || {
+printf '%s\n' "$version" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?' || {
 	echo "release-install: not a version MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-PRERELEASE: $version" >&2
 	exit 1
 }

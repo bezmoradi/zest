@@ -1,6 +1,6 @@
 # The search tool
 
-`search` finds files by name and text inside files under a folder, without running a command, so Claude doesn't need `grep`, `rg` or `find` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for that.
+`search` finds files by name and text inside files under a folder, without running a command, so the model doesn't need `grep`, `rg` or `find` through `bash`, which asks every time. The `bash` tool's description tells the model to use it for that.
 
 ## Input
 
@@ -24,7 +24,7 @@ Searching skips:
 
 - folders named `.git` in any letter case, such as `.GIT`, and links, which it doesn't follow; a `path` that is a folder inside a `.git` folder, such as `.git/modules`, isn't walked either;
 - Zest's own config and state folders;
-- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`, judged on the whole path, so a search of `~/.ssh` or `~/.aws` itself counts its keys and config), and inside the project files with more than one hard link, which read treats as outside the project. The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so Claude can read one on purpose, and asking. A `path` that names one such file is searched once the search is approved, since it always asks.
+- for a pattern, binary files (a NUL byte in their first 8 KiB), files over 1 MiB and files with a secret-looking name (the same names [read](read.md) asks for, such as `.env` or `*.pem`, judged on the whole path, so a search of `~/.ssh` or `~/.aws` itself counts its keys and config), and inside the project files with more than one hard link, which read treats as outside the project. The footer counts them, such as `Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for`, so the model can read one on purpose, and asking. A `path` that names one such file is searched once the search is approved, since it always asks.
 
 It leaves out the files and folders that the project's `.gitignore` files list, as `ripgrep` does: the `.gitignore` in the session root, in each folder between it and `path`, and in each folder it walks, with git's pattern rules (`*`, `?`, `[...]`, `**`, a leading or middle `/` anchoring a pattern to its folder, a trailing `/` for folders only, and `!` to take a file back in). The footer counts them, such as `Not searched: 2 files or folders listed in .gitignore`; an ignored folder counts once, since it isn't walked. A `path` that names an ignored folder or file, such as `node_modules/react`, is still searched. `.git/info/exclude` and git's global excludes file aren't read, and patterns are matched with letter case, whatever `core.ignorecase` says. It reads several files at once, one per CPU core, and still gives results in the order of the folders' names. It stops after 500,000 files and folders and says so. Ctrl+C stops it at once.
 

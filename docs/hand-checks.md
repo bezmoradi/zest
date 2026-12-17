@@ -13,7 +13,7 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ### HC-238: A table while it streams
 
-- Steps: in an interactive session, ask Claude for a Markdown table of at least ten rows, and watch it arrive.
+- Steps: in an interactive session, ask the model for a Markdown table of at least ten rows, and watch it arrive.
 - Expected: the table is drawn as columns from its first complete row; a row still arriving is never drawn half, and the columns may widen as rows arrive; the finished answer shows every row.
 
 ### HC-239: /review leaves out the oldest prompts past 32 KiB
@@ -27,7 +27,7 @@ Proctor keeps only the first 64 KiB of a request, and a reviewer's request alrea
 
 Whether a glyph is drawn or shown as a box depends on the terminal's font and its fallback, which Proctor's tmux doesn't have.
 
-- Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have Claude run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
+- Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have the model run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
 - Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⚑ ⚙ ✎ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
 
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
@@ -61,7 +61,7 @@ k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, 
 
 ### HC-08: Installing a release
 
-- Steps (after the first release is published): on macOS, Linux and WSL 2, run the release's `curl -fsSL https://github.com/bezmoradi/zest/releases/download/vX.Y.Z/install.sh | sh` as an ordinary user; then run the `gh attestation verify` command from the release notes on the downloaded archive; then change one byte of a downloaded archive and run the rendered `install.sh` against it from a local web server.
+- Steps (after the first release is published): on macOS, Linux and WSL 2, run the release's `curl -fsSL https://github.com/bezmoradi/zest/releases/download/vX.Y.Z/install.sh | sh` as an ordinary user; then run the `gh attestation verify` command from the release notes on the downloaded archive; then change one byte of a downloaded archive, copy the rendered `install.sh`, point its `base=` line at a local HTTPS server that serves the changed archive (the script has no override, and accepts only HTTPS), and run the copy.
 - Expected: `zest` is installed into `~/.local/bin` without sudo and `zest version` prints the release's version; the attestation check passes for `--signer-workflow bezmoradi/zest/.github/workflows/release.yml`; the changed archive is refused and nothing in `~/.local/bin` changes.
 
 ### HC-09: The release check against GitHub
@@ -243,7 +243,7 @@ When a helper Zest starts in its own session, such as an MCP stdio server, leave
 Proctor can't make the cleanup after a command fail: that needs a leftover process Zest may not signal, such as one that changed its user.
 
 - Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project, in a terminal, run `zest --print "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply, and answer `y` at the prompt (autopilot still asks before `sudo`).
-- Expected: the result Claude gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
+- Expected: the result the model gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
 
 ## Allowlist PATH lookup
 
@@ -343,7 +343,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 ### HC-60: Command tools and hooks under `--isolate`
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "uname -s; id -u", "show"]` without inputs, a `turn_end` hook `["sh", "-c", "cat > turn-end.json; exit 1"]` and a `before_tool` hook `["sh", "-c", "cat > before-tool.json"]`, then run `zest --isolate --print "call the show tool, then stop"`. Then replace both hooks with `["/nope"]` and run it again.
-- Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends Claude back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending Claude back.
+- Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends the model back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending the model back.
 
 ## Image checks
 
@@ -407,7 +407,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 ### HC-69: A real stdio MCP server
 
-- Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask Claude to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
+- Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask the model to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
 - Expected: `zest mcp list` shows `files: connected` and its tools as `files__<tool>` (a first `npx` download may need `start_timeout_seconds` raised); each call shows `Call this MCP tool?` with the server, the tool and the arguments; `a` adds `{ tool = "files__<tool>", fingerprint = "<64 hex digits>" }` to `permissions.allow_mcp_tools`; after quitting, `ps` shows no `server-filesystem` process left.
 
 ### HC-70: A real remote server with sign-in
@@ -444,7 +444,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-74: `/context` against the real API
 
-- Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes Claude load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
+- Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes the model load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
 - Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `AGENTS.md`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `AGENTS.md` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `AGENTS.md` and skills list estimates are unchanged.
 
 ## Read tool checks
@@ -463,7 +463,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ## Output limit checks
 
-`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and Claude is asked to continue at most twice per run. The simulator doesn't check the order of messages, and after a cut-off reply Zest's message follows the user message that reply answered, so whether the real API accepts two user messages in a row, and what the model does with the message, are checked by hand.
+`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and the model is asked to continue at most twice per run. The simulator doesn't check the order of messages, and after a cut-off reply Zest's message follows the user message that reply answered, so whether the real API accepts two user messages in a row, and what the model does with the message, are checked by hand.
 
 ### HC-100: Continuing after the output limit against the real API
 
@@ -483,8 +483,8 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-120: The deny list in the session under `--isolate`, and on resume after a crash
 
-- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --autopilot --resume <id> "go on"`.
-- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --autopilot` exits 3 as `no-approval-channel`.
+- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask the model to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask the model to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --autopilot --resume <id> "go on"`.
+- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when the model asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --autopilot` exits 3 as `no-approval-channel`.
 
 ## Limit summary checks
 
@@ -701,7 +701,7 @@ Proctor can't mount a read-only file system, and Go reopens a closed stderr on /
 
 `scr-038-elapsed-minutes` checks the step from seconds to minutes on a live timer, and `rv-50-fetch-age` checks the hour and day formats through `/review`'s fetch age; a spec can't wait an hour on a live timer.
 
-- Steps: in an interactive session, have Claude start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
+- Steps: in an interactive session, have the model start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
 - Expected: the shell's line reads `running · 1h 00m` (or the minutes since, always two digits), and a day later `running · 1d 00h` (or the hours since, always two digits), never a bare count of seconds
 
 ### HC-244: An API key held deep inside another value stays redacted (CRT-03)

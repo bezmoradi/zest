@@ -77,15 +77,15 @@ A theme is one JSON object with exactly these keys:
 
 | Color | Used for |
 |---|---|
-| `accent` | The `zest` header, the model in the status line, command names in `/help`, the activity indicator, headings and keywords in code in Claude's answers |
-| `user` | The `›` before your prompts, function, class and other names in code in Claude's answers |
+| `accent` | The `zest` header, the model in the status line, command names in `/help`, the activity indicator, headings and keywords in code in the model's answers |
+| `user` | The `›` before your prompts, function, class and other names in code in the model's answers |
 | `assistant` | The `◆` before the model's replies |
-| `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in Claude's answers |
-| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in Claude's answers, list markers, the `│` of block quotes, link addresses and comments in code |
-| `success` | A command that exited 0, lines an edit adds, strings and added lines in code in Claude's answers |
-| `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in Claude's answers |
-| `error` | Denials, errors and failed results (`✗`), removed lines in code in Claude's answers |
-| `rule` | Horizontal rules and separators, horizontal rules in Claude's answers |
+| `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in the model's answers |
+| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in the model's answers, list markers, the `│` of block quotes, link addresses and comments in code |
+| `success` | A command that exited 0, lines an edit adds, strings and added lines in code in the model's answers |
+| `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in the model's answers |
+| `error` | Denials, errors and failed results (`✗`), removed lines in code in the model's answers |
+| `rule` | Horizontal rules and separators, horizontal rules in the model's answers |
 
 Zest refuses a theme, naming the problem, when:
 

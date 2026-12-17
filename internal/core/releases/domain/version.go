@@ -26,7 +26,7 @@ func ParseVersion(text string) (Version, bool) {
 	}
 	var numbers [3]int
 	for i, part := range parts {
-		if part == "" || strings.Trim(part, "0123456789") != "" {
+		if part == "" || strings.Trim(part, "0123456789") != "" || (len(part) > 1 && part[0] == '0') {
 			return Version{}, false
 		}
 		n, err := strconv.Atoi(part)

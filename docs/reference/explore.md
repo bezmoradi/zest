@@ -1,6 +1,6 @@
 # The explore tool
 
-`explore` lets Claude hand a question about the project to a read-only helper, such as "where is the config file written?". The helper looks through the files and sends back only its answer, so the files it read don't fill the main conversation. It stays open for follow-up questions until Claude closes it or the run ends.
+`explore` lets the model hand a question about the project to a read-only helper, such as "where is the config file written?". The helper looks through the files and sends back only its answer, so the files it read don't fill the main conversation. It stays open for follow-up questions until the model closes it or the run ends.
 
 ## Input
 
@@ -14,7 +14,7 @@
 
 - **IDs:** each new helper gets the next ID of the session, `explore-1`, `explore-2` and so on, and its answer ends by naming it: `[explore-2 stays open: send it a follow-up with helper "explore-2" and a question, and close it with close "explore-2" once you have what you need]`.
 - **Follow-ups:** a question with `helper` goes to that helper, which keeps its own conversation, so it answers from what it has already read instead of reading the same files again. Each follow-up resends that helper's conversation, so later questions cost a little more than the first; an idle helper costs nothing. Two questions to the same helper in one reply take turns.
-- **Closing:** the tool's description tells Claude to close a helper with `close` as soon as it has what it needs. As a safety net, every helper still open closes when the run ends: with the final answer, at an error or a limit, when you stop the run with Esc or Ctrl+C, and so before `/new`, `/resume` and exit, which start only between runs. A muted line says which closed, such as `closed the explore helpers explore-1 and explore-3 as the run ended`. Helpers are never reopened on resume.
+- **Closing:** the tool's description tells the model to close a helper with `close` as soon as it has what it needs. As a safety net, every helper still open closes when the run ends: with the final answer, at an error or a limit, when you stop the run with Esc or Ctrl+C, and so before `/new`, `/resume` and exit, which start only between runs. A muted line says which closed, such as `closed the explore helpers explore-1 and explore-3 as the run ended`. Helpers are never reopened on resume.
 - **Refused:** a question or `close` for a helper that is closed gets `explore-2 is closed, so it takes no more questions; ask explore without helper to start a new helper`, and one for an ID the session never gave out gets `there is no explore helper explore-9; ask explore without helper to start one`. Neither runs anything. An ID that isn't `explore-` and a number is refused as invalid input.
 
 ## How it works
@@ -31,7 +31,7 @@ It doesn't ask for approval: like loading a skill, it only reads inside the proj
 
 ## Where it shows
 
-- **The terminal UI:** one line with the helper's ID and the question, such as `◎ explore-1 Where is the config file written?`, or `◎ explore-1 follow-up Which function writes it?` for a follow-up, and when it's done, one line with what the helper did, how long it took and what it cost: `↳ explore-1 answered after 3 calls: search "config", read cmd/zest/config.go, read configs/paths.go · 12s · $0.04`. A close shows as `◎ close explore-1` and `↳ explore-1 closed`. Its reads and searches don't show as calls of their own, and the answer isn't printed: Claude gets it.
+- **The terminal UI:** one line with the helper's ID and the question, such as `◎ explore-1 Where is the config file written?`, or `◎ explore-1 follow-up Which function writes it?` for a follow-up, and when it's done, one line with what the helper did, how long it took and what it cost: `↳ explore-1 answered after 3 calls: search "config", read cmd/zest/config.go, read configs/paths.go · 12s · $0.04`. A close shows as `◎ close explore-1` and `↳ explore-1 closed`. Its reads and searches don't show as calls of their own, and the answer isn't printed: the model gets it.
 - **`--print`:** on stderr, `» explore-1 <question>` (`» explore-1 follow-up <question>`, `» close explore-1`) and, indented by two spaces, `completed: explore-1 answered after …`.
 - **JSON Lines and the journal:** one call, the action `kind` `explore` with `helper`, `operation` for a follow-up (`follow_up`) or a close (`close`), and `question`, and its result, the answer ([JSON Lines](jsonl.md), [the journal](journal.md)). The helper's own requests and tool calls aren't recorded; its token usage shows as `usage` records of the run. A resumed session holds the answer, not the helper's conversation.
 - **A [`before_tool` hook](hooks.md)** gets the action `kind` `explore` with `helper`, `operation` and `question`, as the journal records them.

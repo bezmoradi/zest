@@ -10,7 +10,7 @@ usage() {
 [ $# -ge 1 ] && [ $# -le 2 ] || usage
 version=$1
 out=${2:-dist}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+[[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]] || {
 	echo "release: invalid version $version" >&2
 	usage
 }

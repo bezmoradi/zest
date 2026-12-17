@@ -413,7 +413,7 @@ scenarios:
       - id: not-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        wait: 2s
+        consistently: { for: 2s, every: 200ms }
         expect:
           equal: { $.count: 0 }
       - id: send

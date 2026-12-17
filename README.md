@@ -28,7 +28,7 @@ Zest runs commands with your operating-system account's permissions, and your pr
 
 ## Before you install
 
-- **An API key.** Zest calls the model with your own key: an Anthropic API key, which you create in the [Claude Console](https://console.anthropic.com), or an OpenAI key for [OpenAI's models](docs/reference/openai.md).
+- **An API key.** Zest calls the model with your own key: an Anthropic API key, which you create in the [Anthropic Console](https://console.anthropic.com), or an OpenAI key for [OpenAI's models](docs/reference/openai.md).
 - **Every request costs money.** The account the key belongs to pays for every token Zest sends and receives, at the model's price. The default model is Claude Opus 5.5 ($4 / $20 per million input and output tokens), and there is no spending limit unless you set one: `zest config set agent.max_run_cost_usd 20` stops each run at $20. A run is one prompt you send and all the work the model does for it, so a session of several prompts can cost more than that. `/status` shows what a session has cost so far, and a run that reaches a limit ends with exit code 4.
 - **`bash`, `curl` and `tar`.** Zest runs the model's commands with `bash`; the install script needs `curl`, `tar`, and `sha256sum` or `shasum`. macOS and most Linux systems have them.
 
