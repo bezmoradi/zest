@@ -78,6 +78,7 @@ func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config,
 		Guarded:     guarded,
 		Private:     zestFolders(cfg.Paths),
 		Shared:      sharedFolders(os.Getenv),
+		StateDir:    cfg.Paths.State,
 	})
 	if err != nil {
 		return nil, fmt.Errorf(isolateRefusal, err)

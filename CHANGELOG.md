@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Under `--isolate`, a `.git` that a command made while Zest crashed or was killed is moved aside at the next isolated start in the project, which then refuses to start once and names it. Zest keeps the project's list of `.git` entries in `isolate/` in its state folder for this.
+
 - Under `--isolate`, `bash` offers `background` too: a background command runs in a container of its own, `shell_output`, `shell_stop` and `/shells` work as without `--isolate`, stopping the shell removes its container, and the `.git` check runs once it has ended.
 - `--isolate` refuses more project folders: one that is or holds a temporary or runtime folder (`/tmp`, `/var/tmp`, `$TMPDIR`, `$XDG_RUNTIME_DIR`, `/run/user/<uid>`), one inside Zest's config or state folder, and one inside a `.git` folder or a bare repository. A new or resumed isolated session is also refused while a container of another session, such as one a crashed Zest left behind, still runs a command in the project (resuming the session that started it reaches recovery as before); so is a `core.hooksPath` or include in the `%(prefix)/` form or naming an unknown user's `~user/`; a `~user/` path is now read instead of skipped.
 - Under `--isolate`, a second Ctrl+C checks the project's `.git` entries before Zest exits, so a `.git` an interrupted command made is still moved aside; the command container's own files are read-only (`--read-only`); a `docker` inside the project is refused under any spelling of its path; a runtime that doesn't answer is reported once, after 30 seconds, and a Ctrl+C meanwhile as a cancel; and recovery after a crash matches a container by its project folder too.

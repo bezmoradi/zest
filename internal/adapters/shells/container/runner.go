@@ -48,6 +48,7 @@ type Config struct {
 	Guarded     []string
 	Private     []string
 	Shared      []string
+	StateDir    string
 }
 
 type Runner struct {
@@ -63,6 +64,7 @@ type Runner struct {
 	brokenMu  sync.Mutex
 	broken    error
 	recheckMu sync.Mutex
+	baseline  string
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -90,6 +92,17 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if err := checkMountPath(root); err != nil {
 		return nil, err
 	}
+	if cfg.StateDir == "" {
+		return nil, errors.New("no state folder to keep the project's .git list in")
+	}
+	baseline := baselinePath(cfg.StateDir, root)
+	first, err := scanGit(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBaseline(baseline, root, first); err != nil {
+		return nil, err
+	}
 	scan, err := scanGit(root)
 	if err != nil {
 		return nil, err
@@ -115,7 +128,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
 		return nil, fmt.Errorf("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
 	}
-	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, live: map[string]struct{}{}}
+	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)
 	info, err := r.probe(ctx, submounts)
@@ -183,7 +196,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	host.Args = nil
 	host.Command = r.commandLine(name, dir, opts, program)
 
-	r.track(name)
+	if err := r.track(name); err != nil {
+		return domain.RunResult{}, err
+	}
 	defer r.untrack(name)
 	var killMu sync.Mutex
 	var killErrs []error
@@ -222,6 +237,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil || timedOut.Load() {
 		err = errors.Join(err, r.remove(name))
 	}
+	r.untrack(name)
 	if breach := r.recheck(opts.CallID); breach != nil {
 		r.stop(breach)
 		return result, errors.Join(breach, err)
@@ -279,10 +295,18 @@ func (r *Runner) stop(err error) {
 	}
 }
 
-func (r *Runner) track(name string) {
+func (r *Runner) track(name string) error {
+	r.recheckMu.Lock()
+	defer r.recheckMu.Unlock()
 	r.liveMu.Lock()
 	defer r.liveMu.Unlock()
+	if len(r.live) == 0 {
+		if err := saveBaseline(r.baseline, r.gits, true); err != nil {
+			return err
+		}
+	}
 	r.live[name] = struct{}{}
+	return nil
 }
 
 func (r *Runner) untrack(name string) {

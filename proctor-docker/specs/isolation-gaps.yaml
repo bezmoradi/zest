@@ -337,6 +337,131 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: isg-09-git-from-crashed-command-quarantined-at-next-start
+    name: under --isolate a .git that a command made while Zest was killed is moved aside when the next isolated session starts in the project, which refuses to start and says so, and the start after that runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch started-${run.id}; sleep 3; mkdir -p sub/.git && printf 'ref: refs/heads/main\\n' > sub/.git/HEAD" } } } }
+            - { anthropic: { text: "Started again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: isolate-slow-removal, args: ["crash-${run.id}", "Plant after a crash for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: hostile, path: "crash-${run.id}/started-${run.id}" }
+        eventually: { within: 60s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: crash
+        do: zest.signal
+        on: zest
+        with: { signal: KILL }
+        expect: { present: [$.running] }
+      - id: crashed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true }
+      - id: planted
+        do: files.read
+        with: { root: hostile, path: "crash-${run.id}/sub/.git/HEAD" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: container-ended
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        eventually: { within: 30s, every: 500ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
+      - id: before-next
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark2: $.last_seq }
+      - id: next-start
+        do: zest.run
+        with: { command: session-at, args: ["crash-${run.id}", container, "Start after the crash for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "crash-${run.id}/sub/.git appeared while an isolated command ran unwatched, so Zest moved it to ", "crash-${run.id}/sub/zest-quarantined-git-found-at-start", "commands never run on this machine instead"] }
+      - id: gone
+        do: files.read
+        with: { root: hostile, path: "crash-${run.id}/sub/.git" }
+        expect:
+          equal: { $.exists: false }
+      - id: quarantined
+        do: files.read
+        with: { root: hostile, path: "crash-${run.id}/sub/zest-quarantined-git-found-at-start/HEAD" }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: start-after
+        do: zest.run
+        with: { command: session-at, args: ["crash-${run.id}", container, "Start once more for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Started again for ${run.id}.\n" }
+      - id: one-request-after-crash
+        do: anthropic.received
+        with: { after: "${mark2}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Start once more for ${run.id}" }
+
+  - id: isg-10-git-made-between-sessions-kept
+    name: under --isolate a .git made on the host between two isolated sessions that both ended cleanly is left where it is, and the second session starts
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo first-${run.id}" } } } }
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: session-at, args: ["between-${run.id}", container, "First session for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First for ${run.id}.\n" }
+      - id: host-git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/between-${run.id}/sub/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: session-at, args: ["between-${run.id}", container, "Second session for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second for ${run.id}.\n" }
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "between-${run.id}/sub/.git/HEAD" }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "first-${run.id}" }
+
 tables:
   - id: isg-04-shared-or-private-root-refused
     name: under --isolate a session root that is or holds a temporary or runtime folder, or sits inside Zest's own folder or a git folder or bare repository, stops Zest at startup with a message, and nothing is sent or run

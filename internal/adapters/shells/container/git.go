@@ -487,29 +487,12 @@ func (r *Runner) recheck(callID string) error {
 	if err != nil {
 		return err
 	}
-	var changes []string
-	for _, path := range byDepth(slices.Collect(maps.Keys(now.entries))) {
-		mode := now.entries[path]
-		if old, ok := r.gits[path]; ok {
-			if old.Type() != mode.Type() {
-				changes = append(changes, fmt.Sprintf("%s, found at startup, changed type", path))
-			}
-			continue
-		}
-		dest, err := quarantine(path, callID)
-		if err != nil {
-			changes = append(changes, fmt.Sprintf("%s appeared after this command, and Zest couldn't move it aside: %v", path, err))
-			continue
-		}
-		changes = append(changes, fmt.Sprintf("%s appeared after this command, so Zest moved it to %s", path, dest))
-	}
-	for _, path := range byDepth(slices.Collect(maps.Keys(r.gits))) {
-		if _, ok := now.entries[path]; !ok && !slices.ContainsFunc(now.blocked, func(b string) bool { return within(b, path) }) {
-			changes = append(changes, fmt.Sprintf("%s, found at startup, is gone", path))
-		}
-	}
-	for _, dir := range now.blocked {
-		changes = append(changes, fmt.Sprintf("Zest can't list %s, so it can't tell whether a command made a .git in it", dir))
+	kept, changes := compareGit(r.gits, now, callID, "after this command")
+	r.liveMu.Lock()
+	open := len(r.live) > 0
+	r.liveMu.Unlock()
+	if err := saveBaseline(r.baseline, kept, open); err != nil {
+		changes = append(changes, err.Error())
 	}
 	if len(changes) == 0 {
 		return nil

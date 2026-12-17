@@ -55,7 +55,9 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	host := opts
 	host.Dir = dir
 	host.Command = r.commandLine(name, dir, opts, program)
-	r.track(name)
+	if err := r.track(name); err != nil {
+		return domain.BackgroundShell{}, err
+	}
 	shell, err := b.host.Start(ctx, host, launched)
 	if err != nil {
 		r.untrack(name)
