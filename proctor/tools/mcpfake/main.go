@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -111,6 +111,7 @@ func serveStdio(args []string) int {
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	childPath := flags.String("child", "", "start a child that keeps this server's stderr open, outlives it, and writes term-ended to this file when SIGTERM stops it")
 	bulk := flags.Int("bulk", 0, "offer this many more tools, bulk_1 to bulk_N, after the built-in ones")
+	gate := flags.String("gate", "", "answer nothing until this FIFO has been written to and closed")
 	bulkBad := flags.Int("bulk-bad", 0, "offer this many more tools whose 200-character names hold a dot, which a tool name can't")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 {
 		return usageError()
@@ -167,6 +168,14 @@ func serveStdio(args []string) int {
 	case "ok":
 	default:
 		return usageError()
+	}
+	if *gate != "" {
+		f.note("waiting at the gate")
+		if _, err := os.ReadFile(*gate); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: gate: %v\n", err)
+			return 1
+		}
+		f.note("gate opened")
 	}
 	var writeMu sync.Mutex
 	write := func(reply []byte) {

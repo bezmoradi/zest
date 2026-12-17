@@ -1220,6 +1220,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "echo one-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "echo two-${run.id}" } } }
         expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
       - id: server
         do: zest.start
         as: tmux
@@ -1266,8 +1267,160 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\n\$ echo two-${run.id}\n  ↳ not run \(cancelled\)\n.*' }
       - id: asked-once
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Two commands for ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Two commands for ${run.id}" } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: ui-019-sent-once-open
+    name: a prompt sent with Return while the first session is still opening stays in the input with a hint, reaches the model only once the session opens, and is sent exactly once
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: gate
+        do: zest.run
+        with: { command: fixture, args: [fifo, "zest-home/ui019-${run.id}/gate", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ui019-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.gated]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--gate", "${state}/ui019-${run.id}/gate", "--log", "${state}/ui019-${run.id}/fake.log"]\nstart_timeout_seconds = 600\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Early answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ui019-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: opening
+        do: files.read
+        with: { root: state, path: "ui019-${run.id}/fake.log" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.text: "waiting at the gate" }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Sent early for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: hint
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "a session is opening: this is sent once it opens" }
+      - id: nothing-yet
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: open
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ui019-${run.id}/gate", "open"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: files.read
+        with: { root: state, path: "ui019-${run.id}/fake.log" }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.text: "gate opened" }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Early answer for ${run.id}.*' }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        wait: 1s
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Sent early for ${run.id}" }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ui-020-ctrl-d-quits-once-open
+    name: Ctrl+D in an empty input while the first session is still opening says Zest quits once it opens, then quits with exit code 0 once it has, sending nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: gate
+        do: zest.run
+        with: { command: fixture, args: [fifo, "zest-home/ui020-${run.id}/gate", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ui020-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.gated]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--gate", "${state}/ui020-${run.id}/gate", "--log", "${state}/ui020-${run.id}/fake.log"]\nstart_timeout_seconds = 600\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ui020-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: opening
+        do: files.read
+        with: { root: state, path: "ui020-${run.id}/fake.log" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.text: "waiting at the gate" }
+      - id: ctrl-d
+        do: zest.stdin
+        on: zest
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: hint
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "a session is opening: Zest quits once it opens" }
+      - id: open
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ui020-${run.id}/gate", "open"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: files.read
+        with: { root: state, path: "ui020-${run.id}/fake.log" }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.text: "gate opened" }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
 
 tables:
   - id: ui-011-quit
@@ -1289,6 +1442,18 @@ tables:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: status
+        do: zest.stdin
+        on: zest
+        with: { text: "/status\r" }
+        expect: { equal: { $.closed: false } }
+      - id: idle
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
       - id: keys
         do: zest.stdin
         on: zest

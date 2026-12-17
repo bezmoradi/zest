@@ -97,7 +97,6 @@ func (rn *run) recordResult(callID string, out domain.Outcome) error {
 		e.Type = session.RecordToolCompleted
 		e.Snapshot, e.Left = rn.after[callID].snapshot, rn.after[callID].left
 		delete(rn.after, callID)
-		return rn.recordSync(e)
 	}
 	return rn.record(e)
 }

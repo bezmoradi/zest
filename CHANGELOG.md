@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Return/Enter while a session is still opening, at start or after `/new` or `/resume`, keeps the text in the input and sends it once the session opens, instead of `a session is opening: wait for it`, which dropped the keypress; Ctrl+D on an empty input quits once the session has opened. Ctrl+C still stops the opening.
+- A reply with many commands runs faster: each command syncs the journal once instead of three times, since its `tool_launched` record takes `tool_started` to the disk before the command runs, and `tool_completed` is no longer synced ([journal.md](docs/reference/journal.md#record-types)). 100 commands in a reply take about 2.2 s instead of 3.0 s on a Mac.
 - Messages that meant the model no longer say Claude, since Zest also runs OpenAI's models: `/notes` and its line in `/help`, and the `/review` error when its copy for the model can't be saved.
 - **Breaking:** session journals are now version 4 ([journal.md](docs/reference/journal.md#versions)); a session saved by Zest 0.3.0 or earlier is still listed but can't be resumed, and its file is left as it was.
 - Two `/review`s finished within the same second no longer fail with `saving the review's copy for Claude: … already holds an earlier output`; the copy's name now carries the run's ID.

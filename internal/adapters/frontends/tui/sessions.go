@@ -41,6 +41,7 @@ type openingSession struct {
 	stopping bool
 	waiting  string
 	fork     *forkOpening
+	then     string
 }
 
 func (m *model) openSession(purpose openPurpose, target string, open func(context.Context) (Session, error)) tea.Cmd {
@@ -166,9 +167,27 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 			m.setInput(m.cfg.Prompt)
 			return listen
 		}
-		return tea.Batch(listen, m.startRun(m.cfg.Prompt, m.cfg.Prompt, att))
+		listen = tea.Batch(listen, m.startRun(m.cfg.Prompt, m.cfg.Prompt, att))
 	}
-	return listen
+	return tea.Batch(listen, m.keyAfterOpen(o.then))
+}
+
+func (m *model) keyAfterOpen(stroke string) tea.Cmd {
+	if stroke == "" {
+		return nil
+	}
+	m.clearHint()
+	switch stroke {
+	case "enter":
+		return m.submit(false)
+	case "alt+enter":
+		return m.submit(true)
+	case "ctrl+d":
+		if m.run == nil && m.input.Value() == "" {
+			return m.quit(agentdomain.ExitSuccess)
+		}
+	}
+	return nil
 }
 
 func (m *model) openFailed(o *openingSession, err error) tea.Cmd {

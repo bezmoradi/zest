@@ -15,9 +15,11 @@ import (
 )
 
 const (
-	hintRunActive = "a run is in progress: wait for it, or press Ctrl+C to stop it"
-	hintQuit      = "press Ctrl+C again to quit"
-	hintStarting  = "a session is opening: wait for it, or press Ctrl+C to stop it"
+	hintRunActive  = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintQuit       = "press Ctrl+C again to quit"
+	hintStarting   = "a session is opening: wait for it, or press Ctrl+C to stop it"
+	hintSendOnOpen = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
+	hintQuitOnOpen = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
 )
 
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
@@ -71,7 +73,14 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case "ctrl+d":
-		if m.run == nil && m.opening == nil && m.input.Value() == "" {
+		if m.run == nil && m.input.Value() == "" {
+			if m.opening != nil {
+				if m.opening.purpose == openFork {
+					return m.setHint(hintStarting, true)
+				}
+				m.opening.then = stroke
+				return m.setHint(hintQuitOnOpen, true)
+			}
 			return m.quit(agentdomain.ExitSuccess)
 		}
 		if m.deleteChip(false) {
@@ -218,7 +227,14 @@ func (m *model) submit(queue bool) tea.Cmd {
 		return nil
 	}
 	if m.opening != nil {
-		return m.setHint(hintStarting, true)
+		if m.opening.purpose == openFork {
+			return m.setHint(hintStarting, true)
+		}
+		m.opening.then = "enter"
+		if queue {
+			m.opening.then = "alt+enter"
+		}
+		return m.setHint(hintSendOnOpen, true)
 	}
 	if !m.ready {
 		return nil

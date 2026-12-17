@@ -332,7 +332,11 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 	}
-	if err := rn.recordSync(session.Entry{Type: session.RecordToolStarted, CallID: call.ID, Snapshot: before, Previous: previous}); err != nil {
+	record := rn.recordSync
+	if syncedBeforeEffect(prepared.Action) {
+		record = rn.record
+	}
+	if err := record(session.Entry{Type: session.RecordToolStarted, CallID: call.ID, Snapshot: before, Previous: previous}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision, snapshots: snapshots, before: before, previous: previous}, domain.Outcome{}, nil
@@ -441,4 +445,8 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 	default:
 		return permission.Decision{}, err
 	}
+}
+
+func syncedBeforeEffect(a permission.Action) bool {
+	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit
 }
