@@ -610,10 +610,10 @@ The specs run the line prompt under `script(1)`, whose terminal reports no size,
 
 ### HC-194: Emoji widths against the renderer
 
-The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Which one a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
+The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Text that holds the emoji presentation selector U+FE0F, such as `⚠️`, is always measured by grapheme clusters, since most terminals draw it two cells wide while wcwidth counts one; `md-029-table-emoji-width` checks the padding, but only a real terminal shows how it is drawn. Which method a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
 
-- Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷` and a space while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
-- Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge
+- Steps: in iTerm2, Terminal.app, Windows Terminal on WSL 2 and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷` and a space while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`; then have it answer with a Markdown table whose first column holds `⚠️`, `⚠`, `×`, `✓`, `✗`, `●`, `▲`, `★` and `✅`, one per row
+- Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge; in the table the column's right border is straight in every terminal but VTE, where a row with `⚠️` may sit one cell to the left, since VTE draws it one cell wide; record which symbols don't line up
 
 ### HC-195: Typing while a long answer streams
 

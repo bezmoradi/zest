@@ -8,6 +8,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Times in the terminal UI and in `/review`'s report give the smaller unit two digits, such as `4m 01s`, `1h 01m` and `1d 01h`, instead of `4m 1s`, `1h 1m` and `1d 1h`, so the activity line and the text after a time no longer shift when it reaches ten. Seconds under a minute stay as they were, such as `9s` and `10s`.
 - The timer on the line above the input no longer starts again from `0s` when a queued prompt starts as the run before it ends, after a prompt, `/compact` or `/review`: it counts from when Zest started working, since you never got the input back. A prompt sent once Zest is idle still starts it from `0s`.
 - The animation on the line that shows a run or `/review` is going draws dots, `•··` to `···`, instead of the parallelograms `▰▱▱` to `▱▱▱`, which fonts such as Ubuntu Mono lack and WSL's Ubuntu showed as empty boxes.
+- A symbol followed by the emoji selector U+FE0F, such as `⚠️` or `✔️`, counts as two cells wide, as most terminals draw it, so a Markdown table column that mixes `⚠️` and `×` keeps a straight edge; before, it counted as one and its row ran a cell past the others. GNOME Terminal and xterm, which draw it one cell wide, now show it one cell short instead.
 
 ## 0.3.0 (2026-12-16)
 

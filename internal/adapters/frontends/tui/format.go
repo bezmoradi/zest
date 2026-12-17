@@ -189,16 +189,25 @@ func plural(n int, one, many string) string {
 
 var cellMethod = ansi.WcWidth
 
+const emojiPresentation = "\uFE0F"
+
+func methodFor(s string) ansi.Method {
+	if strings.Contains(s, emojiPresentation) {
+		return ansi.GraphemeWidth
+	}
+	return cellMethod
+}
+
 func cellWidth(s string) int {
-	return cellMethod.StringWidth(s)
+	return methodFor(s).StringWidth(s)
 }
 
 func cellTruncate(s string, length int, tail string) string {
-	return cellMethod.Truncate(s, length, tail)
+	return methodFor(s).Truncate(s, length, tail)
 }
 
 func cellTruncateLeft(s string, length int, prefix string) string {
-	return cellMethod.TruncateLeft(s, length, prefix)
+	return methodFor(s).TruncateLeft(s, length, prefix)
 }
 
 func measureLikeTerminal(msg tea.ModeReportMsg) {
