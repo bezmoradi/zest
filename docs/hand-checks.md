@@ -30,6 +30,20 @@ Whether a glyph is drawn or shown as a box depends on the terminal's font and it
 - Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have the model run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
 - Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⚑ ⚙ ✎ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
 
+### HC-245: A streamed reply past 64 MiB
+
+Proctor's simulator answers only what a specification spells out, and a specification can't hold a 64 MiB reply, so a stream that never ends is checked by hand against a server of your own.
+
+- Steps: start a throwaway local HTTP server outside the repository that answers `POST /v1/messages` with a valid Anthropic stream start (`message_start`, `content_block_start` for a text block) followed by text deltas of about 1 KiB each, about 200 MB in all, and `POST /v1/responses` with OpenAI `response.output_text.delta` events of the same size; with a fresh `ZEST_HOME`, a dummy key and `ANTHROPIC_BASE_URL` pointing at it, run `/usr/bin/time -l zest --print hi`, then the same with `provider.name = "openai"` and `OPENAI_BASE_URL` pointing at it
+- Expected: each run ends with exit code 1 and `run ended: response_interrupted: malformed response: the reply is larger than 64 MiB, more than any reply within the output limit`, after reading about 64 MiB, and its memory stays bounded (a few hundred MB at most); nothing runs
+
+### HC-246: The model finds MCP tools through the toolbox
+
+The toolbox's lookups and calls are specs, but whether a real model finds and calls the right tool through it, rather than giving up or guessing a name, only a real model shows. With 50 tools of the fake server, a request carries about 10.4 KB of tool definitions (about 2,600 tokens) with the toolbox, against 24.7 KB (about 6,200 tokens) when each MCP tool was sent; with 150 tools, 56 KB (about 14,000 tokens) before.
+
+- Steps: with the maintainer's own key and a fresh `ZEST_HOME`, configure one or two real MCP servers with at least 30 tools between them (for example a GitHub server), then run `zest --print` with five typical tasks that each need one MCP tool (find an open issue by words, read a file of a repository, list pull requests, create a draft issue in a test repository and deny it, search code)
+- Expected: in each run the model reaches the right tool through `search` or `list`, opens it and calls it with arguments its schema accepts, in at most four toolbox calls; each call asks with the real server, tool and arguments; record the runs where it didn't and what it did instead
+
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 
 - Steps: run the process-cleanup and edit specs' scenarios by hand on WSL 2, then in a project under `/mnt/c`.
@@ -578,7 +592,7 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 `oa-01` to `oa-04` use Proctor's Responses fixtures; only the real API shows that OpenAI accepts the request Zest sends, including `reasoning.effort` and `max_output_tokens`, and that the cost line matches OpenAI's usage page.
 
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
-- Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
+- Expected: each run finishes without an API error; no run says the model isn't in Zest's price table, also when the `model` in OpenAI's replies is a dated ID such as `gpt-6.2-sol-2026-11-01` (`zest --print --output jsonl` shows it in the `usage` records' `price_assumed: false`); the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
 ### HC-190: Invalid UTF-8 in a path an approval or a record shows
 

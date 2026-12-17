@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
@@ -70,14 +71,20 @@ func mcpNotices(client *mcp.Client) []string {
 }
 
 func registerMCP(client *mcp.Client, registry agentports.ToolRegistry) error {
+	var entries []toolbox.Entry
 	for _, state := range client.States() {
 		for _, tool := range state.Tools {
-			if err := registry.Register(tool); err != nil {
-				return err
-			}
+			entries = append(entries, tool)
 		}
 	}
-	return nil
+	if len(entries) == 0 {
+		return nil
+	}
+	box, err := toolbox.New(entries)
+	if err != nil {
+		return err
+	}
+	return registry.Register(box)
 }
 
 func emitNotices(sink agentports.EventSink, notices []string) error {

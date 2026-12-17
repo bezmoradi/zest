@@ -46,6 +46,7 @@ components:
   instructions-services: { in: internal/core/instructions/services/** }
   loggers:               { in: internal/adapters/loggers/** }
   providers:             { in: internal/adapters/providers/** }
+  provider-wire:         { in: internal/adapters/providers/wire }
   shells:                { in: internal/adapters/shells/** }
   changes:               { in: internal/adapters/changes/** }
   tools-adapters:        { in: internal/adapters/tools/** }
@@ -104,7 +105,7 @@ deps:
   loggers:
     mayDependOn: [contracts]
   providers:
-    mayDependOn: [conversation-domain, conversation-ports, keys-ports, contracts]
+    mayDependOn: [provider-wire, conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
     mayDependOn: [execution-domain, execution-ports, permission-domain, permission-ports]
     canUse: [x-sys]

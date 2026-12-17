@@ -344,6 +344,32 @@ scenarios:
         expect:
           equal: { $.count: 1, "$.entries[0].body.model": claude-sonnet-5-5 }
 
+  - id: cli-08-flags-only-before-prompt
+    name: a flag-shaped word after the first prompt word is prompt text, not a flag, so it neither turns the flag on nor drops the word from the question
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Flag answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Explain what", "--model", "claude-haiku-5-5 does ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Flag answer for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.messages[0].content[0].text": "Explain what --model claude-haiku-5-5 does ${run.id}"
 tables:
   - id: cli-01-prompt-not-utf8
     name: a prompt that isn't valid UTF-8, given as an argument or on stdin, is refused as a usage error with exit 2 before any session or request exists

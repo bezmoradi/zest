@@ -324,7 +324,6 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Sessions:      h.lifecycle,
 		Workspaces:    fixedWorkspace(ws),
 		Instructions:  instructionsFor{sink: setup.Sink, rules: newInstructionRules(cfg.Paths)},
-		Provider:      provider,
 		Sink:          setup.Sink,
 		Outputs:       h.store,
 		Changes:       newReviewChanges(cfg),
@@ -381,7 +380,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	settings := sessionSettings(h.cfg, false, h.readOnly, h.iso, evalOff{})
+	settings := sessionSettings(h.cfg, w.provider, false, h.readOnly, h.iso, evalOff{})
 	started, err := w.core.Create(ctx, setup.Root, settings)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
@@ -446,7 +445,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
-	settings := sessionSettings(cfg, false, h.readOnly, h.iso, evalOff{})
+	settings := sessionSettings(cfg, w.provider, false, h.readOnly, h.iso, evalOff{})
 	w.Session = started
 	return h.finish(ctx, w, settings, setup, true)
 }

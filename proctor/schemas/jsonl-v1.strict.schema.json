@@ -303,6 +303,39 @@
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "toolbox"
+                },
+                "operation": {
+                  "enum": [
+                    "list",
+                    "search",
+                    "open"
+                  ]
+                },
+                "query": {
+                  "type": "string"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 2
+                }
+              },
+              "required": [
+                "kind",
+                "operation"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "explore"
                 },
                 "helper": {

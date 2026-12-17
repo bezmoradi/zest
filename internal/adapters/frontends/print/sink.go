@@ -72,6 +72,8 @@ func (s *Sink) requested(a permission.Action) string {
 		return strings.TrimSpace("» " + a.HelperLabel() + " " + strings.ReplaceAll(s.exact(a.Question), "\n", " "))
 	case permission.ActionNotes:
 		return "» notes"
+	case permission.ActionToolbox:
+		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:
 		return "» search " + s.exact(a.Search.Describe(a.Read.Shown))
 	}

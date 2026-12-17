@@ -237,7 +237,7 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 		prepared.Action.Helper = rn.helpers.newID()
 	}
 	if rn.readOnlyRun && !domain.ReadOnlyAction(prepared.Action) {
-		return nil, rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
+		return nil, rejected(domain.ReadOnlyRefusal(call.Name, prepared.Action, rn.toolNames())), nil
 	}
 	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
 	if err := rn.record(requested); err != nil {

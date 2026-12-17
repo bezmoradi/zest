@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"io"
 	"net/http"
 	"sync/atomic"
@@ -97,7 +98,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		}
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
-			r.err.Message += fmt.Sprintf("; the API asks to wait %s before trying again", r.wait.Round(time.Second))
+			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
 		if !r.retry || attempt >= maxRetries {
 			a.trace(req.Trace, "request_failed", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "first_byte_ms", r.firstByte.Milliseconds(), "duration_ms", r.took.Milliseconds(), "error", r.err.Message)
@@ -162,7 +163,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	}
 
 	asm := &assembler{onText: onText}
-	events := newSSEReader(&activityReader{r: res.Body, timer: timer, idle: idleTimeout})
+	events := newSSEReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
 	for !asm.stopped {
 		ev, err := events.next()
 		if t.firstEvent == 0 {
@@ -181,7 +182,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	return attemptResult{resp: domain.Response{
 		Message:   asm.message(),
 		Stop:      asm.stop(),
-		Usage:     priced(pricingModel(asm, model), asm.usage.usage()),
+		Usage:     priced(pricingModel(asm, model), asm.finalUsage(len(body))),
 		RequestID: requestID,
 	}}
 }
@@ -219,7 +220,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 	switch {
 	case errors.As(cause, &bad):
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: bad.Error()}
-	case errors.Is(cause, errEventTooLarge):
+	case errors.Is(cause, errEventTooLarge), errors.Is(cause, wire.ErrReplyTooLarge):
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: cause.Error()}
 	case errors.As(cause, &event):
 		pe = &domain.ProviderError{Kind: kindForType(event.errType, domain.ErrorServer), Message: "the stream reported an error: " + event.Error()}

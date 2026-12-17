@@ -161,6 +161,9 @@ func actionRecord(a permission.Action) session.Action {
 		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question, Helper: a.Helper, Operation: helperOps[a.HelperOp]}
 	case permission.ActionNotes:
 		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
+	case permission.ActionToolbox:
+		t := a.Toolbox
+		return session.Action{Kind: session.ActionToolbox, Tool: a.Tool, Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}
 	case permission.ActionSearch:
 		return session.Action{Kind: session.ActionSearch, Tool: a.Tool, Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}
 	}

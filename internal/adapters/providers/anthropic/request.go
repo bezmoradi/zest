@@ -172,6 +172,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			Instructions: summaryInstructions(""),
 		}}}
 	}
+	if len(req.Tools) > 0 {
+		body.Tools = make([]apiTool, 0, len(req.Tools))
+	}
 	for _, spec := range req.Tools {
 		schema := jsontext.Value(spec.InputSchema)
 		if !schema.IsValid() || schema.Kind() != '{' {
@@ -182,7 +185,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.NoToolUse && len(body.Tools) > 0 {
 		body.ToolChoice = &toolChoice{Type: "none"}
 	}
-	for i, m := range view(req.Messages) {
+	messages := view(req.Messages)
+	body.Messages = make([]apiMessage, 0, len(messages))
+	for i, m := range messages {
 		msg, err := wireMessage(m)
 		if err != nil {
 			return nil, fmt.Errorf("message %d: %w", i, err)
@@ -206,6 +211,7 @@ func wireMessage(m domain.Message) (apiMessage, error) {
 	default:
 		return msg, fmt.Errorf("unknown role %d", int(m.Role))
 	}
+	msg.Content = make([]jsontext.Value, 0, len(m.Blocks))
 	for i, b := range m.Blocks {
 		v, err := wireBlock(b)
 		if err != nil {

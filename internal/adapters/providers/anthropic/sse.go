@@ -17,7 +17,8 @@ type sseEvent struct {
 }
 
 type sseReader struct {
-	r *bufio.Reader
+	r    *bufio.Reader
+	line []byte
 }
 
 func newSSEReader(r io.Reader) *sseReader {
@@ -50,7 +51,7 @@ func (s *sseReader) next() (sseEvent, error) {
 		}
 		switch string(field) {
 		case "event":
-			ev.name = string(value)
+			ev.name = eventName(value)
 		case "data":
 			if data.Len()+len(value)+1 > maxEventBytes {
 				return sseEvent{}, errEventTooLarge
@@ -63,23 +64,33 @@ func (s *sseReader) next() (sseEvent, error) {
 }
 
 func (s *sseReader) readLine() ([]byte, error) {
-	var line []byte
+	s.line = s.line[:0]
 	for {
 		chunk, err := s.r.ReadSlice('\n')
-		if len(line)+len(chunk) > maxEventBytes+2 {
+		if len(s.line)+len(chunk) > maxEventBytes+2 {
 			return nil, errEventTooLarge
 		}
-		line = append(line, chunk...)
+		s.line = append(s.line, chunk...)
 		switch {
 		case err == nil:
-			line = bytes.TrimSuffix(line[:len(line)-1], []byte("\r"))
-			return line, nil
+			return bytes.TrimSuffix(s.line[:len(s.line)-1], []byte("\r")), nil
 		case errors.Is(err, bufio.ErrBufferFull):
 			continue
-		case errors.Is(err, io.EOF) && len(line) > 0:
+		case errors.Is(err, io.EOF) && len(s.line) > 0:
 			return nil, io.ErrUnexpectedEOF
 		default:
 			return nil, err
 		}
 	}
+}
+
+var eventNames = []string{"message_start", "content_block_start", "content_block_delta", "content_block_stop", "message_delta", "message_stop", "ping", "error"}
+
+func eventName(value []byte) string {
+	for _, name := range eventNames {
+		if string(value) == name {
+			return name
+		}
+	}
+	return string(value)
 }

@@ -24,6 +24,7 @@ const (
 	limitFieldMax   = 32
 	alreadyInUse    = " is already in use"
 	savedForNew     = "saved for new sessions"
+	fromNextNew     = "from the next /new"
 )
 
 type Settings interface {
@@ -266,7 +267,7 @@ func (m *model) openSetting(kind settingKind) {
 			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
 		}
 		p.pick = pickOf(p.choices, m.shownProvider())
-		p.note = "a new provider takes effect when Zest starts again"
+		p.note = "a new provider takes effect from the next /new"
 	case settingSession:
 		mine, err := m.folderSessions()
 		if err != nil {
@@ -710,9 +711,24 @@ func (m *model) providerLabel(name string) string {
 
 func (m *model) providerRow() string {
 	if m.providerNext != "" && m.providerNext != m.cfg.Provider {
-		return m.providerLabel(m.providerNext) + ", when Zest starts again"
+		return m.providerLabel(m.providerNext) + ", " + fromNextNew
 	}
 	return m.providerLabel(m.cfg.Provider)
+}
+
+func (m *model) switchProvider(to *ProviderSwitch) {
+	if to == nil {
+		return
+	}
+	m.cfg.Provider = to.Name
+	m.cfg.Models = to.Models
+	m.cfg.Settings = to.Settings
+	m.cfg.EffortLevels = to.EffortLevels
+	m.cfg.Effort = to.Effort
+	m.cfg.Attach = to.Attach
+	m.providerNext = ""
+	delete(m.sessionOnly, settingModel)
+	delete(m.sessionOnly, settingEffort)
 }
 
 func (m *model) applyProvider(name string) error {
@@ -727,7 +743,7 @@ func (m *model) applyProvider(name string) error {
 		return nil
 	}
 	m.providerNext = name
-	tail := " when Zest starts again, and " + savedForNew
+	tail := " " + fromNextNew + ", and " + savedForNew
 	if dropped {
 		tail += "; model.id is removed, so " + label + "'s default model is used"
 	}

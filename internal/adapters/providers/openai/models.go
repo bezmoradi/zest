@@ -3,6 +3,7 @@ package openai
 import (
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -55,10 +56,10 @@ func (a *Adapter) CompactionTrigger(string) int64 {
 }
 
 func priced(model string, u domain.Usage, written int64) domain.Usage {
-	p, known := priceTable[model]
+	p, known := priceOf(model)
 	if !known {
 		p = highestPrice()
-		u.PriceAssumed = true
+		u.PriceAssumed, u.UnpricedModel = true, model
 	}
 	u.InputTokens = max(u.InputTokens, 0)
 	u.OutputTokens = max(u.OutputTokens, 0)
@@ -78,4 +79,25 @@ func highestPrice() price {
 		hi.input, hi.cached, hi.written, hi.output = max(hi.input, p.input), max(hi.cached, p.cached), max(hi.written, p.written), max(hi.output, p.output)
 	}
 	return hi
+}
+
+const datedSuffix = len("-2006-01-02")
+
+func priceOf(model string) (price, bool) {
+	if p, ok := priceTable[model]; ok {
+		return p, true
+	}
+	if len(model) <= datedSuffix {
+		return price{}, false
+	}
+	cut := len(model) - datedSuffix
+	base, date := model[:cut], model[cut+1:]
+	if model[cut] != '-' {
+		return price{}, false
+	}
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return price{}, false
+	}
+	p, ok := priceTable[base]
+	return p, ok
 }

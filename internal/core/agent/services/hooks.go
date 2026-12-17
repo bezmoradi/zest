@@ -154,6 +154,9 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 func (rn *run) toolHookInput(event domain.HookEvent, call conversation.ToolCall, prepared domain.PreparedCall) domain.HookInput {
 	in := rn.hookInput(event)
 	in.CallID, in.Tool, in.ToolInput, in.Action = call.ID, prepared.Tool, call.Input, prepared.Action
+	if prepared.Tool != call.Name && prepared.Action.Kind == permission.ActionMCP {
+		in.ToolInput = []byte(prepared.Action.MCP.Arguments)
+	}
 	return in
 }
 

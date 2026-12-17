@@ -213,6 +213,7 @@ func welcomeDefaults(cfg configs.Config) string {
 type uiSettings struct {
 	src      configs.Sources
 	provider string
+	chosen   func(name string)
 }
 
 func (s uiSettings) File() string {
@@ -269,8 +270,11 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 		return false, err
 	}
 	if name == cfg.Provider {
-		_, err := configs.SetValue(s.src, providerKey, name)
-		return false, err
+		if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
+			return false, err
+		}
+		s.chosen(name)
+		return false, nil
 	}
 	wiring, ok := providerWirings[name]
 	if !ok {
@@ -290,7 +294,8 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
 		return false, err
 	}
-	if cfg.User.Model == "" {
+	s.chosen(name)
+	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
 		return false, nil
 	}
 	if _, err := configs.UnsetValue(s.src, modelKey); err != nil {

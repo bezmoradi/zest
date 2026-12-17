@@ -308,7 +308,7 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	rv.emitMu.Lock()
 	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: total})
 	if err == nil && notice {
-		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", rn.cfg.Model)})
+		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: unpricedNotice(u)})
 	}
 	rv.emitMu.Unlock()
 	rv.emit(snap)

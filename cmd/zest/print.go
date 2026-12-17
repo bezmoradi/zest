@@ -217,7 +217,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Sessions:     lifecycle,
 		Workspaces:   fixedWorkspace(workspace),
 		Instructions: instructionsFor{sink: sink, rules: newInstructionRules(cfg.Paths)},
-		Provider:     provider,
 		Sink:         sink,
 		Outputs:      store,
 		Tracer:       tracerOf(tw),
@@ -228,7 +227,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
-	settings := sessionSettings(cfg, opts.auto, opts.readOnly, opts.isolateOptions, off)
+	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions, off)
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {

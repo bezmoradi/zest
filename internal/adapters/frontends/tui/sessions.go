@@ -119,6 +119,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.edits = map[string]permission.EditChange{}
 	m.skillReads = map[string]permission.SkillRead{}
 	m.notesCalls = map[string]int{}
+	m.toolboxCalls = map[string]permission.ToolboxLookup{}
 	m.mcpCalls = nil
 	m.fileReads = map[string]permission.FileRead{}
 	m.searches = map[string]permission.Action{}
@@ -139,6 +140,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	switch {
 	case o.purpose == openNew:
 		m.next = ""
+		m.switchProvider(msg.session.Provider)
 		m.keepSessionOnly()
 		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
 			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})

@@ -126,6 +126,14 @@ func (t *Tool) Spec() conversation.ToolSpec {
 	return t.spec
 }
 
+func (t *Tool) Group() string {
+	return t.server.Name
+}
+
+func (t *Tool) Title() string {
+	return t.remote
+}
+
 func (t *Tool) Description() string {
 	return t.describe
 }

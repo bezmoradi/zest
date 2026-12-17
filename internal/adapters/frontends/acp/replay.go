@@ -20,6 +20,7 @@ var recordedKinds = map[string]permission.ActionKind{
 	session.ActionExplore: permission.ActionExplore,
 	session.ActionShell:   permission.ActionShell,
 	session.ActionNotes:   permission.ActionNotes,
+	session.ActionToolbox: permission.ActionToolbox,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -43,6 +44,7 @@ func recordedAction(a session.Action) permission.Action {
 		Question:   a.Question,
 		Helper:     a.Helper,
 		HelperOp:   recordedHelperOps[a.Operation],
+		Toolbox:    permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Page: a.Offset},
 	}
 }
 

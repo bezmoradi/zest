@@ -158,6 +158,10 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
 		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
 		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionToolbox:
+		t := action.Toolbox
+		u.Kind, u.Title = "search", firstLine(reveal(t.Describe()))
+		u.RawInput = map[string]any{"operation": t.Operation, "query": reveal(t.Query), "server": reveal(t.Group), "tool": reveal(t.Tool), "page": t.Page}
 	case permission.ActionNotes:
 		u.Kind, u.Title = "think", "Update the session notes"
 		u.RawInput = map[string]string{"text": reveal(action.Notes)}

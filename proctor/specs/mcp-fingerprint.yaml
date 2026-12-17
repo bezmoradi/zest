@@ -21,9 +21,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp01-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "first fp01-${run.id}" } } } } }
             - { anthropic: { text: "Saved for ${run.id}." } }
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "again fp01-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "again fp01-${run.id}" } } } } }
             - { anthropic: { text: "Reused for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -101,9 +101,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp02-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "first fp02-${run.id}" } } } } }
             - { anthropic: { text: "Saved for ${run.id}." } }
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "changed fp02-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "changed fp02-${run.id}" } } } } }
             - { anthropic: { text: "Denied after the change for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -186,9 +186,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp03-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "first fp03-${run.id}" } } } } }
             - { anthropic: { text: "Saved for ${run.id}." } }
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "changed fp03-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "changed fp03-${run.id}" } } } } }
             - { anthropic: { text: "Denied after the change for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -270,9 +270,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp04-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "first fp04-${run.id}" } } } } }
             - { anthropic: { text: "Saved for ${run.id}." } }
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "again fp04-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "again fp04-${run.id}" } } } } }
             - { anthropic: { text: "Reused for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -353,11 +353,11 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first fp05-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "first fp05-${run.id}" } } } } }
             - { anthropic: { text: "Saved for ${run.id}." } }
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "changed fp05-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "changed fp05-${run.id}" } } } } }
             - { anthropic: { text: "Saved again for ${run.id}." } }
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "third fp05-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "third fp05-${run.id}" } } } } }
             - { anthropic: { text: "Reused for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -524,7 +524,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "by hand fp07-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "by hand fp07-${run.id}" } } } } }
             - { anthropic: { text: "Allowed by hand for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -573,7 +573,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "yes fp08-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "yes fp08-${run.id}" } } } } }
             - { anthropic: { text: "Ran under yes for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

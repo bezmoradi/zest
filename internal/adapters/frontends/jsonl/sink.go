@@ -154,6 +154,9 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 		rec.Action = exploreAction{Kind: "explore", Operation: helperOps[ev.Action.HelperOp], Helper: ev.Action.Helper, Question: s.exact(ev.Action.Question)}
 	case permission.ActionNotes:
 		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
+	case permission.ActionToolbox:
+		t := ev.Action.Toolbox
+		rec.Action = toolboxAction{Kind: "toolbox", Operation: t.Operation, Query: s.exact(t.Query), Server: s.exact(t.Group), Name: s.exact(t.Tool), Page: t.Page}
 	case permission.ActionSearch:
 		r := ev.Action.Read
 		location, ok := locations[r.Location]

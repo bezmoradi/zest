@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -48,6 +49,13 @@ func rootParam(cwd *string, method string) (string, error) {
 	root, err := filepath.EvalSymlinks(filepath.Clean(*cwd))
 	if err != nil {
 		return "", invalidParams("Invalid params: cwd %q can't be used: %v", *cwd, err)
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return "", invalidParams("Invalid params: cwd %q can't be used: %v", *cwd, err)
+	}
+	if !info.IsDir() {
+		return "", invalidParams("Invalid params: cwd %q isn't a folder", *cwd)
 	}
 	return root, nil
 }

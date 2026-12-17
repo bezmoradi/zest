@@ -273,6 +273,9 @@ func (rn *run) turns() domain.RunEnd {
 		}
 		switch resp.Stop.Kind {
 		case conversation.StopFinished:
+			if len(resp.Message.ToolCalls()) > 0 {
+				return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model ended its reply while asking for a tool; its reply was discarded and no tool ran"})
+			}
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
@@ -453,7 +456,7 @@ func (rn *run) countUsage(u conversation.Usage) error {
 	}
 	if u.PriceAssumed && !rn.priceNoticeShown {
 		rn.priceNoticeShown = true
-		text := fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", rn.cfg.Model)
+		text := unpricedNotice(u)
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
 	}
 	return nil
@@ -501,4 +504,8 @@ func withDetail(msg, detail string) string {
 		return msg
 	}
 	return msg + ": " + detail
+}
+
+func unpricedNotice(u conversation.Usage) string {
+	return fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", u.UnpricedModel)
 }

@@ -1,0 +1,101 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+)
+
+type providerChange struct {
+	cfg      configs.Config
+	provider conversationports.Provider
+	view     *tui.ProviderSwitch
+	notices  []string
+}
+
+func modelOfProvider(provider, model string) bool {
+	wiring, ok := providerWirings[provider]
+	if !ok || wiring.models == nil {
+		return false
+	}
+	return slices.ContainsFunc(wiring.models(), func(c modelChoice) bool { return c.id == model })
+}
+
+func (s *uiSessions) markProvider(name string) {
+	s.mu.Lock()
+	s.nextProvider = name
+	s.mu.Unlock()
+}
+
+func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, error) {
+	s.mu.Lock()
+	pending, current := s.nextProvider, s.cfg
+	s.mu.Unlock()
+	if pending == "" || pending == current.Provider {
+		return nil, nil
+	}
+	fresh, err := loadConfig(s.configFile)
+	if err != nil {
+		return nil, err
+	}
+	if fresh.Provider == current.Provider {
+		return nil, nil
+	}
+	cfg := current
+	cfg.Provider, cfg.APIKeyEnv, cfg.OtherKeyEnvs, cfg.KeySource = fresh.Provider, fresh.APIKeyEnv, fresh.OtherKeyEnvs, fresh.KeySource
+	cfg.BaseURL, cfg.BaseURLFrom, cfg.Effort, cfg.Model = fresh.BaseURL, fresh.BaseURLFrom, fresh.Effort, fresh.Model
+	var notes bytes.Buffer
+	keys, err := newKeyStore(ctx, cfg, &notes)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := buildProvider(cfg, keys, s.logger, tracerOf(s.trace), true)
+	if err != nil {
+		return nil, err
+	}
+	attach, err := newAttachments(cfg)
+	if err != nil {
+		return nil, err
+	}
+	wiring := providerWirings[cfg.Provider]
+	change := &providerChange{cfg: cfg, provider: provider, view: &tui.ProviderSwitch{
+		Name:         cfg.Provider,
+		Models:       uiModels(cfg),
+		Settings:     s.settings(cfg.Provider),
+		EffortLevels: wiring.efforts,
+		Effort:       effortSwitch(provider),
+		Attach:       attach,
+	}}
+	change.notices = append(change.notices, "provider "+wiring.label+" from this session, as provider.name says")
+	if text, ok := endpointNotice(cfg, s.sanitizer); ok {
+		change.notices = append(change.notices, text)
+	}
+	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
+		if line = strings.TrimPrefix(line, "zest: "); line != "" {
+			change.notices = append(change.notices, s.sanitizer.Sanitize(line))
+		}
+	}
+	return change, nil
+}
+
+func (s *uiSessions) adoptProvider(change *providerChange) {
+	s.mu.Lock()
+	s.cfg, s.provider = change.cfg, change.provider
+	s.nextProvider = ""
+	s.mu.Unlock()
+}
+
+func (s *uiSessions) currentProvider() conversationports.Provider {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.provider
+}
+
+func (s *uiSessions) settings(provider string) uiSettings {
+	return uiSettings{src: configSources(s.configFile), provider: provider, chosen: s.markProvider}
+}

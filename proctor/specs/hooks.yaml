@@ -825,7 +825,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "hook hk12-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "hook hk12-${run.id}" } } } } }
             - { anthropic: { text: "Echoed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

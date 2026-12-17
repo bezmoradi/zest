@@ -360,6 +360,9 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionExplore {
 		w.Question, w.Helper, w.Operation = a.Question, a.Helper, a.Operation
 	}
+	if a.Kind == domain.ActionToolbox {
+		w.Operation, w.Pattern, w.Server, w.Name, w.Offset = a.Operation, a.Pattern, a.Server, a.Name, a.Offset
+	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
 		w.Path, w.Location, w.Create, w.OldText, w.NewText = a.Path, a.Location, a.Create, &oldText, &newText
@@ -401,6 +404,11 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, errors.New("a read action without its path or location, or with a negative offset or limit")
 		}
 		a.Path, a.Location, a.Offset, a.Limit = w.Path, w.Location, w.Offset, w.Limit
+	case domain.ActionToolbox:
+		if w.Operation == "" || w.Offset < 0 {
+			return domain.Action{}, errors.New("a toolbox action without its operation, or with a negative page")
+		}
+		a.Operation, a.Pattern, a.Server, a.Name, a.Offset = w.Operation, w.Pattern, w.Server, w.Name, w.Offset
 	case domain.ActionExplore:
 		return decodeExplore(w, a)
 	case domain.ActionSearch:
@@ -435,6 +443,8 @@ func strayActionFields(w *wireAction) error {
 		rest.Path, rest.Location, rest.Pattern, rest.Name = "", "", "", ""
 	case domain.ActionExplore:
 		rest.Question, rest.Helper, rest.Operation = "", "", ""
+	case domain.ActionToolbox:
+		rest.Operation, rest.Pattern, rest.Server, rest.Name, rest.Offset = "", "", "", "", 0
 	case domain.ActionEdit:
 		rest.Path, rest.Location, rest.Create, rest.OldText, rest.NewText = "", "", false, nil, nil
 	case domain.ActionNotes:

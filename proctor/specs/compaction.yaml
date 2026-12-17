@@ -105,7 +105,7 @@ scenarios:
             "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 100000 }
 
   - id: c19-12-overhead-warning
-    name: when the system prompt, the tool definitions and the instruction blocks take at least half of compact_at_tokens, here through two MCP tools with large input schemas, Zest warns once before the first request, naming mcp.servers.<name>.tools
+    name: when the system prompt, the tool definitions and the instruction blocks take at least half of compact_at_tokens, here through a command tool with a very long description, Zest warns once before the first request
     steps:
       - id: state
         do: zest.run
@@ -114,16 +114,12 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/config.toml", 'schema_version = 1\n\n[context]\ncompact_at_tokens = 50000\n\n[mcp.servers.one]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/c12-${run.id}/one.log", "--tool", "${state}/c12-${run.id}/big.json"]\n\n[mcp.servers.two]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/c12-${run.id}/two.log", "--tool", "${state}/c12-${run.id}/big.json"]\n'] }
+        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/config.toml", 'schema_version = 1\n\n[context]\ncompact_at_tokens = 50000\n\n[[tools]]\nname = "heavy"\ndescription = "Heavy%0110000d"\ncommand = ["/bin/true"]\n'] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: tool
-        do: zest.run
-        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/big.json", '{"name":"big","description":"A tool with a large schema.","inputSchema":{"type":"object","description":"%60000s","properties":{"text":{"type":"string"}}}}\n'] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: tool-written
+      - id: config-written
         do: files.read
-        with: { root: state, path: "c12-${run.id}/big.json" }
-        expect: { equal: { $.type: file }, contains: { $.text: '"name":"big"' } }
+        with: { root: state, path: "c12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'name = "heavy"' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -138,7 +134,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Use the heavy tools for ${run.id}"], env: { ZEST_HOME: "${state}/c12-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Heavy tools c12 for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s).*take about [0-9,]+ tokens, at least half of the 50,000 tokens at which the conversation compacts.*mcp\.servers\.<name>\.tools.*' }
+          matches: { $.stderr_text: '(?s).*take about [0-9,]+ tokens, at least half of the 50,000 tokens at which the conversation compacts.*offer fewer or shorter command tools and skills.*' }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -71,8 +71,32 @@ type blockStartEvent struct {
 }
 
 type blockDeltaEvent struct {
+	Type  string     `json:"type"`
+	Index *int       `json:"index"`
+	Delta deltaUnion `json:"delta"`
+}
+
+type deltaUnion struct {
+	Type        string         `json:"type"`
+	Text        string         `json:"text"`
+	PartialJSON string         `json:"partial_json"`
+	Thinking    string         `json:"thinking"`
+	Signature   string         `json:"signature"`
+	Citation    jsontext.Value `json:"citation"`
+}
+
+type rawDeltaEvent struct {
 	Index *int           `json:"index"`
 	Delta jsontext.Value `json:"delta"`
+}
+
+var deltaBlockTypes = map[string]string{
+	"text_delta":       "text",
+	"citations_delta":  "text",
+	"input_json_delta": "tool_use",
+	"thinking_delta":   "thinking",
+	"signature_delta":  "thinking",
+	"compaction_delta": "compaction",
 }
 
 type blockStopEvent struct {
@@ -99,31 +123,6 @@ type errorEvent struct {
 	} `json:"error"`
 }
 
-type textDelta struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-type inputJSONDelta struct {
-	Type        string `json:"type"`
-	PartialJSON string `json:"partial_json"`
-}
-
-type thinkingDelta struct {
-	Type     string `json:"type"`
-	Thinking string `json:"thinking"`
-}
-
-type signatureDelta struct {
-	Type      string `json:"type"`
-	Signature string `json:"signature"`
-}
-
-type citationsDelta struct {
-	Type     string         `json:"type"`
-	Citation jsontext.Value `json:"citation"`
-}
-
 type usageState struct {
 	input, output, cacheRead, cacheCreation int64
 	write5m, write1h                        int64
@@ -131,12 +130,15 @@ type usageState struct {
 	compaction                              apiIteration
 	compactions                             int64
 	reply                                   apiIteration
+	inputSeen, outputSeen                   bool
 }
 
 func (u *usageState) merge(a *apiUsage) {
 	if a == nil {
 		return
 	}
+	u.inputSeen = u.inputSeen || a.InputTokens != nil
+	u.outputSeen = u.outputSeen || a.OutputTokens != nil
 	setIf(&u.input, a.InputTokens)
 	setIf(&u.output, a.OutputTokens)
 	setIf(&u.cacheRead, a.CacheReadInputTokens)
@@ -223,9 +225,16 @@ type assembler struct {
 	blocks        []*blockState
 	textForwarded bool
 	deltaBytes    int64
+	callIDs       map[string]bool
 }
 
 func (a *assembler) handle(ev sseEvent) error {
+	if ev.name == "content_block_delta" && a.started {
+		var e blockDeltaEvent
+		if err := json.Unmarshal(ev.data, &e); err == nil && (e.Type == "" || e.Type == ev.name) {
+			return a.applyBlockDelta(e, ev.data)
+		}
+	}
 	var env struct {
 		Type string `json:"type"`
 	}
@@ -320,49 +329,63 @@ func (a *assembler) openBlock(index *int, event string) (*blockState, error) {
 }
 
 func (a *assembler) blockDelta(data []byte) error {
-	var e blockDeltaEvent
-	if err := json.Unmarshal(data, &e); err != nil {
+	var raw rawDeltaEvent
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return malformed("content_block_delta is not valid: %v", err)
 	}
-	b, err := a.openBlock(e.Index, "content_block_delta")
-	if err != nil {
-		return err
+	var e blockDeltaEvent
+	if err := json.Unmarshal(data, &e); err != nil {
+		return a.badDelta(raw, err)
+	}
+	return a.applyBlockDelta(e, data)
+}
+
+func (a *assembler) badDelta(raw rawDeltaEvent, err error) error {
+	b, oerr := a.openBlock(raw.Index, "content_block_delta")
+	if oerr != nil {
+		return oerr
 	}
 	var head struct {
 		Type string `json:"type"`
 	}
-	if err := json.Unmarshal(e.Delta, &head); err != nil {
-		return malformed("block %d: the delta is not valid: %v", *e.Index, err)
+	if herr := json.Unmarshal(raw.Delta, &head); herr != nil {
+		return malformed("block %d: the delta is not valid: %v", *raw.Index, herr)
 	}
-	if err := a.applyDelta(b, head.Type, e.Delta); err != nil {
+	if ferr := deltaFits(head.Type, b.typ); ferr != nil {
+		err = ferr
+	}
+	return malformed("block %d: %v", *raw.Index, err)
+}
+
+func deltaFits(deltaType, blockType string) error {
+	want, known := deltaBlockTypes[deltaType]
+	if !known {
+		return fmt.Errorf("unknown delta type %q", deltaType)
+	}
+	if want != blockType {
+		return fmt.Errorf("a %s can't apply to a %q block", deltaType, blockType)
+	}
+	return nil
+}
+
+func (a *assembler) applyBlockDelta(e blockDeltaEvent, data []byte) error {
+	b, err := a.openBlock(e.Index, "content_block_delta")
+	if err != nil {
+		return err
+	}
+	if err := a.applyDelta(b, e.Delta, data); err != nil {
 		return malformed("block %d: %v", *e.Index, err)
 	}
 	b.gotDeltas = true
 	return nil
 }
 
-func (a *assembler) applyDelta(b *blockState, deltaType string, raw jsontext.Value) error {
-	want := map[string]string{
-		"text_delta":       "text",
-		"citations_delta":  "text",
-		"input_json_delta": "tool_use",
-		"thinking_delta":   "thinking",
-		"signature_delta":  "thinking",
-		"compaction_delta": "compaction",
+func (a *assembler) applyDelta(b *blockState, d deltaUnion, data []byte) error {
+	if err := deltaFits(d.Type, b.typ); err != nil {
+		return err
 	}
-	blockType, known := want[deltaType]
-	if !known {
-		return fmt.Errorf("unknown delta type %q", deltaType)
-	}
-	if blockType != b.typ {
-		return fmt.Errorf("a %s can't apply to a %q block", deltaType, b.typ)
-	}
-	switch deltaType {
+	switch d.Type {
 	case "text_delta":
-		var d textDelta
-		if err := json.Unmarshal(raw, &d); err != nil {
-			return err
-		}
 		b.text.WriteString(d.Text)
 		a.deltaBytes += int64(len(d.Text))
 		if d.Text != "" && a.onText != nil {
@@ -370,36 +393,24 @@ func (a *assembler) applyDelta(b *blockState, deltaType string, raw jsontext.Val
 			a.onText(domain.TextDelta{Text: d.Text})
 		}
 	case "citations_delta":
-		var d citationsDelta
-		if err := json.Unmarshal(raw, &d); err != nil {
-			return err
-		}
 		if d.Citation.Kind() != '{' {
 			return errors.New("a citation is not a JSON object")
 		}
 		b.citations = append(b.citations, d.Citation.Clone())
 	case "input_json_delta":
-		var d inputJSONDelta
-		if err := json.Unmarshal(raw, &d); err != nil {
-			return err
-		}
 		b.input.WriteString(d.PartialJSON)
 		a.deltaBytes += int64(len(d.PartialJSON))
 	case "thinking_delta":
-		var d thinkingDelta
-		if err := json.Unmarshal(raw, &d); err != nil {
-			return err
-		}
 		b.thinking.WriteString(d.Thinking)
 		a.deltaBytes += int64(len(d.Thinking))
 	case "signature_delta":
-		var d signatureDelta
-		if err := json.Unmarshal(raw, &d); err != nil {
-			return err
-		}
 		b.signature = &d.Signature
 	case "compaction_delta":
-		obj, err := decodeObject(raw)
+		var raw rawDeltaEvent
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return err
+		}
+		obj, err := decodeObject(raw.Delta)
 		if err != nil {
 			return err
 		}
@@ -426,21 +437,18 @@ func (a *assembler) blockStop(data []byte) error {
 	if err != nil {
 		return malformed("block %d: %v", *e.Index, err)
 	}
-	if block.Kind == domain.BlockToolCall && a.hasToolCall(block.ToolCall.ID) {
-		return malformed("block %d repeats tool call ID %q", *e.Index, block.ToolCall.ID)
+	if block.Kind == domain.BlockToolCall {
+		if a.callIDs[block.ToolCall.ID] {
+			return malformed("block %d repeats tool call ID %q", *e.Index, block.ToolCall.ID)
+		}
+		if a.callIDs == nil {
+			a.callIDs = map[string]bool{}
+		}
+		a.callIDs[block.ToolCall.ID] = true
 	}
 	b.finalBlock = block
 	b.stopped = true
 	return nil
-}
-
-func (a *assembler) hasToolCall(id string) bool {
-	for _, other := range a.blocks {
-		if other.stopped && other.finalBlock.Kind == domain.BlockToolCall && other.finalBlock.ToolCall.ID == id {
-			return true
-		}
-	}
-	return false
 }
 
 func (b *blockState) finish() (domain.Block, error) {
@@ -623,6 +631,17 @@ func refusalDetail(d *stopDetails) string {
 		parts = append(parts, *d.Explanation)
 	}
 	return strings.Join(parts, ": ")
+}
+
+func (a *assembler) finalUsage(requestBytes int) domain.Usage {
+	u := a.usage.usage()
+	if !a.usage.inputSeen {
+		u.InputTokens, u.Estimated = int64(requestBytes+3)/4, true
+	}
+	if !a.usage.outputSeen {
+		u.OutputTokens, u.Estimated = (a.deltaBytes+3)/4, true
+	}
+	return u
 }
 
 func (a *assembler) estimatedUsage() domain.Usage {

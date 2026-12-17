@@ -48,6 +48,16 @@ type Session struct {
 	Model         agentports.ModelSwitch
 	Context       agentports.ContextView
 	Notes         func() (string, error)
+	Provider      *ProviderSwitch
+}
+
+type ProviderSwitch struct {
+	Name         string
+	Models       []ModelChoice
+	Settings     Settings
+	EffortLevels []string
+	Effort       agentports.EffortSwitch
+	Attach       Attacher
 }
 
 type Sessions interface {

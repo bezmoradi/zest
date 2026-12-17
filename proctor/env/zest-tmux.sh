@@ -131,7 +131,7 @@ start-home | start-nokey | start-truecolor)
 	elif [ "$op" = start-truecolor ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
 	else
-		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "OPENAI_BASE_URL=${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}/v1" "$self" hold "$@"
 	fi
 	;;
 type)

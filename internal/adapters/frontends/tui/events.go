@@ -55,6 +55,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.shellCalls[ev.CallID] = ev.Action
 		case permission.ActionNotes:
 			m.notesCalls[ev.CallID] = utf8.RuneCountInString(ev.Action.Notes)
+		case permission.ActionToolbox:
+			m.toolboxCalls[ev.CallID] = ev.Action.Toolbox
 		default:
 			if ev.Action.Background {
 				m.shellCalls[ev.CallID] = ev.Action
@@ -89,6 +91,11 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		if call, ok := m.shellCalls[ev.CallID]; ok {
 			delete(m.shellCalls, ev.CallID)
 			m.commitShellResult(ev.Outcome, call)
+			return nil
+		}
+		if lookup, ok := m.toolboxCalls[ev.CallID]; ok {
+			delete(m.toolboxCalls, ev.CallID)
+			m.commitToolboxResult(ev.Outcome, lookup)
 			return nil
 		}
 		if chars, ok := m.notesCalls[ev.CallID]; ok {

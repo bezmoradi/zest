@@ -295,8 +295,8 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: fake__echo, input: { text: "short fout04-${run.id}" } } }
-                  - { tool_use: { name: fake__huge, input: { bytes: 300000 } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "short fout04-${run.id}" } } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 300000 } } } }
             - { anthropic: { text: "MCP output saved for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

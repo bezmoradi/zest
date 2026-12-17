@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -79,11 +80,12 @@ func withRunnerHint(err error, cfg configs.Config) error {
 	return err
 }
 
-func sessionSettings(cfg configs.Config, autopilot, readOnly bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
+func sessionSettings(cfg configs.Config, client conversationports.Provider, autopilot, readOnly bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
 	return agentservices.SessionSettings{
 		Model:           cfg.Model,
 		ExploreModel:    cfg.ExploreModel,
 		Provider:        cfg.Provider,
+		Client:          client,
 		MaxOutputTokens: cfg.MaxOutputTokens,
 		Limits: agentdomain.Limits{
 			MaxTurns:           cfg.MaxTurns,

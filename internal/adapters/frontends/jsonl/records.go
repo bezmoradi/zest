@@ -76,6 +76,15 @@ type searchAction struct {
 	Name     string `json:"name,omitzero"`
 }
 
+type toolboxAction struct {
+	Kind      string `json:"kind"`
+	Operation string `json:"operation"`
+	Query     string `json:"query,omitzero"`
+	Server    string `json:"server,omitzero"`
+	Name      string `json:"name,omitzero"`
+	Page      int    `json:"page,omitzero"`
+}
+
 type notesAction struct {
 	Kind string `json:"kind"`
 	Text string `json:"text"`

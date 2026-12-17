@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 type ActionKind int
 
@@ -14,6 +17,7 @@ const (
 	ActionExplore
 	ActionShell
 	ActionNotes
+	ActionToolbox
 )
 
 type Location int
@@ -45,6 +49,41 @@ type MCPCall struct {
 	Arguments   string
 	Fingerprint string
 }
+
+type ToolboxLookup struct {
+	Operation string
+	Query     string
+	Group     string
+	Tool      string
+	Shown     string
+	Page      int
+}
+
+func (t ToolboxLookup) Describe() string {
+	var text string
+	switch t.Operation {
+	case ToolboxOpen:
+		return "opened " + t.Shown
+	case ToolboxSearch:
+		text = fmt.Sprintf("searched MCP tools for %q", t.Query)
+	default:
+		text = "listed MCP tools"
+	}
+	if t.Group != "" {
+		text += " of " + t.Group
+	}
+	if t.Page > 1 {
+		text += fmt.Sprintf(", page %d", t.Page)
+	}
+	return text
+}
+
+const (
+	ToolboxList   = "list"
+	ToolboxSearch = "search"
+	ToolboxOpen   = "open"
+	ToolboxCall   = "call"
+)
 
 type FileRead struct {
 	Path     string
@@ -91,6 +130,7 @@ type Action struct {
 	Helper     string
 	HelperOp   HelperOp
 	Notes      string
+	Toolbox    ToolboxLookup
 }
 
 type HelperOp int

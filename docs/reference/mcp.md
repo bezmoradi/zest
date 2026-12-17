@@ -40,7 +40,16 @@ Under `--isolate` (or `shell.runner = "container"`), MCP is off: an MCP server w
 
 ## Tools
 
-Each tool of a server, or each one its `tools` list names, reaches the model as `<server>__<tool>`, such as `github__search_issues`, with the server's description (after a line saying which server it comes from and that you set it up) and its input schema. A tool is left out, with a notice, when:
+MCP tools aren't sent to the model one by one: a request with at least one MCP tool carries one more built-in tool, `toolbox`, and none of the MCP tools' schemas, so fifty tools cost about the same few hundred tokens per request as one. A session without MCP tools gets no toolbox. Zest's own tools (`bash`, `edit`, `read`, `search`, `explore`, `skill`, `shell_output`, `shell_stop`) are always sent directly. Through the toolbox the model can:
+
+- `list` the tools, one line each: its name, `<server>__<tool>` such as `github__search_issues`, its server and the first line of its description, 25 a page;
+- `search` them by what they do: a tool matches when its name or description holds the words of the query, best matches first, paged like `list`; `server` narrows `list` and `search` to one server;
+- `open` one, which gives the server's description (after a line saying which server it comes from and that you set it up) and its input schema;
+- `call` one with its arguments.
+
+A call through the toolbox is an MCP call in every way that matters for safety: the approval shows the real server, tool and arguments, *always allow* and its [fingerprint](#fingerprints) work as for any call, the output cap and the strict input checks apply, the session journal records it as an `mcp` action with its server and tool, so recovery treats an interrupted call as possibly carried out, and the trace and the `before_tool` hook name the real tool and its arguments. `list`, `search` and `open` only read the list Zest already has, so they run without asking; the transcript shows them in plain words, such as `searched MCP tools for "issues"` and `opened github.create_issue`. Whether the model finds the right tool this way is a hand check (HC-246).
+
+A tool is left out, with a notice, when:
 
 - its name holds anything but letters, digits, `_` and `-`, or `<server>__<tool>` is longer than 64 characters (the API's limit for a tool name; Zest doesn't shorten or rename it, so a name the model sees always names one tool);
 - the server lists two tools of that name;
@@ -49,7 +58,7 @@ Each tool of a server, or each one its `tools` list names, reaches the model as 
 
 Server names can't hold `_` and are unique, so tools of two servers never share a name, and none can be named `bash`, `edit`, `read` or `skill`. A description over 8 KiB is cut.
 
-A tool the `tools` list leaves out isn't offered at all: a call to it is rejected as an unknown tool and never reaches the server. A session keeps the tools it started with: a resumed session sends the same tool list, and a call to a tool whose server is now off is rejected as an unknown tool.
+A tool the `tools` list leaves out isn't offered at all: the toolbox doesn't hold it, so a call to it is rejected and never reaches the server. A session keeps the tools it started with: a resumed session sends the same tool list, and a call to a tool whose server is now off is rejected as an unknown tool.
 
 ## Approval
 
@@ -97,7 +106,7 @@ signs in to a remote server with OAuth: Zest prints the sign-in address and open
 
 With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo, or reads it from stdin when stdin isn't a terminal; press Return/Enter for a client without one. The secret goes into the token file, never into the config file.
 
-The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, readable or writable by others, larger than 1 MiB, written with a `schema_version` this Zest doesn't read, or damaged; for a damaged one, the message says to delete it and sign in again with `zest mcp login <server>`. An unfinished copy (`.mcp-tokens.json.tmp-*`) that a killed Zest left beside it is removed the next time Zest changes the file. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest reads the token file again under its lock: it takes a token another Zest has renewed in the meantime, and otherwise renews it with the refresh token and saves the new one; when that fails, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
+The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, readable or writable by others, larger than 1 MiB, written with a `schema_version` this Zest doesn't read, or damaged; for a damaged one, the message says to delete it and sign in again with `zest mcp login <server>`. An unfinished copy (`.mcp-tokens.json.tmp-*`) that a killed Zest left beside it is removed the next time Zest changes the file. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest reads the token file again under its lock: it takes a token another Zest has renewed in the meantime, and otherwise renews it with the refresh token and saves the new one. The renewal follows no redirect, so the refresh token goes only to the token address saved with it; when the renewal fails or the token address answers with a redirect, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
 
 Any program running as you can read the token file, as it can the key file.
 

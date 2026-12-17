@@ -156,6 +156,9 @@ func priced(model string, u domain.Usage) domain.Usage {
 		u.CostMicroUSD++
 	}
 	u.PriceAssumed = !known
+	if !known {
+		u.UnpricedModel = model
+	}
 	return u
 }
 

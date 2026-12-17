@@ -161,6 +161,9 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		return &hookAction{Kind: "search", Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}, nil
 	case permission.ActionMCP:
 		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
+	case permission.ActionToolbox:
+		t := a.Toolbox
+		return &hookAction{Kind: "toolbox", Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}, nil
 	}
 	return nil, fmt.Errorf("encoding a hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
 }

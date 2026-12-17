@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"math/rand/v2"
 	"net/http"
 	"strings"
@@ -188,7 +189,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		}
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
-			pe.Message += fmt.Sprintf("; the API asks to wait %s before trying again", r.wait.Round(time.Second))
+			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
 		if !r.retry || attempt > maxRetries || pe.StreamStarted {
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)

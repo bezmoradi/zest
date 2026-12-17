@@ -8,9 +8,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -124,43 +124,45 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
-		if asm.result != nil && asm.result.Usage != nil {
-			pe.Usage = asm.result.Usage.priced(asm.model)
-		} else {
-			pe.Usage = priced(asm.model, asm.estimatedUsage(body), 0)
-		}
+		pe.Usage = asm.usage(body)
 		if asm.forwarded && onText != nil {
 			onText(domain.TextDelta{Discard: true})
 		}
 		return attemptResult{err: pe}
 	}
-	scanner := bufio.NewScanner(&activityReader{r: res.Body, timer: timer, idle: idleTimeout})
+	capped := wire.NewCappedReader(res.Body)
+	scanner := bufio.NewScanner(&activityReader{r: capped, timer: timer, idle: idleTimeout})
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
 	for asm.terminal == "" && scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, dataPrefix) {
+		if capped.Exhausted() {
+			return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: wire.ErrReplyTooLarge.Error()})
+		}
+		data, isData := bytes.CutPrefix(scanner.Bytes(), []byte(dataPrefix))
+		if !isData {
 			continue
 		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, dataPrefix))
+		data = bytes.TrimSpace(data)
 		if t.firstEvent == 0 {
 			t.firstEvent = time.Since(t.start)
 		}
-		if data == doneMarker {
+		if string(data) == doneMarker {
 			break
 		}
-		if pe := asm.add([]byte(data), onText); pe != nil {
+		if pe := asm.add(data, onText); pe != nil {
 			return fail(pe)
 		}
 	}
 	switch err := scanner.Err(); {
 	case errors.Is(err, bufio.ErrTooLong):
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: fmt.Sprintf("a stream event is larger than %d bytes", maxLineBytes)})
+	case errors.Is(err, wire.ErrReplyTooLarge):
+		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	case err != nil:
 		return fail(interrupted(ctx, reqCtx, idle.Load(), err))
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	resp, err := asm.response(requestID)
+	resp, err := asm.response(requestID, body)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
@@ -223,7 +225,7 @@ func streamFailure(code string, message string) *domain.ProviderError {
 	return &domain.ProviderError{Kind: kind, Message: "the stream reported an error: " + message}
 }
 
-func (s *assembled) response(requestID string) (domain.Response, error) {
+func (s *assembled) response(requestID string, body []byte) (domain.Response, error) {
 	msg := domain.Message{Role: domain.RoleAssistant}
 	var refusal strings.Builder
 	hasCalls := false
@@ -284,13 +286,17 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 	} else if refusal.Len() > 0 {
 		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	return domain.Response{Message: msg, Stop: stop, Usage: s.result.Usage.priced(s.model), RequestID: requestID}, nil
+	return domain.Response{Message: msg, Stop: stop, Usage: s.usage(body), RequestID: requestID}, nil
+}
+
+func (s *assembled) usage(body []byte) domain.Usage {
+	if s.result == nil || s.result.Usage == nil {
+		return priced(s.model, s.estimatedUsage(body), 0)
+	}
+	return s.result.Usage.priced(s.model)
 }
 
 func (u *apiUsage) priced(model string) domain.Usage {
-	if u == nil {
-		return priced(model, domain.Usage{Estimated: true}, 0)
-	}
 	cached := min(max(u.InputTokensDetails.CachedTokens, 0), u.InputTokens)
 	usage := domain.Usage{InputTokens: u.InputTokens - cached, CacheReadTokens: cached, OutputTokens: u.OutputTokens}
 	return priced(model, usage, u.InputTokensDetails.CacheWriteTokens)
@@ -361,19 +367,5 @@ func statusError(res *http.Response, requestID string) attemptResult {
 	if status >= 300 && status < 400 {
 		pe.Message = "the API answered with a redirect, which Zest doesn't follow"
 	}
-	return attemptResult{err: pe, retry: retry, wait: retryAfter(res.Header)}
-}
-
-func retryAfter(h http.Header) time.Duration {
-	if ms, err := strconv.ParseFloat(h.Get("retry-after-ms"), 64); err == nil && ms > 0 {
-		return time.Duration(ms * float64(time.Millisecond))
-	}
-	v := h.Get("retry-after")
-	if secs, err := strconv.ParseFloat(v, 64); err == nil && secs > 0 {
-		return time.Duration(secs * float64(time.Second))
-	}
-	if t, err := http.ParseTime(v); err == nil {
-		return max(time.Until(t), 0)
-	}
-	return 0
+	return attemptResult{err: pe, retry: retry, wait: wire.RetryAfter(res.Header)}
 }

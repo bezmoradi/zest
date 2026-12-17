@@ -9,7 +9,7 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 ## Rules
 
 - An adapter imports the core, never another adapter. When one adapter needs another's work, the core gets a port for it and `cmd/` wires the two.
-- The one shared package is `tools/toolinput`, its own component `tool-input` in `.go-arch-lint.yml`: the strict decoder every tool adapter uses for its input, with the same error wording. It imports only the standard library. go-arch-lint refuses imports between the packages of one component, so shared code needs a component of its own, never a move into the core.
+- Two packages are shared, each its own component in `.go-arch-lint.yml` that imports only the standard library: `tools/toolinput` (`tool-input`), the strict decoder every tool adapter uses for its input, with the same error wording, and `providers/wire` (`provider-wire`), what every provider adapter reads off HTTP the same way: the `retry-after` hint and the size cap on one streamed reply. go-arch-lint refuses imports between the packages of one component, so shared code needs a component of its own, never a move into the core.
 - Each adapter asserts its port at compile time: `var _ ports.Provider = (*Adapter)(nil)`.
 - Adapters own every wire format. They decode model output with `encoding/json/v2` and reject unknown fields, duplicate keys and invalid UTF-8; never `encoding/json` v1 for anything the model wrote.
 - A provider adapter keeps its vendor's specifics to itself: caching, beta headers, API versions, retries, prices and effort settings never reach the core.

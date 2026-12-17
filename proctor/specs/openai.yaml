@@ -853,6 +853,177 @@ scenarios:
         expect:
           equal: { $.count: 1 }
 
+  - id: oa-20-dated-model-price
+    name: with OpenAI, a reply from a dated model ID such as gpt-6.2-sol-2026-11-01 is priced like its base ID, with no price notice
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa20-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa20-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa20-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa20-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dated model for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol-2026-11-01","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Dated model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa20-${run.id}", "Dated model for ${run.id}"], env: { ZEST_HOME: "${state}/oa20-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 1000000, cost_usd: 2, price_assumed: false }
+          excludes: { $.stderr_text: "isn't in Zest's price table" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: oa-22-no-usage-estimated
+    name: with OpenAI, a complete reply that reports no usage is counted as an estimate from the request and the answer, marked estimated, never as zero tokens at $0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa22-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa22-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa22-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"No usage for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"No usage for ${run.id}.","annotations":[]}]}]}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa22-${run.id}", "No usage for ${run.id}"], env: { ZEST_HOME: "${state}/oa22-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[?@.type=='usage'].estimated": true
+          at_least:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 100
+            "$.stdout_json.records[?@.type=='usage'].output_tokens": 5
+            "$.stdout_json.records[?@.type=='usage'].cost_usd": 0.0001
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: oa-21-price-notice-names-priced-model
+    name: with OpenAI, a reply from a model Zest has no price for is counted at the highest price, and the notice names the model the reply came from, not the one requested
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa21-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa21-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa21-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown model for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-7-nova","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Unknown model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa21-${run.id}", "Unknown model for ${run.id}"], env: { ZEST_HOME: "${state}/oa21-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          contains: { $.stderr_text: "zest: the model \"gpt-7-nova\" isn't in Zest's price table; its cost is counted at the highest price in the table\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
+
   - id: oa-17-encrypted-reasoning-replay
     name: with OpenAI, the next request replays encrypted reasoning and assistant commentary before the function call and its result
     steps:

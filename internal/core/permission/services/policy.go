@@ -19,6 +19,7 @@ const (
 	detailInsideRead  = "a read inside the project"
 	detailExplore     = "the explore helper only reads and searches inside the project, and never asks"
 	detailOwnShell    = "it only reads or stops a background shell this session started"
+	detailToolbox     = "a toolbox lookup only reads the list of tools Zest already has"
 	detailOwnNotes    = "it only writes this session's own notes, which Zest keeps in its state folder"
 	detailSavedOutput = "a read of this session's saved full output"
 )
@@ -109,6 +110,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	}
 	if req.Action.Kind == domain.ActionShell {
 		return domain.Decision{Allowed: true, Source: domain.SourceOwnShell, Detail: detailOwnShell}, nil
+	}
+	if req.Action.Kind == domain.ActionToolbox {
+		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailToolbox}, nil
 	}
 	if req.Action.Kind == domain.ActionNotes {
 		return domain.Decision{Allowed: true, Source: domain.SourceOwnNotes, Detail: detailOwnNotes}, nil

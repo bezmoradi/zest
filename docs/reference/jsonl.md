@@ -89,7 +89,7 @@ The model asked for an action.
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
 | `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), or `toolbox` for a toolbox lookup |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
@@ -100,6 +100,7 @@ The model asked for an action.
 | `action.helper` | string | for `explore`, the helper's ID, such as `explore-2` |
 | `action.operation` | string | for `explore`, `follow_up` for a further question to an open helper or `close` for closing one; left out for a question that starts a new helper |
 | `action.question` | string | for `explore`, the question the model asked, left out for `close`; the helper's own calls get no records, and its answer is the `action_result` output |
+| `action.operation`, `action.query`, `action.server`, `action.name`, `action.page` | string, integer, optional | for `toolbox`, the lookup, `list`, `search` or `open`, and when given, the search's words, the server it is narrowed to, the tool opened and the page past the first |
 | `action.text` | string | for `notes`, the whole new text of the session's notes |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |

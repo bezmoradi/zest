@@ -44,7 +44,7 @@ func EstimateTextTokens(texts ...string) int64 {
 }
 
 func OverheadNotice(overhead, trigger int64) string {
-	return fmt.Sprintf("the system prompt, the tool definitions and the AGENTS.md and skills blocks take about %s tokens, at least half of the %s tokens at which the conversation compacts, so it will compact often and lose detail; offer fewer MCP tools with mcp.servers.<name>.tools, or raise context.compact_at_tokens", conversation.GroupDigits(overhead), conversation.GroupDigits(trigger))
+	return fmt.Sprintf("the system prompt, the tool definitions and the AGENTS.md and skills blocks take about %s tokens, at least half of the %s tokens at which the conversation compacts, so it will compact often and lose detail; offer fewer or shorter command tools and skills, or raise context.compact_at_tokens", conversation.GroupDigits(overhead), conversation.GroupDigits(trigger))
 }
 
 func ImageBytes(messages []conversation.Message) int64 {

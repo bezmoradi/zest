@@ -24,6 +24,7 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
@@ -160,6 +161,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	sessions.provider, sessions.configFile = provider, cfg.Paths.File
 	if _, _, err := sessions.shellFor(root); err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -231,7 +233,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Reload:       reload.reload,
 		SaveModel:    reload.saveModel,
 		Models:       uiModels(cfg),
-		Settings:     uiSettings{src: configSources(cfg.Paths.File), provider: cfg.Provider},
+		Settings:     sessions.settings(cfg.Provider),
 		EffortLevels: providerWirings[cfg.Provider].efforts,
 		Effort:       effortSwitch(provider),
 		Update:       func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
@@ -253,7 +255,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Sessions:      lifecycle,
 		Workspaces:    sessions,
 		Instructions:  instructionsFor{sink: ui.Sink(), rules: newInstructionRules(cfg.Paths)},
-		Provider:      provider,
 		Sink:          ui.Sink(),
 		Outputs:       store,
 		Tracer:        tracerOf(tw),
@@ -301,32 +302,35 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 }
 
 type uiSessions struct {
-	ctx       context.Context
-	cfg       configs.Config
-	auto      bool
-	readOnly  bool
-	clean     bool
-	cwd       string
-	store     *jsonl.Store
-	lifecycle sessionports.Sessions
-	core      *agentservices.Sessions
-	kills     *killSwitch
-	sanitizer contracts.Sanitizer
-	chooser   sessionports.RecoveryChooser
-	allowlist *userConfig
-	prompter  permissionports.Prompter
-	sink      agentports.EventSink
-	logger    contracts.Logger
-	modelFlag string
-	mcp       *uiMCP
+	ctx        context.Context
+	cfg        configs.Config
+	auto       bool
+	readOnly   bool
+	clean      bool
+	cwd        string
+	store      *jsonl.Store
+	lifecycle  sessionports.Sessions
+	core       *agentservices.Sessions
+	kills      *killSwitch
+	sanitizer  contracts.Sanitizer
+	chooser    sessionports.RecoveryChooser
+	allowlist  *userConfig
+	prompter   permissionports.Prompter
+	sink       agentports.EventSink
+	logger     contracts.Logger
+	modelFlag  string
+	mcp        *uiMCP
+	provider   conversationports.Provider
+	configFile string
 
-	mu          sync.Mutex
-	first       *sessionports.Opened
-	policy      *services.Policy
-	shells      map[string]shell
-	retired     []shell
-	savedOutput savedOutputFolder
-	trace       *trace.Writer
+	mu           sync.Mutex
+	first        *sessionports.Opened
+	policy       *services.Policy
+	shells       map[string]shell
+	retired      []shell
+	savedOutput  savedOutputFolder
+	trace        *trace.Writer
+	nextProvider string
 	isolateOptions
 }
 
@@ -406,9 +410,22 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 }
 
 func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error) {
+	change, err := s.pendingProvider(ctx)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	s.mu.Lock()
 	cfg := s.cfg
+	s.mu.Unlock()
 	cfg.Model = model
-	settings := sessionSettings(cfg, s.auto, s.readOnly, s.isolateOptions, evalOff{})
+	if change != nil {
+		cfg = change.cfg
+	}
+	client := s.currentProvider()
+	if change != nil {
+		client = change.provider
+	}
+	settings := sessionSettings(cfg, client, s.auto, s.readOnly, s.isolateOptions, evalOff{})
 	sh, _, err := s.shellFor(s.cwd)
 	if err != nil {
 		return tui.Session{}, err
@@ -420,10 +437,15 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	if err != nil {
 		return tui.Session{}, err
 	}
-	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
+	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "provider", cfg.Provider, "model", cfg.Model)
 	sess, err := s.session(started, settings, false, nil)
 	if err != nil {
 		return tui.Session{}, withJournalClosed(started.Journal, err)
+	}
+	if change != nil {
+		s.adoptProvider(change)
+		sess.Provider = change.view
+		sess.Notices = append(change.notices, sess.Notices...)
 	}
 	return sess, nil
 }
@@ -516,7 +538,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.auto, s.readOnly, s.isolateOptions, evalOff{}), true, notices)
+	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions, evalOff{}), true, notices)
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {

@@ -1,6 +1,9 @@
 package domain
 
-import "strconv"
+import (
+	"cmp"
+	"strconv"
+)
 
 type Usage struct {
 	InputTokens        int64
@@ -10,6 +13,7 @@ type Usage struct {
 	CacheWrite1hTokens int64
 	CostMicroUSD       int64
 	PriceAssumed       bool
+	UnpricedModel      string
 	Estimated          bool
 	Compactions        int64
 	ContextTokens      int64
@@ -29,6 +33,7 @@ func (u Usage) Add(o Usage) Usage {
 		CacheWrite1hTokens: u.CacheWrite1hTokens + o.CacheWrite1hTokens,
 		CostMicroUSD:       u.CostMicroUSD + o.CostMicroUSD,
 		PriceAssumed:       u.PriceAssumed || o.PriceAssumed,
+		UnpricedModel:      cmp.Or(u.UnpricedModel, o.UnpricedModel),
 		Estimated:          u.Estimated || o.Estimated,
 		Compactions:        u.Compactions + o.Compactions,
 

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -8,7 +9,7 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-var readOnlyTools = []string{"read", "search", "explore", "skill", "shell_output"}
+var readOnlyTools = []string{"read", "search", "explore", "skill", "shell_output", "toolbox"}
 
 const readOnlyPrompt = "\n\nThis session is in read-only mode: Zest offers only the tools that can't change anything, " +
 	"so no command, edit, command tool, MCP tool or hook runs, and a call to any other tool is refused as unknown. " +
@@ -20,12 +21,19 @@ func ReadOnlyTool(name string) bool {
 
 func ReadOnlyAction(a permission.Action) bool {
 	switch a.Kind {
-	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill:
+	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox:
 		return true
 	case permission.ActionShell:
 		return a.Shell.Operation == permission.ShellOutput
 	}
 	return false
+}
+
+func ReadOnlyRefusal(name string, a permission.Action, tools string) string {
+	if a.Kind == permission.ActionMCP {
+		return fmt.Sprintf("read-only mode runs no MCP tool, so %s didn't call %s and nothing ran; list, search and open still work", name, a.MCP.Server+"__"+a.MCP.Tool)
+	}
+	return fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", name, tools)
 }
 
 func OfferedTools(all []conversation.ToolSpec, readOnly bool) []conversation.ToolSpec {

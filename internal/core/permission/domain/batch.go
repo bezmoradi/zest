@@ -12,7 +12,7 @@ func BatchDetail(allowed bool, calls int) string {
 }
 
 func (r ApprovalRequest) Batchable() bool {
-	if r.OutcomeUnknownRepeat || r.Action.Kind == ActionSkill || r.Action.Kind == ActionMCP || r.Action.Kind == ActionExplore || r.Action.Kind == ActionShell || r.Action.Kind == ActionNotes || r.Action.Background || r.Action.ReadsFiles() {
+	if r.OutcomeUnknownRepeat || r.Action.Kind == ActionSkill || r.Action.Kind == ActionMCP || r.Action.Kind == ActionExplore || r.Action.Kind == ActionShell || r.Action.Kind == ActionNotes || r.Action.Kind == ActionToolbox || r.Action.Background || r.Action.ReadsFiles() {
 		return false
 	}
 	return r.Action.Kind != ActionEdit || r.Action.Edit.Location != LocationProtected

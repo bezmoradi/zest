@@ -169,18 +169,19 @@ type model struct {
 	focus      focusState
 	shiftEnter bool
 
-	edits       map[string]permission.EditChange
-	skillReads  map[string]permission.SkillRead
-	notesCalls  map[string]int
-	mcpCalls    map[string]permission.MCPCall
-	fileReads   map[string]permission.FileRead
-	searches    map[string]permission.Action
-	explores    map[string]exploreStart
-	shellCalls  map[string]permission.Action
-	autopilotOn bool
-	readOnly    bool
-	leaving     bool
-	localPrompt uint64
+	edits        map[string]permission.EditChange
+	skillReads   map[string]permission.SkillRead
+	notesCalls   map[string]int
+	toolboxCalls map[string]permission.ToolboxLookup
+	mcpCalls     map[string]permission.MCPCall
+	fileReads    map[string]permission.FileRead
+	searches     map[string]permission.Action
+	explores     map[string]exploreStart
+	shellCalls   map[string]permission.Action
+	autopilotOn  bool
+	readOnly     bool
+	leaving      bool
+	localPrompt  uint64
 
 	menuFor    string
 	menuSel    int
@@ -207,19 +208,20 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 			Root:        cfg.Root,
 			ZestVersion: cfg.Version,
 		}},
-		home:       homeDir(),
-		edits:      map[string]permission.EditChange{},
-		skillReads: map[string]permission.SkillRead{},
-		notesCalls: map[string]int{},
-		fileReads:  map[string]permission.FileRead{},
-		searches:   map[string]permission.Action{},
-		explores:   map[string]exploreStart{},
-		shellCalls: map[string]permission.Action{},
-		width:      80,
-		height:     24,
-		dark:       true,
-		convert:    func(c color.Color) color.Color { return c },
-		theme:      cfg.Theme,
+		home:         homeDir(),
+		edits:        map[string]permission.EditChange{},
+		skillReads:   map[string]permission.SkillRead{},
+		notesCalls:   map[string]int{},
+		toolboxCalls: map[string]permission.ToolboxLookup{},
+		fileReads:    map[string]permission.FileRead{},
+		searches:     map[string]permission.Action{},
+		explores:     map[string]exploreStart{},
+		shellCalls:   map[string]permission.Action{},
+		width:        80,
+		height:       24,
+		dark:         true,
+		convert:      func(c color.Color) color.Color { return c },
+		theme:        cfg.Theme,
 	}
 	if m.theme.name == "" {
 		m.theme = DefaultTheme()

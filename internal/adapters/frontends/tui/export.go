@@ -250,6 +250,10 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	case session.ActionNotes:
 		fmt.Fprintf(b, "\n**%s** updated the session notes\n", s.Reveal(a.Tool))
 		return
+	case session.ActionToolbox:
+		lookup := permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Shown: a.Name, Page: a.Offset}
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Sanitize(lookup.Describe()))
+		return
 	case session.ActionSearch:
 		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))

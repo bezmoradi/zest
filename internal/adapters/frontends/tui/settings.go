@@ -31,6 +31,7 @@ type Reloaded struct {
 	NextRequest     []string
 	NextSession     []string
 	Restart         []string
+	Provider        string
 }
 
 func (m *model) themeCommand(args []string) {
@@ -99,6 +100,11 @@ func (m *model) reloadCommand(args []string) {
 	if m.cfg.Notifier != nil && r.Notify != m.cfg.Notify.setting && !notifyKept {
 		now = append(now, "notifications "+r.Notify)
 		m.setNotify(m.cfg.Notifier(r.Notify))
+	}
+	if r.Provider == m.cfg.Provider {
+		m.providerNext = ""
+	} else if r.Provider != "" {
+		m.providerNext = r.Provider
 	}
 	if r.Scope != "" && r.Scope != m.cfg.Scope {
 		now = append(now, "settings scope "+r.Scope)

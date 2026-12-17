@@ -15,7 +15,10 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const maxListedTheme = 200
+const (
+	maxListedTheme = 200
+	fromNextNew    = "from the next /new"
+)
 
 type themeFiles struct {
 	dir string
@@ -160,6 +163,14 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	s.mu.Lock()
 	extensions := extensionsChanged(s.cfg.User, fresh.User)
 	next, out := reloadedConfig(s.cfg, fresh)
+	out.Provider = fresh.Provider
+	if fresh.Provider != s.cfg.Provider {
+		s.nextProvider = fresh.Provider
+		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey })
+		out.NextSession = append(out.NextSession, providerKey)
+	} else {
+		s.nextProvider = ""
+	}
 	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == s.cfg.Provider {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
@@ -192,6 +203,16 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 }
 
 func (r *reloader) saveModel(id string) error {
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		return err
+	}
+	r.sessions.mu.Lock()
+	running := r.sessions.cfg.Provider
+	r.sessions.mu.Unlock()
+	if fresh.Provider != running {
+		return fmt.Errorf("provider.name is now %s, %s, so a model of %s isn't saved as model.id", providerWirings[fresh.Provider].label, fromNextNew, providerWirings[running].label)
+	}
 	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
 		return err
 	}

@@ -114,18 +114,21 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 }
 
 func (c *Client) signIn(server Server) (auth.OAuthHandler, error) {
+	handler := &storedSignIn{server: server.Name, editor: server.Editor}
+	if server.Editor {
+		return handler, nil
+	}
 	creds, ok, err := c.cfg.Tokens.Load(server.Name, server.URL)
 	if err != nil {
 		return nil, err
 	}
-	handler := &storedSignIn{server: server.Name, editor: server.Editor}
 	if !ok {
 		return handler, nil
 	}
 	handler.source = &savedSource{
 		server:  server.Name,
 		url:     server.URL,
-		ctx:     context.WithValue(context.Background(), oauth2.HTTPClient, c.http),
+		ctx:     context.WithValue(context.Background(), oauth2.HTTPClient, renewalClient(c.http)),
 		tokens:  c.cfg.Tokens,
 		current: creds.Token,
 	}
@@ -195,4 +198,15 @@ func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	return t.base.RoundTrip(req)
+}
+
+var errRenewalRedirect = errors.New("the token endpoint answered with a redirect, which Zest doesn't follow when renewing a sign-in")
+
+func renewalClient(base *http.Client) *http.Client {
+	return &http.Client{
+		Transport: base.Transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errRenewalRedirect
+		},
+	}
 }

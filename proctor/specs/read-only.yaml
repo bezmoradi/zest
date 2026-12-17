@@ -1,6 +1,6 @@
 scenarios:
   - id: ro-01-print-offers-only-read-tools
-    name: under --print --read-only the first request offers only the tools that can't change anything and its system prompt says the session is read-only; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused as unknown tools even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
+    name: under --print --read-only the first request offers only the tools that can't change anything, the MCP toolbox among them, and its system prompt says the session is read-only; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused as unknown tools even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
     steps:
       - id: state
         do: zest.run
@@ -53,14 +53,15 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": read
             "$.entries[0].body.tools[1].name": search
-            "$.entries[0].body.tools[2].name": explore
-            "$.entries[0].body.tools[3].name": shell_output
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output'
-            "$.entries[1].body.messages[2].content[1].content": 'unknown tool "edit", so nothing ran; the tools are read, search, explore, shell_output'
-            "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, explore, shell_output'
-            "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, explore, shell_output'
-            "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, explore, shell_output'
-          length: { "$.entries[0].body.tools": 4 }
+            "$.entries[0].body.tools[2].name": toolbox
+            "$.entries[0].body.tools[3].name": explore
+            "$.entries[0].body.tools[4].name": shell_output
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
+            "$.entries[1].body.messages[2].content[1].content": 'unknown tool "edit", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
+            "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
+            "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
+            "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, toolbox, explore, shell_output'
+          length: { "$.entries[0].body.tools": 5 }
           contains:
             "$.entries[0].body.system[0].text": "This session is in read-only mode"
             "$.entries[1].body.messages[2].content[5].content": "ro01-${run.id}-missing.txt"
@@ -844,3 +845,52 @@ scenarios:
           equal: { $.count: 2 }
           excludes: { "$.entries[0].body.tools": bash }
           contains: { "$.entries[0].body.system[0].text": "This session is in read-only mode" }
+
+  - id: ro-09-toolbox-lookups-only
+    name: under --print --read-only a session with MCP tools is offered the toolbox; its search runs and finds the tool, but a call through it is refused, naming the tool, even with --autopilot, so the MCP server gets no call
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ro09-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/ro09-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: search, query: "echo text back" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "never ro09-${run.id}" } } } } }
+            - { anthropic: { text: "Looked only for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --read-only, --autopilot, "Find and call the echo tool for ${run.id}"], env: { ZEST_HOME: "${state}/ro09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Looked only for ${run.id}.\n" }
+          contains: { $.stderr_text: ["read-only mode is on", "» searched MCP tools for \"echo text back\""] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].content": "read-only mode runs no MCP tool, so toolbox didn't call fake__echo and nothing ran; list, search and open still work"
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          any: { "$.entries[0].body.tools": { name: toolbox } }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "tools match \"echo text back\", best first; page 1 of 1:\nfake__echo (fake): Echoes the text back.\n"
+      - id: mcp-not-called
+        do: files.read
+        with: { root: state, path: "ro09-${run.id}/fake.log" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["started stdio ok", "tools/list"] }
+          excludes: { $.text: "call " }

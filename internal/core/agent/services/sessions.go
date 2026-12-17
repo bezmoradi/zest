@@ -21,7 +21,6 @@ type SessionDeps struct {
 	Sessions     sessionports.Sessions
 	Workspaces   ports.Workspaces
 	Instructions ports.ProjectInstructions
-	Provider     conversationports.Provider
 	Sink         ports.EventSink
 	Outputs      sessionports.OutputStore
 	Tracer       contracts.Tracer
@@ -45,6 +44,7 @@ type SessionSettings struct {
 	Model               string
 	ExploreModel        string
 	Provider            string
+	Client              conversationports.Provider
 	MaxOutputTokens     int
 	Limits              domain.Limits
 	Runner              string
@@ -153,7 +153,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		return nil, err
 	}
 	return NewRunner(Deps{
-		Provider: s.deps.Provider,
+		Provider: settings.Client,
 		Tools:    sess.workspace.Tools,
 		Approver: approver,
 		Sink:     s.deps.Sink,

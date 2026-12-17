@@ -49,6 +49,7 @@ const (
 	ActionExplore = "explore"
 	ActionShell   = "shell"
 	ActionNotes   = "notes"
+	ActionToolbox = "toolbox"
 )
 
 const ShellStop = "stop"

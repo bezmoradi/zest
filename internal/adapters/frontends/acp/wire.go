@@ -161,10 +161,14 @@ func (c *conn) shut() {
 	}
 }
 
-func (c *conn) track(id jsontext.Value, cancel context.CancelFunc) {
+func (c *conn) track(id jsontext.Value, cancel context.CancelFunc) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, busy := c.inflight[string(id)]; busy {
+		return false
+	}
 	c.inflight[string(id)] = cancel
+	return true
 }
 
 func (c *conn) untrack(id jsontext.Value) {
@@ -249,4 +253,8 @@ func validID(id jsontext.Value) bool {
 		return json.Unmarshal(id, &n) == nil
 	}
 	return false
+}
+
+func duplicateID(id jsontext.Value) *rpcError {
+	return newError(codeInvalidRequest, "Invalid request: request ID %s is already in use by a request still in progress", string(id))
 }

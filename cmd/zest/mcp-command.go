@@ -30,7 +30,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "List MCP servers, or sign in to a remote one",
-		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them.",
+		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them. The model\nreaches their tools through one toolbox tool, which lists, searches, opens\nand calls them; a call asks first, as a direct call of that tool would.",
 		Args:  exactArgs(0, "zest mcp takes list, login <server> or logout <server>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()

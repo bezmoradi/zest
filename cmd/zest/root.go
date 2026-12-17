@@ -117,6 +117,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	load := func() (configs.Config, error) { return loadConfig(opts.config) }
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
+	flags.SetInterspersed(false)
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
 	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
 	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
