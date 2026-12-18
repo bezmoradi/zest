@@ -29,22 +29,40 @@ func expandTabs(s string) string {
 		return s
 	}
 	var b strings.Builder
+	b.Grow(len(s))
+	for line, rest, more := strings.Cut(s, "\n"); ; line, rest, more = strings.Cut(rest, "\n") {
+		expandLineTabs(&b, line)
+		if !more {
+			return b.String()
+		}
+		b.WriteByte('\n')
+	}
+}
+
+func expandLineTabs(b *strings.Builder, line string) {
+	last := strings.LastIndexByte(line, '\t')
 	column := 0
-	for _, r := range s {
-		switch r {
-		case '\t':
+	for _, r := range line[:last+1] {
+		if r == '\t' {
 			pad := tabWidth - column%tabWidth
 			b.WriteString(strings.Repeat(" ", pad))
 			column += pad
-		case '\n':
-			b.WriteRune(r)
-			column = 0
-		default:
-			b.WriteRune(r)
-			column += cellWidth(string(r))
+			continue
 		}
+		b.WriteRune(r)
+		column += cellWidth(string(r))
 	}
-	return b.String()
+	writeRunes(b, line[last+1:])
+}
+
+func writeRunes(b *strings.Builder, s string) {
+	if utf8.ValidString(s) {
+		b.WriteString(s)
+		return
+	}
+	for _, r := range s {
+		b.WriteRune(r)
+	}
 }
 
 func wrapLines(text string, width int) []string {
