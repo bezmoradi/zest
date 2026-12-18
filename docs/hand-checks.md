@@ -778,6 +778,11 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 - Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc263 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read `http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
 - Expected: after `/quit` and after Ctrl+C the receiver holds `invoke_agent zest`, two `chat` spans and `execute_tool bash` for service `hc263`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
 
+### HC-268: Ctrl+C while the keychain is still answering
+
+- Steps: on the Mac of HC-263 with the login keychain locked, run `zest key set`, paste a test key, and press Ctrl+C while the unlock prompt is open; then unlock it at the prompt and run `zest key status`. Repeat with `zest key rm`.
+- Expected: `zest key set` and `zest key rm` exit at once with `stopped waiting for the system keychain (service "zest", account "anthropic") to store the key, which it may still do; zest key status shows whether it did` (`to remove the key` for `rm`), never a claim that nothing was stored; `zest key status` then shows what the keychain actually holds.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

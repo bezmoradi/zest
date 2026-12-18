@@ -42,6 +42,9 @@ func (s *Store) Load(ctx context.Context) (domain.Key, error) {
 	if errors.Is(err, keyring.ErrNotFound) {
 		return domain.Key{}, domain.Missing(fmt.Sprintf("there is no key in %s", s.Describe()))
 	}
+	if stopped(err) {
+		return domain.Key{}, fmt.Errorf("stopped waiting for %s to give the key: %w", s.Describe(), err)
+	}
 	if err != nil {
 		return domain.Key{}, s.unusable("reading the key from", err)
 	}
@@ -56,6 +59,9 @@ func (s *Store) Save(ctx context.Context, key domain.Key) error {
 	_, err := call(ctx, func() (string, error) {
 		return "", keyring.Set(service, s.account, key.Reveal())
 	})
+	if stopped(err) {
+		return fmt.Errorf("stopped waiting for %s to store the key, which it may still do; zest key status shows whether it did: %w", s.Describe(), err)
+	}
 	if err != nil {
 		return s.unusable("storing the key in", err)
 	}
@@ -69,16 +75,20 @@ func (s *Store) Remove(ctx context.Context) error {
 	if errors.Is(err, keyring.ErrNotFound) {
 		return domain.Missing(fmt.Sprintf("there is no key in %s", s.Describe()))
 	}
+	if stopped(err) {
+		return fmt.Errorf("stopped waiting for %s to remove the key, which it may still do; zest key status shows whether it did: %w", s.Describe(), err)
+	}
 	if err != nil {
 		return s.unusable("removing the key from", err)
 	}
 	return nil
 }
 
+func stopped(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
 func (s *Store) unusable(doing string, cause error) error {
-	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
-		return fmt.Errorf("%s %s: %w", doing, s.Describe(), cause)
-	}
 	return fmt.Errorf("can't use the system keychain: %s %s failed: %w; %s, or set key_source to \"env\" to use $%s or to \"file\" to use the key file", doing, s.Describe(), cause, keychainNeeds, s.envVar)
 }
 
