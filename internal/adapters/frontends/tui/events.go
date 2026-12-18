@@ -423,8 +423,8 @@ func (m *model) commitDone(lines ...[]span) {
 
 func (m *model) commitRefused(parts ...span) {
 	m.commit(func() string {
-		row := spans(append([]span{{glyphError + " ", m.th.danger.Bold(true)}}, parts...)...)
-		return cellTruncate(row, max(m.width, 1), ellipsis)
+		lines := wrapLines(spans(parts...), m.width-2)
+		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.plain), "\n")
 	})
 }
 

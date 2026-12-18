@@ -2407,3 +2407,54 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› continue\n" }
+  - id: ins-29-refusal-wraps
+    name: in a narrow window a usage line and an unknown command's refusal wrap onto as many rows as they need, the rows after the first indented under the text after ✗, instead of being cut with …
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "30", "40", "ins29-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/help now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ usage: /help, with no\n  arguments\n" }
+          excludes: { $.stdout_text: "argum…" }
+      - id: unknown
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/zzqq"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ unknown command /zzqq; /help\n  lists commands\n" }
+          excludes: { $.stdout_text: "/help…" }
