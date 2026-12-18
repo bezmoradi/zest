@@ -127,9 +127,9 @@ tables:
           excludes: { $.stdout_text: [proctor-typed-key-not-a-secret, "Stored the API key"] }
       - id: no-key-file
         do: files.tree
-        with: { root: state, path: "keys/k27-${row.provider}-${run.id}", depth: 1 }
+        with: { root: state, path: "keys/k27-${row.provider}-${run.id}", depth: 2 }
         expect:
-          equal: { $.count: 1, "$.entries[0].path": config.toml }
+          equal: { $.count: 4, "$.entries[0].path": config.toml, "$.entries[1].path": logs, "$.entries[2].path": logs/zest.log, "$.entries[2].type": file, "$.entries[3].path": sessions, "$.entries[3].type": folder }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
