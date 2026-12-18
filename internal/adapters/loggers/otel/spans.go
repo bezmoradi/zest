@@ -105,10 +105,10 @@ func (e *Exporter) parent(f fields) context.Context {
 	return context.Background()
 }
 
-func (e *Exporter) runParent(f fields) context.Context {
+func (e *Exporter) runOrigin(f fields) (context.Context, trace.SpanStartOption) {
 	ctx := context.Background()
 	if t, ok := e.tools[f.text("parent_call_id")]; ok {
-		return trace.ContextWithSpan(ctx, t.span)
+		return trace.ContextWithSpan(ctx, t.span), trace.WithLinks()
 	}
 	id := f.text("session_id")
 	session, ok := e.sessions[id]
@@ -118,11 +118,13 @@ func (e *Exporter) runParent(f fields) context.Context {
 			trace.WithAttributes(semconv.GenAIAgentName(agentName), semconv.GenAIConversationID(id)))
 		e.sessions[id] = session
 	}
-	return trace.ContextWithSpan(ctx, session)
+	return ctx, trace.WithLinks(trace.Link{SpanContext: session.SpanContext()})
 }
 
 func (e *Exporter) runStart(f fields) {
-	_, span := e.tracer.Start(e.runParent(f), "invoke_agent "+agentName,
+	ctx, link := e.runOrigin(f)
+	_, span := e.tracer.Start(ctx, "invoke_agent "+agentName,
+		link,
 		trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithAttributes(
 			semconv.GenAIOperationNameInvokeAgent,

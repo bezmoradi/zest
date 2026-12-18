@@ -1,6 +1,6 @@
 scenarios:
   - id: otel-01-run-spans
-    name: with OTEL_EXPORTER_OTLP_ENDPOINT set, a --print run with one tool call sends a zest session span, an invoke_agent span under it, a chat span per model request and an execute_tool span under the run with the GenAI attributes and a service.instance.id, and metrics; no prompt, reply, command or output by default, never the API key or a header value, and the command doesn't see OTEL_EXPORTER_OTLP_HEADERS; without an endpoint nothing is sent
+    name: with OTEL_EXPORTER_OTLP_ENDPOINT set, a --print run with one tool call sends a zest session span, an invoke_agent span that roots its own trace and links to the session span, a chat span per model request and an execute_tool span under the run with the GenAI attributes and a service.instance.id, and metrics; no prompt, reply, command or output by default, never the API key or a header value, and the command doesn't see OTEL_EXPORTER_OTLP_HEADERS; without an endpoint nothing is sent
     steps:
       - id: state
         do: zest.run
@@ -74,7 +74,8 @@ scenarios:
         expect:
           equal:
             $.count: 1
-            "$.spans[0].parent_span_id": "${session}"
+            "$.spans[0].parent_span_id": ""
+            "$.spans[0].links[0].span_id": "${session}"
             "$.spans[0].attributes['gen_ai.conversation.id']": "${conversation}"
             "$.spans[0].resource['service.instance.id']": "${instance}"
             "$.spans[0].attributes['gen_ai.operation.name']": invoke_agent
@@ -115,7 +116,7 @@ scenarios:
         do: otel.spans
         with: { trace_id: "${trace}" }
         expect:
-          equal: { $.count: 5 }
+          equal: { $.count: 4 }
           excludes: { $.attribute_keys: [gen_ai.input.messages, gen_ai.output.messages, gen_ai.system_instructions, gen_ai.tool.call.arguments, gen_ai.tool.call.result, x-zest-probe] }
       - id: nothing-without-endpoint
         do: otel.spans

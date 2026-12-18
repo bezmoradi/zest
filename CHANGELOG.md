@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With telemetry on, each run's `invoke_agent zest` span is now the root of a trace of its own, with a link to the `zest session` span, instead of a child of that span: a run's trace is complete as soon as the run ends, a force-quit no longer leaves every run of the session without its root, and sampling keeps or drops runs rather than whole sessions ([telemetry.md](docs/reference/telemetry.md#what-is-sent)).
 - Zest refuses to start when `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holds a user name or password, as it already did for `telemetry.endpoint`, since every command it runs gets those variables: put the collector's credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them.
 - `agent.max_turns`, `agent.max_tool_calls` and `agent.max_run_cost_usd` now bound a whole `zest --print` call: the turns a watched background shell starts count toward the same limits as the first run, instead of each starting a fresh count.
 - A `.gitignore` pattern that repeats `**`, such as `**/d/**/d/**/d/x`, no longer makes the search tool take minutes, or longer, on a deep folder: matching a path against a pattern now takes time in proportion to their lengths.
