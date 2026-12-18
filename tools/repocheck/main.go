@@ -118,10 +118,12 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 }
 
 type hashSyntax struct {
-	quotes   string
-	escapes  string
-	markers  string
-	anywhere bool
+	quotes     string
+	escapes    string
+	markers    string
+	anywhere   bool
+	wordBreaks string
+	backslash  bool
 }
 
 var (
@@ -130,6 +132,8 @@ var (
 	tomlSyntax      = hashSyntax{quotes: `"'`, escapes: `"`, markers: "#", anywhere: true}
 	awkSyntax       = hashSyntax{quotes: `"`, escapes: `"`, markers: "#", anywhere: true}
 	gitConfigSyntax = hashSyntax{quotes: `"`, escapes: `"`, markers: "#;", anywhere: true}
+	shellSyntax     = hashSyntax{quotes: `"'`, escapes: `"`, markers: "#", wordBreaks: ";&|()<>", backslash: true}
+	makeSyntax      = hashSyntax{markers: "#", anywhere: true, backslash: true}
 )
 
 func commentCheck(path string) (func(string, []byte) []string, bool) {
@@ -148,8 +152,11 @@ func commentCheck(path string) (func(string, []byte) []string, bool) {
 		return tomlSyntax.comments, true
 	case base == ".gitmodules", base == ".lfsconfig":
 		return gitConfigSyntax.comments, true
-	case base == "Makefile", base == ".gitignore", base == ".dockerignore", strings.HasPrefix(base, "Dockerfile"), ext == ".sh",
-		base == "CODEOWNERS", base == ".gitattributes":
+	case base == "Makefile":
+		return makefileComments, true
+	case ext == ".sh", strings.HasPrefix(base, "Dockerfile"):
+		return shellSyntax.comments, true
+	case base == ".gitignore", base == ".dockerignore", base == "CODEOWNERS", base == ".gitattributes":
 		return plainSyntax.comments, true
 	case ext == ".json", ext == ".mod", ext == ".sum", ext == ".gz", base == "LICENSE", base == "SHA256SUMS":
 		return nil, true
@@ -178,12 +185,25 @@ func goComments(path string, data []byte) []string {
 }
 
 func (s hashSyntax) comments(path string, data []byte) []string {
+	return scanLines(path, data, func(string) hashSyntax { return s })
+}
+
+func makefileComments(path string, data []byte) []string {
+	return scanLines(path, data, func(line string) hashSyntax {
+		if strings.HasPrefix(line, "\t") {
+			return shellSyntax
+		}
+		return makeSyntax
+	})
+}
+
+func scanLines(path string, data []byte, syntaxFor func(string) hashSyntax) []string {
 	var problems []string
 	for i, line := range strings.Split(string(data), "\n") {
 		if i == 0 && strings.HasPrefix(line, "#!") {
 			continue
 		}
-		if col := s.scan(line); col >= 0 {
+		if col := syntaxFor(line).scan(line); col >= 0 {
 			problems = append(problems, fmt.Sprintf("%s:%d:%d: comment", path, i+1, col+1))
 		}
 	}
@@ -192,10 +212,14 @@ func (s hashSyntax) comments(path string, data []byte) []string {
 
 func (s hashSyntax) scan(line string) int {
 	var quote byte
-	prevSpace := true
+	wordStart := true
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 		switch {
+		case quote == 0 && s.backslash && c == '\\':
+			i++
+			wordStart = false
+			continue
 		case quote != 0:
 			if c == '\\' && strings.IndexByte(s.escapes, quote) >= 0 {
 				i++
@@ -204,10 +228,10 @@ func (s hashSyntax) scan(line string) int {
 			}
 		case strings.IndexByte(s.quotes, c) >= 0:
 			quote = c
-		case strings.IndexByte(s.markers, c) >= 0 && (s.anywhere || prevSpace):
+		case strings.IndexByte(s.markers, c) >= 0 && (s.anywhere || wordStart):
 			return i
 		}
-		prevSpace = c == ' ' || c == '\t'
+		wordStart = quote == 0 && (c == ' ' || c == '\t' || strings.IndexByte(s.wordBreaks, c) >= 0)
 	}
 	return -1
 }

@@ -32,22 +32,22 @@ pr=$(jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '[.[]
 number=$(printf '%s' "$pr" | jq -er '.number | tostring | select(test("^[0-9]+$"))') ||
 	full_run "couldn't read the number of the pull request $GITHUB_SHA merged."
 head=$(printf '%s' "$pr" | jq -er '.head.sha | select(test("^[0-9a-f]{40}$"))') ||
-	full_run "couldn't read the head of pull request $number."
+	full_run "couldn't read the head of pull request #$number."
 
 gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f head_sha="$head" -f per_page=100 >"$work/runs.json" ||
-	full_run "couldn't list the $workflow runs of pull request $number's head $head."
+	full_run "couldn't list the $workflow runs of pull request #$number's head $head."
 run=$(jq -c --arg sha "$head" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[]
 	| select(.head_sha == $sha and .head_repository.full_name == $repo
 		and (.event == "pull_request" or .event == "pull_request_review"))]
 	| max_by(.run_number) // empty' "$work/runs.json") ||
-	full_run "couldn't read the $workflow runs of pull request $number's head $head."
-[ -n "$run" ] || full_run "pull request $number's head $head has no $workflow run."
+	full_run "couldn't read the $workflow runs of pull request #$number's head $head."
+[ -n "$run" ] || full_run "pull request #$number's head $head has no $workflow run."
 fields=$(printf '%s' "$run" | jq -er '[.id, .run_attempt, .html_url, .status, (.conclusion // "")]
 	| select((.[0] | type == "number") and (.[1] | type == "number")) | map(tostring) | join(" ")') ||
-	full_run "couldn't read the latest $workflow run of pull request $number's head $head."
+	full_run "couldn't read the latest $workflow run of pull request #$number's head $head."
 read -r id latest url status conclusion <<<"$fields"
 [ "$status" = completed ] && [ "$conclusion" = success ] ||
-	full_run "pull request $number's latest $workflow run $url is '$status', concluded '${conclusion:-none}', not success."
+	full_run "pull request #$number's latest $workflow run $url is '$status', concluded '${conclusion:-none}', not success."
 
 gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$latest/jobs" -f per_page=100 >"$work/jobs-$latest.json" ||
 	full_run "couldn't list the jobs of attempt $latest of $url."
@@ -85,7 +85,7 @@ tested=$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg id "$id" --arg attempt "$at
 		and (.provenance.tested_commit | type == "string" and test("^[0-9a-f]{40}$"))
 	then .provenance.tested_commit else empty end' "$report") ||
 	full_run "the report of $url isn't JSON jq can read."
-[ -n "$tested" ] || full_run "the report of $url isn't a passing authoritative run of pull request $number's head $head in attempt $attempt."
+[ -n "$tested" ] || full_run "the report of $url isn't a passing authoritative run of pull request #$number's head $head in attempt $attempt."
 
 gh attestation verify "$report" --repo "$GITHUB_REPOSITORY" \
 	--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$workflow" --format json >"$work/attestation.json" ||
@@ -104,7 +104,7 @@ signed=$(jq -r --arg server "${GITHUB_SERVER_URL:-https://github.com}" --arg rep
 	| length' "$work/attestation.json") ||
 	full_run "couldn't read the attestation of the report of $url."
 [ "$signed" -ge 1 ] ||
-	full_run "no attestation of the report of $url was signed by $workflow at $tested, pull request $number's merge, in attempt $attempt."
+	full_run "no attestation of the report of $url was signed by $workflow at $tested, pull request #$number's merge, in attempt $attempt."
 
 tested_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$tested" --jq '.tree.sha') ||
 	full_run "couldn't read the tree of $tested, the commit $url tested."
@@ -113,7 +113,7 @@ pushed_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '.t
 [ -n "$tested_tree" ] && [ "$tested_tree" = "$pushed_tree" ] ||
 	full_run "$url tested $tested, tree $tested_tree, but $GITHUB_SHA has tree $pushed_tree."
 
-echo "Reusing the passing $job of $url, attempt $attempt: it tested $tested, whose tree $tested_tree is $GITHUB_SHA's, merged from pull request $number, and its report's attestation was signed by $workflow at that commit."
+echo "Reusing the passing $job of $url, attempt $attempt: it tested $tested, whose tree $tested_tree is $GITHUB_SHA's, merged from pull request #$number, and its report's attestation was signed by $workflow at that commit."
 {
 	echo "reuse=true"
 	echo "run_url=$url/attempts/$attempt"

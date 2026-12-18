@@ -537,4 +537,12 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: command -v tmux || brew install tmux
       - name: Build Zest and run the main suite on loopback
-        run: make proctor
+        run: make proctor PROCTOR_FLAGS="--report $RUNNER_TEMP/macos-report-$GITHUB_RUN_ATTEMPT.json"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: proctor-macos-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-report-${{ github.run_attempt }}.json
+          retention-days: 14
+          if-no-files-found: error

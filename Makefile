@@ -102,7 +102,7 @@ secrets:
 audit: files workflows shell markdown spelling links secrets
 
 proctor: build
-	@proctor run --config proctor/proctor.yaml --instances 4
+	@proctor run --config proctor/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
 
 proctor-docker:
 	@proctor run --config proctor-docker/proctor.yaml
