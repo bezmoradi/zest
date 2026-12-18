@@ -2,13 +2,13 @@ package otel
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"uuid"
 
 	"github.com/go-logr/logr"
 	otelapi "go.opentelemetry.io/otel"
@@ -69,12 +69,8 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]trace.Span{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}}
 	otelapi.SetLogger(logr.Discard())
 	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
-	instance, err := instanceID()
-	if err != nil {
-		return nil, fmt.Errorf("telemetry: %w", err)
-	}
 	res, err := resource.New(ctx,
-		resource.WithAttributes(semconv.ServiceName(defaultServiceName), semconv.ServiceVersion(s.ServiceVersion), semconv.ServiceInstanceID(instance)),
+		resource.WithAttributes(semconv.ServiceName(defaultServiceName), semconv.ServiceVersion(s.ServiceVersion), semconv.ServiceInstanceID(uuid.New().String())),
 		resource.WithTelemetrySDK(),
 		resource.WithFromEnv(),
 	)
@@ -138,16 +134,6 @@ func metricOptions(s Settings, sig signal) []otlpmetrichttp.Option {
 		opts = append(opts, otlpmetrichttp.WithHeaders(s.Headers))
 	}
 	return opts
-}
-
-func instanceID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("making service.instance.id: %w", err)
-	}
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
 type spanExporter struct {
