@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A `/review` refusal longer than the terminal is wide wraps over as many rows as it needs in the terminal UI, instead of being cut to one row ending in `…`, which could hide how to fix it.
 - With telemetry on, each run's `invoke_agent zest` span is now the root of a trace of its own, with a link to the `zest session` span, instead of a child of that span: a run's trace is complete as soon as the run ends, a force-quit no longer leaves every run of the session without its root, and sampling keeps or drops runs rather than whole sessions ([telemetry.md](docs/reference/telemetry.md#what-is-sent)).
 - Zest refuses to start when `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holds a user name or password, as it already did for `telemetry.endpoint`, since every command it runs gets those variables: put the collector's credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them.
 - A watched background shell that ends while `/undo`, `/undo yes` or `/fork <n> undo` works now wakes the model once the undo is done, instead of its notice being lost or a run starting in the middle of the fork's undo; the line `/undo is working: wait for it` stays until the undo ends instead of going blank after 4 seconds.

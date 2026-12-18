@@ -56,7 +56,7 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 	m.review, m.picking, m.picked = nil, false, 0
 	switch {
 	case end.Refused != "":
-		m.commitUsage(m.sanitize(end.Refused))
+		m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(end.Refused), m.th.danger)
 		return tea.Batch(cmd, m.afterRun(false))
 	case p != nil && p.Outcome == agentdomain.ReviewFinished:
 		m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})

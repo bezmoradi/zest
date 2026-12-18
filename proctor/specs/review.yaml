@@ -5790,7 +5790,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at " }
+          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at" }
       - id: git-not-ran
         do: files.read
         with: { root: project, path: "rv51-${run.id}-git-ran" }
@@ -5860,11 +5860,74 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at " }
+          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at" }
       - id: review-git-not-ran
         do: files.read
         with: { root: project, path: "rv52-${run.id}/rv52-git-ran" }
         expect: { excludes: { $.text: "rev-parse" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: rv-53-long-refusal-wraps
+    name: a /review refusal longer than the terminal is wide wraps over as many rows as it needs, so the end of the PATH explanation is on screen rather than cut off with an ellipsis
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv53-${run.id}/bin/git", "#!/bin/sh\ntouch rv53-${run.id}-git-ran\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/rv53-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "rv53-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rv53-${run.id}-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Ready for the review of rv53 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui, args: ["rv53-${run.id}/bin", "Get ready for rv53 ${run.id}"], env: { ZEST_HOME: "${state}/rv53-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Ready for the review of rv53 ${run.id}." }
+      - id: review
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/review\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "/review won't run a git the project can supply." }
+          matches: { $.stdout_text: '(?s).*inside the project,[\s\S]{0,40}?so[\s\S]{0,40}?the[\s\S]{0,40}?project[\s\S]{0,40}?supplies[\s\S]{0,40}?it\..*' }
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "rv53-${run.id}-git-ran" }
+        expect: { equal: { $.exists: false } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
