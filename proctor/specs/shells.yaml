@@ -1029,3 +1029,53 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
           matches:
             "$.entries[2].body.messages[4].content[0].content": '(?s)^bg1 ended: [^\n]*\n\n\[[0-9]+ bytes of older output left out: a read gives at most the last 32 KiB of new output\]\n.*\nzest-cpu-low [0-9:.]+\ndone-${run.id}\n$'
+
+  - id: bg-watch-shared-budget
+    name: under --print the first run and the wake a watched shell starts share one tool-call limit, so the wake's second call is not run (limit) and the run ends at the limit with exit code 4 after the model's summary
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wb-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 2; echo built-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting on the build for ${run.id}." } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch wb-${run.id}" } } } }
+            - { anthropic: { text: "Summary wb for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--autopilot, "Build and watch for ${run.id}"], env: { ZEST_HOME: "${state}/wb-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result' && @.status=='not_run'].not_run_reason": limit
+            "$.stdout_json.records[-2].text": "Summary wb for ${run.id}."
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_tool_calls
+            "$.stdout_json.records[-1].exit_code": 4
+          count:
+            $.stdout_json.records: { where: { type: run_end }, is: 2 }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "wb-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0, "$.entries[5].body.tool_choice": { type: none } }

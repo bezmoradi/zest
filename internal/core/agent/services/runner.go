@@ -109,6 +109,7 @@ type Runner struct {
 	lastResendable   bool
 	maxOutputTokens  int
 	limits           domain.Limits
+	sharedBudget     *domain.Budget
 	recordedModel    string
 	contextUsed      int64
 	compacted        bool

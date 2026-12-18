@@ -19,6 +19,19 @@ func (r *Runner) SetRunCostLimit(microUSD int64) {
 	r.limits.MaxRunCostMicroUSD = microUSD
 }
 
+func (r *Runner) ShareBudget() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sharedBudget = domain.NewBudget(r.limits)
+}
+
+func (r *Runner) budgetForRun() *domain.Budget {
+	if r.sharedBudget != nil {
+		return r.sharedBudget
+	}
+	return domain.NewBudget(r.limits)
+}
+
 func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -29,7 +42,7 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	rn := &run{Runner: r, ctx: ctx, id: id, budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens, repeats: &domain.RepeatWatch{}}
+	rn := &run{Runner: r, ctx: ctx, id: id, budget: r.budgetForRun(), maxOutputTokens: r.maxOutputTokens, repeats: &domain.RepeatWatch{}}
 	if err := r.recordPendingModel(rn.id); err != nil {
 		return nil, err
 	}

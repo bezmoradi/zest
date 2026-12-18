@@ -301,6 +301,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	runner.ShareBudget()
 	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resuming {
