@@ -65,6 +65,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*Summary at the limit for ${run.id}.*stopped at a limit \(max_tool_calls\).*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Summary at the limit for ${run.id}.*stopped at a limit \(max_tool_calls\).*/ for commands.*' }
       - id: new
         do: zest.stdin
         on: zest
@@ -91,6 +97,12 @@ scenarios:
           contains:
             $.stdout_text:
               - 'New session answer for ${run.id}'
+      - id: new-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*New session answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -347,6 +359,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ['New model answer for ${run.id}'] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*New model answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

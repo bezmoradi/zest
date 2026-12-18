@@ -484,6 +484,12 @@ scenarios:
           equal: { $.count: 2 }
           contains:
             "$.entries[1].body.messages[2].content[0].content": "User body for skl-${run.id}-ui."
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*Skill used in the UI for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -565,6 +571,12 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
           length: { "$.entries[0].body.tools": 11 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*No skills here for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

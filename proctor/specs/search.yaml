@@ -397,6 +397,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*' }
           excludes: { $.stdout_text: "beta outside" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -596,6 +602,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

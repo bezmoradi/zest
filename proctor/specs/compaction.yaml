@@ -386,6 +386,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*context_limit.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -461,6 +467,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c06 for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c06 for ${run.id}.*/ for commands.*' }
       - id: compact
         do: zest.stdin
         on: zest
@@ -515,6 +527,12 @@ scenarios:
           contains: { "$.entries[2].headers.anthropic-beta[0]": compact-2026-09-04 }
           excludes: { "$.entries[2].body.messages": ["First question c06", "First answer c06"] }
           absent: ["$.entries[2].body.compaction"]
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c06 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -622,6 +640,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c07 for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c07 for ${run.id}.*/ for commands.*' }
       - id: compact
         do: zest.stdin
         on: zest
@@ -660,6 +684,12 @@ scenarios:
             "$.entries[2].body.context_management.edits[0].type": compact_20260112
           length: { "$.entries[2].body.messages": 3 }
           absent: ["$.entries[2].body.compaction"]
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c07 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

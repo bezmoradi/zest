@@ -483,6 +483,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "History prompt ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*◆ History answer for ${run.id}.*\n / for commands.*' }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /exit] }
@@ -1764,6 +1771,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["◆ Got the paste for ${run.id}", "› Read this: [pasted text, 5 lines]"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*◆ Got the paste for ${run.id}.*\n / for commands.*' }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /exit] }

@@ -550,6 +550,12 @@ scenarios:
           equal: { $.exited: false }
           contains: { $.stdout_text: stopped }
           excludes: { $.stdout_text: ["\e]99;", "Zest finished"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*stopped.*/ for commands.*' }
       - id: hold-prompt
         do: zest.stdin
         on: zest

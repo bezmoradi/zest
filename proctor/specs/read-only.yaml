@@ -288,6 +288,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Normal for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Normal for ${run.id}\..*\n / for commands.*' }
       - id: on
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
@@ -334,6 +341,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Reading for ${run.id}." }
+      - id: run-ended-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Reading for ${run.id}\..*\n / for commands.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only off"] }

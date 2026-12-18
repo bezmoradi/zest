@@ -317,6 +317,12 @@ scenarios:
         with: { root: project, path: "ls08-${run.id}-marks", format: lines }
         expect:
           equal: { $.lines: ["x", "x", "x", "x", "x"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+all 6.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

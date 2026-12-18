@@ -112,6 +112,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -559,6 +565,12 @@ scenarios:
         with: { root: project, path: "m05-${run.id}" }
         expect:
           equal: { $.exists: false }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch m05-${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*/ for commands.*' }
       - id: next-prompt
         do: zest.stdin
         on: zest
@@ -587,6 +599,12 @@ scenarios:
         with: { root: project, path: "m05-${run.id}" }
         expect:
           equal: { $.exists: false }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still here for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -973,6 +991,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Sonnet answer for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Sonnet answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1029,6 +1053,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Start with this prompt for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Argument answer for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Start with this prompt for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Argument answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1126,6 +1156,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Box kept the key for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Box kept the key for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1381,6 +1417,12 @@ scenarios:
         wait: 1s
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Sent early for ${run.id}" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Early answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1579,6 +1621,12 @@ tables:
         expect:
           matches: { $.stdout_text: '(?s).*Plain(?:\x1b\[[0-9;]*m| )*\x1b\[1(?:;[0-9;]*)?mstrong.*' }
           excludes: { $.stdout_text: ["38;5;", "38;2;"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Plain(?:\x1b\[[0-9;]*m| )*\x1b\[1(?:;[0-9;]*)?mstrong.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

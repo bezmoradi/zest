@@ -1465,6 +1465,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "un12-${run.id}/notes.txt" }
         expect: { equal: { $.type: file, $.text: "two\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Grew for un12 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u12-${run.id}", "/undo"] }
@@ -1792,6 +1799,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Chatted un15 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Chatted un15 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u15-${run.id}", "/undo"] }

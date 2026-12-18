@@ -145,6 +145,12 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/pc02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"pwd\"], { prefix = [\"touch\", \"pc02-${run.id}\"] }]\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answered pc02 for ${run.id}\..*/ for commands.*' }
       - id: reload-late
         do: zest.stdin
         on: zest
@@ -346,6 +352,12 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -458,6 +470,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Unchanged pc06 for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Unchanged pc06 for ${run.id}\..*/ for commands.*' }
       - id: reload-same
         do: zest.stdin
         on: zest

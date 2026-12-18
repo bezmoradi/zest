@@ -421,6 +421,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*' }
           excludes: { $.stdout_text: "Run this command?" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest

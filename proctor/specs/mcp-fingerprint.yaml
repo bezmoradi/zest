@@ -417,6 +417,12 @@ scenarios:
         expect:
           contains: { $.stdout_text: "saved the new fingerprint of fake__echo in permissions.allow_mcp_tools in" }
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Saved again for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Saved again for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

@@ -224,6 +224,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt e3 ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Answer e3 for ${run.id}.*\n / for commands.*' }
       - id: bare
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/export e3-${run.id}"] }
@@ -365,6 +372,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt e4 ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Answer e4 for ${run.id}.*\n / for commands.*' }
       - id: nested
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/export e4-${run.id}/inner/notes"] }
@@ -498,6 +512,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt e5 ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Answer e5 for ${run.id}.*\n / for commands.*' }
       - id: denied
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/export e5-locked-${run.id}/sub/notes.md"] }

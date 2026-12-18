@@ -261,6 +261,12 @@ scenarios:
         expect:
           matches:
             $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;218;165;32mautopilot on.*\x1b\[[0-9;]*38;2;218;165;32m85% context.*'
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Full context answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -672,6 +678,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Before clear answer ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Before clear answer ${run.id}.*\n / for commands.*' }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /clear] }
@@ -1183,6 +1196,13 @@ scenarios:
           equal:
             $.count: 1
             "$.entries[0].body.messages[0].content[0].text": "/Users/someone/Downloads/Verdict-${run.id}.md what is the final verdict"
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Read the verdict for ${run.id}\..*\n / for commands.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/nosuch-${run.id} now"] }
@@ -1711,6 +1731,13 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Marked answer for ${run.id}\..*\n / for commands.*' }
       - id: export
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/export ins21-${run.id}"] }

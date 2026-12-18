@@ -863,6 +863,12 @@ scenarios:
         expect:
           equal: { $.count: 4 }
           contains: { "$.entries[3].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0." }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Woken(?:\x1b\[[0-9;:]*m|[ ])+by.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

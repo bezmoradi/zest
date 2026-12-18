@@ -186,6 +186,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*' }
           excludes: { $.stdout_text: "Write docs about the UI" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*/ for commands.*' }
       - id: skills
         do: zest.stdin
         on: zest
@@ -239,6 +245,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*' }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest

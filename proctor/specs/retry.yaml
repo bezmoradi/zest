@@ -69,6 +69,12 @@ scenarios:
           length: { "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 3 }
           contains: { "$.entries[3].body.messages[1].content[0].text": "smaller steps", "$.entries[3].body.messages[2].content[0].text": "smaller steps" }
           excludes: { "$.entries[3].body.messages": [tool_use, "m08u-${run.id}"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Retried answer r08 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -157,6 +163,12 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages": [{ role: user, content: [{ type: text, text: "No call r11 for ${run.id}" }] }]
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Retried answer r11 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -229,6 +241,12 @@ scenarios:
             $.unmatched: 0
             "$.entries[2].status": 529
             "$.entries[3].body.messages": [{ role: user, content: [{ type: text, text: "Overloaded r12 for ${run.id}" }] }]
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Retried answer r12 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -305,6 +323,12 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages": [{ role: user, content: [{ type: text, text: "Break the stream r10 for ${run.id}" }] }]
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Whole answer r10 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -382,6 +406,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Finished answer rn for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Finished answer rn for ${run.id}.*/ for commands.*' }
       - id: retry-finished
         do: zest.stdin
         on: zest
@@ -473,6 +503,12 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains: { $.stdout_text: stopped }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Answer slowly rc for ${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*/ for commands.*' }
       - id: retry-stopped
         do: zest.stdin
         on: zest
@@ -497,6 +533,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "rc refused the request for ${run.id}" }
+      - id: failed-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*rc refused the request for ${run.id}.*/ for commands.*' }
       - id: retry-failed
         do: zest.stdin
         on: zest
@@ -521,6 +563,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "Summary rc for ${run.id}." }
+      - id: limited-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Spend past the budget rc for ${run.id}.*Summary rc for ${run.id}\..*/ for commands.*' }
       - id: retry-limited
         do: zest.stdin
         on: zest
@@ -623,6 +671,12 @@ scenarios:
           length: { "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 3 }
           contains: { "$.entries[3].body.messages[1].content[0].text": "smaller steps", "$.entries[3].body.messages[2].content[0].text": "smaller steps" }
           excludes: { "$.entries[3].body.messages": [tool_use, "m08v-${run.id}"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Retried after resume for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

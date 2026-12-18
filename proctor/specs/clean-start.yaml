@@ -234,6 +234,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First clean answer for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First clean answer for ${run.id}\..*/ for commands.*' }
       - id: reload
         do: zest.stdin
         on: zest
@@ -288,6 +294,12 @@ scenarios:
         do: files.read
         with: { root: state, path: "cln03-${run.id}/fake.log" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second clean answer for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

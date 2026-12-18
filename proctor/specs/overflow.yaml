@@ -129,6 +129,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: [context_limit, "prompt is too long", "/compact", "/new"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ovf04 for ${run.id}.*/ for commands.*' }
       - id: retry
         do: zest.stdin
         on: zest
@@ -189,6 +195,12 @@ scenarios:
             "$.entries[4].body.messages[1].content[0].text": "Third question ovf04 for ${run.id}"
           length: { "$.entries[4].body.messages": 2 }
           excludes: { "$.entries[4].body.messages": ["Second question ovf04", "First question ovf04"] }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answer after compaction ovf04 for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

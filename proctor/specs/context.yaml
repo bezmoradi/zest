@@ -60,6 +60,13 @@ scenarios:
           contains: { $.stdout_text: "Context answer for ${run.id}" }
           matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.5 · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Context answer for ${run.id}.*\n / for commands.*' }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }
@@ -335,6 +342,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Read api for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Read api for ${run.id}\..*\n / for commands.*' }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "f-${run.id}", /context] }

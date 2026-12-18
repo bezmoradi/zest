@@ -393,6 +393,12 @@ scenarios:
         eventually: { within: 30s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*A slow answer arriving word by word for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*A slow answer arriving word by word for ${run.id}.*\x07.*' }
       - id: reload-now
         do: zest.stdin
         on: zest
@@ -496,6 +502,12 @@ scenarios:
           equal:
             $.count: 1
             "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*Old trigger kept for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

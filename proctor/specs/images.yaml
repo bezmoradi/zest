@@ -389,6 +389,13 @@ scenarios:
             "$.entries[0].body.messages[0].content[2].source.data": "R0lGODlhAgACAIAAAMgoKAAAACwAAAAAAgACAAACAoRRADs="
             "$.entries[0].body.messages[0].content[3].text": "[image 1: dot.png, 84 B] and [image 2: my shot.png, 84 B] and @img-${run.id}/dot.gif, what are they?"
           length: { "$.entries[0].body.messages[0].content": 4 }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["i-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Three images seen for ${run.id}\..*\n / for commands.*' }
       - id: export
         do: zest.run
         with: { command: tmux, args: [type, "i-${run.id}", "/export img-${run.id}/chat.md"] }

@@ -436,6 +436,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "A1 fork03 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*A1 fork03 ${run.id}\..*\n / for commands.*' }
       - id: type-compact
         do: zest.run
         with: { command: tmux, args: [type, "fk3-${run.id}", "/compact"] }
@@ -481,6 +488,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "A3 fork03 ${run.id}." }
+      - id: run-ended-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*A3 fork03 ${run.id}\..*\n / for commands.*' }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: [type, "fk3-${run.id}", "/fork"] }

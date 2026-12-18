@@ -240,6 +240,13 @@ scenarios:
           equal: { $.exists: true }
           contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[agent]\nmax_run_cost_usd = 5\n", "[provider.anthropic]\neffort = \"low\"\n"] }
           excludes: { $.text: [autopilot, abc] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Settings answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", C-d] }
@@ -529,6 +536,13 @@ scenarios:
           equal: { $.exists: true }
           contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[provider.anthropic]\neffort = \"low\"\n", "[ui]\ntheme = \"st03\"\n"] }
           excludes: { $.text: autopilot }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Picker answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", C-d] }
@@ -724,6 +738,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Typed values answer for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st4-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Typed values answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st4-${run.id}", C-d] }
@@ -1160,6 +1181,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: "Set ui.settings_scope = \"session\" in " }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Scope answer for ${run.id}\..*\n / for commands.*' }
       - id: reload-session
         do: zest.run
         with: { command: tmux, args: [type, "st6-${run.id}", /reload] }
@@ -1583,6 +1611,13 @@ scenarios:
                 data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"OpenAI answer for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
         expect: { equal: { $.active: true } }
         save: { openai_mark: $.last_seq }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Provider answer for ${run.id}\..*\n / for commands.*' }
       - id: new
         do: zest.run
         with: { command: tmux, args: [type, "st7-${run.id}", /new] }
@@ -1618,6 +1653,13 @@ scenarios:
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": gpt-6.2-sol, "$.entries[0].body.input[0].content": "Hello on OpenAI ${run.id}" }
+      - id: run-ended-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*OpenAI answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", C-d] }

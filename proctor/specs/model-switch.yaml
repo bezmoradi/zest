@@ -47,6 +47,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Opus thought for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Opus thought for ${run.id}\..*/ for commands.*' }
       - id: status
         do: zest.stdin
         on: zest
@@ -123,6 +129,12 @@ scenarios:
               - { type: text, text: "Opus thought for ${run.id}." }
             "$.entries[1].body.messages[2].content[0].text": "Answer on sonnet for ${run.id}"
           length: { "$.entries[1].body.messages": 3 }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Sonnet answer for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -276,6 +288,12 @@ scenarios:
         eventually: { within: 30s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*A slow answer arriving word by word for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*A slow answer arriving word by word for ${run.id}.*\x07.*' }
       - id: switch-now
         do: zest.stdin
         on: zest
@@ -319,6 +337,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*After the switch for ${run.id}\..*' }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*After the switch for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -407,6 +431,12 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains: { $.stdout_text: "model: claude-unknown-${run.id}" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*model: claude-unknown-${run.id}.*/ for commands.*' }
       - id: switch-back
         do: zest.stdin
         on: zest
@@ -437,6 +467,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Back on opus for ${run.id}\..*' }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Back on opus for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -561,6 +597,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Fable continued for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Fable continued for ${run.id}\..*/ for commands.*' }
       - id: resume-older
         do: zest.stdin
         on: zest
@@ -771,6 +813,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still going for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still going for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

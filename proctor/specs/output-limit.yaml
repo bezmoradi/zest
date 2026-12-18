@@ -178,6 +178,12 @@ scenarios:
           contains: { $.stdout_text: "reply cut off at the output limit and discarded; asking the model to continue in smaller steps (1 of 2)" }
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session answer ol04 for ${run.id}.*' }
           excludes: { $.stdout_text: ["Run this command?", "output limit reached; no tool ran"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session answer ol04 for ${run.id}.*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest

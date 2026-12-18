@@ -567,6 +567,12 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Body of rd-notes"
             "$.entries[3].body.messages[6].content[0].content": "Not run (denied)"
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI reads done for ${run.id}\..*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest

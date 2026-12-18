@@ -262,6 +262,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Model reply rv04 that reviewers never see ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Model reply rv04 that reviewers never see ${run.id}.*\n / for commands.*' }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -831,6 +838,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n / for commands.*' }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1143,6 +1157,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Model reply rv49 that reviewers never see ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Model reply rv49 that reviewers never see ${run.id}.*\n / for commands.*' }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2433,6 +2454,13 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           contains: { $.text: ['"type":"review"', '"outcome":"finished"', '"text":"# Review report', '"typed":"Fix what the review found rv10 ${run.id}"'] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*› Fix what the review found rv10 ${run.id}.*\n / for commands.*' }
       - id: older
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review older focus rv10 ${run.id}"] }
@@ -5596,6 +5624,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n / for commands.*' }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review first focus rv33 ${run.id}"] }
