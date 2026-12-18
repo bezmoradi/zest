@@ -1,6 +1,6 @@
 # Telemetry
 
-Zest can send OpenTelemetry traces and metrics of what it does to a collector you run, such as the OpenTelemetry Collector, Jaeger, Grafana Tempo or Honeycomb. Each session, run, model request and tool call becomes a span named and described by the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), version 1.41.0, so tools that read those conventions show Zest's work without set-up of their own.
+Zest can send OpenTelemetry traces and metrics of what it does to a collector you run, such as the OpenTelemetry Collector, Jaeger, Grafana Tempo or Honeycomb. Each run, model request and tool call becomes a span named and described by the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), version 1.41.0, so tools that read those conventions show Zest's work without set-up of their own. Each session also gets a span of Zest's own, which the conventions have no operation for.
 
 Telemetry is **off** until you name an endpoint. Zest sends OTLP over HTTP with protobuf, the only protocol it speaks.
 
@@ -42,7 +42,7 @@ Zest stops at startup with a clear message for a setting it can't honor: `OTEL_E
 
 ## What is sent
 
-Spans, each with `gen_ai.operation.name` and the attributes below:
+Spans, each but `zest session` with `gen_ai.operation.name`, and the attributes below:
 
 | Span | Parent | Attributes |
 |---|---|---|
@@ -60,7 +60,7 @@ Metrics:
 | `zest.model.cost` | counter, `{USD}` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/cost` shows |
 | `zest.tool.calls` | counter, `{call}` | `gen_ai.tool.name`, `zest.approval.source`, `zest.tool.outcome` |
 
-Metric attributes hold no session, run or call ID, so a collector's series stay few.
+Metric attributes hold no session, run or call ID. Each Zest process is its own metric source, though: its random `service.instance.id` starts a new set of series every time Zest starts, which a Prometheus-style backend turns into an `instance` label. Where active series cost money, have the collector drop or aggregate away `service.instance.id`.
 
 ## What is never sent
 
