@@ -28,7 +28,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `compaction` | when a compaction starts | `reason`, and `focus` for `/compact <focus>` |
 | `approval` | after each call's decision | `call_id`, `tool`, `allowed`, `source` and `detail` as the journal records them (such as the allowlist or deny entry that matched), `waited_ms` (how long the decision took, including waiting for your answer) |
 | `tool_start` | just before each approved call runs | `call_id`, `tool` |
-| `tool` | after each call ran | `call_id`, `tool`, `status`, `duration_ms` |
+| `tool` | after each call ran, or was refused or not run without running (status `rejected` or `not_run`, `duration_ms` 0) | `call_id`, `tool`, `status`, `duration_ms` |
 | `run_start` | when a run starts | `session_id`, `provider`, `model` |
 | `run_end` | when a run has ended | `reason` (as in `--output jsonl`'s `run_end`), `exit_code`, `duration_ms` |
 | `model_call` | after each model request, its retries included | `purpose` (`turn`, `summary`, `compaction` or `review_merge`), `provider`, `model`, `max_output_tokens`, `duration_ms`; after an answer `response_model`, `request_id`, `stop`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` and `cost_micro_usd`, counting a compaction's own tokens; after a failure `error_kind` and `error` |
