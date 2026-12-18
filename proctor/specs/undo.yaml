@@ -3123,3 +3123,99 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: un-27-no-snapshots-in-own-home
+    name: with the session root at Zest's own home folder, Zest takes no undo snapshots, since they would copy its session journals and the snapshot store itself; the command's approval says so before it asks, /undo refuses the task with the reason, and the task's file, the session journal and the absent snapshot store stay as they were
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un27-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'a\\n' > a.txt" } } }
+            - { anthropic: { text: "Made a for un27 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-at-own-home, "u27-${run.id}", "200", "50", "un27-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u27-${run.id}", "Make a for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: [keys, "u27-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told-before-asking
+        do: zest.run
+        with: { command: tmux-screen, args: ["u27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot.*inside\s+Zest.s\s+own\s+folders.*takes\s+no\s+snapshots.*Run this command\?.*' }
+      - id: approve
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "u27-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Made a for un27 ${run.id}\..*\n / for commands.*' }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: [type, "u27-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: [keys, "u27-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["u27-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n.*can.t\s+be\s+undone.*inside\s+Zest.s\s+own\s+folders.*takes\s+no\s+snapshots.*' }
+      - id: a-kept
+        do: files.read
+        with: { root: project, path: "un27-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: journal-file
+        do: files.tree
+        with: { root: project, path: "un27-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+      - id: no-store
+        do: files.read
+        with: { root: project, path: "un27-${run.id}/snapshots" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

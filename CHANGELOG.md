@@ -2,6 +2,10 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
+## Unreleased
+
+- Zest takes no undo snapshots in a session whose root is `ZEST_HOME`, the config folder or the state folder, or lies inside one, as it already does at the home folder: before, the snapshots copied Zest's session journals, logs and their own store, and `/undo` could restore or delete them. The first task that changes files says so, and `/undo` refuses its tasks with the reason ([commands.md](docs/reference/commands.md#undo)).
+
 ## 0.4.0 (2026-12-18)
 
 - An allowlisted command asks instead of running when `PATH` finds its program in the git repository that holds the session root but outside the session root, such as a `bin` folder at the repository's top while Zest runs in a subfolder; before, only a program inside the session root asked ([config.md](docs/reference/config.md)).
