@@ -496,6 +496,43 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["a26c-${run.id}/config.toml is valid", "warning: PATH lists \"a26c-${run.id}/bin\"", "relative"] }
 
+  - id: ah-26-config-check-repo
+    name: zest config check run in a subfolder of a git repository warns about a PATH folder inside that repository but outside the current folder, since the allowlist asks for a program found there, and exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26g-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "a26g-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26g-${run.id}/sub", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bin
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26g-${run.id}/bin", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bin-read
+        do: files.read
+        with: { root: project, path: "a26g-${run.id}/bin" }
+        expect: { equal: { $.type: folder } }
+      - id: check
+        do: zest.run
+        with: { command: path-check-in, args: ["a26g-${run.id}/sub", "a26g-${run.id}/bin"], env: { ZEST_HOME: "${state}/a26g-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a26g-${run.id}/config.toml is valid", "warning: PATH lists", "a26g-${run.id}/bin\", inside the git repository ", "a26g-${run.id} that holds the current folder, so a program there can stand in for an allowlisted command"] }
+
   - id: ah-19-command-wrap
     name: in an 80-column terminal, a command whose space falls at the wrap column shows the continuation marker and the space as a visible mark, so it can't look like a command without that space
     steps:

@@ -23,7 +23,7 @@ func pathTrap(name, pathList, root string) string {
 	if err != nil {
 		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
 	}
-	top, err := repositoryTop(root)
+	top, err := RepositoryTop(root)
 	if err != nil {
 		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
 	}
@@ -69,7 +69,7 @@ func under(path string, root fs.FileInfo) bool {
 	return slices.ContainsFunc(candidates, func(p string) bool { return contain.UnderByIdentity(filepath.Dir(p), root) })
 }
 
-func repositoryTop(root string) (string, error) {
+func RepositoryTop(root string) (string, error) {
 	for dir := root; ; {
 		_, err := os.Lstat(filepath.Join(dir, ".git"))
 		if err == nil {
