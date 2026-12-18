@@ -463,7 +463,7 @@ jobs:
 
   macos:
     name: Proctor on macOS (loopback, not authoritative)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 20
     permissions:
       contents: read
