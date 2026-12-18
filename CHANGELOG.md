@@ -2,7 +2,7 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
-## Unreleased
+## 0.4.0 (2026-12-18)
 
 - An allowlisted command asks instead of running when `PATH` finds its program in the git repository that holds the session root but outside the session root, such as a `bin` folder at the repository's top while Zest runs in a subfolder; before, only a program inside the session root asked ([config.md](docs/reference/config.md)).
 - `zest config check` also warns about a `PATH` folder inside the git repository that holds the current folder, not only inside the current folder, since the allowlist now asks for a program found there ([config.md](docs/reference/config.md)).
