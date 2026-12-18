@@ -637,3 +637,144 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "session-sg05-${run.id}"
             "$.entries[2].body.messages[4].content[0].content": "session-sg05-${run.id}"
+
+  - id: sg-06-ask-list-beats-session-grant
+    name: in the UI, a command allowed for the session asks again once /reload puts it on permissions.ask, and n leaves it unrun
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sg06-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sg06-${run.id}-marker" } } } }
+            - { anthropic: { text: "Granted once for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sg06-${run.id}-marker" } } } }
+            - { anthropic: { text: "Asked despite the grant for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/sg06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Make the marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: prompt-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*·(?:\x1b\[[0-9;:]*m|[ ])+s(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+      - id: session
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "s" }
+        expect: { equal: { $.closed: false } }
+      - id: granted-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+once(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+      - id: remove-marker
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sg06-${run.id}-marker", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sg06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [{ prefix = [\"touch\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+once(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config(?:\x1b\[[0-9;:]*m|[ ])+reloaded.*' }
+      - id: prompt-again
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Make the marker again for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked-again
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Make(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+marker(?:\x1b\[[0-9;:]*m|[ ])+again.*Run this command\?.*permissions\.ask.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: denied-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+despite(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+grant(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[3].body.messages[-1].content[0].is_error": true
+          contains: { "$.entries[3].body.messages[-1].content[0].content": "denied" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "sg06-${run.id}-marker" }
+        expect: { equal: { $.exists: false } }
+      - id: second-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+despite(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+grant(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }

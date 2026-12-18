@@ -260,7 +260,7 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 		if !req.Shell.Simple || req.Shell.PathTrap != "" {
 			return domain.Decision{}, false
 		}
-		decision, ok := p.listed(req.Shell.Words)
+		decision, ok := p.listed(*req)
 		if !ok {
 			return domain.Decision{}, false
 		}
@@ -290,13 +290,16 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 	return domain.Decision{}, false
 }
 
-func (p *Policy) listed(words []string) (domain.Decision, bool) {
+func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
 	if p.cfg.Allowlist != nil {
-		if entry, ok := p.cfg.Allowlist.Current().Match(words); ok {
+		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
 			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
 		}
 	}
-	if entry, ok := p.session.match(words); ok {
+	if p.alwaysAsks(req) {
+		return domain.Decision{}, false
+	}
+	if entry, ok := p.session.match(req.Shell.Words); ok {
 		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.String()}, true
 	}
 	return domain.Decision{}, false
@@ -325,7 +328,7 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
 		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !p.alwaysAsks(req) {
-			if _, listed := p.listed(req.Shell.Words); !listed {
+			if _, listed := p.listed(req); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()
 				o.Entries = domain.EntryChoices(req.Shell.Words, p.asklist())
