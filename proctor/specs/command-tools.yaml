@@ -168,6 +168,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "/bin/sh -c 'printf noted > \"$1.out\"' write_note allowed-${run.id}" }
+          matches: { $.stdout_text: '(?s).*denied \(user\).*Run this command\?.*write_note allowed-${run.id}.*' }
       - id: allow
         do: zest.stdin
         on: zest

@@ -198,7 +198,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "Please answer y or n." }
+          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o: .*' }
           excludes: { $.stdout_text: "for the rest of this session" }
       - id: deny
         do: zest.stdin
@@ -277,7 +277,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "Please answer y or n." }
+          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o: .*' }
       - id: once
         do: zest.stdin
         on: tty

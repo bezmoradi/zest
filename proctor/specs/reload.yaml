@@ -273,6 +273,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "rl02-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Still asked for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

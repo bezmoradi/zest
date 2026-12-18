@@ -786,6 +786,12 @@ scenarios:
         wait: 500ms
         with: { text: "/allowlist-defaults\r" }
         expect: { equal: { $.closed: false } }
+      - id: entries-shown-again
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*nothing added.*Add these to the allowlist\?.*' }
       - id: accept
         do: zest.stdin
         on: zest

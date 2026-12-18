@@ -249,7 +249,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "touch m04-${run.id}" }
+          contains: { $.stdout_text: ["Run this command?", "touch m04-${run.id}"] }
       - id: other-keys
         do: zest.stdin
         on: zest
@@ -610,7 +610,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "touch m06-started-${run.id}" }
+          contains: { $.stdout_text: ["Run this command?", "touch m06-started-${run.id}"] }
       - id: approve
         do: zest.stdin
         on: zest
@@ -692,7 +692,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "touch m06k-started-${run.id}" }
+          contains: { $.stdout_text: ["Run this command?", "touch m06k-started-${run.id}"] }
       - id: approve
         do: zest.stdin
         on: zest
@@ -766,7 +766,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["echo cmd-${run.id} ", '\u001b]52;c;YmFy\u0007', '\u001b[97A'] }
+          contains: { $.stdout_text: ["Run this command?", "echo cmd-${run.id} ", '\u001b]52;c;YmFy\u0007', '\u001b[97A'] }
       - id: approve
         do: zest.stdin
         on: zest
@@ -1048,7 +1048,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "touch m10-${run.id}" }
+          contains: { $.stdout_text: ["Run this command?", "touch m10-${run.id}"] }
       - id: not-approved
         do: files.read
         with: { root: project, path: "m10-${run.id}" }

@@ -209,6 +209,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ['New session answer for ${run.id}'] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*New session answer for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

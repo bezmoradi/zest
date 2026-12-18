@@ -183,6 +183,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba02-${run.id}/new.txt" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Denied together for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1282,6 +1288,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           contains: { $.stdout_text: ["touch ba14-first", "answer b to see all 2"] }
+          matches: { $.stdout_text: '(?s).*answer b to see all 2.*Allow\? \[y\]es once.*' }
       - id: batch-key
         do: zest.stdin
         on: tty
