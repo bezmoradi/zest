@@ -42,10 +42,9 @@ type Repo struct {
 	id    string
 	root  string
 
-	mu      sync.Mutex
-	off     error
-	stored  map[string]bool
-	folders int
+	mu     sync.Mutex
+	off    error
+	stored map[string]bool
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -83,17 +82,13 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	if r.off != nil {
 		return "", r.off
 	}
-	limited, cancel := context.WithTimeout(ctx, takeTimeout)
-	defer cancel()
-	g, err := r.open(limited)
+	g, err := r.open(ctx)
 	if err != nil {
 		return "", err
 	}
 	index := filepath.Join(g.gitDir, "index")
 	if _, err := os.Stat(index); errors.Is(err, fs.ErrNotExist) {
-		if err := r.checkSize(limited, g); err != nil {
-			return "", r.stopOnTimeout(ctx, limited, err)
-		}
+		return r.first(ctx, g)
 	} else if err != nil {
 		return "", fmt.Errorf("reading the snapshot index: %w", err)
 	} else if idx, err := readIndex(index); err != nil {
@@ -101,9 +96,25 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	} else if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
+	limited, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer cancel()
 	id, idx, err := r.take(limited, g)
 	if err != nil {
-		return "", r.stopOnTimeout(ctx, limited, err)
+		return "", r.stopOnTimeout(ctx, limited, g, err)
+	}
+	if err := r.checkIndexed(idx); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (r *Repo) first(ctx context.Context, g *git) (string, error) {
+	if err := r.checkSize(ctx, g); err != nil {
+		return "", err
+	}
+	id, idx, err := r.take(ctx, g)
+	if err != nil {
+		return "", err
 	}
 	if err := r.checkIndexed(idx); err != nil {
 		return "", err
@@ -123,8 +134,11 @@ func tooBig() error {
 	return fmt.Errorf("the project's files that git doesn't ignore are over %d MB, so Zest takes no snapshots in this session", sizeLimit>>20)
 }
 
-func (r *Repo) stopOnTimeout(ctx, limited context.Context, err error) error {
+func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) error {
 	if ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
+		if sizeErr := r.checkSize(ctx, g); sizeErr != nil {
+			return sizeErr
+		}
 		r.off = fmt.Errorf("a snapshot took longer than %s, so Zest takes no more snapshots in this session", takeTimeout)
 		return r.off
 	}
@@ -175,10 +189,13 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 		}
 	}()
 	index := filepath.Join(g.gitDir, "index")
-	if err := r.stage(ctx, g, index); err != nil {
+	if err := addAll(ctx, g); err != nil {
 		return "", snapshotIndex{}, err
 	}
 	idx, err = readIndex(index)
+	if errors.Is(err, fs.ErrNotExist) {
+		idx, err = snapshotIndex{}, nil
+	}
 	if err != nil {
 		return "", snapshotIndex{}, err
 	}
@@ -190,34 +207,11 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 	if err != nil {
 		return "", snapshotIndex{}, err
 	}
-	r.folders = w.trees
 	return id, idx, nil
 }
 
-func (r *Repo) stage(ctx context.Context, g *git, index string) error {
-	if _, err := os.Stat(index); errors.Is(err, fs.ErrNotExist) {
-		return addAll(ctx, g, "-c", packEveryFile)
-	} else if err != nil {
-		return fmt.Errorf("reading the snapshot index: %w", err)
-	}
-	if r.folders <= scanFolderLimit {
-		return addAll(ctx, g)
-	}
-	changed, err := status(ctx, g)
-	switch {
-	case err != nil:
-		return err
-	case len(changed) == 0:
-		return nil
-	case len(changed) > pathspecLimit:
-		return addAll(ctx, g)
-	}
-	list := []byte(strings.Join(changed, "\x00") + "\x00")
-	return ignoreUnreadable(g.run(ctx, list, "add", "-A", "--ignore-errors", "--pathspec-from-file=-", "--pathspec-file-nul"))
-}
-
-func addAll(ctx context.Context, g *git, settings ...string) error {
-	return ignoreUnreadable(g.run(ctx, nil, append(settings, "add", "-A", "--ignore-errors", "--", ".")...))
+func addAll(ctx context.Context, g *git) error {
+	return ignoreUnreadable(g.run(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--", "."))
 }
 
 func ignoreUnreadable(_ []byte, err error) error {
@@ -225,26 +219,6 @@ func ignoreUnreadable(_ []byte, err error) error {
 		return nil
 	}
 	return err
-}
-
-func status(ctx context.Context, g *git) ([]string, error) {
-	out, err := g.run(ctx, nil, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")
-	if err != nil {
-		return nil, err
-	}
-	if len(out) == 0 {
-		return nil, nil
-	}
-	var changed []string
-	for entry := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
-		if len(entry) < 4 || entry[2] != ' ' {
-			return nil, fmt.Errorf("git status printed a line Zest can't read: %q", entry)
-		}
-		if entry[0] == '?' || entry[1] != ' ' {
-			changed = append(changed, string(entry[3:]))
-		}
-	}
-	return changed, nil
 }
 
 type change struct {
@@ -272,16 +246,11 @@ func diff(ctx context.Context, g *git, from, to string) (map[string]change, erro
 const absent = "000000"
 
 const (
-	packEveryFile         = "core.bigFileThreshold=1"
-	sizeLimit       int64 = 200 << 20
-	scanFolderLimit       = 512
-	pathspecLimit         = 256
+	packEveryFile       = "core.bigFileThreshold=1"
+	sizeLimit     int64 = 200 << 20
 )
 
 func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
-	if target.Previous != nil {
-		return r.planCopy(target)
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 3*takeTimeout)
@@ -340,9 +309,6 @@ func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain
 }
 
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) (domain.UndoRecord, error) {
-	if shown.Target.Previous != nil {
-		return r.undoCopy(shown, overwrite)
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 4*takeTimeout)

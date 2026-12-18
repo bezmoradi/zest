@@ -118,8 +118,9 @@ type Runner struct {
 	pendingUndo      string
 	undoable         []session.Undoable
 	snapshotFailure  string
-	running          map[string]bool
+	waiting          map[string]int
 	backgroundErr    error
+	warm             chan struct{}
 }
 
 var (
@@ -192,22 +193,25 @@ type run struct {
 	reply           string
 	readOnlyRun     bool
 	offered         []conversation.ToolSpec
-	after           map[string]afterCall
-	lastAfter       string
-	lastHookAfter   string
-	hookRuns        int
-	backgroundRan   bool
+	prompt          string
+	task            *task
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
-	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
+	return r.execute(ctx, func(rn *run) domain.RunEnd {
+		rn.prompt = prompt.Shown()
+		return rn.loop(prompt)
+	})
 }
 
 func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
 	if err := r.CanRetry(); err != nil {
 		return refusedEnd(err)
 	}
-	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.turns() })
+	return r.execute(ctx, func(rn *run) domain.RunEnd {
+		rn.prompt = r.lastTyped()
+		return rn.turns()
+	})
 }
 
 func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) domain.RunEnd {
@@ -218,7 +222,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	defer r.setActiveRun("")
 	started := time.Now()
 	rn.trace("run_start", "session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model)
-	end := rn.endRun(rn.summarize(body(rn)))
+	end := rn.endRun(rn.finishTask(rn.summarize(body(rn))))
 	rn.trace("run_end", "reason", end.Reason.String(), "exit_code", end.ExitCode, "duration_ms", since(started))
 	return end
 }

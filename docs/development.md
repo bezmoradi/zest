@@ -68,12 +68,13 @@ These reasons used to live in comments, which the project doesn't allow.
 
 ## How snapshots stay fast
 
-Zest snapshots the project before and after every command and edit (`internal/adapters/snapshots/gitdir`), so a reply with many calls takes many snapshots, and each must cost as little as it can while still holding every change git would see.
+Zest snapshots the project once before a task's first command or edit and once when the task ends (`internal/adapters/snapshots/gitdir`), and each snapshot must cost as little as it can while still holding every change git would see.
 
+- **One way to snapshot.** Every snapshot is one `git add -A` into the snapshot index, whatever the project's size. Git compares each file's size and modification time with the index and reads only what changed, so a snapshot after the first costs a walk of the folders. A second way for big projects (`git status` first, then `git add` of only the changed paths) was removed: it saved a few milliseconds only above about 500 folders, and two ways meant two paths to test.
+- **New content goes straight into a pack.** Every `git add` runs with `core.bigFileThreshold=1`, so git streams what changed into one pack file per snapshot rather than compressing a loose object per file, and the first snapshot and the later ones run git the same way.
+- **The first snapshot runs in the background.** It reads every file, which can take seconds in a large project, so Zest starts it as the session opens and has no time limit on it; a task's own snapshots then only read what changed. A later snapshot that takes longer than 5 seconds still turns snapshots off for the session, since something is wrong when an incremental snapshot is that slow.
 - **Zest writes the tree objects itself.** After git updates the snapshot index, Zest reads the index and writes the trees, as `git write-tree` would, so a snapshot runs one git process fewer. It remembers the trees it has stored in the session, so an unchanged folder costs a hash and no file access.
-- **Up to 512 folders, one `git add -A`.** Git walks every folder to find new files, which is cheap in a small project, so one process does the whole snapshot.
-- **Above 512 folders, `git status` first.** Its untracked cache (`core.untrackedCache`, which needs `status.showUntrackedFiles=all` to cover `--untracked-files=all`) skips folders whose modification time hasn't changed, then `git add` gets only the changed paths, or none at all when nothing changed. That's one process more, so it pays only once walking the folders costs more than starting git: on a Mac the two ways cost the same at about 500 folders. More than 256 changed paths go to one `git add -A` instead, since matching many paths costs git more than walking.
-- **Racily clean files stay exact.** Both ways let git compare the index with the files, and git rereads a file whose modification time isn't older than the index, so a change made in the same second as the previous snapshot is still caught.
+- **Racily clean files stay exact.** Git rereads a file whose modification time isn't older than the index, so a change made in the same second as the previous snapshot is still caught.
 
 ## Pinned versions
 

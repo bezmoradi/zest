@@ -3,7 +3,6 @@ package domain
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -33,6 +32,7 @@ type Resumed struct {
 	PendingReview                string
 	PendingUndo                  string
 	Undoable                     []Undoable
+	Unfinished                   []string
 	Instructions                 []InstructionsSent
 }
 
@@ -119,7 +119,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
 	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
-	undo := undoLog{started: map[string]Undoable{}}
+	undo := newTaskLog()
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -139,7 +139,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			continue
 		}
-		undo.hook(e)
+		undo.apply(e)
 		switch e.Type {
 		case RecordUserMessage:
 			if err := closeTurn(e); err != nil {
@@ -192,15 +192,10 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Text != "" {
 				r.PendingReview = e.Text
 			}
-		case RecordBackgroundEnded:
-			undo.ended(e)
 		case RecordForked:
-			undo = undoLog{started: map[string]Undoable{}}
+			undo = newTaskLog()
 			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text
 		case RecordUndo:
-			if len(e.Undo.Failed) == 0 {
-				undo.undone(e.Undo.ID)
-			}
 			r.PendingUndo = JoinNotices(r.PendingUndo, e.Text)
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
@@ -215,7 +210,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := applyCall(open, e, actions); err != nil {
 				return Resumed{}, err
 			}
-			undo.apply(e, actions)
+			undo.started(e, actions)
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
 			}
@@ -234,7 +229,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 		}
 	}
 	r.Pending = append(r.Pending, nested.running()...)
-	r.Undoable = undo.done
+	r.Undoable, r.Unfinished = undo.result()
 	return r, nil
 }
 
@@ -341,80 +336,84 @@ func (n *nestedCalls) running() []PendingCall {
 	return out
 }
 
-type undoLog struct {
-	blocker map[string]string
-	started map[string]Undoable
-	done    []Undoable
+type taskLog struct {
+	tasks      []Undoable
+	open       map[string]bool
+	ran        map[string]bool
+	background map[string]string
 }
 
-func (u *undoLog) apply(e Entry, actions map[string]Action) {
-	if e.Type == RecordNotRun && e.Before != "" && e.Snapshot != "" && e.ParentCallID == "" {
-		u.done = append(u.done, Undoable{ID: e.CallID, Action: Action{Kind: ActionHook, Tool: "before_tool", Command: u.blocker[e.CallID]}, At: e.Time, Before: e.Before, After: e.Snapshot})
-		return
-	}
-	a, ok := actions[e.CallID]
-	if !ok || !Snapshotted(a) {
-		return
-	}
-	switch e.Type {
-	case RecordToolStarted:
-		u.started[e.CallID] = Undoable{ID: e.CallID, Action: a, At: e.Time, Before: e.Snapshot, Previous: e.Previous}
-	case RecordToolCompleted, RecordRecovery:
-		s, ok := u.started[e.CallID]
-		if !ok || (e.Type == RecordRecovery && (e.Recovery.Pending || e.Snapshot == "")) {
-			return
-		}
-		delete(u.started, e.CallID)
-		s.After, s.Left = e.Snapshot, e.Left
-		u.done = append(u.done, s)
-	}
+func newTaskLog() taskLog {
+	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}}
 }
 
-func (u *undoLog) hook(e Entry) {
-	if e.Type == RecordHookRun && e.CallID != "" && e.Hook.Status == HookStatusFailed {
-		if u.blocker == nil {
-			u.blocker = map[string]string{}
+func (u *taskLog) find(runID string) *Undoable {
+	for i := range u.tasks {
+		if u.tasks[i].ID == runID {
+			return &u.tasks[i]
 		}
-		u.blocker[e.CallID] = strings.Join(e.Hook.Command, " ")
 	}
-	if e.HookID == "" || (e.Type != RecordHookStarted && e.Type != RecordHookRun) {
-		return
-	}
+	return nil
+}
+
+func (u *taskLog) apply(e Entry) {
 	switch e.Type {
+	case RecordSnapshotBefore:
+		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot})
+		u.open[e.RunID] = true
+	case RecordSnapshotAfter:
+		if t := u.find(e.RunID); t != nil {
+			t.After, t.Failure = e.Snapshot, e.Text
+			delete(u.open, e.RunID)
+		}
 	case RecordHookStarted:
-		command := strings.Join(e.Hook.Command, " ")
-		if s, ok := u.started[e.HookID]; ok {
-			s.Action.Command += HookCommandSeparator + command
-			u.started[e.HookID] = s
+		u.ran[e.RunID] = true
+	case RecordBackgroundEnded:
+		runID, ok := u.background[e.CallID]
+		t := u.find(runID)
+		if !ok || t == nil {
 			return
 		}
-		u.started[e.HookID] = Undoable{ID: e.HookID, Action: Action{Kind: ActionHook, Command: command}, At: e.Time, Before: e.Snapshot}
-	case RecordHookRun:
-		s, ok := u.started[e.HookID]
-		if !ok {
-			return
+		delete(u.background, e.CallID)
+		t.Waiting--
+		if !u.open[runID] {
+			t.After = e.Snapshot
 		}
-		delete(u.started, e.HookID)
-		s.After = e.Snapshot
-		u.done = append(u.done, s)
-	}
-}
-
-func (u *undoLog) ended(e Entry) {
-	for i := range u.done {
-		if u.done[i].ID == e.CallID && u.done[i].Action.Background {
-			u.done[i].After = e.Snapshot
+	case RecordUndo:
+		if len(e.Undo.Failed) == 0 {
+			u.tasks = slices.DeleteFunc(u.tasks, func(t Undoable) bool { return t.ID == e.Undo.ID })
 		}
 	}
 }
 
-func (u *undoLog) undone(callID string) {
-	for i, d := range slices.Backward(u.done) {
-		if d.ID == callID {
-			u.done = slices.Delete(u.done, i, i+1)
-			return
+func (u *taskLog) started(e Entry, actions map[string]Action) {
+	if e.Type != RecordToolStarted {
+		return
+	}
+	t := u.find(e.RunID)
+	if t == nil {
+		return
+	}
+	u.ran[e.RunID] = true
+	if a := actions[e.CallID]; a.Kind == ActionCommand && a.Background && t.Before != "" {
+		u.background[e.CallID] = e.RunID
+		t.Waiting++
+	}
+}
+
+func (u *taskLog) result() ([]Undoable, []string) {
+	var tasks []Undoable
+	var unfinished []string
+	for _, t := range u.tasks {
+		if t.Before == "" && !u.ran[t.ID] {
+			continue
+		}
+		tasks = append(tasks, t)
+		if u.open[t.ID] && t.Before != "" {
+			unfinished = append(unfinished, t.ID)
 		}
 	}
+	return tasks, unfinished
 }
 
 func JoinNotices(first, second string) string {

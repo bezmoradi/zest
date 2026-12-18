@@ -125,7 +125,7 @@ var slashCommands = []slashCommand{
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
-	{"/undo", "Show what undoing the last file change does; /undo yes undoes it", "/undo"},
+	{"/undo", "Show what undoing the last task does; /undo yes undoes it", "/undo"},
 	{"/fork [<n>]", "Start a new session from an earlier prompt of this one", "/fork"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in Zest's exports/ folder", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},

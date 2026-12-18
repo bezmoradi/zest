@@ -87,6 +87,15 @@ func (r *Runner) addTyped(text string) {
 	r.typed = append(r.typed, text)
 }
 
+func (r *Runner) lastTyped() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.typed) == 0 {
+		return ""
+	}
+	return r.typed[len(r.typed)-1]
+}
+
 func (r *Runner) attachReview(text string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

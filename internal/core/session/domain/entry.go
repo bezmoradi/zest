@@ -40,6 +40,8 @@ const (
 	RecordUndo                RecordType = "undo"
 	RecordBackgroundEnded     RecordType = "background_ended"
 	RecordForked              RecordType = "forked"
+	RecordSnapshotBefore      RecordType = "snapshot_before"
+	RecordSnapshotAfter       RecordType = "snapshot_after"
 )
 
 const (
@@ -53,7 +55,6 @@ const (
 	ActionShell   = "shell"
 	ActionNotes   = "notes"
 	ActionToolbox = "toolbox"
-	ActionHook    = "hook"
 )
 
 const ShellStop = "stop"
@@ -91,10 +92,6 @@ type Entry struct {
 	Usage        conversation.Usage
 	Review       Review
 	Snapshot     string
-	Before       string
-	Previous     *FileCopy
-	Left         string
-	HookID       string
 	Undo         UndoRecord
 
 	Model    string

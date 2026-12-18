@@ -30,7 +30,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
-          length: { $.lines: 11 }
+          length: { $.lines: 13 }
           matches:
             "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
@@ -38,11 +38,13 @@ scenarios:
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message".*'
             "$.lines[4]": '\{"seq":4,.*"type":"tool_requested".*'
             "$.lines[5]": '\{"seq":5,.*"type":"approval_resolved".*'
-            "$.lines[6]": '\{"seq":6,.*"type":"tool_started".*'
-            "$.lines[7]": '\{"seq":7,.*"type":"tool_launched".*'
-            "$.lines[8]": '\{"seq":8,.*"type":"tool_completed".*'
-            "$.lines[9]": '\{"seq":9,.*"type":"assistant_message".*'
-            "$.lines[10]": '\{"seq":10,.*"type":"run_completed".*'
+            "$.lines[6]": '\{"seq":6,.*"type":"snapshot_before".*'
+            "$.lines[7]": '\{"seq":7,.*"type":"tool_started".*'
+            "$.lines[8]": '\{"seq":8,.*"type":"tool_launched".*'
+            "$.lines[9]": '\{"seq":9,.*"type":"tool_completed".*'
+            "$.lines[10]": '\{"seq":10,.*"type":"assistant_message".*'
+            "$.lines[11]": '\{"seq":11,.*"type":"snapshot_after".*'
+            "$.lines[12]": '\{"seq":12,.*"type":"run_completed".*'
           excludes: { $.lines: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY] }
       - id: resume
         do: zest.run

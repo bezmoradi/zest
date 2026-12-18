@@ -49,7 +49,7 @@ scenarios:
         expect:
           equal: { $.exists: true }
           matches:
-            $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"not_run",[^\n]*"not_run_reason":"limit"[^\n]*\}\n\{"seq":[0-9]+,[^\n]*"type":"run_completed",[^\n]*"reason":"limit","limit":"repeated_tool_call","exit_code":4,"message":"the run stopped because the model asked for the same \\"bash\\" call with the same input 6 times within 10 tool calls, and the first 5 all got the same result; the last one didn''t run"\}\n$'
+            $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"not_run",[^\n]*"not_run_reason":"limit"[^\n]*\}\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*\}\n\{"seq":[0-9]+,[^\n]*"type":"run_completed",[^\n]*"reason":"limit","limit":"repeated_tool_call","exit_code":4,"message":"the run stopped because the model asked for the same \\"bash\\" call with the same input 6 times within 10 tool calls, and the first 5 all got the same result; the last one didn''t run"\}\n$'
 
   - id: ls-02-print-says-why
     name: with --print in text mode, the repeated-call stop ends the run with exit code 4 and a stderr line that names the repeated_tool_call limit, the tool and the count, and the sixth call doesn't run

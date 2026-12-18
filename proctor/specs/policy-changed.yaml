@@ -267,12 +267,13 @@ scenarios:
         do: files.read
         with: { root: state, path: "pc03-${run.id}/sessions/${sid}.jsonl", format: lines }
         expect:
-          length: { $.lines: 12 }
+          length: { $.lines: 14 }
           matches:
             "$.lines[4]": '\{"seq":4,.*"type":"tool_requested",.*'
             "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"always_allow","allow":\[\{"words":\["true","pc03-${run.id}"\]\},\{"words":\["touch","pc03-${run.id}-marker"\]\}\],"added":\{"words":\["touch","pc03-${run.id}-marker"\]\},"autopilot":false\}'
             "$.lines[6]": '\{"seq":6,.*"type":"approval_resolved",.*"allowed":true,"source":"user".*'
-            "$.lines[11]": '\{"seq":11,.*"type":"run_completed".*'
+            "$.lines[12]": '\{"seq":12,.*"type":"snapshot_after",.*'
+            "$.lines[13]": '\{"seq":13,.*"type":"run_completed".*'
 
   - id: pc-05-ui-autopilot-and-resume
     name: /autopilot on and off in the UI each append one policy_changed with trigger autopilot and nothing else, turning it on again while on writes nothing, and once a prompt saves the session they come before its user_message; resuming that session in the UI starts with autopilot off and appends policy_changed with trigger resume saying so

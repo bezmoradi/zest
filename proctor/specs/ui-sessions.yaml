@@ -528,11 +528,13 @@ scenarios:
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
-          length: { $.lines: 10 }
+          length: { $.lines: 12 }
           matches:
-            "$.lines[9]": '\{"seq":9,.*"type":"policy_changed","trigger":"resume",.*'
-            "$.lines[7]": '\{"seq":7,.*"type":"tool_launched",.*'
-            "$.lines[8]": '\{"seq":8,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"same","decided_by":"user","choice":"terminate",.*"status":"outcome_unknown".*'
+            "$.lines[11]": '\{"seq":11,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[10]": '\{"seq":10,.*"type":"snapshot_after",.*'
+            "$.lines[6]": '\{"seq":6,.*"type":"snapshot_before",.*'
+            "$.lines[8]": '\{"seq":8,.*"type":"tool_launched",.*'
+            "$.lines[9]": '\{"seq":9,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"same","decided_by":"user","choice":"terminate",.*"status":"outcome_unknown".*'
       - id: never-ran
         do: files.read
         with: { root: project, path: "m15ct-${run.id}" }
@@ -700,10 +702,10 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           matches:
-            "$.lines[8]": '\{"seq":8,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"(?:same|unconfirmed)","decided_by":"user","choice":"carry_on",.*"status":"outcome_unknown".*'
-            "$.lines[9]": '\{"seq":9,.*"type":"policy_changed","trigger":"resume",.*'
-            "$.lines[12]": '\{"seq":12,.*"type":"tool_requested",.*'
-            "$.lines[13]": '\{"seq":13,.*"type":"approval_resolved",.*"allowed":false,"source":"user".*'
+            "$.lines[9]": '\{"seq":9,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"(?:same|unconfirmed)","decided_by":"user","choice":"carry_on",.*"status":"outcome_unknown".*'
+            "$.lines[11]": '\{"seq":11,.*"type":"policy_changed","trigger":"resume",.*'
+            "$.lines[14]": '\{"seq":14,.*"type":"tool_requested",.*'
+            "$.lines[15]": '\{"seq":15,.*"type":"approval_resolved",.*"allowed":false,"source":"user".*'
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

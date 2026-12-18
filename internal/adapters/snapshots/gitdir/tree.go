@@ -26,7 +26,6 @@ const (
 type treeWriter struct {
 	objects string
 	stored  map[string]bool
-	trees   int
 }
 
 func (w *treeWriter) write(entries []indexEntry) (string, error) {
@@ -38,7 +37,6 @@ func (w *treeWriter) write(entries []indexEntry) (string, error) {
 }
 
 func (w *treeWriter) tree(entries []indexEntry, prefix int) ([]byte, error) {
-	w.trees++
 	var body []byte
 	for i := 0; i < len(entries); {
 		name := entries[i].name[prefix:]

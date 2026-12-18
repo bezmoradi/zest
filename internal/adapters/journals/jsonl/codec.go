@@ -62,6 +62,8 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordUndo:            true,
 	domain.RecordBackgroundEnded: true,
 	domain.RecordForked:          true,
+	domain.RecordSnapshotBefore:  true,
+	domain.RecordSnapshotAfter:   true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -274,12 +276,18 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		allowed := e.Approval.Allowed
 		w.CallID, w.Allowed, w.Source, w.Detail, w.Reason = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail, e.Approval.Reason
 	case domain.RecordToolStarted:
-		w.CallID, w.Snapshot = e.CallID, e.Snapshot
-		if p := e.Previous; p != nil {
-			w.Previous = &wirePrevious{Path: p.Path, Absent: p.Absent, Content: p.Content}
-		}
+		w.CallID = e.CallID
 	case domain.RecordBackgroundEnded:
 		w.CallID, w.Snapshot = e.CallID, e.Snapshot
+	case domain.RecordSnapshotBefore:
+		text := e.Text
+		w.Text, w.Snapshot = &text, e.Snapshot
+	case domain.RecordSnapshotAfter:
+		w.Snapshot = e.Snapshot
+		if e.Text != "" {
+			text := e.Text
+			w.Text = &text
+		}
 	case domain.RecordForked:
 		if e.Text != "" {
 			text := e.Text
@@ -305,12 +313,6 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 			return nil, err
 		}
 		w.CallID, w.Result = e.CallID, result
-		switch e.Type {
-		case domain.RecordToolCompleted:
-			w.Snapshot, w.LeftSum = e.Snapshot, e.Left
-		case domain.RecordNotRun:
-			w.Snapshot, w.BeforeSnap = e.Snapshot, e.Before
-		}
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
 		code := e.End.ExitCode
 		w.Reason, w.Limit, w.ExitCode, w.Message = e.End.Reason, e.End.Limit, &code, e.End.Message
@@ -686,13 +688,6 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		}
 		e.Action = a
 	case domain.RecordToolStarted:
-		e.Snapshot = w.Snapshot
-		if p := w.Previous; p != nil {
-			if p.Path == "" || (p.Absent && len(p.Content) > 0) || len(p.Content) > domain.MaxFileCopy {
-				return domain.Entry{}, errors.New("a tool_started record whose previous content has no path, is too long, or is both absent and present")
-			}
-			e.Previous = &domain.FileCopy{Path: p.Path, Absent: p.Absent, Content: p.Content}
-		}
 	case domain.RecordForked:
 		if w.CallID != "" || (w.Text != nil && *w.Text == "") {
 			return domain.Entry{}, errors.New("a forked record that names a tool call or has empty text")
@@ -701,10 +696,19 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			e.Text = *w.Text
 		}
 	case domain.RecordBackgroundEnded:
-		if w.CallID == "" || w.Snapshot == "" {
-			return domain.Entry{}, errors.New("a background_ended record without its call_id or snapshot")
+		if w.CallID == "" || w.RunID == "" {
+			return domain.Entry{}, errors.New("a background_ended record without its call_id or run_id")
 		}
 		e.CallID, e.Snapshot = w.CallID, w.Snapshot
+	case domain.RecordSnapshotBefore, domain.RecordSnapshotAfter:
+		before := e.Type == domain.RecordSnapshotBefore
+		if w.RunID == "" || w.CallID != "" || (before && w.Text == nil) || (!before && w.Text != nil && (*w.Text == "" || w.Snapshot != "")) {
+			return domain.Entry{}, fmt.Errorf("a %s record without its run_id, with a call_id, or with text it can't have", e.Type)
+		}
+		if w.Text != nil {
+			e.Text = *w.Text
+		}
+		e.Snapshot = w.Snapshot
 	case domain.RecordUndo:
 		if w.Text == nil || w.Undone == "" || w.CallID != "" {
 			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
@@ -743,14 +747,6 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Result = r
-		switch {
-		case w.LeftSum != "" && e.Type != domain.RecordToolCompleted,
-			w.BeforeSnap != "" && (e.Type != domain.RecordNotRun || w.Snapshot == ""),
-			w.Snapshot != "" && e.Type == domain.RecordToolRejected,
-			w.Snapshot != "" && e.Type == domain.RecordNotRun && w.BeforeSnap == "":
-			return domain.Entry{}, fmt.Errorf("a %s record with snapshots it can't have", e.Type)
-		}
-		e.Snapshot, e.Left, e.Before = w.Snapshot, w.LeftSum, w.BeforeSnap
 	case domain.RecordRunCompleted, domain.RecordRunFailed, domain.RecordRunCancelled:
 		if w.Reason == "" || w.ExitCode == nil {
 			return domain.Entry{}, fmt.Errorf("a %s record without its reason or exit code", e.Type)

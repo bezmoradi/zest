@@ -100,7 +100,7 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 	rows := []reportRow{m.undoRow("From", strconv.Itoa(point.N)+" · "+m.sanitize(point.FirstLine()), m.th.plain)}
 	var changes []reportRow
 	for _, u := range after {
-		changes = append(changes, m.undoRow("Changed files", m.reveal(m.undoAction(u.Action))+" at "+u.At.Local().Format("15:04:05"), m.th.plain))
+		changes = append(changes, m.undoRow("Changed files", m.reveal(u.Named())+" at "+u.At.Local().Format("15:04:05"), m.th.plain))
 	}
 	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; /fork " + n + " keep leaves the files as they are."
 	m.commitReport(report{heading: "Fork", groups: [][]reportRow{rows, changes}, closing: closing})
@@ -115,7 +115,7 @@ func (m *model) undoSince(point session.ForkPoint, f *forkOpening) (string, erro
 		}
 		if cant, ok := errors.AsType[*session.CantUndoError](err); ok {
 			if !cant.Target.At.Before(point.Time) {
-				f.cant = m.reveal(m.undoAction(cant.Target.Action)) + ": " + m.sanitize(cant.Reason)
+				f.cant = m.reveal(cant.Target.Named()) + ": " + m.sanitize(cant.Reason)
 			}
 			break
 		}
@@ -130,11 +130,11 @@ func (m *model) undoSince(point session.ForkPoint, f *forkOpening) (string, erro
 			return "", err
 		}
 		if len(rec.Failed) > 0 {
-			return "", errors.New("undo didn't finish: these files are still not as they were before the action: " + strings.Join(rec.Failed, ", "))
+			return "", errors.New("undo didn't finish: these files are still not as they were before the task: " + strings.Join(rec.Failed, ", "))
 		}
 		f.undone = append(f.undone, rec.Changed()...)
 		f.left = append(f.left, rec.Left...)
-		notices = append(notices, session.UndoNotice(plan.Target.Action, rec))
+		notices = append(notices, session.UndoNotice(plan.Target, rec))
 	}
 	return strings.Join(notices, "\n\n"), nil
 }

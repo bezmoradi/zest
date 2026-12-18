@@ -29,7 +29,6 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]dom
 	if rn.readOnlyRun {
 		return nil, nil
 	}
-	rn.lastHookAfter = ""
 	var hooks []domain.Hook
 	for _, hook := range rn.cfg.Hooks {
 		if hook.RunsFor(in) {
@@ -64,15 +63,18 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", group[0])}
 		return nil, &halt{end: end, rest: domain.NotRunInterrupted}
 	}
-	var snap hookSnapshot
-	if rn.hookSnapshots(in.Event) {
-		var err error
-		if snap, err = rn.snapshotHooks(group); err != nil {
-			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+	if in.Event == domain.HookTurnEnd && rn.snapshotsOn() {
+		if notice := rn.startTask(); notice != "" {
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+				return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			}
+		}
+		if err := rn.recordTaskBefore(true); err != nil {
+			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 	}
 	for _, hook := range group {
-		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Time: time.Now(), HookID: snap.id, Snapshot: snap.before, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
+		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Time: time.Now(), Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
 		if err := rn.recordSync(start); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
@@ -103,12 +105,6 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 			failed = append(failed, r.run)
 		}
 	}
-	if snap.id != "" {
-		var err error
-		if snap.after, err = rn.snapshotHooksAfter(snap); err != nil {
-			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
-		}
-	}
 	text := ""
 	if len(failed) > 0 && !cancelled {
 		text = message(failed)
@@ -125,7 +121,6 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 			own = text
 		}
 		rec := hookRecord(r.run, own)
-		rec.HookID, rec.Snapshot = snap.id, snap.after
 		if err := rn.record(rec); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}

@@ -36,22 +36,23 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (d
 		return domain.RecoveryReport{}, err
 	}
 	report := domain.RecoveryReport{Resumed: resumed}
-	if len(resumed.Pending) == 0 {
+	if len(resumed.Pending) == 0 && (len(resumed.Unfinished) == 0 || cfg.Snapshots == nil) {
 		return report, nil
 	}
 	if cfg.Journal == nil || cfg.Inspector == nil {
 		return domain.RecoveryReport{}, errors.New("recovery: journal or process inspector not configured")
 	}
 	all := append([]domain.Entry(nil), entries...)
-	snapshotsBefore := domain.BeforeSnapshots(entries)
+	tasks := domain.CallTasks(entries)
+	now := snapshotNow{snapshots: cfg.Snapshots}
 	for _, p := range resumed.Pending {
 		rec, blocked, err := decide(ctx, cfg, p)
 		if err != nil {
 			return domain.RecoveryReport{}, err
 		}
 		entry := domain.RecoveryEntry(p, rec)
-		if before := snapshotsBefore[p.Call.ID]; before != "" && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
-			if entry, err = changedSince(ctx, cfg.Snapshots, before, entry); err != nil {
+		if task, ok := tasks[p.Call.ID]; ok && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
+			if entry, err = now.changedSince(ctx, task.Before, entry); err != nil {
 				return domain.RecoveryReport{}, err
 			}
 		}
@@ -71,6 +72,11 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (d
 		report.Recovered = append(report.Recovered, entry)
 		all = append(all, entry)
 	}
+	ended, err := now.endTasks(ctx, cfg.Journal, resumed.Unfinished)
+	if err != nil {
+		return domain.RecoveryReport{}, err
+	}
+	all = append(all, ended...)
 	resumed, err = domain.Rebuild(all)
 	if err != nil {
 		return domain.RecoveryReport{}, err
@@ -172,20 +178,54 @@ func waitGone(ctx context.Context, cfg RecoveryConfig, launch execution.Launch) 
 	}
 }
 
-func changedSince(ctx context.Context, snapshots ports.Snapshots, before string, entry domain.Entry) (domain.Entry, error) {
-	if snapshots == nil {
+type snapshotNow struct {
+	snapshots ports.Snapshots
+	taken     bool
+	id        string
+	err       error
+}
+
+func (n *snapshotNow) take(ctx context.Context) (string, error) {
+	if !n.taken {
+		n.taken = true
+		n.id, n.err = n.snapshots.Take(ctx)
+	}
+	return n.id, n.err
+}
+
+func (n *snapshotNow) changedSince(ctx context.Context, before string, entry domain.Entry) (domain.Entry, error) {
+	if n.snapshots == nil {
 		return entry, nil
 	}
-	now, err := snapshots.Take(ctx)
+	now, err := n.take(ctx)
 	if err != nil {
 		entry.Recovery.ChangedUnknown = err.Error()
 		return entry, nil
 	}
-	changed, err := snapshots.Changed(ctx, before, now)
+	changed, err := n.snapshots.Changed(ctx, before, now)
 	if err != nil {
 		return entry, fmt.Errorf("listing what call %s changed: %w", entry.CallID, err)
 	}
-	entry.Snapshot = now
-	entry.Recovery.Changed = changed
+	entry.Snapshot, entry.Recovery.Changed = now, changed
 	return entry, nil
+}
+
+func (n *snapshotNow) endTasks(ctx context.Context, journal ports.Journal, unfinished []string) ([]domain.Entry, error) {
+	if n.snapshots == nil || len(unfinished) == 0 {
+		return nil, nil
+	}
+	now, err := n.take(ctx)
+	failure := ""
+	if err != nil {
+		now, failure = "", err.Error()
+	}
+	var ended []domain.Entry
+	for _, runID := range unfinished {
+		e := domain.Entry{Type: domain.RecordSnapshotAfter, RunID: runID, Snapshot: now, Text: failure}
+		if err := journal.AppendSync(e); err != nil {
+			return nil, fmt.Errorf("recording the snapshot after the task Zest stopped in: %w", err)
+		}
+		ended = append(ended, e)
+	}
+	return ended, nil
 }

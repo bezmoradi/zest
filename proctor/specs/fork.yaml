@@ -116,7 +116,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Changed files  +bash command printf .two\\n. > two\.txt at [0-9]{2}:[0-9]{2}:[0-9]{2}\n\n    Forking starts a new session.*' }
+          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Changed files  +"Second fork01 ${run.id}" at [0-9]{2}:[0-9]{2}:[0-9]{2}\n\n    Forking starts a new session.*' }
       - id: two-still
         do: files.read
         with: { root: project, path: "fork01-${run.id}/two.txt" }
@@ -167,7 +167,7 @@ scenarios:
           length: { "$.entries[4].body.messages": 5 }
           contains:
             "$.entries[4].body.messages[4].content[0].text":
-              - "Zest note: the user undid your earlier action (bash command printf 'two\\n' > two.txt), so its file changes are gone. These files went back to how they were before it: two.txt."
+              - "Zest note: the user undid your earlier task \"Second fork01 ${run.id}\", so its file changes are gone. These files went back to how they were before it: two.txt."
               - "Second fork01 ${run.id}"
             "$.entries[4].body.messages[0].content[0].text": "First fork01 ${run.id}"
       - id: fork-journal

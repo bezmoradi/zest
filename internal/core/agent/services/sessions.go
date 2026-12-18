@@ -149,7 +149,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	if err != nil {
 		return nil, err
 	}
-	return NewRunner(Deps{
+	runner := NewRunner(Deps{
 		Provider: settings.Client,
 		Tools:    sess.workspace.Tools,
 		Approver: approver,
@@ -202,7 +202,9 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Undoable:              sess.State.Undoable,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
-	}), nil
+	})
+	runner.warmSnapshots(ctx)
+	return runner, nil
 }
 
 func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {

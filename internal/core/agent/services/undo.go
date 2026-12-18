@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -19,10 +18,13 @@ var (
 
 	ErrUndoBusy     = errors.New("/undo can't run while Zest is working; wait for the run to end, or press Esc to stop it")
 	ErrUndoOff      = errors.New("this session takes no snapshots, so there is nothing to undo")
-	ErrUndoOutdated = errors.New("the actions changed since /undo showed its plan; run /undo again")
+	ErrUndoOutdated = errors.New("the tasks changed since /undo showed its plan; run /undo again")
 )
 
-const undoActive = "undo"
+const (
+	undoActive   = "undo"
+	stillRunning = "a command it started is still running in the background; stop it in /shells, or wait for it to end, then run /undo again"
+)
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	target, running, err := r.undoTarget()
@@ -36,16 +38,13 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	if err := r.besideRunning(ctx, plan, *running); err != nil {
 		return session.UndoPlan{}, err
 	}
-	plan.Running = running.Action
+	plan.Running = running.Line()
 	plan.BesideRunning = true
 	return plan, nil
 }
 
 func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, running session.Undoable) error {
 	still := &session.CantUndoError{Target: running, Reason: stillRunning}
-	if running.Before == "" {
-		return still
-	}
 	now, err := r.deps.Snapshots.Take(ctx)
 	if err != nil {
 		return err
@@ -56,14 +55,12 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	}
 	for _, name := range slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts) {
 		if slices.Contains(changed, name) {
-			still.Reason = stillRunning + ", and it changed " + name + ", which the action before it changed too"
+			still.Reason = stillRunning + ", and it changed " + name + ", which the task before it changed too"
 			return still
 		}
 	}
 	return nil
 }
-
-const stillRunning = "it is still running in the background; stop it in /shells, or wait for it to end, then run /undo again"
 
 func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	r.mu.Lock()
@@ -98,11 +95,14 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 
 func (r *Runner) undoOffered() (int, int) {
 	last := r.lastUndoable()
-	if last < 0 || !r.running[r.undoable[last].ID] {
+	if last < 0 || r.waiting[r.undoable[last].ID] == 0 {
 		return last, -1
 	}
 	for i := last - 1; i >= 0; i-- {
-		if r.undoable[i].Changed() {
+		if r.offerable(r.undoable[i]) {
+			if r.waiting[r.undoable[i].ID] > 0 {
+				return -1, last
+			}
 			return i, last
 		}
 	}
@@ -118,7 +118,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	if err != nil {
 		return rec, err
 	}
-	notice := session.UndoNotice(plan.Target.Action, rec)
+	notice := session.UndoNotice(plan.Target, rec)
 	if err := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); err != nil {
 		return rec, fmt.Errorf("the files went back, but recording the undo in the journal failed: %w", err)
 	}
@@ -146,11 +146,15 @@ func (r *Runner) claimUndo(id string) error {
 
 func (r *Runner) lastUndoable() int {
 	for i, u := range slices.Backward(r.undoable) {
-		if u.Changed() {
+		if r.offerable(u) {
 			return i
 		}
 	}
 	return -1
+}
+
+func (r *Runner) offerable(u session.Undoable) bool {
+	return u.Changed() || r.waiting[u.ID] > 0
 }
 
 func (r *Runner) noteSnapshotFailure(err error) bool {
@@ -171,190 +175,6 @@ func (r *Runner) takeUndoNotice() string {
 	return text
 }
 
-func (r *Runner) addUndoable(u session.Undoable) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.undoable = append(r.undoable, u)
-}
-
-func (rn *run) snapshots(a permission.Action) bool {
-	return rn.deps.Snapshots != nil && rn.cfg.ParentCallID == "" && snapshotted(a)
-}
-
-func snapshotted(a permission.Action) bool {
-	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit
-}
-
-func (rn *run) snapshot(what string) (string, error) {
-	id, notice := rn.takeSnapshot(what)
-	if notice == "" {
-		return id, nil
-	}
-	return "", rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice})
-}
-
-func (rn *run) takeSnapshot(what string) (string, string) {
-	started := time.Now()
-	id, err := rn.deps.Snapshots.Take(rn.ctx)
-	rn.trace("snapshot", "of", what, "ok", err == nil, "duration_ms", since(started))
-	if err == nil || rn.ctx.Err() != nil || !rn.noteSnapshotFailure(err) {
-		return id, ""
-	}
-	return "", fmt.Sprintf("couldn't take a snapshot of the project for %s (%v); /undo can't take back what it changes, except an edit of a file of up to 1 MiB, which the session journal keeps", what, err)
-}
-
-func (rn *run) snapshotBefore(callID string, a permission.Action, reuse string) (string, string) {
-	if reuse != "" && !a.Background {
-		return reuse, ""
-	}
-	return rn.takeSnapshot("call " + callID)
-}
-
-func (rn *run) hasHooks(event domain.HookEvent) bool {
-	return slices.ContainsFunc(rn.cfg.Hooks, func(h domain.Hook) bool { return h.Event == event })
-}
-
-func (rn *run) keepPrevious(callID string, a permission.Action) (*session.FileCopy, error) {
-	if a.Kind != permission.ActionEdit || a.Edit.Location != permission.LocationInside {
-		return nil, nil
-	}
-	kept, err := rn.deps.Snapshots.Keep(a.Edit.Path)
-	if err != nil {
-		return nil, rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("couldn't keep the previous content of %s for call %s (%v), so /undo can't take it back", a.Edit.Path, callID, err)})
-	}
-	return kept, nil
-}
-
-type afterCall struct {
-	snapshot string
-	left     string
-	before   string
-}
-
-func (rn *run) snapshotBlocked(callID, before string, hook domain.Hook) *halt {
-	after, err := rn.snapshot("the before_tool hook " + strings.Join(hook.Command, " "))
-	if err != nil {
-		return &halt{end: outputError(err), rest: domain.NotRunInterrupted}
-	}
-	if before == "" || after == "" {
-		return nil
-	}
-	if rn.after == nil {
-		rn.after = map[string]afterCall{}
-	}
-	rn.after[callID] = afterCall{snapshot: after, before: before}
-	rn.addUndoable(session.Undoable{ID: callID, Action: session.Action{Kind: session.ActionHook, Tool: string(hook.Event), Command: strings.Join(hook.Command, " ")}, At: time.Now(), Before: before, After: after})
-	return nil
-}
-
-func (rn *run) snapshotAfter(callID string, a permission.Action, started time.Time, before string, previous *session.FileCopy) *halt {
-	if a.Background {
-		rn.backgroundRan = true
-		rn.addUndoable(session.Undoable{ID: callID, Action: actionRecord(a), At: started, Before: before})
-		return nil
-	}
-	var after afterCall
-	var err error
-	if previous != nil {
-		after.left, err = rn.deps.Snapshots.Sum(previous.Path)
-		if err != nil {
-			err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("couldn't read %s after call %s (%v), so /undo can't take it back", previous.Path, callID, err)})
-		}
-	} else {
-		after.snapshot, err = rn.snapshot("call " + callID)
-	}
-	if err != nil {
-		return &halt{end: outputError(err), rest: domain.NotRunInterrupted}
-	}
-	if rn.after == nil {
-		rn.after = map[string]afterCall{}
-	}
-	rn.after[callID] = after
-	if !rn.backgroundRan {
-		rn.lastAfter = after.snapshot
-	}
-	rn.addUndoable(session.Undoable{ID: callID, Action: actionRecord(a), At: started, Before: before, After: after.snapshot, Previous: previous, Left: after.left})
-	return nil
-}
-
-func (rn *run) hookSnapshots(event domain.HookEvent) bool {
-	return event == domain.HookTurnEnd && rn.deps.Snapshots != nil && rn.cfg.ParentCallID == ""
-}
-
-type hookSnapshot struct {
-	id      string
-	at      time.Time
-	command string
-	before  string
-	after   string
-}
-
-func hookCommands(group []domain.Hook) string {
-	commands := make([]string, 0, len(group))
-	for _, h := range group {
-		commands = append(commands, strings.Join(h.Command, " "))
-	}
-	return strings.Join(commands, session.HookCommandSeparator)
-}
-
-func (rn *run) snapshotHooks(group []domain.Hook) (hookSnapshot, error) {
-	rn.hookRuns++
-	snap := hookSnapshot{id: fmt.Sprintf("%s-hook-%d", rn.id, rn.hookRuns), at: time.Now(), command: hookCommands(group)}
-	if rn.lastHookAfter != "" {
-		snap.before, rn.lastHookAfter = rn.lastHookAfter, ""
-		return snap, nil
-	}
-	var err error
-	snap.before, err = rn.snapshot("the turn_end hook " + snap.command)
-	return snap, err
-}
-
-func (rn *run) snapshotHooksAfter(snap hookSnapshot) (string, error) {
-	after, err := rn.snapshot("the turn_end hook " + snap.command)
-	if err != nil {
-		return "", err
-	}
-	rn.addUndoable(session.Undoable{
-		ID:     snap.id,
-		Action: session.Action{Kind: session.ActionHook, Command: snap.command},
-		At:     snap.at,
-		Before: snap.before,
-		After:  after,
-	})
-	if !rn.backgroundRan {
-		rn.lastHookAfter = after
-	}
-	return after, nil
-}
-
-func (rn *run) backgroundEnded(callID string) func() {
-	r := rn.Runner
-	r.mu.Lock()
-	if r.running == nil {
-		r.running = map[string]bool{}
-	}
-	r.running[callID] = true
-	r.mu.Unlock()
-	return func() {
-		after, err := r.deps.Snapshots.Take(context.WithoutCancel(rn.ctx))
-		if err == nil {
-			err = r.deps.Journal.AppendSync(session.Entry{Type: session.RecordBackgroundEnded, CallID: callID, Snapshot: after})
-		}
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		delete(r.running, callID)
-		if err != nil {
-			r.backgroundErr = fmt.Errorf("taking the snapshot after the background command of call %s ended: %w", callID, err)
-			return
-		}
-		for i := range r.undoable {
-			if r.undoable[i].ID == callID {
-				r.undoable[i].After = after
-			}
-		}
-	}
-}
-
 func (r *Runner) Since(t time.Time) []session.Undoable {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -365,4 +185,186 @@ func (r *Runner) Since(t time.Time) []session.Undoable {
 		}
 	}
 	return out
+}
+
+func (r *Runner) warmSnapshots(ctx context.Context) {
+	if r.deps.Snapshots == nil || r.cfg.ParentCallID != "" {
+		return
+	}
+	done := make(chan struct{})
+	r.warm = done
+	go func() {
+		defer close(done)
+		started := time.Now()
+		_, err := r.deps.Snapshots.Take(ctx)
+		if r.deps.Tracer != nil {
+			r.deps.Tracer.Trace("snapshot", "of", "the project as the session opened", "ok", err == nil, "duration_ms", since(started))
+		}
+	}()
+}
+
+type task struct {
+	prompt   string
+	at       time.Time
+	before   string
+	after    string
+	failure  string
+	recorded bool
+	ran      bool
+	changing bool
+}
+
+func (rn *run) snapshotsOn() bool {
+	return rn.deps.Snapshots != nil && rn.cfg.ParentCallID == ""
+}
+
+func (rn *run) changesFiles(a permission.Action) bool {
+	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit || rn.hasHooks(domain.HookBeforeTool) || rn.hasHooks(domain.HookAfterTool)
+}
+
+func (rn *run) hasHooks(event domain.HookEvent) bool {
+	return slices.ContainsFunc(rn.cfg.Hooks, func(h domain.Hook) bool { return h.Event == event })
+}
+
+func (rn *run) startTask() string {
+	if rn.task != nil {
+		return ""
+	}
+	if rn.warm != nil {
+		select {
+		case <-rn.warm:
+		case <-rn.ctx.Done():
+		}
+	}
+	rn.task = &task{prompt: rn.prompt, at: time.Now()}
+	before, notice := rn.takeSnapshot(rn.ctx, "before this task")
+	rn.task.before = before
+	return notice
+}
+
+func (rn *run) takeSnapshot(ctx context.Context, when string) (string, string) {
+	started := time.Now()
+	id, err := rn.deps.Snapshots.Take(ctx)
+	rn.trace("snapshot", "of", when, "ok", err == nil, "duration_ms", since(started))
+	if err != nil && rn.task != nil {
+		rn.task.failure = err.Error()
+	}
+	if err == nil || ctx.Err() != nil || !rn.noteSnapshotFailure(err) {
+		return id, ""
+	}
+	return "", fmt.Sprintf("couldn't take a snapshot of the project %s (%v), so /undo can't take this task back", when, err)
+}
+
+func (rn *run) retakeBefore() error {
+	if rn.task == nil || rn.task.recorded || rn.task.before == "" {
+		return nil
+	}
+	before, notice := rn.takeSnapshot(rn.ctx, "before this task")
+	rn.task.before = before
+	if notice == "" {
+		return nil
+	}
+	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice})
+}
+
+func (rn *run) recordTaskBefore(ran bool) error {
+	t := rn.task
+	if t == nil {
+		return nil
+	}
+	if ran {
+		t.ran = true
+		t.changing = true
+	}
+	if t.recorded {
+		return nil
+	}
+	t.recorded = true
+	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before})
+}
+
+func (rn *run) snapshotAfterCalls() {
+	t := rn.task
+	if t == nil || t.before == "" || !t.changing {
+		return
+	}
+	started := time.Now()
+	id, err := rn.deps.Snapshots.Take(rn.ctx)
+	rn.trace("snapshot", "of", "the project after these calls", "ok", err == nil, "duration_ms", since(started))
+	if err != nil {
+		return
+	}
+	t.after, t.changing = id, false
+}
+
+func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
+	t := rn.task
+	if t == nil {
+		return end
+	}
+	failed := func(err error) domain.RunEnd {
+		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
+			end.Message += "; " + err.Error()
+			return end
+		}
+		return journalEnd(err)
+	}
+	if err := rn.recordTaskBefore(false); err != nil {
+		return failed(err)
+	}
+	after, notice := t.after, ""
+	if t.before != "" && (t.changing || after == "") {
+		after, notice = rn.takeSnapshot(context.WithoutCancel(rn.ctx), "after this task")
+	}
+	failure := ""
+	if after == "" {
+		failure = t.failure
+	}
+	if err := rn.record(session.Entry{Type: session.RecordSnapshotAfter, Snapshot: after, Text: failure}); err != nil {
+		return failed(err)
+	}
+	if t.before != "" || t.ran {
+		rn.mu.Lock()
+		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Before: t.before, After: after, Failure: failure})
+		rn.mu.Unlock()
+	}
+	if notice != "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return failed(fmt.Errorf("writing output: %w", err))
+		}
+	}
+	return end
+}
+
+func (rn *run) backgroundEnded(callID string) func() {
+	r, taskID := rn.Runner, rn.id
+	r.mu.Lock()
+	if r.waiting == nil {
+		r.waiting = map[string]int{}
+	}
+	r.waiting[taskID]++
+	r.mu.Unlock()
+	return func() {
+		after, err := r.deps.Snapshots.Take(context.WithoutCancel(rn.ctx))
+		if err != nil {
+			after = ""
+		}
+		recordErr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordBackgroundEnded, RunID: taskID, CallID: callID, Snapshot: after})
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.waiting[taskID]--; r.waiting[taskID] == 0 {
+			delete(r.waiting, taskID)
+		}
+		for i := range r.undoable {
+			if r.undoable[i].ID == taskID {
+				r.undoable[i].After = after
+			}
+		}
+		switch {
+		case err != nil:
+			r.backgroundErr = fmt.Errorf("taking the snapshot after the background command of call %s ended: %w", callID, err)
+		case recordErr != nil:
+			r.backgroundErr = fmt.Errorf("recording the end of the background command of call %s: %w", callID, recordErr)
+		}
+	}
 }

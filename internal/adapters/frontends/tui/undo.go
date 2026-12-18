@@ -2,12 +2,9 @@ package tui
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 
 	"charm.land/lipgloss/v2"
-
-	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -15,7 +12,7 @@ const (
 	undoAsk       = "/undo yes undoes it; /undo overwrite also overwrites the files that changed since."
 	undoAskClean  = "/undo yes undoes it."
 	undoNoPlan    = "run /undo first to see what it changes"
-	undoNothing   = "the action changed no file that is still in the project, so there is nothing to undo"
+	undoNothing   = "the task changed no file that is still in the project, so there is nothing to undo"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
 )
@@ -49,7 +46,7 @@ func (m *model) planUndo() {
 	m.undoPlan = &plan
 	a := plan.Target
 	head := []reportRow{
-		m.undoRow("Action", m.reveal(m.undoAction(a.Action)), m.th.plain),
+		m.undoRow("Task", m.reveal(a.Line()), m.th.plain),
 		m.undoRow("Ran", a.At.Local().Format("15:04:05"), m.th.plain),
 	}
 	files := []reportRow{}
@@ -63,11 +60,11 @@ func (m *model) planUndo() {
 	add("Bring back", plan.BringBack, m.th.plain)
 	add("Leave alone", plan.Conflicts, m.th.warning)
 	if plan.BesideRunning {
-		files = append(files, m.undoRow("Still running", m.reveal(m.undoAction(plan.Running))+", left as it is", m.th.warning))
+		files = append(files, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
 	}
 	closing := undoAskClean
 	if len(plan.Conflicts) > 0 {
-		closing = "The files under Leave alone changed since the action. " + undoAsk
+		closing = "The files under Leave alone changed since the task. " + undoAsk
 	}
 	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files}, closing: closing + " " + undoCovers})
 }
@@ -89,10 +86,10 @@ func (m *model) applyUndo(overwrite bool) {
 		return
 	}
 	if len(rec.Failed) > 0 {
-		m.commitFailure(errors.New("undo didn't finish: these files are still not as they were before the action: "+strings.Join(rec.Failed, ", ")), "")
+		m.commitFailure(errors.New("undo didn't finish: these files are still not as they were before the task: "+strings.Join(rec.Failed, ", ")), "")
 		return
 	}
-	lines := [][]span{{{"undid " + m.reveal(m.undoAction(plan.Target.Action)), m.th.plain}}}
+	lines := [][]span{{{"undid the task " + m.reveal(plan.Target.Named()), m.th.plain}}}
 	if paths := rec.Changed(); len(paths) > 0 {
 		lines = append(lines, []span{{"back as before: " + m.reveal(strings.Join(paths, ", ")), m.th.muted}})
 	}
@@ -100,11 +97,4 @@ func (m *model) applyUndo(overwrite bool) {
 		lines = append(lines, []span{{"left alone: " + m.reveal(strings.Join(rec.Left, ", ")), m.th.warning}})
 	}
 	m.commitDone(lines...)
-}
-
-func (m *model) undoAction(a session.Action) string {
-	if rel, err := filepath.Rel(m.session.Info.Root, a.Path); a.Kind == session.ActionEdit && err == nil && filepath.IsLocal(rel) {
-		a.Path = rel
-	}
-	return session.ActionLine(a)
 }

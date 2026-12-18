@@ -145,9 +145,9 @@ func recoveredChanges(e session.Entry, sanitizer contracts.Sanitizer) string {
 	case e.Snapshot == "":
 		return ""
 	case len(r.Changed) == 0:
-		return "; no file in the project changed since it started"
+		return "; no file in the project changed since its task started"
 	}
-	return "; files changed since it started: " + sanitizer.Reveal(strings.Join(r.Changed, ", "))
+	return "; files changed since its task started: " + sanitizer.Reveal(strings.Join(r.Changed, ", "))
 }
 
 func recoveredStatus(r session.Result) string {

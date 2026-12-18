@@ -8,29 +8,21 @@ import (
 )
 
 type Undoable struct {
-	ID       string
-	Action   Action
-	At       time.Time
-	Before   string
-	After    string
-	Previous *FileCopy
-	Left     string
+	ID      string
+	Prompt  string
+	At      time.Time
+	Before  string
+	After   string
+	Waiting int
+	Failure string
 }
-
-type FileCopy struct {
-	Path    string
-	Absent  bool
-	Content []byte
-}
-
-const MaxFileCopy = 1 << 20
 
 func (u Undoable) Missing() string {
 	switch {
-	case u.Action.Background && u.Before != "" && u.After == "":
-		return "Zest stopped before the command it ran in the background ended, so it has no snapshot of what the command left"
-	case u.Previous != nil && u.Left != "":
-		return ""
+	case u.Waiting > 0:
+		return "Zest stopped before a command it ran in the background ended, so it has no snapshot of what the command left"
+	case (u.Before == "" || u.After == "") && u.Failure != "":
+		return "Zest couldn't take a snapshot of the project around it (" + u.Failure + ")"
 	case u.Before == "" || u.After == "":
 		return "Zest couldn't take a snapshot of the project around it"
 	}
@@ -41,6 +33,17 @@ func (u Undoable) Changed() bool {
 	return u.Before == "" || u.Before != u.After
 }
 
+func (u Undoable) Line() string {
+	if line := firstLine(strings.TrimSpace(u.Prompt)); line != "" {
+		return line
+	}
+	return "the request sent again"
+}
+
+func (u Undoable) Named() string {
+	return `"` + u.Line() + `"`
+}
+
 type UndoPlan struct {
 	Target    Undoable
 	Restore   []string
@@ -48,7 +51,7 @@ type UndoPlan struct {
 	BringBack []string
 	Conflicts []string
 
-	Running       Action
+	Running       string
 	BesideRunning bool
 }
 
@@ -71,9 +74,9 @@ func (r UndoRecord) Changed() []string {
 	return append(out, r.Removed...)
 }
 
-func UndoNotice(a Action, r UndoRecord) string {
+func UndoNotice(u Undoable, r UndoRecord) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Zest note: the user undid your earlier action (%s), so its file changes are gone.", describeAction(a))
+	fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s, so its file changes are gone.", u.Named())
 	if paths := r.Changed(); len(paths) > 0 {
 		fmt.Fprintf(&b, " These files went back to how they were before it: %s.", strings.Join(paths, ", "))
 	}
@@ -84,21 +87,6 @@ func UndoNotice(a Action, r UndoRecord) string {
 	return b.String()
 }
 
-func describeAction(a Action) string {
-	switch a.Kind {
-	case ActionEdit:
-		return "an edit of " + a.Path
-	case ActionCommand:
-		return a.Tool + " command " + firstLine(a.Command)
-	case ActionHook:
-		if a.Tool == "before_tool" {
-			return "the before_tool hook " + firstLine(a.Command)
-		}
-		return "the turn_end hook " + firstLine(a.Command)
-	}
-	return a.Tool
-}
-
 func firstLine(s string) string {
 	line, _, cut := strings.Cut(s, "\n")
 	if cut {
@@ -107,17 +95,7 @@ func firstLine(s string) string {
 	return line
 }
 
-func ActionLine(a Action) string {
-	return describeAction(a)
-}
-
-const HookCommandSeparator = ", "
-
-func Snapshotted(a Action) bool {
-	return a.Kind == ActionCommand || a.Kind == ActionEdit
-}
-
-var ErrNothingToUndo = errors.New("no action in this session changed files, so there is nothing to undo")
+var ErrNothingToUndo = errors.New("no task in this session changed files, so there is nothing to undo")
 
 type CantUndoError struct {
 	Target Undoable
@@ -125,14 +103,27 @@ type CantUndoError struct {
 }
 
 func (e *CantUndoError) Error() string {
-	return fmt.Sprintf("the last action that changed files, %s, can't be undone: %s", describeAction(e.Target.Action), e.Reason)
+	return fmt.Sprintf("the last task that changed files, %s, can't be undone: %s", e.Target.Named(), e.Reason)
 }
 
-func BeforeSnapshots(entries []Entry) map[string]string {
-	out := map[string]string{}
+type CallTask struct {
+	RunID  string
+	Before string
+}
+
+func CallTasks(entries []Entry) map[string]CallTask {
+	before := map[string]string{}
+	out := map[string]CallTask{}
 	for _, e := range entries {
-		if e.Type == RecordToolStarted && e.ParentCallID == "" && e.Snapshot != "" {
-			out[e.CallID] = e.Snapshot
+		switch {
+		case e.Type == RecordForked:
+			clear(before)
+		case e.Type == RecordSnapshotBefore:
+			before[e.RunID] = e.Snapshot
+		case e.Type == RecordToolStarted && e.ParentCallID == "":
+			if b, ok := before[e.RunID]; ok && b != "" {
+				out[e.CallID] = CallTask{RunID: e.RunID, Before: b}
+			}
 		}
 	}
 	return out
