@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os/exec"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/snapshots/gitdir"
@@ -18,8 +19,11 @@ func snapshotGit(root string) (string, error) {
 	if trap != "" {
 		return "", errors.New(trap + "; Zest takes no snapshots in this session")
 	}
-	if err != nil {
+	if errors.Is(err, exec.ErrNotFound) {
 		return "", gitdir.ErrNoGit
+	}
+	if err != nil {
+		return "", err
 	}
 	return path, nil
 }

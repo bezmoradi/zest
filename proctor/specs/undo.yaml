@@ -2785,3 +2785,96 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [mode, "project/un23-${run.id}/p", "755"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: un-24-project-git-above-root
+    name: when PATH finds git inside the repository but outside the session root, such as the bin folder of a virtual environment at the repository's top while Zest runs in a subfolder, Zest takes no snapshots and never runs that git, and /undo says why
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "un24-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un24-${run.id}/app/main.txt", "main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un24-${run.id}/bin/git", "#!/bin/sh\ntouch \"$(dirname \"$0\")/../un24-git-ran\"\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un24-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "un24-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "un24-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "one-${run.id}.txt", old_text: "", new_text: "one-${run.id}\n" } } }
+            - { anthropic: { text: "Edit done for un24 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui-in, args: ["un24-${run.id}/app", "un24-${run.id}/bin", "Write a file for un24 ${run.id}"], env: { ZEST_HOME: "${state}/un24-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Apply this edit\?.*' }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: applied
+        do: files.read
+        with: { root: project, path: "un24-${run.id}/app/one-${run.id}.txt" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Edit done for un24 ${run.id}.*/ for commands.*' }
+      - id: undo
+        do: zest.stdin
+        on: zest
+        with: { text: "/undo\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/undo.*can.t(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+be(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undone.*PATH(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+finds(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+git.*takes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+no(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+snapshots.*' }
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "un24-${run.id}/un24-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: still-there
+        do: files.read
+        with: { root: project, path: "un24-${run.id}/app/one-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

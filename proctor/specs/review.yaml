@@ -5864,7 +5864,7 @@ scenarios:
       - id: review-git-not-ran
         do: files.read
         with: { root: project, path: "rv52-${run.id}/rv52-git-ran" }
-        expect: { excludes: { $.text: "rev-parse" } }
+        expect: { equal: { $.exists: false } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
