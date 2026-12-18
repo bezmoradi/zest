@@ -117,6 +117,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer tel.finish(ctx)
 	defer func() {
 		if terr := finishTrace(tw); terr != nil {
 			err = errors.Join(err, terr)
@@ -270,7 +275,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Instructions:  instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:          ui.Sink(),
 		Outputs:       store,
-		Tracer:        tracerOf(tw),
+		Tracer:        tel.tracer(tracerOf(tw)),
 		Changes:       newReviewChanges(cfg),
 		Reviews:       store,
 		ReviewPrompts: prompts,
@@ -283,6 +288,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Autopilot:   opts.auto,
 		HiddenKeys:  hiddenKeys(ctx, cfg),
 	})
+	hideTelemetryNotices := tel.showIn(ui.Sink())
+	defer hideTelemetryNotices()
 	withRelease := release.showIn(sessions, ui.Sink(), logger)
 	defer withRelease.finish()
 	err = withTerminalModes(func() error {

@@ -216,7 +216,15 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 		return refusedEnd(err)
 	}
 	defer r.setActiveRun("")
-	end := rn.summarize(body(rn))
+	started := time.Now()
+	rn.trace("run_start", "session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model)
+	end := rn.endRun(rn.summarize(body(rn)))
+	rn.trace("run_end", "reason", end.Reason.String(), "exit_code", end.ExitCode, "duration_ms", since(started))
+	return end
+}
+
+func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
+	r := rn.Runner
 	if err := r.closeHelpers(); err != nil && end.Reason != domain.EndCancelled {
 		end = outputError(err)
 	}
@@ -435,7 +443,11 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			NoToolUse:       kind == summaryRequest,
 			Trace:           rn.scope(),
 		}
-		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
+		purpose := "turn"
+		if kind == summaryRequest {
+			purpose = "summary"
+		}
+		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
 			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()

@@ -65,13 +65,28 @@ until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$releases/__proctor/rou
 	sleep 0.5
 done
 
+otel_port=$((port + 2))
+proctor-sim otel --addr "127.0.0.1:$otel_port" </dev/null >"$home/otel-sim.log" 2>&1 &
+echo $! >"$home/otel-sim.pid"
+otel="http://127.0.0.1:$otel_port"
+tries=0
+until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$otel/__proctor/stats" 2>/dev/null; do
+	tries=$((tries + 1))
+	if [ "$tries" -ge 30 ]; then
+		tail -n 20 "$home/otel-sim.log" >&2
+		fail "the OpenTelemetry receiver didn't answer on $otel within 15 s"
+	fi
+	sleep 0.5
+done
+
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest"), OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel") }
   anthropic: { endpoint: $(q "$endpoint") }
   github: { endpoint: $(q "$releases") }
+  otel: { endpoint: $(q "$otel") }
   files:
     roots: { project: $(q "$home/run/project"), state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile") }
 programs:
@@ -84,3 +99,4 @@ YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"
 echo "up: the GitHub simulator at $releases"
+echo "up: the OpenTelemetry receiver at $otel"

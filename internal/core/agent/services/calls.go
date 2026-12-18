@@ -11,6 +11,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -366,6 +367,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	}
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit
+	rn.trace("tool_start", "call_id", a.id, "tool", a.prepared.Tool)
 	started := time.Now()
 	out, err := a.tool.Execute(ctx, prepared, hooks)
 	return toolRun{out: out, err: err, saved: saved, started: started}
@@ -383,7 +385,9 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 
 func (rn *run) finishRun(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	out, err := r.out, r.err
-	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started))
+	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started),
+		"arguments", contracts.Content(func() any { return string(a.call.Input) }),
+		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
 	if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
 		return out, h
 	}

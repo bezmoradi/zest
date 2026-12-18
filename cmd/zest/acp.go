@@ -156,6 +156,11 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		start = append(start, text)
 	}
+	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer tel.finish(ctx)
 	host := &acpHost{
 		ctx:          ctx,
 		cfg:          cfg,
@@ -170,6 +175,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		allowlist:    newUserConfig(cfg),
 		startNotices: start,
 		shells:       map[string]shell{},
+		tracer:       tel.tracer(nil),
 	}
 	var models []acp.Model
 	for _, m := range wiring.models() {
@@ -213,6 +219,7 @@ func (i acpImages) Check(images []conversation.Image) error {
 }
 
 type acpHost struct {
+	tracer       contracts.Tracer
 	ctx          context.Context
 	cfg          configs.Config
 	iso          isolateOptions
@@ -360,6 +367,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		ReviewPrompts: prompts,
 		MergeTool:     mergedfindings.Tool{},
 		TypedText:     typedText,
+		Tracer:        h.tracer,
 	}, agentservices.SessionConfig{ZestVersion: VERSION, HiddenKeys: hiddenKeys(ctx, cfg)})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh}, nil
 }

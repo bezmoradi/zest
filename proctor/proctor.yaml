@@ -2854,13 +2854,73 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-print:
+          program: zest
+          args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-print-off:
+          program: zest
+          args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-secrets:
+          program: /bin/sh
+          args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]
+          kind: observe
+          extra_args: 1
+          timeout: 10s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+        otel-stats:
+          program: /bin/sh
+          args: [-c, 'u="$OTEL_EXPORTER_OTLP_ENDPOINT/__proctor/stats"; if command -v curl >/dev/null; then exec curl -fsS --noproxy "*" --max-time 5 "$u"; fi; exec wget -qO- -T 5 "$u"', otel-stats]
+          kind: observe
+          extra_args: 0
+          timeout: 10s
+          env: [OTEL_EXPORTER_OTLP_ENDPOINT]
+          fixed_env:
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+        acp-otel:
+          program: zest-acp-client
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
+  otel: { official: otel }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
 relations:
   - act: { driver: zest, target: model }
     shows:
       - { driver: anthropic, target: routes }
+      - { driver: otel, target: spans }
       - { driver: files, target: root/project }
       - { driver: files, target: root/state }
   - act: { driver: zest, target: fixtures }

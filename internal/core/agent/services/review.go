@@ -564,7 +564,9 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 	var merged domain.MergedFindings
 	failure := ""
 	for attempt := 1; ; attempt++ {
-		resp, err = rn.deps.Provider.Stream(rv.ctx, req, func(conversation.TextDelta) {})
+		resp, err = rn.callModel("review_merge", req, func() (conversation.Response, error) {
+			return rn.deps.Provider.Stream(rv.ctx, req, func(conversation.TextDelta) {})
+		})
 		var perr *conversation.ProviderError
 		switch {
 		case err == nil:

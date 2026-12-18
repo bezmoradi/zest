@@ -157,7 +157,7 @@ func (rn *run) compactionRequest() conversation.Request {
 
 func (rn *run) requestCompaction(focus string) (conversation.Response, int, error) {
 	req := rn.compactionRequest()
-	resp, err := rn.deps.Provider.Compact(rn.ctx, req, focus)
+	resp, err := rn.compactCall(req, focus)
 	if !doesNotFit(err) {
 		return resp, 0, err
 	}
@@ -166,12 +166,16 @@ func (rn *run) requestCompaction(focus string) (conversation.Response, int, erro
 		end := cuts[i-1]
 		rn.trace("compaction", "reason", "the whole conversation didn't fit the context window, so only the older messages are compacted", "left_out", len(rn.messages)-end)
 		req.Messages = rn.messages[:end]
-		resp, err = rn.deps.Provider.Compact(rn.ctx, req, focus)
+		resp, err = rn.compactCall(req, focus)
 		if !doesNotFit(err) {
 			return resp, len(rn.messages) - end, err
 		}
 	}
 	return resp, 0, err
+}
+
+func (rn *run) compactCall(req conversation.Request, focus string) (conversation.Response, error) {
+	return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
 }
 
 func doesNotFit(err error) bool {

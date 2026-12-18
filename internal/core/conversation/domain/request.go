@@ -43,6 +43,7 @@ type Response struct {
 	Stop             StopReason
 	Usage            Usage
 	RequestID        string
+	Model            string
 	CompactAt        int64
 	CompactionFailed bool
 }

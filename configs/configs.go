@@ -67,6 +67,7 @@ type Config struct {
 	SettingsScope      string
 	Verbosity          string
 	MCPServers         []MCPServer
+	Telemetry          Telemetry
 	Paths              Paths
 	User               User
 }
@@ -201,6 +202,7 @@ func (c *Config) apply(u User) {
 	setString(&c.SettingsScope, u.SettingsScope)
 	setString(&c.Verbosity, u.Verbosity)
 	c.MCPServers = u.MCPServers
+	c.Telemetry = u.Telemetry
 }
 
 func (c *Config) applyProvider(path string, u User, src Sources) error {

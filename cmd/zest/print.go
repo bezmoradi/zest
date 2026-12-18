@@ -131,6 +131,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer tel.finish(ctx)
 	defer func() {
 		if terr := finishTrace(tw); terr != nil {
 			err = errors.Join(err, terr)
@@ -210,7 +215,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Instructions: instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:         sink,
 		Outputs:      store,
-		Tracer:       tracerOf(tw),
+		Tracer:       tel.tracer(tracerOf(tw)),
 		Notes:        store,
 		Snapshots:    newSnapshots(cfg.Paths),
 	}, agentservices.SessionConfig{

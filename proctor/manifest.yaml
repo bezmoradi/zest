@@ -149,6 +149,8 @@ specifications:
     path: specs/explore-helpers.yaml
   - id: trace
     path: specs/trace.yaml
+  - id: telemetry
+    path: specs/telemetry.yaml
   - id: shells
     path: specs/shells.yaml
   - id: openai

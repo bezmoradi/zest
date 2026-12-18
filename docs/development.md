@@ -56,6 +56,16 @@ These reasons used to live in comments, which the project doesn't allow.
 - **The rulesets are saved** in `.github/rulesets/` (`main.json`, `tags.json`), in the shape GitHub's rulesets API returns them. GitHub doesn't read these files: they record the live settings for review, and a change to either is made in both places.
 - **`setup-go` reads `go-version-file: go.mod` with `check-latest: true`**, so CI builds with exactly the version in `go.mod`, which is raised with each Go security patch.
 
+## Why Zest depends on the OpenTelemetry SDK
+
+[Telemetry](reference/telemetry.md) uses the official OpenTelemetry Go SDK (`go.opentelemetry.io/otel`, its `sdk`, `sdk/metric`, the OTLP/HTTP trace and metric exporters and the `semconv/v1.41.0` package), all at v1.48.0, the owner's approved exception to keeping dependencies few. Writing OTLP by hand would mean owning protobuf encoding, batching, the `OTEL_*` variables and the conventions' names; the SDK keeps them right as the conventions move.
+
+- **Only `internal/adapters/loggers/otel` and `cmd/zest` import it.** The core feeds it through the existing `contracts.Tracer` port, the same records `--trace` writes, so `make arch-check` keeps the SDK out of the core. The adapter is its own component (`otel-logger`) in `.go-arch-lint.yml`, the only one allowed the `otel` vendor, and it may read `conversation/domain` to turn messages into the conventions' JSON when content is on.
+- **Content is lazy.** A record's prompt, reply and tool output travel as `contracts.Content`, a function the trace file skips (its request bodies already hold them) and the adapter calls only with `telemetry.include_content = true`, so the default costs nothing.
+- **semconv v1.41.0 is pinned**: it is the newest `semconv` package in the SDK that still has the GenAI names, which later packages moved out. Raise it together with the SDK, and check the span and metric names in `docs/reference/telemetry.md` and `proctor/specs/telemetry.yaml`.
+- **The SDK pulls in gRPC and protobuf modules** for the OTLP types, though Zest speaks only HTTP; govulncheck covers them, and `make vuln` must stay clean.
+- **Exports never retry** and time out after 5 seconds, so a dead collector can't hold a session or its exit; `OTEL_SDK_DISABLED`, the sampler and batch variables keep their standard meaning.
+
 ## How snapshots stay fast
 
 Zest snapshots the project before and after every command and edit (`internal/adapters/snapshots/gitdir`), so a reply with many calls takes many snapshots, and each must cost as little as it can while still holding every change git would see.

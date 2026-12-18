@@ -184,6 +184,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		Stop:      asm.stop(),
 		Usage:     priced(pricingModel(asm, model), asm.finalUsage(len(body))),
 		RequestID: requestID,
+		Model:     asm.model,
 	}}
 }
 

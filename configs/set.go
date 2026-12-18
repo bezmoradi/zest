@@ -32,6 +32,7 @@ var valueKinds = map[string]valueKind{
 	"context.compact_at_tokens": kindWhole,
 	"sessions.retention_days":   kindWhole,
 	"updates.check":             kindBool,
+	telemetryContentKey:         kindBool,
 }
 
 const (
@@ -150,12 +151,14 @@ func checkKey(src Sources, key string) error {
 		return &KeyError{Problem: allowMCPKey + " is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"}
 	case mcpServersKey:
 		return &KeyError{Problem: mcpServersKey + " is a table of servers: edit the file by hand"}
+	case telemetryHeadersKey:
+		return &KeyError{Problem: telemetryHeadersKey + " is a table of secret header values: edit the file by hand, so no value lands in your shell history"}
 	}
 	keys := SettableKeys(src)
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey}, keys...) {
+	for _, k := range append([]string{schemaKey, allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey, telemetryHeadersKey}, keys...) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}

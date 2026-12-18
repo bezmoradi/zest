@@ -19,6 +19,7 @@ vendors:
   chroma:     { in: [github.com/alecthomas/chroma/v3, github.com/alecthomas/chroma/v3/**] }
   mcp-sdk:    { in: [github.com/modelcontextprotocol/go-sdk/**, golang.org/x/oauth2, golang.org/x/oauth2/**] }
   go-keyring: { in: github.com/zalando/go-keyring }
+  otel:       { in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**, github.com/go-logr/logr] }
   charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
 
 components:
@@ -46,6 +47,7 @@ components:
   instructions-ports:    { in: internal/core/instructions/ports }
   instructions-services: { in: internal/core/instructions/services/** }
   loggers:               { in: internal/adapters/loggers/** }
+  otel-logger:           { in: internal/adapters/loggers/otel }
   providers:             { in: internal/adapters/providers/** }
   provider-wire:         { in: internal/adapters/providers/wire }
   shells:                { in: internal/adapters/shells/** }
@@ -107,6 +109,9 @@ deps:
 
   loggers:
     mayDependOn: [contracts]
+  otel-logger:
+    mayDependOn: [contracts, conversation-domain]
+    canUse: [otel]
   providers:
     mayDependOn: [provider-wire, conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
@@ -154,7 +159,7 @@ deps:
     mayDependOn: [agent-ports, conversation-domain]
 
   cmd:
-    mayDependOn: [contracts, contain, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
+    mayDependOn: [contracts, contain, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

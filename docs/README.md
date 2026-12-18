@@ -33,6 +33,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
 - [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
+- [Telemetry](reference/telemetry.md): OpenTelemetry traces and metrics of each run, model request and tool call, sent to a collector you name.
 - [The trace file](reference/trace.md): what `--trace` writes for debugging Zest: the exact requests, timings, retries, decisions and MCP messages.
 
 ## For contributors

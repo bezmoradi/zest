@@ -49,6 +49,7 @@ func (c Config) Settings() []Setting {
 		{Key: "ui.settings_scope", Value: Quote(c.SettingsScope)},
 		{Key: "ui.verbosity", Value: Quote(c.Verbosity)},
 	}
+	settings = append(settings, telemetrySettings(c)...)
 	for _, server := range c.MCPServers {
 		if len(server.Tools) > 0 {
 			settings = append(settings, Setting{Key: "mcp.servers." + server.Name + ".tools", Value: quotedArray(server.Tools)})

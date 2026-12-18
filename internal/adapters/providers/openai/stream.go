@@ -286,7 +286,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	} else if refusal.Len() > 0 {
 		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	return domain.Response{Message: msg, Stop: stop, Usage: s.usage(body), RequestID: requestID}, nil
+	return domain.Response{Message: msg, Stop: stop, Usage: s.usage(body), RequestID: requestID, Model: s.model}, nil
 }
 
 func (s *assembled) usage(body []byte) domain.Usage {

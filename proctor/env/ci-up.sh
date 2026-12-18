@@ -131,6 +131,24 @@ until [ -s "$root/github-ca/ca.pem" ] && curl -fsS --noproxy '*' -o /dev/null --
 	sleep 0.5
 done
 
+otel_binding=
+if [ -z "${ZEST_DOCKER_SOCKET:-}" ]; then
+	compose up --detach --wait --wait-timeout 60 otel-sim
+	otel_port=$(compose port otel-sim 4318 | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+	[ -n "$otel_port" ] || fail "can't read the port Docker published for the OpenTelemetry receiver"
+	otel="http://127.0.0.1:$otel_port"
+	tries=0
+	until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$otel/__proctor/stats" 2>/dev/null; do
+		tries=$((tries + 1))
+		if [ "$tries" -ge 30 ]; then
+			compose logs --no-color otel-sim >&2 || true
+			fail "the OpenTelemetry receiver didn't answer on $otel within 15 s"
+		fi
+		sleep 0.5
+	done
+	otel_binding="  otel: { endpoint: $(q "$otel") }"
+fi
+
 compose up --detach --wait --wait-timeout 60 zest
 cid=$(compose ps -q zest)
 [ -n "$cid" ] || fail "the zest container didn't start"
@@ -142,7 +160,7 @@ if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi
 
-values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest" }'
+values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-sim:4318" }'
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443" }'
 fi
@@ -154,6 +172,7 @@ drivers:
     values: $values
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
+$otel_binding
   files:
     roots: { project: $(q "$run/project"), state: $(q "$run/zest-home"), hostile: $(q "$run/hostile") }
 image: { built_digest: $(q "$built"), running_digest: $(q "$running") }

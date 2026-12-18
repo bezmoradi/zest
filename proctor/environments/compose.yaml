@@ -28,6 +28,17 @@ services:
     security_opt: ["no-new-privileges:true"]
     ports: ["${GITHUB_SIM_PUBLISH:?}"]
     networks: [published, isolated]
+  otel-sim:
+    image: ${SIM_BASE_IMAGE:-gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab}
+    user: "${SIM_USER:?set SIM_USER to the runner's user and group ids}"
+    command: [/opt/proctor/proctor-sim, otel, --addr, "0.0.0.0:4318"]
+    volumes:
+      - ${SIMS_DIR:?set SIMS_DIR to the folder proctor sims download prints}/proctor-sim:/opt/proctor/proctor-sim:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1::4318"]
+    networks: [published, isolated]
   zest:
     image: ${ZEST_IMAGE:?set ZEST_IMAGE to the image under test}
     pull_policy: never
