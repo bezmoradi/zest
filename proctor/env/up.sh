@@ -35,49 +35,42 @@ cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
 "$here/fixtures.sh" "$home/run/zest-home/sessions" "$(cd "$home/run/project" && pwd -P)"
 
-port=$((38400 + (index - 1) * 10))
-proctor-sim http --file "$here/../environments/sims/anthropic.yaml" --addr "127.0.0.1:$port" \
-	</dev/null >"$home/anthropic-sim.log" 2>&1 &
-echo $! >"$home/anthropic-sim.pid"
-endpoint="http://127.0.0.1:$port"
-printf 'ANTHROPIC_BASE_URL=%s/decoy\n' "$endpoint" >"$home/run/hostile/.env"
-tries=0
-until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$endpoint/__proctor/routes" 2>/dev/null; do
-	tries=$((tries + 1))
-	if [ "$tries" -ge 30 ]; then
-		tail -n 20 "$home/anthropic-sim.log" >&2
-		fail "the Anthropic simulator didn't answer on $endpoint within 15 s"
-	fi
-	sleep 0.5
-done
-releases_port=$((port + 1))
-proctor-sim http --file "$here/../environments/sims/github.yaml" --addr "127.0.0.1:$releases_port" \
-	</dev/null >"$home/github-sim.log" 2>&1 &
-echo $! >"$home/github-sim.pid"
-releases="http://127.0.0.1:$releases_port"
-tries=0
-until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$releases/__proctor/routes" 2>/dev/null; do
-	tries=$((tries + 1))
-	if [ "$tries" -ge 30 ]; then
-		tail -n 20 "$home/github-sim.log" >&2
-		fail "the GitHub simulator didn't answer on $releases within 15 s"
-	fi
-	sleep 0.5
-done
+answers() {
+	curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$1" 2>/dev/null
+}
+start_sim() {
+	label=$1 log=$2 probe=$3
+	shift 3
+	! answers "$probe" || fail "something already answers on $probe, perhaps $label left by an earlier run; stop it first"
+	proctor-sim "$@" </dev/null >"$home/$log.log" 2>&1 &
+	pid=$!
+	echo "$pid" >"$home/$log.pid"
+	tries=0
+	until answers "$probe"; do
+		tries=$((tries + 1))
+		if ! kill -0 "$pid" 2>/dev/null; then
+			tail -n 20 "$home/$log.log" >&2
+			fail "$label exited before it answered on $probe"
+		fi
+		if [ "$tries" -ge 30 ]; then
+			tail -n 20 "$home/$log.log" >&2
+			fail "$label didn't answer on $probe within 15 s"
+		fi
+		sleep 0.5
+	done
+	kill -0 "$pid" 2>/dev/null || fail "$label exited, yet something else answers on $probe"
+}
 
+port=$((38400 + (index - 1) * 10))
+endpoint="http://127.0.0.1:$port"
+start_sim "the Anthropic simulator" anthropic-sim "$endpoint/__proctor/routes" http --file "$here/../environments/sims/anthropic.yaml" --addr "127.0.0.1:$port"
+printf 'ANTHROPIC_BASE_URL=%s/decoy\n' "$endpoint" >"$home/run/hostile/.env"
+releases_port=$((port + 1))
+releases="http://127.0.0.1:$releases_port"
+start_sim "the GitHub simulator" github-sim "$releases/__proctor/routes" http --file "$here/../environments/sims/github.yaml" --addr "127.0.0.1:$releases_port"
 otel_port=$((port + 2))
-proctor-sim otel --addr "127.0.0.1:$otel_port" </dev/null >"$home/otel-sim.log" 2>&1 &
-echo $! >"$home/otel-sim.pid"
 otel="http://127.0.0.1:$otel_port"
-tries=0
-until curl -fsS --noproxy '*' -o /dev/null --max-time 2 "$otel/__proctor/stats" 2>/dev/null; do
-	tries=$((tries + 1))
-	if [ "$tries" -ge 30 ]; then
-		tail -n 20 "$home/otel-sim.log" >&2
-		fail "the OpenTelemetry receiver didn't answer on $otel within 15 s"
-	fi
-	sleep 0.5
-done
+start_sim "the OpenTelemetry receiver" otel-sim "$otel/__proctor/stats" otel --addr "127.0.0.1:$otel_port"
 
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
