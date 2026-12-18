@@ -395,10 +395,17 @@ func (r *Repo) remove(ctx context.Context, g *git, before string, names []string
 			dirs[dir] = true
 		}
 	}
+	if len(dirs) == 0 {
+		return removed, errors.Join(errs...)
+	}
+	kept, err := folders(ctx, g, before)
+	if err != nil {
+		return removed, errors.Join(append(errs, fmt.Errorf("listing the folders before the task, so no empty folder was removed: %w", err))...)
+	}
 	ordered := slices.Sorted(maps.Keys(dirs))
 	slices.Reverse(ordered)
 	for _, dir := range ordered {
-		if _, err := g.run(ctx, nil, "cat-file", "-e", before+":"+dir); err == nil {
+		if kept[dir] {
 			continue
 		}
 		entries, err := fs.ReadDir(root.FS(), dir)
@@ -414,4 +421,18 @@ func (r *Repo) remove(ctx context.Context, g *git, before string, names []string
 		}
 	}
 	return removed, errors.Join(errs...)
+}
+
+func folders(ctx context.Context, g *git, tree string) (map[string]bool, error) {
+	out, err := g.run(ctx, nil, "ls-tree", "-r", "-d", "-z", "--name-only", tree)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+		if len(name) > 0 {
+			names[string(name)] = true
+		}
+	}
+	return names, nil
 }
