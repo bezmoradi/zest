@@ -364,6 +364,28 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-auto-sh-at:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -u;
+              name=$1; shift;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "print-auto-sh-at: not a folder name: $name" >&2; exit 64;; esac;
+              mkdir -p "$name" && cd "$name" || exit 65;
+              zest --print --autopilot "$1"; echo zest-exit=$?
+            - print-auto-sh-at
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-sh:
           program: /bin/sh
           args: [-c, "zest --print \"$1\"; echo zest-exit=$?", sh]
@@ -531,21 +553,23 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-        ui-auto-continue:
+        ui-continue-at:
           program: sh
           args:
             - -c
             - >-
               set -eu;
-              size="stty cols 200 rows 50";
-              cmd="$size; exec zest --autopilot --continue";
-              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              name=$1; shift;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-continue-at: not a folder name: $name" >&2; exit 64;; esac;
+              cd "$name";
+              cmd="stty cols 200 rows 50; exec zest --continue"; i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
               if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
               exec script -q /dev/null sh -c "$cmd"
-            - zest-ui
+            - zest-ui-continue-at
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 120s
           grace: 5s

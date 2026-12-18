@@ -482,14 +482,14 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-auto-sh, args: ["Crash before the terminate choice ${run.id}"] }
+        with: { command: print-auto-sh-at, args: ["uis05-${run.id}", "Crash before the terminate choice ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-continue }
+        with: { command: ui-continue-at, args: ["uis05-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: choice-shown
         do: zest.output
@@ -537,7 +537,7 @@ scenarios:
             "$.lines[9]": '\{"seq":9,.*"type":"recovery",.*"state":"tool_launched","pending":false,"identity":"same","decided_by":"user","choice":"terminate",.*"status":"outcome_unknown".*'
       - id: never-ran
         do: files.read
-        with: { root: project, path: "m15ct-${run.id}" }
+        with: { root: project, path: "uis05-${run.id}/m15ct-${run.id}" }
         consistently: { for: 14s, every: 500ms }
         expect:
           equal: { $.exists: false }
@@ -608,14 +608,14 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-auto-sh, args: ["Crash before carrying on ${run.id}"] }
+        with: { command: print-auto-sh-at, args: ["uis06-${run.id}", "Crash before carrying on ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-auto-continue }
+        with: { command: ui-continue-at, args: ["uis06-${run.id}", --autopilot] }
         expect: { equal: { $.started: true } }
       - id: early-t
         do: zest.stdin
@@ -674,13 +674,13 @@ scenarios:
           matches: { $.stdout_text: '(?s).*denied.*◆(?:\x1b\[[0-9;:]*m|[ ])*Left it alone for ${run.id}\..*' }
       - id: finished-once
         do: files.read
-        with: { root: project, path: "m15cc-${run.id}", format: lines }
+        with: { root: project, path: "uis06-${run.id}/m15cc-${run.id}", format: lines }
         eventually: { within: 20s, every: 250ms }
         expect:
           equal: { $.lines: ["once-${run.id}"] }
       - id: ran-once
         do: files.read
-        with: { root: project, path: "m15cc-${run.id}", format: lines }
+        with: { root: project, path: "uis06-${run.id}/m15cc-${run.id}", format: lines }
         consistently: { for: 5s, every: 500ms }
         expect:
           equal: { $.lines: ["once-${run.id}"] }
