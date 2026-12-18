@@ -67,7 +67,7 @@ func (p *Policy) granted(req *domain.ApprovalRequest) (domain.Decision, bool) {
 }
 
 func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain.ApprovalRequest {
-	if !req.Batchable() || req.Later == nil {
+	if !req.Batchable() || req.Later == nil || p.alwaysAsks(req) {
 		return nil
 	}
 	var out []domain.ApprovalRequest
@@ -76,7 +76,7 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 			other.Shell = p.cfg.Classifier.Classify(domain.Script{Text: other.Action.Command}, other.SessionRoot)
 		}
 		other.Offer, other.Notice, other.Reason, other.Later, other.Batch = domain.Offer{}, "", "", nil, nil
-		if !other.Batchable() || p.grants.has(req.Reply, other.CallID) {
+		if !other.Batchable() || p.alwaysAsks(other) || p.grants.has(req.Reply, other.CallID) {
 			continue
 		}
 		if _, auto := p.automatic(ctx, &other); auto || p.autopilotRuns(other) {

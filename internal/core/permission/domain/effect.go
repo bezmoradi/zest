@@ -11,6 +11,7 @@ var ErrAutopilotAtHome = errors.New("autopilot can't be turned on here: " + Home
 type Offer struct {
 	AlwaysAllow   bool
 	AllowlistPath string
+	Entries       []Entry
 	AllowSession  bool
 }
 

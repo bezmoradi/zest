@@ -67,6 +67,26 @@ func HoldBuiltin(calls [][]string) string {
 	return ""
 }
 
+func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
+	if e, ok := matchCalls(builtinAsk, calls); ok {
+		return strings.Join(e.Words, " ") + alwaysAsks
+	}
+	if e, ok := matchCalls(ask.Entries, calls); ok {
+		return e.String() + askListFromSettings
+	}
+	return ""
+}
+
+func (e Entry) coversAlwaysAsk(ask Asklist) bool {
+	if e.Prefix && LeavesCommandOpen(e.Words) {
+		return true
+	}
+	folded := Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
+	return slices.ContainsFunc(slices.Concat(builtinAsk, ask.Entries), func(a Entry) bool {
+		return folded.Matches(withFoldedProgram(a.Words))
+	})
+}
+
 func holdGit(words []string) string {
 	folded := withFoldedProgram(words)
 	if len(folded) == 0 || folded[0] != "git" {

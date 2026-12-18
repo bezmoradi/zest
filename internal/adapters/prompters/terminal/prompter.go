@@ -120,7 +120,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 }
 
 func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.Entry, bool, error) {
-	choices := domain.EntryChoices(req.Shell.Words)
+	choices := req.Offer.Entries
 	if len(choices) == 0 {
 		return domain.Entry{}, false, nil
 	}

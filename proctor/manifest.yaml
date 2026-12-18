@@ -165,6 +165,8 @@ specifications:
     path: specs/permissions.yaml
   - id: session-grants
     path: specs/session-grants.yaml
+  - id: always-asks
+    path: specs/always-asks.yaml
   - id: autopilot
     path: specs/autopilot.yaml
   - id: limit-summary

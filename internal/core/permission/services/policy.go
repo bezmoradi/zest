@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -217,6 +218,42 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	return ""
 }
 
+func (p *Policy) alwaysAsks(req domain.ApprovalRequest) bool {
+	return p.alwaysAsksWhy(req) != ""
+}
+
+func (p *Policy) alwaysAsksWhy(req domain.ApprovalRequest) string {
+	if req.Action.Kind != domain.ActionCommand || p.cfg.Classifier == nil {
+		return ""
+	}
+	return p.callsAlwaysAsk(req.Shell, req.SessionRoot, 0)
+}
+
+func (p *Policy) asklist() domain.Asklist {
+	if p.cfg.Asklist == nil {
+		return domain.Asklist{}
+	}
+	return p.cfg.Asklist.Asklist()
+}
+
+func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int) string {
+	for _, words := range c.Calls {
+		reached := domain.Unwrap(words)
+		if why := domain.AlwaysAsksWhy(reached.Commands, p.asklist()); why != "" {
+			return why
+		}
+		if depth == domain.MaxShellDepth {
+			continue
+		}
+		for _, script := range reached.Scripts {
+			if why := p.callsAlwaysAsk(p.cfg.Classifier.Classify(script, root), root, depth+1); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
 func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (domain.Decision, bool) {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
@@ -287,10 +324,11 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	var o domain.Offer
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 {
+		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !p.alwaysAsks(req) {
 			if _, listed := p.listed(req.Shell.Words); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()
+				o.Entries = domain.EntryChoices(req.Shell.Words, p.asklist())
 				o.AllowSession = true
 			}
 		}
@@ -347,7 +385,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 			}
 			return userDecision(true, req.Reason), nil
 		}
-		if !req.Offer.AlwaysAllow || !answer.Entry.Matches(req.Shell.Words) || answer.Entry.Validate() != nil {
+		if !req.Offer.AlwaysAllow || !slices.ContainsFunc(req.Offer.Entries, answer.Entry.Equal) || answer.Entry.Validate() != nil {
 			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
 		}
 		if err := p.addEntry(ctx, answer.Entry); err != nil {
@@ -451,6 +489,9 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 			return domain.AsksNotPlain
 		case req.Shell.PathTrap != "":
 			return domain.AsksPathTrap
+		}
+		if why := p.alwaysAsksWhy(req); why != "" {
+			return domain.AsksBecause(why)
 		}
 		return domain.AsksNotAllowlisted
 	case a.Kind == domain.ActionEdit:

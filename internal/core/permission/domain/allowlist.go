@@ -105,13 +105,17 @@ func quoteWord(w string) string {
 	return b.String()
 }
 
-func EntryChoices(words []string) []Entry {
+func EntryChoices(words []string, ask Asklist) []Entry {
 	if len(words) == 0 {
 		return nil
 	}
 	choices := []Entry{ExactEntry(words...)}
 	for n := len(words); n >= 1; n-- {
-		choices = append(choices, PrefixEntry(words[:n]...))
+		prefix := PrefixEntry(words[:n]...)
+		if prefix.coversAlwaysAsk(ask) {
+			break
+		}
+		choices = append(choices, prefix)
 	}
 	return choices
 }

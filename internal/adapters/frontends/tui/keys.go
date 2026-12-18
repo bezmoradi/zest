@@ -342,7 +342,7 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if m.mayApprove() && m.offersAlways() {
-			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
+			m.approval.always = &alwaysChoice{choices: m.approval.req.Offer.Entries}
 			return m.resetApprovalView()
 		}
 	case "s", "shift+s":
