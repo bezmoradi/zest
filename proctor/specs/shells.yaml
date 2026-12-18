@@ -929,9 +929,9 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-auto, args: ["Crash with a shell running for ${run.id}"] }
+        with: { command: print-auto-sh, args: ["Crash with a shell running for ${run.id}"] }
         expect:
-          equal: { $.exit_code: -1, $.stdout_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=137\n" }
           excludes: { $.stderr_text: "crashed" }
       - id: crash-requests
         do: anthropic.received
