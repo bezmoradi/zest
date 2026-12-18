@@ -14,6 +14,13 @@ const (
 	gitNoLazyFetch = "GIT_NO_LAZY_FETCH=1"
 )
 
+var telemetryHeaderVars = []string{
+	"OTEL_EXPORTER_OTLP_HEADERS",
+	"OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+	"OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+	"OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+}
+
 func CommandVariables() []string {
 	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false", "AGENT=zest", "ZEST=1"}
 }
@@ -29,6 +36,9 @@ func ChildEnv(environ []string, keyVars ...string) []string {
 	drop := map[string]bool{"BASH_ENV": true, "ENV": true}
 	for _, kv := range set {
 		drop[varName(kv)] = true
+	}
+	for _, v := range telemetryHeaderVars {
+		drop[v] = true
 	}
 	for _, v := range keyVars {
 		if v != "" {
