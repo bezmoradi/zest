@@ -14,7 +14,7 @@
 
 - **IDs:** each new helper gets the next ID of the session, `explore-1`, `explore-2` and so on, and its answer ends by naming it: `[explore-2 stays open: send it a follow-up with helper "explore-2" and a question, and close it with close "explore-2" once you have what you need]`.
 - **Follow-ups:** a question with `helper` goes to that helper, which keeps its own conversation, so it answers from what it has already read instead of reading the same files again. Each follow-up resends that helper's conversation, so later questions cost a little more than the first; an idle helper costs nothing. Two questions to the same helper in one reply take turns.
-- **Closing:** the tool's description tells the model to close a helper with `close` as soon as it has what it needs. As a safety net, every helper still open closes when the run ends: with the final answer, at an error or a limit, when you stop the run with Esc or Ctrl+C, and so before `/new`, `/resume` and exit, which start only between runs. A muted line says which closed, such as `closed the explore helpers explore-1 and explore-3 as the run ended`. Helpers are never reopened on resume.
+- **Closing:** the tool's description tells the model to close a helper with `close` as soon as it has what it needs. As a safety net, every helper still open closes when the run ends: with the final answer, at an error or a limit, when you stop the run with Ctrl+C, and so before `/new`, `/resume` and exit, which start only between runs. A muted line says which closed, such as `closed the explore helpers explore-1 and explore-3 as the run ended`. Helpers are never reopened on resume.
 - **Refused:** a question or `close` for a helper that is closed gets `explore-2 is closed, so it takes no more questions; ask explore without helper to start a new helper`, and one for an ID the session never gave out gets `there is no explore helper explore-9; ask explore without helper to start one`. Neither runs anything. An ID that isn't `explore-` and a number is refused as invalid input.
 
 ## How it works
@@ -25,7 +25,7 @@
 - **Its answer is the tool's result.** The main turn waits for it like any tool call.
 - **Several at once, never capped:** explore calls next to each other in one reply all start together, however many there are, and the main turn waits for the last; their results go back in the reply's order. There is no limit on how many run at once, and no setting for one. A rate-limit answer (HTTP 429) is retried as for any request.
 - **Limits:** none of its own. It follows the session's `agent.max_turns` and `agent.max_tool_calls` ([Configuration](config.md)), counting its own replies and tool calls, so with neither set it has no limit; its tokens count toward the run's cost and spending limit. When helpers running together reach `agent.max_run_cost_usd`, all of them stop, and each result ends with the limit note below. At a limit it is asked for a short summary, like a main run, and the result ends with `[the explore helper stopped at <the limit> before it finished; this is what it found so far]`, such as `its limit of 30 replies`.
-- **Esc and Ctrl+C** stop every running helper with the turn and close them all.
+- **Ctrl+C** stops every running helper with the turn and closes them all.
 
 It doesn't ask for approval: like loading a skill, it only reads inside the project. The journal records it with the approval source `read-only`.
 

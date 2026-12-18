@@ -2344,7 +2344,7 @@ scenarios:
           contains: { $.stdout_text: "Ctrl+C to stop" }
       - id: stop
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: suggested
         do: zest.run

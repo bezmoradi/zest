@@ -129,8 +129,8 @@ scenarios:
           matches:
             $.text: '(?s).*"action":\{"kind":"explore","question":"Where is beta eh02 ${run.id}\?","helper":"explore-1"\}.*"action":\{"kind":"explore","question":"And gamma eh02 ${run.id}\?","helper":"explore-1","operation":"follow_up"\}.*"action":\{"kind":"explore","helper":"explore-1","operation":"close"\}.*'
 
-  - id: eh-03-closed-on-esc-and-ctrl-c
-    name: in the terminal UI each explore line names its helper, and stopping the run while a helper works, with Esc and then with Ctrl+C, closes the helpers still open, with a line saying which
+  - id: eh-03-closed-on-ctrl-c
+    name: in the terminal UI each explore line names its helper, and stopping the run with Ctrl+C while a helper works, in each of two runs, closes the helpers still open, with a line saying which
     steps:
       - id: fixture
         do: zest.run
@@ -183,12 +183,12 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "◎ explore-1 Slow one eh03 ${run.id}" }
-      - id: esc
+      - id: ctrl-c-one
         do: zest.run
         wait: 500ms
-        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: closed-esc
+      - id: closed-one
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 10s, every: 200ms }

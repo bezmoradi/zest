@@ -3353,8 +3353,8 @@ scenarios:
           contains: { $.text: ["# Review stopped by you\n\nWhen it stopped:\n\n- adversarial: 1 finding\n- security: stopped by you\n", "## adversarial\n\nReport of the adversarial reviewer rv17 ${run.id}, finished before the stop."] }
           excludes: { $.text: ["never arrives", "## security"] }
 
-  - id: rv-18-esc-stops-all-none-finished
-    name: Esc in the input stops a running /review as it stops a run, and when no reviewer had finished the line says nothing was saved and names no file
+  - id: rv-18-ctrl-c-stops-all-none-finished
+    name: Ctrl+C in the input stops a running /review, and when no reviewer had finished the line says nothing was saved and names no file
     steps:
       - id: init
         do: zest.run
@@ -3433,7 +3433,7 @@ scenarios:
       - id: stop-all
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
         do: zest.run

@@ -67,10 +67,6 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		return m.interrupt()
 	case "esc":
-		if m.run != nil && !m.run.stopping {
-			m.clearHint()
-			m.stopRun()
-		}
 		return nil
 	case "ctrl+d":
 		if m.run == nil && m.input.Value() == "" {

@@ -1123,8 +1123,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
-  - id: scr-008-esc-stops
-    name: Esc stops a run like the first Ctrl+C, and Esc never quits Zest
+  - id: scr-008-esc-never-stops
+    name: Esc during a run does nothing, so the run goes on to its end, and Esc never quits Zest; only Ctrl+C stops a run
     steps:
       - id: answer
         do: anthropic.respond
@@ -1132,7 +1132,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "A slow answer that Esc stops before it ends for ${run.id} with many more words still to come", stream: { pause: 700ms } } }
+            - { anthropic: { text: "A slow answer that a stray Esc leaves running to the end, for ${run.id}", stream: { pause: 400ms } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -1166,18 +1166,19 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: [Ctrl+C to stop, "A slow answer"] }
+          excludes: { $.stdout_text: "to the end" }
       - id: esc
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: stopped
+      - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 10s, every: 200ms }
+        eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["(interrupted)", "! stopped", "\nexited=0\n"] }
-          excludes: { $.stdout_text: [Ctrl+C to stop, still to come] }
+          contains: { $.stdout_text: ["leaves running to the end, for ${run.id}", "\nexited=0\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: [Ctrl+C to stop, "(interrupted)", "! stopped"] }
       - id: esc-idle
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -1188,7 +1189,7 @@ scenarios:
         wait: 1s
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› continue · Tab to use it\n"] }
+          contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

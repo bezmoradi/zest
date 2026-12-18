@@ -457,8 +457,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: lsum-09-esc-stops-summary
-    name: Esc while the summary request is waiting stops the run like any other, so the session shows stopped instead of the limit, no summary arrives later and no other request follows
+  - id: lsum-09-ctrl-c-stops-summary
+    name: Ctrl+C while the summary request is waiting stops the run like any other, so the session shows stopped instead of the limit, no summary arrives later and no other request follows
     steps:
       - id: state
         do: zest.run
@@ -516,9 +516,9 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: [asking the model for a short summary, Ctrl+C to stop] }
-      - id: esc
+      - id: ctrl-c
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
         do: zest.run
