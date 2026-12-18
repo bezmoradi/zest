@@ -28,15 +28,16 @@ var ErrPlanChanged = errors.New("the files changed since /undo showed its plan; 
 type Store struct {
 	dir     string
 	env     []string
+	own     []string
 	findGit func(root string) (string, error)
 }
 
-func NewStore(dir string, env []string, findGit func(root string) (string, error)) *Store {
-	return &Store{dir: dir, env: env, findGit: findGit}
+func NewStore(dir string, env, own []string, findGit func(root string) (string, error)) *Store {
+	return &Store{dir: dir, env: env, own: own, findGit: findGit}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	return &Repo{store: s.dir, env: s.env, id: sessionID, root: root, findGit: s.findGit}
+	return &Repo{store: s.dir, env: s.env, own: s.own, id: sessionID, root: root, findGit: s.findGit}
 }
 
 func (s *Store) Remove(sessionID string) error {
@@ -59,6 +60,7 @@ func checkSessionID(id string) error {
 type Repo struct {
 	store   string
 	env     []string
+	own     []string
 	id      string
 	root    string
 	findGit func(root string) (string, error)
@@ -93,7 +95,57 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
 	}
+	if err := r.leaveOutOwn(gitDir); err != nil {
+		return nil, err
+	}
 	return g, nil
+}
+
+func (r *Repo) leaveOutOwn(gitDir string) error {
+	roots := []string{filepath.Clean(r.root)}
+	if real, err := filepath.EvalSymlinks(r.root); err == nil && real != roots[0] {
+		roots = append(roots, real)
+	}
+	var patterns []byte
+	seen := map[string]bool{}
+	for _, own := range r.own {
+		for _, root := range roots {
+			rel, err := filepath.Rel(root, own)
+			if err != nil || rel == "." || !filepath.IsLocal(rel) || seen[rel] {
+				continue
+			}
+			seen[rel] = true
+			if strings.ContainsAny(rel, "\n\r") {
+				r.off = fmt.Errorf("the project holds Zest's own folder %q, whose name has a line break, so git can't leave it out of snapshots; Zest takes no snapshots in this session", own)
+				return r.off
+			}
+			patterns = append(patterns, '/')
+			patterns = append(patterns, excludePattern(filepath.ToSlash(rel))...)
+			patterns = append(patterns, '\n')
+		}
+	}
+	exclude := filepath.Join(gitDir, "info", "exclude")
+	if current, err := os.ReadFile(exclude); err == nil && bytes.Equal(current, patterns) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(exclude), 0o700); err != nil {
+		return fmt.Errorf("creating the snapshot's exclude folder: %w", err)
+	}
+	if err := os.WriteFile(exclude, patterns, 0o600); err != nil {
+		return fmt.Errorf("writing the list of Zest's own folders the snapshots leave out: %w", err)
+	}
+	return nil
+}
+
+func excludePattern(rel string) []byte {
+	out := make([]byte, 0, len(rel))
+	for i := range len(rel) {
+		if strings.IndexByte("\\*?[]!# ", rel[i]) >= 0 {
+			out = append(out, '\\')
+		}
+		out = append(out, rel[i])
+	}
+	return out
 }
 
 func (r *Repo) Take(ctx context.Context) (string, error) {

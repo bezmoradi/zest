@@ -109,6 +109,21 @@ start-in-home)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	;;
+start-own-home)
+	[ $# -ge 3 ] || fail "usage: start-own-home SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the project folder, not '$3'" ;;
+	esac
+	dir="$PWD/$3"
+	[ -d "$dir" ] || fail "no folder $3"
+	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+	shift 3
+	fresh
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$dir/.zest" "$self" hold "$@"
+	;;
 start-under-home)
 	[ $# -ge 3 ] || fail "usage: start-under-home SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"
