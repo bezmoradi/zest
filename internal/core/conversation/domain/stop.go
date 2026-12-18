@@ -11,6 +11,7 @@ const (
 	StopUnexpected
 	StopCompacted
 	StopCompactionFailed
+	StopPaused
 )
 
 type StopReason struct {

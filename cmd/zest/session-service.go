@@ -97,6 +97,7 @@ func sessionSettings(cfg configs.Config, client conversationports.Provider, auto
 		Runner:   runnerOf(iso),
 		Snapshot: snapshotSettings(cfg, autopilot, readOnly),
 		ReadOnly: readOnly,
+		Web:      cfg.Web,
 	}
 }
 

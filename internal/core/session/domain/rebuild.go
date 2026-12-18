@@ -27,6 +27,7 @@ type Resumed struct {
 	NoUserMessageSinceCompaction bool
 	Typed                        map[int]string
 	FromZest                     map[int]ZestMessage
+	Web                          map[int][]conversation.WebCall
 	Context                      int64
 	ContextFrom                  int
 	PendingReview                string
@@ -178,6 +179,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
 				continue
+			}
+			if len(e.Assistant.Web) > 0 {
+				if r.Web == nil {
+					r.Web = map[int][]conversation.WebCall{}
+				}
+				r.Web[len(r.History)] = e.Assistant.Web
 			}
 			r.History = append(r.History, e.Assistant.Message)
 			if e.Assistant.Usage.Compactions > 0 {

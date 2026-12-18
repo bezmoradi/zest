@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/base64"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"strconv"
 	"strings"
 
@@ -90,6 +91,9 @@ func (s *sess) replay(entries []session.Entry) {
 			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
 		case session.RecordAssistantMessage:
 			responses++
+			for _, call := range e.Assistant.Web {
+				s.sendNow(s.webUpdate(agentdomain.Event{Web: call}))
+			}
 			for _, call := range e.Assistant.Message.ToolCalls() {
 				names[call.ID] = call.Name
 			}

@@ -731,6 +731,43 @@
     },
     {
       "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "web"
+        },
+        "kind": {
+          "enum": [
+            "search",
+            "fetch"
+          ]
+        },
+        "query": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "kind",
+        "cost_usd"
+      ]
+    },
+    {
+      "type": "object",
       "properties": {
         "schema_version": {
           "const": 1

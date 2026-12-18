@@ -82,7 +82,7 @@ type apiRequest struct {
 	Stream            bool               `json:"stream"`
 	CacheControl      cacheControl       `json:"cache_control"`
 	System            []systemBlock      `json:"system,omitzero"`
-	Tools             []apiTool          `json:"tools,omitzero"`
+	Tools             []any              `json:"tools,omitzero"`
 	ToolChoice        *toolChoice        `json:"tool_choice,omitzero"`
 	Thinking          thinkingConfig     `json:"thinking"`
 	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
@@ -173,7 +173,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}}}
 	}
 	if len(req.Tools) > 0 {
-		body.Tools = make([]apiTool, 0, len(req.Tools))
+		body.Tools = make([]any, 0, len(req.Tools)+2)
 	}
 	for _, spec := range req.Tools {
 		schema := jsontext.Value(spec.InputSchema)
@@ -181,6 +181,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
+	}
+	if req.Web && !opts.summarize && len(body.Tools) > 0 {
+		body.Tools = append(body.Tools, webTools()...)
 	}
 	if req.NoToolUse && len(body.Tools) > 0 {
 		body.ToolChoice = &toolChoice{Type: "none"}

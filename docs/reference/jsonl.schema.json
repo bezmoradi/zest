@@ -425,6 +425,39 @@
           "const": 1
         },
         "type": {
+          "const": "web"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "kind",
+        "cost_usd"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
@@ -467,6 +500,7 @@
               "hook_run",
               "output_limit_continue",
               "recovery",
+              "web",
               "run_end"
             ]
           }

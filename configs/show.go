@@ -42,6 +42,7 @@ func (c Config) Settings() []Setting {
 		{Key: allowMCPKey, Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
+		{Key: "web.enabled", Value: strconv.FormatBool(c.Web)},
 		{Key: "ui.theme", Value: Quote(c.Theme)},
 		{Key: toolsKey, Value: toolsValue(c)},
 		{Key: hooksKey, Value: hooksValue(c)},

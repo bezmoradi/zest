@@ -122,6 +122,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.usage = m.usage.Add(ev.Usage)
 	case agentdomain.EventHookRun:
 		m.commitHook(ev.Hook)
+	case agentdomain.EventWeb:
+		m.commitWeb(ev)
 	case agentdomain.EventNotice:
 		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
 	case agentdomain.EventOutputLimitContinue:

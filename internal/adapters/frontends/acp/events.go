@@ -54,6 +54,9 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.hookRun(ev.Hook)
 	case agentdomain.EventReview:
 		s.reviewProgress(ev.Review)
+	case agentdomain.EventWeb:
+		s.endMessage()
+		s.send(s.webUpdate(ev))
 	case agentdomain.EventOutputLimitContinue:
 		s.notice("warning", ev.Continue.Notice())
 	case agentdomain.EventSessionStarted, agentdomain.EventRunEnd:

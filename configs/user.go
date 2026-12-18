@@ -67,6 +67,7 @@ type User struct {
 	RetentionDays      int
 	IsolateImage       string
 	UpdatesCheck       *bool
+	Web                *bool
 	Tools              []Tool
 	Hooks              []Hook
 	MCPServers         []MCPServer
@@ -185,7 +186,7 @@ type userDecoder struct {
 
 func validateUser(path string, doc map[string]any) (User, error) {
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -195,7 +196,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -538,6 +539,23 @@ func (d *userDecoder) updates(doc map[string]any) error {
 		return d.err("updates.check must be true or false, got %s", show(raw))
 	}
 	d.user.UpdatesCheck = &check
+	return nil
+}
+
+func (d *userDecoder) web(doc map[string]any) error {
+	t, err := d.table(doc, "web", "enabled")
+	if err != nil || t == nil {
+		return err
+	}
+	raw, ok := t["enabled"]
+	if !ok {
+		return nil
+	}
+	enabled, isBool := raw.(bool)
+	if !isBool {
+		return d.err("web.enabled must be true or false, got %s", show(raw))
+	}
+	d.user.Web = &enabled
 	return nil
 }
 

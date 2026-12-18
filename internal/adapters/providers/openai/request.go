@@ -61,7 +61,7 @@ type apiRequest struct {
 	Model           string     `json:"model"`
 	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
-	Tools           []apiTool  `json:"tools,omitzero"`
+	Tools           []any      `json:"tools,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
@@ -72,6 +72,10 @@ type apiRequest struct {
 type compactionData struct {
 	Type    string `json:"type"`
 	Summary string `json:"summary"`
+}
+
+type webSearchTool struct {
+	Type string `json:"type"`
 }
 
 func buildBody(req domain.Request, effort string, extra []inputMessage, noTools bool) ([]byte, error) {
@@ -100,13 +104,16 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 		body.Reasoning = &reasoning{Effort: effort}
 	}
 	if !req.NoToolUse && !noTools && len(req.Tools) > 0 {
-		body.Tools = make([]apiTool, 0, len(req.Tools))
+		body.Tools = make([]any, 0, len(req.Tools)+1)
 		for _, spec := range req.Tools {
 			schema := jsontext.Value(spec.InputSchema)
 			if !schema.IsValid() || schema.Kind() != '{' {
 				return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
+		}
+		if req.Web {
+			body.Tools = append(body.Tools, webSearchTool{Type: "web_search"})
 		}
 	}
 	return json.Marshal(body)

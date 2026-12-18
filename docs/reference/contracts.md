@@ -14,7 +14,7 @@ The types under `internal/core/*/domain` and the ports in `*.interface.go` are t
 | `EndRefused` | `refused` | 5 | Stop reason `refusal` |
 | `EndContextLimit` | `context_limit` | 5 | Stop reason `model_context_window_exceeded`, a request the API refuses as longer than the context window or larger than it accepts |
 | `EndResponseInterrupted` | `response_interrupted` | 1 | The response stream broke after it started (an `error` event, a dropped connection, 90 s of silence) and wasn't resent, or the resend failed too |
-| `EndUnexpectedStop` | `unexpected_stop` | 1 | An unknown or unexpected stop reason, such as `pause_turn` |
+| `EndUnexpectedStop` | `unexpected_stop` | 1 | An unknown or unexpected stop reason, or a `pause_turn` reply that asks for a tool (a `pause_turn` reply without one is kept and continued with the next request) |
 | `EndError` | `error` | 1 | Any other failure: a provider error before streaming (`RunEnd.Message` names its kind and request ID), the 60-minute request cap, a failed write to stdout, a harness failure from `Execute`, a tool-use response that repeats a tool call ID (discarded, no tool runs) |
 | `EndCancelled` | `cancelled` | 130 | Ctrl+C or another cancellation of the run's context |
 

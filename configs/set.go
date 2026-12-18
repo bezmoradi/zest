@@ -33,6 +33,7 @@ var valueKinds = map[string]valueKind{
 	"sessions.retention_days":   kindWhole,
 	"updates.check":             kindBool,
 	telemetryContentKey:         kindBool,
+	"web.enabled":               kindBool,
 }
 
 const (

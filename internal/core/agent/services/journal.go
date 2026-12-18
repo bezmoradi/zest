@@ -192,6 +192,7 @@ func assistantRecord(resp conversation.Response, reason session.DiscardReason) s
 			Usage:   resp.Usage,
 			Kept:    reason == "",
 			Discard: reason,
+			Web:     resp.Web,
 		},
 	}
 }

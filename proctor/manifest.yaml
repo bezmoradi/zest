@@ -187,3 +187,5 @@ specifications:
     path: specs/journal-recovery.yaml
   - id: read-only
     path: specs/read-only.yaml
+  - id: web
+    path: specs/web.yaml

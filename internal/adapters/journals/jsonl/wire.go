@@ -49,6 +49,7 @@ type wireEntry struct {
 	Stop        *wireStop      `json:"stop,omitzero"`
 	Usage       *wireUsage     `json:"usage,omitzero"`
 	Disposition string         `json:"disposition,omitzero"`
+	Web         []wireWeb      `json:"web,omitzero"`
 	CallID      string         `json:"call_id,omitzero"`
 	ParentCall  string         `json:"parent_call_id,omitzero"`
 	Tool        string         `json:"tool,omitzero"`
@@ -111,6 +112,15 @@ type wireImage struct {
 	Name      string `json:"name"`
 	MediaType string `json:"media_type"`
 	Data      []byte `json:"data"`
+}
+
+type wireWeb struct {
+	ID           string `json:"id,omitzero"`
+	Kind         string `json:"kind"`
+	Query        string `json:"query,omitzero"`
+	URL          string `json:"url,omitzero"`
+	Error        string `json:"error,omitzero"`
+	CostMicroUSD int64  `json:"cost_micro_usd,omitzero"`
 }
 
 type wireStop struct {

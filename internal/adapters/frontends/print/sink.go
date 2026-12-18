@@ -50,6 +50,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
 	case domain.EventOutputLimitContinue:
 		return s.progress("zest: " + ev.Continue.Notice())
+	case domain.EventWeb:
+		return s.progress(s.web(ev))
 	case domain.EventRunEnd:
 		return s.end(ev.End)
 	}
@@ -163,6 +165,14 @@ func (s *Sink) result(o domain.Outcome) string {
 
 func (s *Sink) firstLine(text string) string {
 	line, _, _ := strings.Cut(s.cfg.Sanitizer.Sanitize(text), "\n")
+	return line
+}
+
+func (s *Sink) web(ev domain.Event) string {
+	line := "» " + domain.WebLabel(ev.Web) + " " + strings.ReplaceAll(s.exact(ev.Web.Target), "\n", " ")
+	if outcome := domain.WebOutcome(ev.Web); outcome != "" {
+		line += " · " + s.cfg.Sanitizer.Sanitize(outcome)
+	}
 	return line
 }
 

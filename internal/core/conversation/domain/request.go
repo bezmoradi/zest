@@ -22,6 +22,7 @@ type Request struct {
 	Messages        []Message
 	MaxOutputTokens int
 	NoToolUse       bool
+	Web             bool
 	Trace           TraceScope
 }
 
@@ -46,11 +47,13 @@ type Response struct {
 	Model            string
 	CompactAt        int64
 	CompactionFailed bool
+	Web              []WebCall
 }
 
 type TextDelta struct {
 	Text    string
 	Discard bool
+	Web     WebCall
 }
 
 type OnText func(TextDelta)

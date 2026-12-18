@@ -39,7 +39,7 @@ scenarios:
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.tools[4].name": toolbox
             "$.entries[0].body.tools[4].input_schema.required": [action]
-          length: { "$.entries[0].body.tools": 10 }
+          length: { "$.entries[0].body.tools": 12 }
           contains:
             "$.entries[1].body.messages[2].content[0].content": ["tools match \"echo text back\", best first; page 1 of 1:\nfake__echo (fake): Echoes the text back.\n"]
             "$.entries[2].body.messages[4].content[0].content": ["fake__echo\n\nTool echo of the MCP server fake, which the user set up. Echoes the text back.\n\nInput schema:\n", '{"additionalProperties":false,"properties":{"text":{"type":"string"}},"required":["text"],"type":"object"}']
@@ -402,7 +402,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 10 }
+          length: { "$.entries[0].body.tools": 12 }
           any: { "$.entries[0].body.tools": { name: toolbox } }
           excludes: { "$.entries[0].body.tools": ["broken__", "missing__", "garbage__"] }
       - id: config-kept
@@ -442,7 +442,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 9 }
+          length: { "$.entries[0].body.tools": 11 }
       - id: stopped
         do: files.read
         with: { root: state, path: "mcp08-${run.id}/stuck.log" }
@@ -632,7 +632,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, "$.entries[0].body.tools[4].name": toolbox }
-          length: { "$.entries[0].body.tools": 10 }
+          length: { "$.entries[0].body.tools": 12 }
           excludes: { "$.entries[0].body.tools": evil }
       - id: never-started
         do: files.read
@@ -902,7 +902,7 @@ scenarios:
             "$.entries[0].body.tools[4].name": toolbox
             "$.entries[1].body.messages[2].content[0].content": "2 tools; page 1 of 1:\nfake__echo (fake): Echoes the text back.\nfake__fail (fake): Always reports an error.\nOpen a tool to see its input schema before you call it."
             "$.entries[2].body.messages[4].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 10 }
+          length: { "$.entries[0].body.tools": 12 }
           contains: { "$.entries[2].body.messages[4].content[0].content": 'no tool is named "fake__huge"' }
       - id: never-called
         do: files.read

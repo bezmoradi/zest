@@ -25,6 +25,7 @@ const (
 	doneMarker    = "[DONE]"
 
 	contextLengthExceeded = "context_length_exceeded"
+	webSearchMicroUSD     = 10_000
 )
 
 type streamEvent struct {
@@ -46,7 +47,13 @@ type apiResponse struct {
 }
 
 type outputItem struct {
-	Type      string `json:"type"`
+	Type   string `json:"type"`
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Action struct {
+		Type  string `json:"type"`
+		Query string `json:"query"`
+	} `json:"action"`
 	CallID    string `json:"call_id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
@@ -166,6 +173,11 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
+	for _, call := range resp.Web {
+		if onText != nil {
+			onText(domain.TextDelta{Web: call})
+		}
+	}
 	return attemptResult{resp: resp}
 }
 
@@ -229,6 +241,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	msg := domain.Message{Role: domain.RoleAssistant}
 	var refusal strings.Builder
 	hasCalls := false
+	var web []domain.WebCall
 	for _, raw := range s.result.Output {
 		var item outputItem
 		if err := json.Unmarshal(raw, &item); err != nil {
@@ -238,6 +251,11 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 		switch item.Type {
 		case "reasoning":
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
+		case "web_search_call":
+			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
+			if call, ok := webCall(item); ok {
+				web = append(web, call)
+			}
 		case "message":
 			var text strings.Builder
 			for _, part := range item.Content {
@@ -286,7 +304,24 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	} else if refusal.Len() > 0 {
 		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	return domain.Response{Message: msg, Stop: stop, Usage: s.usage(body), RequestID: requestID, Model: s.model}, nil
+	usage := s.usage(body)
+	for _, call := range web {
+		usage.CostMicroUSD += call.CostMicroUSD
+	}
+	return domain.Response{Message: msg, Stop: stop, Usage: usage, RequestID: requestID, Model: s.model, Web: web}, nil
+}
+
+func webCall(item outputItem) (domain.WebCall, bool) {
+	if item.Action.Type != "search" {
+		return domain.WebCall{}, false
+	}
+	call := domain.WebCall{ID: item.ID, Kind: domain.WebSearch, Target: item.Action.Query}
+	if item.Status != "completed" {
+		call.Error = item.Status
+		return call, true
+	}
+	call.CostMicroUSD = webSearchMicroUSD
+	return call, true
 }
 
 func (s *assembled) usage(body []byte) domain.Usage {

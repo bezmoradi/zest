@@ -62,6 +62,7 @@ type Config struct {
 	CompactAtTokens    int
 	IsolateImage       string
 	UpdatesCheck       bool
+	Web                bool
 	Theme              string
 	Notify             string
 	SettingsScope      string
@@ -166,6 +167,7 @@ func Defaults(paths Paths) Config {
 		CompactAtTokens: DefaultCompactAtTokens,
 		IsolateImage:    DefaultIsolateImage,
 		UpdatesCheck:    true,
+		Web:             true,
 		Theme:           DefaultTheme,
 		Notify:          NotifyAuto,
 		SettingsScope:   ScopeAsk,
@@ -196,6 +198,9 @@ func (c *Config) apply(u User) {
 	setString(&c.IsolateImage, u.IsolateImage)
 	if u.UpdatesCheck != nil {
 		c.UpdatesCheck = *u.UpdatesCheck
+	}
+	if u.Web != nil {
+		c.Web = *u.Web
 	}
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)

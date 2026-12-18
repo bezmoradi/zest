@@ -80,6 +80,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventRecovery:
 		return s.recovery(ev.Recovery)
+	case domain.EventWeb:
+		return s.web(ev)
 	case domain.EventNotice:
 		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n"); err != nil {
 			return fmt.Errorf("writing a notice to stderr: %w", err)
@@ -235,6 +237,17 @@ func (s *Sink) usage(ev domain.Event) usageRecord {
 		PriceAssumed:       u.PriceAssumed,
 		Compactions:        u.Compactions,
 	}
+}
+
+func (s *Sink) web(ev domain.Event) error {
+	c := ev.Web
+	rec := webRecord{header: head("web"), Kind: c.Kind.String(), Error: s.clean(c.Error), CostUSD: usd(c.CostMicroUSD)}
+	if domain.IsWebSearch(c) {
+		rec.Query = s.exact(c.Target)
+	} else {
+		rec.URL = s.exact(c.Target)
+	}
+	return s.write(rec)
 }
 
 func usd(micro int64) float64 {

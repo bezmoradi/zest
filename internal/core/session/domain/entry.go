@@ -104,6 +104,7 @@ type Assistant struct {
 	Usage   conversation.Usage
 	Kept    bool
 	Discard DiscardReason
+	Web     []conversation.WebCall
 }
 
 type DiscardReason string

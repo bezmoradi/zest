@@ -638,6 +638,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		History:       started.State.History,
 		Typed:         started.State.Typed,
 		FromZest:      started.State.FromZest,
+		Web:           started.State.Web,
 		Usage:         started.State.Usage,
 		Notices:       notices,
 		Close:         started.Journal.Close,

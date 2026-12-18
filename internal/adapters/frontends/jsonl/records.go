@@ -146,6 +146,15 @@ type usageRecord struct {
 	Compactions        int64   `json:"compactions,omitzero"`
 }
 
+type webRecord struct {
+	header
+	Kind    string  `json:"kind"`
+	Query   string  `json:"query,omitempty"`
+	URL     string  `json:"url,omitempty"`
+	Error   string  `json:"error,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+}
+
 type runEndRecord struct {
 	header
 	Reason   string `json:"reason"`

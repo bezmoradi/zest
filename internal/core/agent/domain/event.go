@@ -22,6 +22,7 @@ const (
 	EventOutputLimitContinue
 	EventReview
 	EventRecovery
+	EventWeb
 )
 
 type RecoveryStatus int
@@ -70,4 +71,5 @@ type Event struct {
 	Continue        OutputLimitContinue
 	Review          ReviewProgress
 	Recovery        RecoveredCall
+	Web             conversation.WebCall
 }

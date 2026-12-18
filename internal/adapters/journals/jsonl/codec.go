@@ -30,6 +30,7 @@ var stopKinds = map[conversation.StopKind]string{
 	conversation.StopUnexpected:       "unexpected",
 	conversation.StopCompacted:        "compacted",
 	conversation.StopCompactionFailed: "compaction_failed",
+	conversation.StopPaused:           "paused",
 }
 
 var blockKinds = map[conversation.BlockKind]string{
@@ -541,6 +542,18 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 		return fmt.Errorf("unknown stop kind %d", a.Stop.Kind)
 	}
 	w.Stop = &wireStop{Kind: kind, Raw: a.Stop.Raw, Detail: a.Stop.Detail}
+	for _, c := range a.Web {
+		ww := wireWeb{ID: c.ID, Kind: c.Kind.String(), Error: c.Error, CostMicroUSD: c.CostMicroUSD}
+		switch c.Kind {
+		case conversation.WebSearch:
+			ww.Query = c.Target
+		case conversation.WebFetch:
+			ww.URL = c.Target
+		default:
+			return fmt.Errorf("unknown web call kind %d", c.Kind)
+		}
+		w.Web = append(w.Web, ww)
+	}
 	u := a.Usage
 	w.Usage = encodeUsage(u)
 	w.Disposition = dispositionKept
@@ -864,6 +877,13 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 	if w.Usage != nil {
 		a.Usage = decodeUsage(*w.Usage)
 	}
+	for _, ww := range w.Web {
+		c, err := decodeWeb(ww)
+		if err != nil {
+			return domain.Assistant{}, err
+		}
+		a.Web = append(a.Web, c)
+	}
 	a.Message.Role = conversation.RoleAssistant
 	for _, wb := range w.Blocks {
 		kind, ok := blockKindsByName[wb.Kind]
@@ -893,6 +913,22 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		a.Message.Blocks = append(a.Message.Blocks, b)
 	}
 	return a, nil
+}
+
+func decodeWeb(w wireWeb) (conversation.WebCall, error) {
+	c := conversation.WebCall{ID: w.ID, Error: w.Error, CostMicroUSD: w.CostMicroUSD}
+	switch {
+	case w.Kind == conversation.WebSearch.String() && w.Query != "" && w.URL == "":
+		c.Kind, c.Target = conversation.WebSearch, w.Query
+	case w.Kind == conversation.WebFetch.String() && w.URL != "" && w.Query == "":
+		c.Kind, c.Target = conversation.WebFetch, w.URL
+	default:
+		return c, fmt.Errorf("a web call of kind %q needs a query for a search or a URL for a fetch", w.Kind)
+	}
+	if c.CostMicroUSD < 0 {
+		return c, fmt.Errorf("a web call has a negative cost %d", c.CostMicroUSD)
+	}
+	return c, nil
 }
 
 func decodeLaunch(w wireEntry) (domain.Launch, error) {

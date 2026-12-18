@@ -41,6 +41,7 @@ type Session struct {
 	History       []conversation.Message
 	Typed         map[int]string
 	FromZest      map[int]session.ZestMessage
+	Web           map[int][]conversation.WebCall
 	Usage         conversation.Usage
 	Notices       []string
 	Close         func() error

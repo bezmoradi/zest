@@ -226,6 +226,7 @@ type assembler struct {
 	textForwarded bool
 	deltaBytes    int64
 	callIDs       map[string]bool
+	web           webTracker
 }
 
 func (a *assembler) handle(ev sseEvent) error {
@@ -362,7 +363,7 @@ func deltaFits(deltaType, blockType string) error {
 	if !known {
 		return fmt.Errorf("unknown delta type %q", deltaType)
 	}
-	if want != blockType {
+	if want != blockType && (deltaType != "input_json_delta" || blockType != serverToolUseBlock) {
 		return fmt.Errorf("a %s can't apply to a %q block", deltaType, blockType)
 	}
 	return nil
@@ -448,6 +449,9 @@ func (a *assembler) blockStop(data []byte) error {
 	}
 	b.finalBlock = block
 	b.stopped = true
+	if call, ok := a.web.see(block.Provider.Raw); ok && a.onText != nil {
+		a.onText(domain.TextDelta{Web: call})
+	}
 	return nil
 }
 
@@ -494,6 +498,14 @@ func (b *blockState) finish() (domain.Block, error) {
 	case "compaction":
 		for _, m := range b.fields {
 			obj = obj.set(m.name, m.value)
+		}
+	case serverToolUseBlock:
+		if b.input.Len() > 0 {
+			input := jsontext.Value(bytes.Clone(b.input.Bytes()))
+			if !input.IsValid() {
+				return out, errors.New("a server_tool_use block's input is not valid JSON")
+			}
+			obj = obj.set("input", input)
 		}
 	case "tool_use":
 		call, raw, err := b.toolCall(obj)
@@ -610,6 +622,8 @@ func (a *assembler) stop() domain.StopReason {
 		stop.Kind = domain.StopOutputLimit
 	case "model_context_window_exceeded":
 		stop.Kind = domain.StopContextLimit
+	case "pause_turn":
+		stop.Kind = domain.StopPaused
 	case "refusal":
 		stop.Kind = domain.StopRefused
 		stop.Detail = refusalDetail(a.stopDetails)

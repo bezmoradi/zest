@@ -184,6 +184,22 @@ A reply hit the output token limit, so Zest discarded it (none of its actions ra
 {"schema_version":1,"type":"output_limit_continue","try":1,"max_tries":2}
 ```
 
+### `web`
+
+A web search or page read the provider ran while it wrote a reply ([Web search and page reading](web.md)), written as it happens, before that reply's `usage`. It needs no approval, so it has no `action_id`, `decision` or `action_result`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | `search` or `fetch` |
+| `query` | string, optional | for a search, the query, shown as `command` is |
+| `url` | string, optional | for a fetch, the URL, shown as `command` is |
+| `error` | string, optional | the provider's error code when it failed, such as `max_uses_exceeded` or `url_not_accessible` |
+| `cost_usd` | number | what the provider charges for it beyond tokens: 0.01 for a search that ran, 0 otherwise; the reply's `usage` includes it |
+
+```json
+{"schema_version":1,"type":"web","kind":"search","query":"go 1.27 release notes","cost_usd":0.01}
+```
+
 ### `usage`
 
 Tokens and cost of one model reply.

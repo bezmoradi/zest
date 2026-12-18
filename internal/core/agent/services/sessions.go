@@ -51,6 +51,7 @@ type SessionSettings struct {
 	Runner          string
 	Snapshot        []session.Setting
 	ReadOnly        bool
+	Web             bool
 	ExploreApprover permissionports.Approver
 }
 
@@ -181,6 +182,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		SavedOutput:           outputFolder,
+		Web:                   settings.Web,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,

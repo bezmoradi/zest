@@ -380,15 +380,17 @@ const (
 	pastAssistant
 	pastNotice
 	pastHook
+	pastWeb
 )
 
 type pastText struct {
 	kind pastKind
 	text string
 	hook agentdomain.HookRun
+	web  conversation.WebCall
 }
 
-func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage) ([]pastText, int) {
+func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage, web map[int][]conversation.WebCall) ([]pastText, int) {
 	var all []pastText
 	for i, msg := range history {
 		if z, ok := fromZest[i]; ok {
@@ -396,6 +398,9 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 				all = append(all, past)
 			}
 			continue
+		}
+		for _, call := range web[i] {
+			all = append(all, pastText{kind: pastWeb, web: call})
 		}
 		user := msg.Role == conversation.RoleUser
 		text := msg.Text()
@@ -436,7 +441,7 @@ func zestText(z session.ZestMessage) (pastText, bool) {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.reveal(s.Info.Model)
-	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest)
+	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.Web)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))
@@ -457,6 +462,9 @@ func (m *model) commitResumed(s Session) {
 func (m *model) pastLines(t pastText) func() []string {
 	if t.kind == pastHook {
 		return m.hookLines(t.hook)
+	}
+	if t.kind == pastWeb {
+		return m.webLines(t.web)
 	}
 	if t.kind == pastNotice {
 		text := m.sanitize(t.text)

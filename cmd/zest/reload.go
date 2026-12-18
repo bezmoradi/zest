@@ -121,6 +121,7 @@ var reloadKeys = map[string]reloadKey{
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
+	"Web":                {"web.enabled", afterRestart},
 	"MCPServers":         {"mcp.servers", afterRestart},
 }
 

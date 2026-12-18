@@ -56,6 +56,7 @@ type Config struct {
 	SessionID             string
 	SessionRoot           string
 	SavedOutput           string
+	Web                   bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
 	Tools                 []conversation.ToolSpec
@@ -352,6 +353,13 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok, _ := rn.applySteers(); !ok {
 				return end
 			}
+		case conversation.StopPaused:
+			if len(resp.Message.ToolCalls()) > 0 {
+				return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model paused its turn while asking for a tool; its reply was discarded and no tool ran"})
+			}
+			if end, ok := rn.keep(resp); !ok {
+				return end
+			}
 		case conversation.StopOutputLimit:
 			if end, again := rn.outputLimit(resp); !again {
 				return end
@@ -445,6 +453,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
+			Web:             rn.cfg.Web && kind == turnRequest,
 			Trace:           rn.scope(),
 		}
 		purpose := "turn"
@@ -547,6 +556,10 @@ func (r *Runner) emit(ev domain.Event) error {
 
 func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
+		return
+	}
+	if d.Web.Kind != 0 {
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})

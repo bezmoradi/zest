@@ -62,7 +62,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
             "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
             "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
-          length: { "$.entries[0].body.tools": 6 }
+          length: { "$.entries[0].body.tools": 8 }
           contains:
             "$.entries[0].body.system[0].text": "This session is in read-only mode"
             "$.entries[1].body.messages[2].content[5].content": "ro01-${run.id}-missing.txt"
@@ -144,7 +144,7 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.tools[0].name": read
-          length: { "$.entries[0].body.tools": 5, "$.entries[1].body.tools": 5 }
+          length: { "$.entries[0].body.tools": 7, "$.entries[1].body.tools": 7 }
           contains: { "$.entries[1].body.system[0].text": "This session is in read-only mode" }
       - id: plain
         do: zest.run
@@ -232,7 +232,7 @@ scenarios:
             $.count: 2
             "$.entries[0].body.tools[0].name": read
             "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
-          length: { "$.entries[0].body.tools": 5 }
+          length: { "$.entries[0].body.tools": 7 }
       - id: bash-not-run
         do: files.read
         with: { root: project, path: "ro03-${run.id}/ro03-${run.id}-bash" }
@@ -439,7 +439,7 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[1].body.tools[0].name": read
             "$.entries[2].body.tools[0].name": bash
-          length: { "$.entries[1].body.tools": 5 }
+          length: { "$.entries[1].body.tools": 7 }
           contains:
             "$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>", "turned read-only mode on", "read, search, explore, shell_output", "Second for ${run.id}"]
             "$.entries[1].body.system[0].text": "This session is in read-only mode"
@@ -652,7 +652,7 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[3].body.messages[6].content[1].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
-          length: { "$.entries[2].body.tools": 5 }
+          length: { "$.entries[2].body.tools": 7 }
           matches:
             "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\ntick-0-${run.id}\n.*'
       - id: shells
@@ -985,4 +985,4 @@ scenarios:
             "$.entries[2].body.tools[4].name": shell_watch
             "$.entries[3].body.messages[6].content[0].content": "Watching bg1. You can end your turn: when it ends, Zest tells you how, and starts a new turn for it if you are idle."
             "$.entries[3].body.messages[6].content[1].content": "Stopped watching bg1. It keeps running until it ends, you stop it with shell_stop, or the session ends."
-          length: { "$.entries[2].body.tools": 5 }
+          length: { "$.entries[2].body.tools": 7 }
