@@ -2628,7 +2628,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/a32-${run.id}/signal.txt; exit 0' TERM; printf 'secret-a32-${run.id}'; sleep 60 & wait", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/a32-${run.id}/signal.txt; exit 0' TERM; : > ${state}/a32-${run.id}/trapped; printf 'secret-a32-${run.id}'; sleep 60 & wait", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e ${state}/a32-${run.id}/trapped ]; do sleep 0.1; done; echo trapped-${run.id}" } } } }
             - { anthropic: { text: "Started for ${run.id}." } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
             - { anthropic: { text: "Read for ${run.id}." } }
@@ -2652,6 +2653,7 @@ scenarios:
               {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "${proj}"}}},
               {"wait": {"id": 3}, "save": {"second": "result.sessionId"}},
               {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{first}}", "prompt": [{"type": "text", "text": "Start a shell for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{first}}"}, "choose": "allow_once"},
               {"answer": {"method": "session/request_permission", "params.sessionId": "{{first}}"}, "choose": "allow_once"},
               {"wait": {"id": 4}, "as": "started"},
               {"wait": {"method": "session/update", "params.sessionId": "{{first}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "first-idle"},
@@ -2689,16 +2691,17 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 6
-            "$.entries[3].body.messages[2].content[0].type": tool_result
-            "$.entries[3].body.messages[2].content[0].is_error": true
-            "$.entries[5].body.messages[-1].content[0].type": tool_result
+            $.count: 7
+            "$.entries[4].body.messages[2].content[0].type": tool_result
+            "$.entries[4].body.messages[2].content[0].is_error": true
+            "$.entries[6].body.messages[-1].content[0].type": tool_result
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Started in the background as bg1"
-            "$.entries[3].body.messages[2].content[0].content": "no background shell bg1 in this session"
-            "$.entries[5].body.messages[-1].content[0].content": term-ended
+            "$.entries[2].body.messages[4].content[0].content": "trapped-${run.id}"
+            "$.entries[4].body.messages[2].content[0].content": "no background shell bg1 in this session"
+            "$.entries[6].body.messages[-1].content[0].content": term-ended
           excludes:
-            "$.entries[3].body.messages[2].content[0].content": "secret-a32"
+            "$.entries[4].body.messages[2].content[0].content": "secret-a32"
 
   - id: acp-33-editor-server-sign-in
     name: an editor's HTTP MCP server that needs a sign-in is off for the session with a notice that says zest mcp login works only for servers in the config file, not one that sends the user to a command that can't sign it in

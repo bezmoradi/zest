@@ -951,3 +951,30 @@ scenarios:
           contains:
             "$.entries[2].body.messages[0].content[0].text": "Start again for ${run.id}"
             "$.entries[3].body.messages[0].content[0].text": "Start once more for ${run.id}"
+
+  - id: bg-16-chatty-throughput
+    name: a background shell that prints a gigabyte as fast as it can isn't slowed down by Zest keeping its output, so Zest spends under four seconds of CPU time on it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "yes chatty-${run.id} | head -c 1000000000; echo; ps -o time= -p $PPID | awk '{ n = split($1, part, \":\"); t = 0; for (i = 1; i <= n; i++) t = t * 60 + part[i]; print (t < 4 ? \"zest-cpu-low\" : \"zest-cpu-high\"), $1 }'; echo done-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 60 } } } }
+            - { anthropic: { text: "Flood read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Flood a background shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": '(?s)^bg1 ended: [^\n]*\n\n\[[0-9]+ bytes of older output left out: a read gives at most the last 32 KiB of new output\]\n.*\nzest-cpu-low [0-9:.]+\ndone-${run.id}\n$'
