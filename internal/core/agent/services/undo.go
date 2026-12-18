@@ -131,6 +131,38 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	return rec, err
 }
 
+func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSince, error) {
+	var done session.UndoneSince
+	for {
+		plan, err := r.PlanUndo(ctx)
+		if errors.Is(err, session.ErrNothingToUndo) {
+			return done, nil
+		}
+		if cant, ok := errors.AsType[*session.CantUndoError](err); ok {
+			if !cant.Target.At.Before(t) {
+				done.Blocked = cant
+			}
+			return done, nil
+		}
+		if err != nil {
+			return done, err
+		}
+		if plan.Target.At.Before(t) {
+			return done, nil
+		}
+		rec, err := r.Undo(ctx, plan, false)
+		if len(rec.Changed())+len(rec.Left)+len(rec.Failed) > 0 {
+			done.Add(plan.Target, rec)
+		}
+		switch {
+		case err != nil:
+			return done, fmt.Errorf("the undo of the task %s didn't finish: %w", plan.Target.Named(), err)
+		case len(rec.Failed) > 0:
+			return done, &session.UnfinishedUndoError{Target: plan.Target}
+		}
+	}
+}
+
 func (r *Runner) claimUndo(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

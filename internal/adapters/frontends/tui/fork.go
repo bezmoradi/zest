@@ -81,10 +81,14 @@ func (m *model) forkCommand(args []string) tea.Cmd {
 	f := &forkOpening{point: point, from: m.session.Info.ID, model: m.session.Info.Model, autopilot: m.autopilotOn, keptFiles: len(after) > 0 && mode == forkKeep}
 	notice := ""
 	if mode == forkUndo && len(after) > 0 {
-		var err error
-		if notice, err = m.undoSince(point, f); err != nil {
-			m.commitFailure(err, "nothing was forked")
+		done, err := m.session.Undoer.UndoSince(m.parent, point.Time)
+		if err != nil {
+			m.showForkUndoFailure(done, err)
 			return nil
+		}
+		notice, f.undone, f.left = done.Notice, done.Changed, done.Left
+		if done.Blocked != nil {
+			f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 		}
 	}
 	sessions := m.sessions
@@ -106,37 +110,18 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 	m.commitReport(report{heading: "Fork", groups: [][]reportRow{rows, changes}, closing: closing})
 }
 
-func (m *model) undoSince(point session.ForkPoint, f *forkOpening) (string, error) {
-	var notices []string
-	for {
-		plan, err := m.session.Undoer.PlanUndo(m.parent)
-		if errors.Is(err, session.ErrNothingToUndo) {
-			break
-		}
-		if cant, ok := errors.AsType[*session.CantUndoError](err); ok {
-			if !cant.Target.At.Before(point.Time) {
-				f.cant = m.reveal(cant.Target.Named()) + ": " + m.sanitize(cant.Reason)
-			}
-			break
-		}
-		if err != nil {
-			return "", err
-		}
-		if plan.Target.At.Before(point.Time) {
-			break
-		}
-		rec, err := m.session.Undoer.Undo(m.parent, plan, false)
-		if err != nil {
-			return "", err
-		}
-		if len(rec.Failed) > 0 {
-			return "", errors.New("undo didn't finish: these files are still not as they were before the task: " + strings.Join(rec.Failed, ", "))
-		}
-		f.undone = append(f.undone, rec.Changed()...)
-		f.left = append(f.left, rec.Left...)
-		notices = append(notices, session.UndoNotice(plan.Target, rec))
+func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
+	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(err.Error()), m.th.danger)
+	if len(done.Changed) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, "undid the file changes after it: "+m.reveal(strings.Join(done.Changed, ", ")), m.th.muted)
 	}
-	return strings.Join(notices, "\n\n"), nil
+	if len(done.Failed) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, "still not as before: "+m.reveal(strings.Join(done.Failed, ", ")), m.th.warning)
+	}
+	if len(done.Left) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.reveal(strings.Join(done.Left, ", ")), m.th.warning)
+	}
+	m.commitWrapped(span{"  ", m.th.plain}, "nothing was forked", m.th.muted)
 }
 
 func (m *model) forkOpened(s Session, f *forkOpening) {

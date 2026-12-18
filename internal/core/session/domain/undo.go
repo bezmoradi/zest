@@ -74,6 +74,25 @@ func (r UndoRecord) Changed() []string {
 	return append(out, r.Removed...)
 }
 
+type UndoneSince struct {
+	Changed []string
+	Left    []string
+	Failed  []string
+	Blocked *CantUndoError
+	Notice  string
+}
+
+func (u *UndoneSince) Add(target Undoable, r UndoRecord) {
+	u.Changed = append(u.Changed, r.Changed()...)
+	u.Left = append(u.Left, r.Left...)
+	u.Failed = append(u.Failed, r.Failed...)
+	notice := UndoNotice(target, r)
+	if u.Notice != "" {
+		notice = u.Notice + "\n\n" + notice
+	}
+	u.Notice = notice
+}
+
 func UndoNotice(u Undoable, r UndoRecord) string {
 	var b strings.Builder
 	if len(r.Failed) == 0 {
@@ -103,6 +122,14 @@ func firstLine(s string) string {
 }
 
 var ErrNothingToUndo = errors.New("no task in this session changed files, so there is nothing to undo")
+
+type UnfinishedUndoError struct {
+	Target Undoable
+}
+
+func (e *UnfinishedUndoError) Error() string {
+	return fmt.Sprintf("the undo of the task %s didn't finish", e.Target.Named())
+}
 
 type CantUndoError struct {
 	Target Undoable
