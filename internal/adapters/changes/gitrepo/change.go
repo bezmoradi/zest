@@ -67,7 +67,11 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
-	path, err := f.Git(root)
+	guess, err := repositoryTop(root)
+	if err != nil {
+		return domain.ReviewChange{}, err
+	}
+	path, err := f.Git(guess)
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
@@ -80,6 +84,9 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
 	}
 	g.dir = strings.TrimRight(top, "\n")
+	if _, err := f.Git(g.dir); err != nil {
+		return domain.ReviewChange{}, err
+	}
 	if err := g.refuseFilters(ctx); err != nil {
 		return domain.ReviewChange{}, err
 	}
@@ -115,6 +122,23 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review found nothing to review: the commits this branch has leave every file as it is on main, and nothing is uncommitted or new."}
 	}
 	return c.ReviewChange, nil
+}
+
+func repositoryTop(root string) (string, error) {
+	for dir := root; ; {
+		_, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("looking for the repository that holds %s: %w", root, err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return root, nil
+		}
+		dir = parent
+	}
 }
 
 func (g git) refuseFilters(ctx context.Context) error {
