@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	PricesCheckedOn = "2026-12-16"
+	PricesCheckedOn = "2026-12-18"
 	microUSD        = 1_000_000
 )
 
