@@ -188,7 +188,7 @@ func (t *WatchTool) Name() string {
 }
 
 func (t *WatchTool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: shellWatchName, Description: shellWatchAbout, InputSchema: []byte(shellWatchSchema)}
+	return conversation.ToolSpec{Name: shellWatchName, Description: shellWatchAbout, InputSchema: []byte(shellWatchSchema), ReadOnly: true}
 }
 
 type watchInput struct {

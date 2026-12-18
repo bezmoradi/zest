@@ -104,7 +104,7 @@ func (t *ShellTool) Spec() conversation.ToolSpec {
 	if t.name == shellStopName {
 		return conversation.ToolSpec{Name: t.name, Description: shellStopAbout, InputSchema: []byte(shellStopSchema)}
 	}
-	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema)}
+	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema), ReadOnly: true}
 }
 
 func (t *ShellTool) operation() string {

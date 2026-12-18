@@ -70,6 +70,7 @@ func (s *Search) Name() string {
 
 func (s *Search) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
+		ReadOnly:    true,
 		Name:        searchName,
 		Description: searchDescription,
 		InputSchema: []byte(searchSchema),

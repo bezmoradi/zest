@@ -73,6 +73,7 @@ func (t *Tool) Name() string {
 
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
+		ReadOnly:    true,
 		Name:        name,
 		Description: description,
 		InputSchema: []byte(inputSchema),

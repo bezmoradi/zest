@@ -13,6 +13,7 @@ type ToolSpec struct {
 	Description string
 	InputSchema []byte
 	Native      NativeHint
+	ReadOnly    bool
 }
 
 type Request struct {

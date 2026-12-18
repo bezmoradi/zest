@@ -256,8 +256,8 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	rn.budget.CountToolCall()
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
-	if !ok || (rn.readOnlyRun && !domain.ReadOnlyTool(call.Name)) {
-		return nil, rejected(fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", call.Name, rn.toolNames())), nil
+	if !ok || (rn.readOnlyRun && !tool.Spec().ReadOnly) {
+		return nil, rejected(domain.UnknownToolRefusal(call.Name, rn.toolNames())), nil
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {
