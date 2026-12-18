@@ -115,6 +115,7 @@ var reloadKeys = map[string]reloadKey{
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
 	"KeySource":          {providerKeyPrefix + "key_source", afterRestart},
+	"ProviderKeySources": {"provider.*.key_source", afterRestart},
 	"BaseURLFrom":        {providerKeyPrefix + "base_url", afterRestart},
 	"Effort":             {providerKeyPrefix + "effort", afterRestart},
 	"ShellRunner":        {"shell.runner", afterRestart},

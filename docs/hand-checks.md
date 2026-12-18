@@ -753,8 +753,8 @@ Proctor can't make one output file fail to save while the review's own file and 
 
 Proctor runs Zest on macOS against the real login keychain only by touching the owner's own entries, so the keychain source is checked by hand.
 
-- Steps: on a Mac with no `zest` keychain entry, set `provider.anthropic.key_source = "keychain"` in a scratch `ZEST_HOME`, run `zest key set` and paste a test key; run `ps -axo args` in another terminal while it stores; then `zest key status`, `zest config show`, a `zest --print` against the simulator, `security find-generic-password -s zest -a anthropic`, `zest key rm` and `zest key status` again.
-- Expected: `Stored the API key in the system keychain (service "zest", account "anthropic").`; no process argument holds the key; status and show name the entry and print no key; the request carries the key; after `zest key rm`, status exits 2 with `there is no key in the system keychain`, and no `api-key` file exists at any point.
+- Steps: on a Mac with no `zest` keychain entry, set `provider.anthropic.key_source = "keychain"` in a scratch `ZEST_HOME`, run `zest key set` and paste a test key; run `ps -axo args` in another terminal while it stores; then `zest key status`, `zest config show`, a `zest --print` against the simulator, `security find-generic-password -s zest -a anthropic`, `zest key rm` and `zest key status` again. Before the `zest key rm`, set `provider.name = "openai"` with the simulator's OpenAI key in `$OPENAI_API_KEY`, run `zest --print` with a prompt whose simulated answer runs `security find-generic-password -s zest -a anthropic -w`, approve it, then set `provider.name` back.
+- Expected: `Stored the API key in the system keychain (service "zest", account "anthropic").`; no process argument holds the key; status and show name the entry and print no key; the request carries the key; after `zest key rm`, status exits 2 with `there is no key in the system keychain`, and no `api-key` file exists at any point; under `openai`, the command's output in the next request and in the journal shows the Anthropic key hidden, not its value.
 
 ### HC-264: GNOME Keyring on Linux
 
@@ -778,7 +778,7 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 - Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc263 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read `http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
 - Expected: after `/quit` and after Ctrl+C the receiver holds `invoke_agent zest`, two `chat` spans and `execute_tool bash` for service `hc263`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
 
-### HC-268: Ctrl+C while the keychain is still answering
+### HC-270: Ctrl+C while the keychain is still answering
 
 - Steps: on the Mac of HC-263 with the login keychain locked, run `zest key set`, paste a test key, and press Ctrl+C while the unlock prompt is open; then unlock it at the prompt and run `zest key status`. Repeat with `zest key rm`.
 - Expected: `zest key set` and `zest key rm` exit at once with `stopped waiting for the system keychain (service "zest", account "anthropic") to store the key, which it may still do; zest key status shows whether it did` (`to remove the key` for `rm`), never a claim that nothing was stored; `zest key status` then shows what the keychain actually holds.

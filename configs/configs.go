@@ -46,6 +46,7 @@ type Config struct {
 	APIKeyEnv          string
 	OtherKeyEnvs       []string
 	KeySource          string
+	ProviderKeySources map[string]string
 	BaseURL            string
 	BaseURLFrom        string
 	Effort             string
@@ -225,6 +226,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	if !ok {
 		return userError(path, "provider.name %q is not a provider this Zest has%s", c.Provider, knownList(c.Provider, names))
 	}
+	c.ProviderKeySources = make(map[string]string, len(u.Providers)+1)
 	for _, name := range sortedKeys(u.Providers) {
 		if name == c.Provider {
 			continue
@@ -237,6 +239,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 			return err
 		}
 		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
+		c.ProviderKeySources[name] = other.KeySource
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
@@ -247,6 +250,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	}
 	c.APIKeyEnv = facts.APIKeyEnv
 	c.KeySource = facts.KeySource
+	c.ProviderKeySources[c.Provider] = facts.KeySource
 	c.BaseURL = facts.BaseURL
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort

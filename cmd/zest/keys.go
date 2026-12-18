@@ -95,8 +95,10 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		stores = append(stores, file.New(cfg.Paths.Config, providerWirings[name].keyFile))
 	}
-	if cfg.KeySource == keychainSource {
-		stores = append(stores, keychain.New(cfg.Provider, cfg.APIKeyEnv))
+	for _, name := range slices.Sorted(maps.Keys(cfg.ProviderKeySources)) {
+		if cfg.ProviderKeySources[name] == keychainSource {
+			stores = append(stores, keychain.New(name, ""))
+		}
 	}
 	var keys []string
 	for _, store := range stores {
