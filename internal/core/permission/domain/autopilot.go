@@ -53,6 +53,7 @@ const (
 	HoldGitTag             = autopilotAsks + "it deletes or replaces a git tag"
 	HoldGitAmend           = autopilotAsks + "git commit --amend rewrites history"
 	HoldGitUnknown         = autopilotAsks + "a git alias or a git command Zest doesn't know"
+	HoldGitPull            = autopilotAsks + "git pull can rebase, which rewrites history, unless it says --no-rebase"
 )
 
 func HoldBuiltin(calls [][]string) string {
@@ -122,9 +123,9 @@ func holdGitCommand(command string, args, all []string) string {
 			return HoldGitRewrite
 		}
 	case "checkout":
-		if slices.Contains(all, "--") || hasShort(args, 'f') || hasLong(args, "--force") {
-			return HoldGitDiscard
-		}
+		return holdGitCheckout(args, all)
+	case "pull":
+		return holdGitPull(args)
 	case "restore":
 		staged := hasShort(args, 'S') || hasLong(args, "--staged")
 		worktree := hasShort(args, 'W') || hasLong(args, "--worktree")
@@ -134,6 +135,9 @@ func holdGitCommand(command string, args, all []string) string {
 	case "switch":
 		if hasShort(args, 'f') || hasLong(args, "--force") || hasLong(args, "--discard-changes") {
 			return HoldGitDiscard
+		}
+		if hasShort(args, 'C') || hasLong(args, "--force-create") {
+			return HoldGitBranchOverwrite
 		}
 	case "stash":
 		if len(all) > 0 && (all[0] == "drop" || all[0] == "clear") {
@@ -149,6 +153,39 @@ func holdGitCommand(command string, args, all []string) string {
 		}
 	}
 	return ""
+}
+
+func holdGitCheckout(args, all []string) string {
+	switch {
+	case slices.Contains(all, "--"), hasShort(args, 'f'), hasLong(args, "--force"), hasShort(args, 'p'), hasLong(args, "--patch"),
+		hasLong(args, "--pathspec-from-file"), hasLong(args, "--ours"), hasLong(args, "--theirs"):
+		return HoldGitDiscard
+	case hasShort(args, 'B'):
+		return HoldGitBranchOverwrite
+	case hasShort(args, 'b'), hasLong(args, "--orphan"), hasShort(args, 't'), hasLong(args, "--track"):
+		return ""
+	case slices.ContainsFunc(all, func(arg string) bool { return !strings.HasPrefix(arg, "-") }):
+		return HoldGitDiscard
+	}
+	return ""
+}
+
+func holdGitPull(args []string) string {
+	hold := HoldGitPull
+	for _, arg := range args {
+		switch {
+		case shortFlag(arg, 'r'):
+			hold = HoldGitRebase
+		case longOption(arg, "--no-rebase"):
+			hold = ""
+		case longOption(arg, "--rebase"):
+			hold = HoldGitRebase
+			if _, value, set := strings.Cut(arg, "="); set && slices.Contains(gitFalse, strings.ToLower(value)) {
+				hold = ""
+			}
+		}
+	}
+	return hold
 }
 
 func holdGitReset(args []string) string {
@@ -188,17 +225,23 @@ func options(args []string) []string {
 	return args
 }
 
+var gitFalse = []string{"false", "no", "off", "0"}
+
 func hasLong(args []string, name string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool {
-		option, _, _ := strings.Cut(arg, "=")
-		return len(option) > len("--") && strings.HasPrefix(name, option)
-	})
+	return slices.ContainsFunc(args, func(arg string) bool { return longOption(arg, name) })
+}
+
+func longOption(arg, name string) bool {
+	option, _, _ := strings.Cut(arg, "=")
+	return len(option) > len("--") && strings.HasPrefix(name, option)
 }
 
 func hasShort(args []string, flag rune) bool {
-	return slices.ContainsFunc(args, func(arg string) bool {
-		return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsRune(arg[1:], flag)
-	})
+	return slices.ContainsFunc(args, func(arg string) bool { return shortFlag(arg, flag) })
+}
+
+func shortFlag(arg string, flag rune) bool {
+	return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsRune(arg[1:], flag)
 }
 
 func (a Asklist) Hold(calls [][]string) string {
@@ -249,7 +292,7 @@ func AutopilotAlwaysAsks() []string {
 	return append(out,
 		HoldSecretWord, HoldReadSecret, HoldOwnFiles, HoldEditOutside, HoldEditProtected, HoldDeleteOutside,
 		HoldGitReset, HoldGitResetKeep, HoldGitClean, HoldGitBranch, HoldGitBranchOverwrite, HoldGitRebase, HoldGitRewrite,
-		HoldGitDiscard, HoldGitStash, HoldGitTag, HoldGitAmend, HoldGitUnknown,
+		HoldGitDiscard, HoldGitStash, HoldGitTag, HoldGitAmend, HoldGitPull, HoldGitUnknown,
 		HoldUnreadable, HoldUnclear, HoldNesting, AsksReviewer, AsksRepeat,
 	)
 }

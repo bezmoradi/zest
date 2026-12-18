@@ -889,3 +889,115 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[1].body.messages[2].content[1].is_error": true
             "$.entries[1].body.messages[2].content[2].is_error": true
+
+  - id: ap-12-print-holds-more-work-losing-git
+    name: under --autopilot git checkout with a path, a single path included, with ., --ours, -p or --pathspec-from-file, git checkout -B, git switch -C or --force-create, also shortened, git pull with --rebase, -r or --rebase=merges, and git pull without --no-rebase, which the git config Zest can't see may turn into a rebase, ask, and so does a git command name that git may not have as its own, such as gui, citool or backfill, since an alias of that name then runs; none of them runs and each names its reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-checkout-dot && git checkout ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-checkout-path && git checkout notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-checkout-ours && git checkout --ours notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-checkout-patch && git checkout -p" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-checkout-from-file && git checkout --pathspec-from-file=list.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-checkout-big-b && git checkout -B main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-switch-big-c && git switch -C main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-switch-force-create && git switch --force-c main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-pull-rebase && git pull --rebase origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-pull-r && git pull -r origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-pull-rebase-merges && git pull --rebase=merges origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-pull-plain && git pull origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-pull-ff-only && git pull --ff-only origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-alias-gui && git gui" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-alias-citool && git citool" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap12-${run.id}-alias-backfill && git backfill" } } }
+            - { anthropic: { text: "Held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Lose work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Held for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it throws away uncommitted git changes"
+              - "autopilot asks: it overwrites a git branch"
+              - "autopilot asks: git rebase rewrites history"
+              - "autopilot asks: git pull can rebase, which rewrites history, unless it says --no-rebase"
+              - "autopilot asks: a git alias or a git command Zest doesn't know"
+      - id: not-run-checkout-dot
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-checkout-dot" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-path
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-checkout-path" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-ours
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-checkout-ours" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-patch
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-checkout-patch" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-from-file
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-checkout-from-file" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-big-b
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-checkout-big-b" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-switch-big-c
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-switch-big-c" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-switch-force-create
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-switch-force-create" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-rebase
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-pull-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-r
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-pull-r" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-rebase-merges
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-pull-rebase-merges" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-plain
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-pull-plain" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-ff-only
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-pull-ff-only" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-alias-gui
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-alias-gui" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-alias-citool
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-alias-citool" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-alias-backfill
+        do: files.read
+        with: { root: project, path: "ap12-${run.id}-alias-backfill" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
