@@ -214,11 +214,11 @@ func (l ttyLine) write(text string) error {
 }
 
 func (l ttyLine) ask(question string) (string, error) {
-	if err := l.write(question); err != nil {
-		return "", err
-	}
 	if err := discardInput(l.fd); err != nil {
 		return "", fmt.Errorf("discard input typed before the prompt: %w", err)
+	}
+	if err := l.write(question); err != nil {
+		return "", err
 	}
 	text, err := readLine(l.ctx, l.fd)
 	switch {
