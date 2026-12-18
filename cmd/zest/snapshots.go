@@ -7,5 +7,5 @@ import (
 )
 
 func newSnapshots(paths configs.Paths) sessionports.SnapshotStore {
-	return gitdir.NewStore(paths.Snapshots())
+	return gitdir.NewStore(paths.Snapshots(), rootHoldsHome)
 }

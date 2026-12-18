@@ -2528,3 +2528,84 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [mode, "project/un20-${run.id}/z", "755"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: un-21-no-snapshots-at-home
+    name: with the session root at the home folder, Zest takes no undo snapshots, since they would copy the home folder's files, secrets included, into its state folder; the task's first edit says so before it asks, and /undo refuses the task with the same reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "one-${run.id}.txt", old_text: "", new_text: "one-${run.id}\n" } } }
+            - { anthropic: { text: "Home edit done for un21 ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: edits-at-start, args: [ui, "un21-${run.id}", home] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Write a file at home for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: told-before-asking
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*couldn.t(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+take(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+snapshot.*home(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+or(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+holds(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*takes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+no(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+snapshots.*Apply this edit\?.*' }
+      - id: waits
+        do: files.read
+        with: { root: project, path: "un21-${run.id}/one-${run.id}.txt" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: applied
+        do: files.read
+        with: { root: project, path: "un21-${run.id}/one-${run.id}.txt" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Home edit done for un21 ${run.id}.*/ for commands.*' }
+      - id: undo
+        do: zest.stdin
+        on: zest
+        with: { text: "/undo\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/undo.*can.t(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+be(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undone.*takes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+no(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+snapshots.*' }
+      - id: still-there
+        do: files.read
+        with: { root: project, path: "un21-${run.id}/one-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "one-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
