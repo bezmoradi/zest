@@ -274,7 +274,7 @@ jobs:
             echo '#cloud-config'
             echo 'ssh_pwauth: false'
             echo 'ssh_deletekeys: true'
-            echo 'ssh_genkeytypes: []'
+            echo 'ssh_genkeytypes: [ed25519]'
             echo 'ssh_keys:'
             echo '  ed25519_private: |'
             sed 's/^/    /' host-key
