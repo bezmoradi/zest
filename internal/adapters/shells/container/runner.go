@@ -196,10 +196,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil {
 		return domain.RunResult{}, err
 	}
-	name, err := containerName(opts.CallID)
-	if err != nil {
-		return domain.RunResult{}, err
-	}
+	name := containerName(opts.CallID)
 	program, marker, err := containerProgram(opts)
 	if err != nil {
 		return domain.RunResult{}, err
@@ -403,10 +400,7 @@ func containerProgram(opts domain.RunOptions) ([]string, string, error) {
 }
 
 func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {
-	suffix, err := randomHex()
-	if err != nil {
-		return domain.ShellInfo{}, err
-	}
+	suffix := randomHex()
 	name := namePrefix + "probe-" + suffix
 	if err := removeProbeLeftovers(r.root); err != nil {
 		return domain.ShellInfo{}, err
@@ -634,12 +628,8 @@ func checkImage(image string) error {
 	return nil
 }
 
-func containerName(callID string) (string, error) {
-	suffix, err := randomHex()
-	if err != nil {
-		return "", err
-	}
-	return namePrefix + safeID(callID) + "-" + suffix, nil
+func containerName(callID string) string {
+	return namePrefix + safeID(callID) + "-" + randomHex()
 }
 
 func safeID(id string) string {
@@ -661,12 +651,10 @@ func safeID(id string) string {
 	return b.String()
 }
 
-func randomHex() (string, error) {
+func randomHex() string {
 	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("make a container name: %w", err)
-	}
-	return hex.EncodeToString(b[:]), nil
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func quote(s string) string {

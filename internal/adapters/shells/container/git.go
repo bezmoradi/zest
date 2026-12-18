@@ -487,11 +487,7 @@ func (r *Runner) recheck(callID string) error {
 func quarantine(path, callID string) (string, error) {
 	dest := filepath.Join(filepath.Dir(path), quarantinePrefix+safeID(callID))
 	if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
-		suffix, err := randomHex()
-		if err != nil {
-			return "", err
-		}
-		dest += "-" + suffix
+		dest += "-" + randomHex()
 	}
 	if err := os.Rename(path, dest); err != nil {
 		return "", err

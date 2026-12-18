@@ -44,10 +44,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err != nil {
 		return domain.BackgroundShell{}, err
 	}
-	name, err := containerName(opts.CallID)
-	if err != nil {
-		return domain.BackgroundShell{}, err
-	}
+	name := containerName(opts.CallID)
 	program, _, err := containerProgram(opts)
 	if err != nil {
 		return domain.BackgroundShell{}, err
