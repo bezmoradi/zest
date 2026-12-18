@@ -132,7 +132,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-003-approve
-    name: y at the approval prompt runs the command, which creates its marker, and the UI shows the prompt and exit 0 with the count of the command's output lines
+    name: y at the approval prompt runs the command, which creates its marker, and the UI shows the prompt and the model's answer but, at the default output level, not the command's result line
     steps:
       - id: answer
         do: anthropic.respond
@@ -212,6 +212,13 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*Marker made for ${run.id}.*/ for commands.*' }
+      - id: no-result-line
+        do: zest.output
+        on: zest
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          excludes: { $.stdout_text: ["↳", "exit 0", "1 line"] }
       - id: exit
         do: zest.stdin
         on: zest

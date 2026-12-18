@@ -556,7 +556,7 @@ scenarios:
         consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          excludes: { $.stdout_text: [" always\e", "Always allow this command?"] }
+          excludes: { $.stdout_text: ["always ", "always\e", Always] }
       - id: not-run
         do: files.read
         with: { root: project, path: "a07-${run.id}-one" }
