@@ -1,11 +1,15 @@
 /proctor/ @bezmoradi
 /proctor-docker/ @bezmoradi
 /.github/ @bezmoradi
-/.github/CODEOWNERS @bezmoradi
 /Makefile @bezmoradi
 /.golangci.yml @bezmoradi
 /.go-arch-lint.yml @bezmoradi
 /.gitleaks.toml @bezmoradi
+/.gitattributes @bezmoradi
+/.gitmodules @bezmoradi
+/.lfsconfig @bezmoradi
+/CODEOWNERS @bezmoradi
+/docs/CODEOWNERS @bezmoradi
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
 .markdownlint* @bezmoradi
