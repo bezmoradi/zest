@@ -345,7 +345,6 @@ func waitForWatch(ctx context.Context, watch agentports.ShellWatch) bool {
 		case <-ctx.Done():
 			return false
 		case <-watch.Ready():
-			return true
 		}
 	}
 }

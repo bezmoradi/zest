@@ -747,6 +747,38 @@ scenarios:
           excludes:
             "$.entries[5].body.messages[-1].content[0].content": "zest-notice"
 
+  - id: bg-18-watch-outlives-run
+    name: when one watched shell ends during the run and another still runs as it finishes, --print waits for the other and wakes the model when it ends, instead of failing on the news the run already took
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 6", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 3" } } } }
+            - { anthropic: { text: "Waiting on bg2 for ${run.id}." } }
+            - { anthropic: { text: "Saw bg2 end for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Watch two shells for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Waiting on bg2 for ${run.id}.\nSaw bg2 end for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+          contains:
+            "$.entries[5].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+            "$.entries[6].body.messages[-1].content[0].text": "Background shell bg2 that you watch ended: exit code 0."
+
   - id: bg-12-unwatch
     name: shell_watch with watch false stops watching and leaves the shell running, so the model isn't woken and the shell is stopped only when the session ends
     steps:
