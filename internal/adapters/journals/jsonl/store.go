@@ -41,6 +41,9 @@ var (
 )
 
 func NewStore(dir, reviews string, snapshots ports.SnapshotStore) (*Store, error) {
+	if snapshots == nil {
+		return nil, errors.New("the journal store needs a snapshot store to delete a session's snapshots")
+	}
 	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
 		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
 	}
