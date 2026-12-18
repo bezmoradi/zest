@@ -718,3 +718,34 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/wl09-${run.id}/api-key" }
         expect: { equal: { $.exists: false } }
+  - id: wl-10-problem-wraps
+    name: in a narrow window the welcome screen's error wraps onto as many rows as it needs, the rows after the first indented under the text after ✗, instead of being cut with …
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w10-${run.id}", "20", "30", "wl10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key" }
+      - id: empty-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w10-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ paste your API key\n  first\n" }
+          excludes: { $.stdout_text: "API ke…" }

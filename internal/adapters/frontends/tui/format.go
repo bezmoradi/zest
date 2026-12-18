@@ -248,6 +248,10 @@ func spans(parts ...span) string {
 	return b.String()
 }
 
+func problemRows(th theme, text string, width int) []string {
+	return gutter(span{glyphError + " ", th.danger.Bold(true)}, "  ", wrapLines(text, width-2), th.danger)
+}
+
 func gutter(lead span, indent string, lines []string, textStyle lipgloss.Style) []string {
 	out := make([]string, 0, len(lines))
 	for i, line := range lines {

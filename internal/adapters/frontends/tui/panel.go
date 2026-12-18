@@ -849,7 +849,7 @@ func (m *model) panelLines() []string {
 		}
 	}
 	if p.problem != "" {
-		lines = append(lines, spans(span{glyphError + " ", th.danger.Bold(true)}, span{fit(p.problem, m.width-2), th.danger}))
+		lines = append(lines, problemRows(th, p.problem, m.width)...)
 	}
 	return lines
 }
@@ -861,7 +861,7 @@ func (m *model) visibleChoices(rows []string) []string {
 		room--
 	}
 	if p.problem != "" {
-		room--
+		room -= len(problemRows(m.th, p.problem, m.width))
 	}
 	shown := min(len(rows), max(room, 1))
 	pick := max(p.pick, 0)

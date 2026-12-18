@@ -2408,7 +2408,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› continue\n" }
   - id: ins-29-refusal-wraps
-    name: in a narrow window a usage line and an unknown command's refusal wrap onto as many rows as they need, the rows after the first indented under the text after ✗, instead of being cut with …
+    name: in a narrow window a usage line, an unknown command's refusal and /retry's reason for not retrying wrap onto as many rows as they need, the rows after the first indented under the text after ✗, instead of being cut with …
     steps:
       - id: server
         do: zest.start
@@ -2458,3 +2458,19 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n✗ unknown command /zzqq; /help\n  lists commands\n" }
           excludes: { $.stdout_text: "/help…" }
+      - id: retry
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/retry"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: retry-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: retry-wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  nothing to retry: nothing\n  has been sent yet\n" }
+          excludes: { $.stdout_text: "nothing h…" }
