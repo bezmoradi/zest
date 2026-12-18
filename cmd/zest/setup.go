@@ -14,6 +14,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
+	"github.com/bezmoradi/zest/internal/adapters/keys/keychain"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
@@ -30,6 +31,7 @@ const (
 	setupDone     = "Setup is done."
 	setupSettings = "Change these later with /settings."
 	keyFileName   = "the key file"
+	keychainName  = "the system keychain"
 )
 
 func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
@@ -124,6 +126,9 @@ func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
 		return key
 	}
 	key.Where = keyFileName
+	if writer.Source() == keychainSource {
+		key.Where = keychainName
+	}
 	key.Valid = func(value string) error {
 		_, err := keydomain.NewKey(value)
 		return err
@@ -290,7 +295,7 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv)}
+	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv), keychain: keychain.New(name, facts.APIKeyEnv)}
 	if _, err := keyservices.Select(context.Background(), facts.KeySource, sources.stores()); err != nil {
 		if errors.Is(err, keydomain.ErrKeyMissing) {
 			return false, missingProviderKey(wiring.label, facts)
@@ -316,6 +321,8 @@ func missingProviderKey(label string, facts configs.ProviderFacts) error {
 		return fmt.Errorf("no %s API key: set $%s; nothing was written", label, facts.APIKeyEnv)
 	case file.New("", "").Source():
 		return fmt.Errorf("no %s API key in its key file: add one with zest key set once %s is the provider; nothing was written", label, label)
+	case keychainSource:
+		return fmt.Errorf("no %s API key in the system keychain: add one with zest key set once %s is the provider; nothing was written", label, label)
 	}
 	return fmt.Errorf("no %s API key: set $%s, or add one with zest key set once %s is the provider; nothing was written", label, facts.APIKeyEnv, label)
 }

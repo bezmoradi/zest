@@ -37,7 +37,7 @@ func loadConfig(path string) (configs.Config, error) {
 }
 
 func keySourceNames() []string {
-	return []string{file.New("", "").Source(), env.New("").Source()}
+	return []string{file.New("", "").Source(), env.New("").Source(), keychainSource}
 }
 
 func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {

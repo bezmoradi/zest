@@ -336,6 +336,38 @@ scenarios:
         with: { root: state, path: "cfg/cs10-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
 
+  - id: cs-11-set-key-source-keychain
+    name: zest config set takes "keychain" as each provider's key_source and writes it to the config file
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs11-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: set-anthropic
+        do: zest.run
+        with: { command: config-set, args: [provider.anthropic.key_source, keychain], env: { ZEST_HOME: "${state}/cfg/cs11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set provider.anthropic.key_source = \"keychain\" in ${state}/cfg/cs11-${run.id}/config.toml.\n" }
+      - id: set-openai
+        do: zest.run
+        with: { command: config-set, args: [provider.openai.key_source, keychain], env: { ZEST_HOME: "${state}/cfg/cs11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set provider.openai.key_source = \"keychain\" in ${state}/cfg/cs11-${run.id}/config.toml.\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/cs11-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"keychain\"\n\n[provider.openai]\nkey_source = \"keychain\"\n" }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was
@@ -374,7 +406,7 @@ tables:
       - [cs-03-check-yes, check-yes, updates.check, "yes", "updates.check takes true or false, got \"yes\""]
       - [cs-03-model-spaced, model-spaced, model.id, "claude opus", "model.id must have no spaces or control characters"]
       - [cs-03-runner, runner, shell.runner, vm, "shell.runner must be \"local\" or \"container\", got \"vm\""]
-      - [cs-03-key-source, key-source, provider.anthropic.key_source, keychain, "provider.anthropic.key_source must be \"file\" or \"env\", got \"keychain\""]
+      - [cs-03-key-source, key-source, provider.anthropic.key_source, vault, "provider.anthropic.key_source must be \"file\", \"env\" or \"keychain\", got \"vault\""]
       - [cs-03-base-url, base-url, provider.anthropic.base_url, "http://example.com", "provider.anthropic.base_url is not usable"]
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 

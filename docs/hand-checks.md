@@ -744,6 +744,28 @@ Proctor can't make one output file fail to save while the review's own file and 
 - Steps: in a scratch Git repository on a branch with one commit past `main`, run `zest` with the simulator answering every reviewer and the merge, and type `/review`; while the merge runs, make the session's output folder under `ZEST_HOME` read-only (`chmod 0500`).
 - Expected: the review ends with an error that starts `saving the review's copy for the model:` and names the path; no message names Claude.
 
+### HC-263: The macOS Keychain stores, reads and deletes the key
+
+Proctor runs Zest on macOS against the real login keychain only by touching the owner's own entries, so the keychain source is checked by hand.
+
+- Steps: on a Mac with no `zest` keychain entry, set `provider.anthropic.key_source = "keychain"` in a scratch `ZEST_HOME`, run `zest key set` and paste a test key; run `ps -axo args` in another terminal while it stores; then `zest key status`, `zest config show`, a `zest --print` against the simulator, `security find-generic-password -s zest -a anthropic`, `zest key rm` and `zest key status` again.
+- Expected: `Stored the API key in the system keychain (service "zest", account "anthropic").`; no process argument holds the key; status and show name the entry and print no key; the request carries the key; after `zest key rm`, status exits 2 with `there is no key in the system keychain`, and no `api-key` file exists at any point.
+
+### HC-264: GNOME Keyring on Linux
+
+- Steps: on a Linux desktop session with GNOME Keyring unlocked, repeat HC-263 with `provider.name = "openai"` and `provider.openai.key_source = "keychain"`, checking the entry with `secret-tool lookup service zest username openai`.
+- Expected: as in HC-263, with account `openai`.
+
+### HC-265: A locked keychain over SSH
+
+- Steps: SSH into the Mac of HC-263 with the login keychain locked (`security lock-keychain`), and run `zest key status` with `key_source = "keychain"`; repeat on the Linux machine of HC-264 with the keyring locked, dismissing the unlock prompt.
+- Expected: exit 2 with `can't use the system keychain:`, the cause and the hint to unlock it or use `env` or `file`; no prompt hangs past dismissal and no key file is written.
+
+### HC-266: WSL without a keyring
+
+- Steps: in WSL with no D-Bus session bus, set `key_source = "keychain"` and run `zest key status`, `zest --print hi` and `zest key set`.
+- Expected: `there is no D-Bus session bus` in each error, exit 2 for the first two and 1 for `zest key set`, and no key file written.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
