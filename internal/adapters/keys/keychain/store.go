@@ -11,7 +11,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/keys/ports"
 )
 
-const service = "zest"
+const (
+	service    = "zest"
+	SourceName = "keychain"
+)
 
 type Store struct {
 	account string
@@ -25,7 +28,7 @@ func New(account, envVar string) *Store {
 }
 
 func (s *Store) Source() string {
-	return "keychain"
+	return SourceName
 }
 
 func (s *Store) Describe() string {

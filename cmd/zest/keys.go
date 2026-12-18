@@ -26,7 +26,7 @@ type keySources struct {
 
 const envKeyStamp = "env-key-notice-shown"
 
-var keychainSource = keychain.New("", "").Source()
+const keychainSource = keychain.SourceName
 
 func newKeySources(cfg configs.Config) keySources {
 	return keySources{
