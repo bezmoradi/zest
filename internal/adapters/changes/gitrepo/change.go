@@ -51,13 +51,15 @@ type scan struct {
 type Finder struct {
 	Env []string
 	Own func(abs string) bool
+	Git func(root string) (string, error)
 }
 
 var _ ports.ChangeFinder = Finder{}
 
 type git struct {
-	dir string
-	env []string
+	path string
+	dir  string
+	env  []string
 }
 
 func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, error) {
@@ -65,7 +67,11 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
-	g := git{dir: root, env: env}
+	path, err := f.Git(root)
+	if err != nil {
+		return domain.ReviewChange{}, err
+	}
+	g := git{path: path, dir: root, env: env}
 	top, code, err := g.run(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return domain.ReviewChange{}, err
@@ -365,7 +371,11 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	if err != nil {
 		return "", changed, err
 	}
-	head, err := git{dir: c.Top, env: env}.head(ctx)
+	path, err := f.Git(c.Top)
+	if err != nil {
+		return "", changed, err
+	}
+	head, err := git{path: path, dir: c.Top, env: env}.head(ctx)
 	if head != "" {
 		head = shortHash(head)
 	}
@@ -471,7 +481,7 @@ func (g git) run(ctx context.Context, args ...string) (string, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	full := append([]string{"-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "color.ui=false", "-c", "log.showSignature=false", "-c", "submodule.recurse=false"}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd := exec.CommandContext(ctx, g.path, full...)
 	cmd.Dir = g.dir
 	cmd.Env = g.env
 	cmd.WaitDelay = waitDelay

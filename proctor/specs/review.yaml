@@ -5739,6 +5739,68 @@ scenarios:
           contains: { "$.entries[0].body.messages[2].content[0].text": ["<review-report>", "You asked the reviewers to start with: first focus rv33 ${run.id}", "</review-report>\n\nAfter the resume rv33 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[2].content[0].text": "second focus rv33" }
 
+  - id: rv-51-project-git-on-path
+    name: when PATH finds git inside the project, such as an activated virtual environment's bin folder, /review refuses, says how to fix it, and never runs that git
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv51-${run.id}/bin/git", "#!/bin/sh\ntouch rv51-${run.id}-git-ran\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/rv51-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "rv51-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rv51-${run.id}-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Ready for the review of rv51 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui, args: ["rv51-${run.id}/bin", "Get ready for rv51 ${run.id}"], env: { ZEST_HOME: "${state}/rv51-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Ready for the review of rv51 ${run.id}." }
+      - id: review
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/review\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at " }
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "rv51-${run.id}-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
