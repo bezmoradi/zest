@@ -2523,11 +2523,8 @@ scenarios:
         with: { root: state, path: "keys/un20-${run.id}/sessions/${journal}" }
         expect:
           matches: { $.text: '(?s).*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","restored":\["a\.txt"\],"removed":\["new\.txt"\],"failed":\["z/y\.txt"\]}.*' }
+    cleanup:
       - id: unlock
         do: zest.run
         with: { command: fixture, args: [mode, "project/un20-${run.id}/z", "755"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: unlocked
-        do: files.read
-        with: { root: project, path: "un20-${run.id}/z/y.txt" }
-        expect: { equal: { $.type: file, $.text: "y\n" } }

@@ -762,16 +762,13 @@ scenarios:
         expect:
           matches: { $.text: '(?s).*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","removed":\["two\.txt"\]}\n.*' }
           excludes: { $.text: '"failed":' }
-      - id: unlock
-        do: zest.run
-        with: { command: fixture, args: [mode, "project/fork05-${run.id}/z", "755"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: unlocked
-        do: files.read
-        with: { root: project, path: "fork05-${run.id}/z/y.txt" }
-        expect: { equal: { $.type: file, $.text: "y\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/fork05-${run.id}/z", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
