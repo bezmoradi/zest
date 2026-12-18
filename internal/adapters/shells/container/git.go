@@ -473,7 +473,7 @@ func (r *Runner) recheck(callID string) error {
 	}
 	kept, changes := compareGit(r.gits, now, callID, "after this command")
 	r.liveMu.Lock()
-	open := len(r.live) > 0
+	open := len(r.live) > 0 || r.unwatched
 	r.liveMu.Unlock()
 	if err := saveBaseline(r.baseline, kept, open); err != nil {
 		changes = append(changes, err.Error())

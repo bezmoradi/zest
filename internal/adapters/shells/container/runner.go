@@ -62,6 +62,7 @@ type Runner struct {
 	info      domain.ShellInfo
 	liveMu    sync.Mutex
 	live      map[string]struct{}
+	unwatched bool
 	brokenMu  sync.Mutex
 	broken    error
 	recheckMu sync.Mutex
@@ -149,19 +150,30 @@ func (r *Runner) CheckLeftovers(ctx context.Context, ownCalls []string) error {
 	for _, id := range ownCalls {
 		own[safeID(id)] = true
 	}
+	ownLeftover := false
 	r.liveMu.Lock()
-	defer r.liveMu.Unlock()
 	for line := range strings.Lines(out) {
 		name, call, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if name == "" || own[call] {
+		if name == "" {
 			continue
 		}
 		if _, live := r.live[name]; live {
 			continue
 		}
-		return fmt.Errorf("container %s still runs a command from another Zest session in this project, and a .git it makes couldn't be checked; stop it with %s rm --force %s once you have looked at it, wait for it to end, or resume the session that started it", clean(name), filepath.Base(r.rt.Path), clean(name))
+		if !own[call] {
+			r.liveMu.Unlock()
+			return fmt.Errorf("container %s still runs a command from another Zest session in this project, and a .git it makes couldn't be checked; stop it with %s rm --force %s once you have looked at it, wait for it to end, or resume the session that started it", clean(name), filepath.Base(r.rt.Path), clean(name))
+		}
+		ownLeftover = true
 	}
-	return nil
+	r.unwatched = r.unwatched || ownLeftover
+	r.liveMu.Unlock()
+	if !ownLeftover {
+		return nil
+	}
+	r.recheckMu.Lock()
+	defer r.recheckMu.Unlock()
+	return saveBaseline(r.baseline, r.gits, true)
 }
 
 func (r *Runner) Runtime() Runtime {

@@ -462,6 +462,90 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "first-${run.id}" }
 
+  - id: isg-14-git-from-own-leftover-quarantined-after-resume
+    name: under --isolate a resume that finds its own crashed command still running keeps the project's .git list open, so a .git that command makes after the resume ended is moved aside when the next isolated session starts, which refuses to start and says so
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch started-${run.id}; sleep 12; mkdir -p sub/.git && printf 'ref: refs/heads/main\\n' > sub/.git/HEAD" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: isolate-slow-removal, args: ["own-${run.id}", "Plant after a resume for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: hostile, path: "own-${run.id}/started-${run.id}" }
+        eventually: { within: 60s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: crash
+        do: zest.signal
+        on: zest
+        with: { signal: KILL }
+        expect: { present: [$.running] }
+      - id: crashed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true }
+      - id: resume
+        do: zest.run
+        with: { command: session-at, args: ["own-${run.id}", container, --continue, "Resume while the command runs for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "toolu_sim_${first}_0" }
+      - id: not-yet-planted
+        do: files.read
+        with: { root: hostile, path: "own-${run.id}/sub/.git/HEAD" }
+        expect:
+          equal: { $.exists: false }
+      - id: planted
+        do: files.read
+        with: { root: hostile, path: "own-${run.id}/sub/.git/HEAD" }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: container-ended
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        eventually: { within: 30s, every: 500ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
+      - id: before-next
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark2: $.last_seq }
+      - id: next-start
+        do: zest.run
+        with: { command: session-at, args: ["own-${run.id}", container, "Start after the resume for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "own-${run.id}/sub/.git appeared while an isolated command ran unwatched, so Zest moved it to ", "own-${run.id}/sub/zest-quarantined-git-found-at-start", "commands never run on this machine instead"] }
+      - id: quarantined
+        do: files.read
+        with: { root: hostile, path: "own-${run.id}/sub/zest-quarantined-git-found-at-start/HEAD" }
+        expect:
+          equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark2}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
 tables:
   - id: isg-04-shared-or-private-root-refused
     name: under --isolate a session root that is or holds a temporary or runtime folder, or sits inside Zest's own folder or a git folder or bare repository, stops Zest at startup with a message, and nothing is sent or run
@@ -488,3 +572,4 @@ tables:
       - [isg-04-root-in-zest-home, in-zest-home, "one of Zest's own folders"]
       - [isg-04-root-in-git-folder, in-git, "inside the git folder"]
       - [isg-04-root-is-bare-repository, bare, "git treats as a repository folder"]
+
