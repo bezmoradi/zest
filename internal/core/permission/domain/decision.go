@@ -26,6 +26,7 @@ const (
 	SourceSavedOutput Source = "saved-output"
 	SourceOwnShell    Source = "own-shell"
 	SourceOwnNotes    Source = "own-notes"
+	SourceSession     Source = "session-grant"
 )
 
 type Decision struct {
@@ -72,6 +73,7 @@ const (
 	ChoiceAlwaysAllow
 	ChoiceAllowBatch
 	ChoiceDenyBatch
+	ChoiceAllowSession
 )
 
 type Answer struct {

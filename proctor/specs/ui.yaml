@@ -344,7 +344,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m04e-${run.id}" }
-          matches: { $.stdout_text: '(?s).*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run it.*' }
+          matches: { $.stdout_text: '(?s).*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: not-run-before-approval
         do: files.read
         with: { root: project, path: "m04e-${run.id}" }
@@ -433,7 +433,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m13-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\x1b\[(?:[0-9;]*;)?1m(?:\x1b\[[0-9;:]*m)*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run it.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[(?:[0-9;]*;)?1m(?:\x1b\[[0-9;:]*m)*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: never-faint
         do: zest.output
         on: zest

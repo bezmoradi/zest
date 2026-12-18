@@ -35,6 +35,11 @@ func (m *model) offersAlways() bool {
 	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isMCP())
 }
 
+func (m *model) offersSession() bool {
+	a := m.approval
+	return a.kind == promptApproval && !a.batch && !a.isEdit() && !a.isMCP() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
+}
+
 func (m *model) offersBatch() bool {
 	a := m.approval
 	return a.kind == promptApproval && !a.batch && a.always == nil && len(a.req.Batch) > 0
@@ -384,11 +389,11 @@ func (m *model) promptKeys() []span {
 	yes := func(what string) []span {
 		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Return/Enter", keyStyle}, {" " + what, textStyle}}
 	}
-	stop := key("Ctrl+C", "stop the run")
+	stop := key("Ctrl+C", "stop")
 	calls := len(a.req.Batch) + 1
 	var all []span
 	if m.offersBatch() {
-		all = key("b", fmt.Sprintf("see all %d", calls))
+		all = key("b", fmt.Sprintf("all %d", calls))
 	}
 	if !a.seenAll {
 		what := "read the whole command first"
@@ -411,7 +416,7 @@ func (m *model) promptKeys() []span {
 		case a.kind == promptLeftovers:
 			return join(key("↓", "read them all first"), key("n", "leave them running"))
 		}
-		return join(withBatch(all, key("↓", what), key("n", "don't run"), stop)...)
+		return join(withBatch(all, key("↓", what), key("n", "deny"), stop)...)
 	}
 	switch {
 	case a.kind == promptRecovery:
@@ -443,11 +448,14 @@ func (m *model) promptKeys() []span {
 		}
 		return join(append(groups, key("n", "don't call"), stop)...)
 	}
-	groups := [][]span{yes("run it")}
+	groups := [][]span{yes("run")}
 	if m.offersAlways() {
-		groups = append(groups, key("a", "always allow"))
+		groups = append(groups, key("a", "always"))
 	}
-	return join(withBatch(all, append(groups, key("n", "don't run"), stop)...)...)
+	if m.offersSession() {
+		groups = append(groups, key("s", "session"))
+	}
+	return join(withBatch(all, append(groups, key("n", "deny"), stop)...)...)
 }
 
 func withBatch(all []span, groups ...[]span) [][]span {

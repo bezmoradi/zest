@@ -67,8 +67,8 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	switch {
 	case req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP:
 		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o: ", "Please answer y, a or n.\n"
-	case req.Offer.AlwaysAllow:
-		question, retry = "Allow? [y]es once / [a]lways allow / [n]o: ", "Please answer y, a or n.\n"
+	case req.Offer.AllowSession:
+		question, retry = "Allow? [y]es once / [a]lways allow / [s]ession / [n]o: ", "Please answer y, a, s or n.\n"
 	}
 	if len(req.Batch) > 0 {
 		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
@@ -96,6 +96,10 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 					return domain.Answer{Choice: domain.ChoiceAlwaysAllow, Entry: entry}, nil
 				}
 				continue
+			}
+		case "s", "session":
+			if req.Offer.AllowSession {
+				return domain.Answer{Choice: domain.ChoiceAllowSession}, nil
 			}
 		case "b":
 			if len(req.Batch) > 0 {

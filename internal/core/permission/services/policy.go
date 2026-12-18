@@ -25,8 +25,9 @@ const (
 )
 
 var (
-	errNoAutopilot = errors.New("autopilot can't be switched in this session")
-	errNoGitConfig = errors.New("this session has no reader for it")
+	errNoAutopilot       = errors.New("autopilot can't be switched in this session")
+	errNoGitConfig       = errors.New("this session has no reader for it")
+	errSessionNotOffered = errors.New("allowing this command for the session wasn't offered")
 )
 
 type PolicyConfig struct {
@@ -46,6 +47,7 @@ type Policy struct {
 	autopilot ports.AutopilotStore
 	recorder  ports.PolicyRecorder
 	grants    grants
+	session   sessionGrants
 	turn      chan struct{}
 	waiting   atomic.Int64
 }
@@ -218,14 +220,13 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (domain.Decision, bool) {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if !req.Shell.Simple || req.Shell.PathTrap != "" || p.cfg.Allowlist == nil {
+		if !req.Shell.Simple || req.Shell.PathTrap != "" {
 			return domain.Decision{}, false
 		}
-		entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words)
+		decision, ok := p.listed(req.Shell.Words)
 		if !ok {
 			return domain.Decision{}, false
 		}
-		decision := domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}
 		if !domain.GitCommand(req.Shell.Words) {
 			return decision, true
 		}
@@ -248,6 +249,18 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 			return domain.Decision{}, false
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
+	}
+	return domain.Decision{}, false
+}
+
+func (p *Policy) listed(words []string) (domain.Decision, bool) {
+	if p.cfg.Allowlist != nil {
+		if entry, ok := p.cfg.Allowlist.Current().Match(words); ok {
+			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
+		}
+	}
+	if entry, ok := p.session.match(words); ok {
+		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.String()}, true
 	}
 	return domain.Decision{}, false
 }
@@ -275,9 +288,10 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
 		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 {
-			if _, listed := p.cfg.Allowlist.Current().Match(req.Shell.Words); !listed {
+			if _, listed := p.listed(req.Shell.Words); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()
+				o.AllowSession = true
 			}
 		}
 	case domain.ActionMCP:
@@ -340,6 +354,12 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 		}
 		return userDecision(true, req.Reason), nil
+	case domain.ChoiceAllowSession:
+		d, err := p.grantSession(ctx, req)
+		if err != nil {
+			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+		}
+		return d, nil
 	case domain.ChoiceAllowBatch, domain.ChoiceDenyBatch:
 		if len(req.Batch) == 0 {
 			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: allowing or denying several calls together wasn't offered for this call", req.CallID)

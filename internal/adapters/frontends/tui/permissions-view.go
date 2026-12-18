@@ -13,6 +13,7 @@ const (
 	isolateOnText          = "in a container (--isolate)"
 	isolateOffText         = "on this computer, with your account's permissions"
 	permissionsNoEntry     = "none"
+	sessionGrantNote       = "until this session ends"
 )
 
 const SourceBuiltIn = "built-in"
@@ -30,6 +31,7 @@ type MCPToolState struct {
 
 type PermissionsView struct {
 	Isolate  bool
+	Session  []permission.Entry
 	Allow    []PermissionEntry
 	Deny     []PermissionEntry
 	Ask      []PermissionEntry
@@ -56,6 +58,7 @@ func (m *model) permissionsCommand(args []string) {
 		{cols: []span{{"Commands run", th.muted}}, value: []span{{where, th.plain}}},
 	}
 	groups := [][]reportRow{state,
+		m.sessionRows(view.Session),
 		m.entryRows("allow", view.Allow),
 		m.entryRows("deny", view.Deny),
 		m.entryRows("ask", view.Ask),
@@ -78,6 +81,21 @@ func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 		rows = append(rows, reportRow{
 			cols:  []span{{list, th.accent}},
 			value: []span{{m.reveal(e.Entry.String()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
+		})
+	}
+	return rows
+}
+
+func (m *model) sessionRows(entries []permission.Entry) []reportRow {
+	th := m.th
+	if len(entries) == 0 {
+		return []reportRow{{cols: []span{{"session", th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+	}
+	rows := make([]reportRow, 0, len(entries))
+	for _, e := range entries {
+		rows = append(rows, reportRow{
+			cols:  []span{{"session", th.accent}},
+			value: []span{{m.reveal(e.String()), th.command}, {separator + sessionGrantNote, th.muted}},
 		})
 	}
 	return rows

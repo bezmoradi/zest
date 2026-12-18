@@ -161,6 +161,8 @@ specifications:
     path: specs/denylist.yaml
   - id: permissions
     path: specs/permissions.yaml
+  - id: session-grants
+    path: specs/session-grants.yaml
   - id: autopilot
     path: specs/autopilot.yaml
   - id: limit-summary

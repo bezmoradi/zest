@@ -31,7 +31,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba01-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 3.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba01-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 3.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -149,7 +149,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba02-${run.id}-cmd.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba02-${run.id}-cmd.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -267,7 +267,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba03-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba03-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: listed-ran
         do: files.read
         with: { root: project, path: "ba03-${run.id}-listed" }
@@ -368,7 +368,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba04-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba04-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -488,7 +488,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -587,7 +587,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -674,7 +674,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -696,7 +696,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*touch ba07-${run.id}-one.*Allow\? \[y\]es once / \[a\]lways allow / \[n\]o: .*' }
+          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*touch ba07-${run.id}-one.*Allow\? \[y\]es once / \[a\]lways allow / \[s\]ession / \[n\]o: .*' }
       - id: allow-one
         do: zest.stdin
         on: tty
@@ -712,7 +712,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*\[n\]o: .*touch ba07-${run.id}-two.*Allow\? \[y\]es once / \[a\]lways allow / \[n\]o: .*' }
+          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*\[n\]o: .*touch ba07-${run.id}-two.*Allow\? \[y\]es once / \[a\]lways allow / \[s\]ession / \[n\]o: .*' }
       - id: deny-two
         do: zest.stdin
         on: tty
@@ -963,7 +963,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -1075,7 +1075,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*sleep 30.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*sleep 30.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -1372,7 +1372,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba15-first.*see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba15-first.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest

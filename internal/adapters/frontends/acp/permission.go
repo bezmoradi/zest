@@ -13,6 +13,7 @@ import (
 const (
 	optionAllowOnce   = "allow-once"
 	optionAllowAlways = "allow-always"
+	optionSession     = "allow-session"
 	optionReject      = "reject-once"
 	mcpAllowKey       = "permissions.allow_mcp_tools"
 	escapedWarning    = "Warning: this change holds characters shown above as escapes, such as hidden, control or look-alike characters; the diff your editor shows may show them as they are."
@@ -71,6 +72,10 @@ func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
 		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow}
 		}
+	case optionSession:
+		if req.Action.Kind == permission.ActionCommand && req.Offer.AllowSession {
+			return permission.Answer{Choice: permission.ChoiceAllowSession}
+		}
 	}
 	return permission.Answer{Choice: permission.ChoiceDeny}
 }
@@ -80,9 +85,14 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 	reveal := s.a.cfg.Sanitizer.Reveal
 	switch {
 	case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
+		command := reveal(strings.Join(req.Shell.Words, " "))
 		opts = append(opts, permissionOption{
 			OptionID: optionAllowAlways,
-			Name:     fmt.Sprintf("Always allow %s (adds it to the allowlist in %s)", reveal(strings.Join(req.Shell.Words, " ")), reveal(req.Offer.AllowlistPath)),
+			Name:     fmt.Sprintf("Always allow %s (adds it to the allowlist in %s)", command, reveal(req.Offer.AllowlistPath)),
+			Kind:     "allow_always",
+		}, permissionOption{
+			OptionID: optionSession,
+			Name:     fmt.Sprintf("Allow %s for this session (kept in memory only)", command),
 			Kind:     "allow_always",
 		})
 	case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:

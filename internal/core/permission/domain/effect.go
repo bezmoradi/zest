@@ -11,6 +11,7 @@ var ErrAutopilotAtHome = errors.New("autopilot can't be turned on here: " + Home
 type Offer struct {
 	AlwaysAllow   bool
 	AllowlistPath string
+	AllowSession  bool
 }
 
 type EffectKind int
@@ -20,6 +21,7 @@ const (
 	EffectAllowlistHad
 	EffectAllowlistFailed
 	EffectAllowlistUpdated
+	EffectSessionGranted
 )
 
 type Effect struct {
@@ -43,6 +45,8 @@ func (e Effect) Describe(path, reason string) string {
 		return e.Entry.String() + " is already in the allowlist in " + path
 	case EffectAllowlistFailed:
 		return "couldn't add to the allowlist: " + reason + "; running it once"
+	case EffectSessionGranted:
+		return "allowed " + e.Entry.String() + " for the rest of this session"
 	}
 	return ""
 }

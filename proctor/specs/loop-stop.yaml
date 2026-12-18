@@ -287,7 +287,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 6.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+all 6.*' }
       - id: batch-key
         do: zest.stdin
         on: zest

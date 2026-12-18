@@ -612,7 +612,7 @@ scenarios:
           count:
             $.stdout_json.messages: { where: { method: session/request_permission }, is: 1 }
           contains:
-            "$.stdout_json.got.perm.params.options[?@.kind=='allow_always'].name": "echo always-${run.id}"
+            "$.stdout_json.got.perm.params.options[?@.optionId=='allow-always'].name": "echo always-${run.id}"
             "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: 'added ["echo", "always-${run.id}"] to the allowlist in ' }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]

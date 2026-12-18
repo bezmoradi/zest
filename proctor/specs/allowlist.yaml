@@ -266,7 +266,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Run this command?", "touch a05-${run.id}-marker"] }
-          matches: { $.stdout_text: '(?s).*a(?:\x1b\[[0-9;:]*m|[ ])+always allow.*' }
+          matches: { $.stdout_text: '(?s).*a(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: always
         do: zest.stdin
         on: zest
@@ -544,7 +544,7 @@ scenarios:
         consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          excludes: { $.stdout_text: [always allow, "Always allow this command?"] }
+          excludes: { $.stdout_text: [" always\e", "Always allow this command?"] }
       - id: not-run
         do: files.read
         with: { root: project, path: "a07-${run.id}-one" }
@@ -559,7 +559,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch a07-${run.id}-simple.*a(?:\x1b\[[0-9;:]*m|[ ])+always allow.*' }
+          matches: { $.stdout_text: '(?s).*touch a07-${run.id}-simple.*a(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: deny-simple
         do: zest.stdin
         on: zest

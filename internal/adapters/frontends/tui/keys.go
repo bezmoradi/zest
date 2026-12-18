@@ -349,6 +349,10 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.approval.always = &alwaysChoice{choices: permission.EntryChoices(m.approval.req.Shell.Words)}
 			return m.resetApprovalView()
 		}
+	case "s", "shift+s":
+		if m.mayApprove() && m.offersSession() {
+			m.answer(permission.ChoiceAllowSession)
+		}
 	case "b", "shift+b":
 		return m.openBatch()
 	case "n", "shift+n", "esc":

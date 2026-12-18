@@ -252,7 +252,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Scope:         cfg.SettingsScope,
 		Provider:      cfg.Provider,
 		Providers:     uiProviders(),
-		Permissions:   permissionsView(allowlist, sessions.mcp, opts.isolate),
+		Permissions:   permissionsView(allowlist, sessions, opts.isolate),
 		SymbolWidth:   symbolWidth,
 		Verbosity:     cfg.Verbosity,
 		ProjectFiles: func(ctx context.Context) ([]string, error) {

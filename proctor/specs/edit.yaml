@@ -341,7 +341,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          excludes: { $.stdout_text: [always allow, denied] }
+          excludes: { $.stdout_text: [" always\e", denied] }
 
   - id: edt-22-inside-link-prompt
     name: an edit inside the project through a folder link that leads elsewhere in the project shows a leads to line naming the file it really changes, and n leaves both names as they were

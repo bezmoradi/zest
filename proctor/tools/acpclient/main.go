@@ -451,11 +451,11 @@ func (c *client) answer(req map[string]any, choose string) error {
 	}
 	for _, o := range list {
 		option, ok := o.(map[string]any)
-		if ok && option["kind"] == choose {
+		if ok && (option["kind"] == choose || option["optionId"] == choose) {
 			return c.write(map[string]any{"jsonrpc": jsonrpcVersion, "id": req["id"], "result": map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": option["optionId"]}}})
 		}
 	}
-	return fmt.Errorf("answer: the request offers no option of kind %s", choose)
+	return fmt.Errorf("answer: the request offers no option of kind or ID %s", choose)
 }
 
 func (c *client) write(msg any) error {

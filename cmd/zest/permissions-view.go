@@ -5,16 +5,17 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-func permissionsView(store *userConfig, mcpTools *uiMCP, isolated bool) func() tui.PermissionsView {
+func permissionsView(store *userConfig, sessions *uiSessions, isolated bool) func() tui.PermissionsView {
 	return func() tui.PermissionsView {
 		path := store.Path()
 		view := tui.PermissionsView{
 			Isolate: isolated,
+			Session: sessions.sessionGrants(),
 			Allow:   sourced(store.Current().Entries, path),
 			Deny:    sourced(store.Denylist().Entries, path),
 			Ask:     append(sourced(permission.BuiltinAsk(), tui.SourceBuiltIn), sourced(store.Asklist().Entries, path)...),
 		}
-		offered := mcpTools.fingerprints()
+		offered := sessions.mcp.fingerprints()
 		for _, entry := range store.MCPTools() {
 			fingerprint, ok := offered[entry.Tool]
 			view.MCPTools = append(view.MCPTools, tui.MCPToolState{Tool: entry.Tool, Offered: ok, Changed: ok && fingerprint != entry.Fingerprint})
@@ -45,4 +46,14 @@ func (u *uiMCP) fingerprints() map[string]string {
 		}
 	}
 	return out
+}
+
+func (s *uiSessions) sessionGrants() []permission.Entry {
+	s.mu.Lock()
+	policy := s.policy
+	s.mu.Unlock()
+	if policy == nil {
+		return nil
+	}
+	return policy.SessionGrants()
 }

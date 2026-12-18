@@ -34,7 +34,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: always
         do: zest.stdin
         on: tty
