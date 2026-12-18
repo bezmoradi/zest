@@ -31,7 +31,7 @@ type Store struct {
 	dir       string
 	real      string
 	reviews   string
-	snapshots string
+	snapshots ports.SnapshotStore
 }
 
 var (
@@ -40,9 +40,9 @@ var (
 	_ ports.ReviewStore  = (*Store)(nil)
 )
 
-func NewStore(dir, reviews, snapshots string) (*Store, error) {
-	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) || !filepath.IsAbs(snapshots) {
-		return nil, fmt.Errorf("the sessions folder %q, the reviews folder %q or the snapshots folder %q is not an absolute path", dir, reviews, snapshots)
+func NewStore(dir, reviews string, snapshots ports.SnapshotStore) (*Store, error) {
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
+		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the sessions folder: %w", err)
@@ -538,8 +538,8 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
 		return false, fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
 	}
-	if err := os.RemoveAll(filepath.Join(s.snapshots, id)); err != nil {
-		return false, fmt.Errorf("delete the snapshots of session %s: %w", id, err)
+	if err := s.snapshots.Remove(id); err != nil {
+		return false, err
 	}
 	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)

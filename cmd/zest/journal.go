@@ -18,7 +18,7 @@ import (
 )
 
 func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews(), paths.Snapshots())
+	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews(), newSnapshots(paths))
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}

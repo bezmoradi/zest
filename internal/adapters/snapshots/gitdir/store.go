@@ -37,6 +37,23 @@ func (s *Store) For(sessionID, root string) ports.Snapshots {
 	return &Repo{store: s.dir, id: sessionID, root: root}
 }
 
+func (s *Store) Remove(sessionID string) error {
+	if err := checkSessionID(sessionID); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(s.dir, sessionID)); err != nil {
+		return fmt.Errorf("delete the snapshots of session %s: %w", sessionID, err)
+	}
+	return nil
+}
+
+func checkSessionID(id string) error {
+	if id == "" || filepath.Base(id) != id || strings.HasPrefix(id, ".") {
+		return fmt.Errorf("session ID %q can't name a snapshot folder", id)
+	}
+	return nil
+}
+
 type Repo struct {
 	store string
 	id    string
@@ -48,8 +65,8 @@ type Repo struct {
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
-	if r.id == "" || filepath.Base(r.id) != r.id || strings.HasPrefix(r.id, ".") {
-		return nil, fmt.Errorf("session ID %q can't name a snapshot folder", r.id)
+	if err := checkSessionID(r.id); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(r.store, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the snapshots folder: %w", err)
