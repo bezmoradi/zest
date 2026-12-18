@@ -35,7 +35,7 @@ func FindLeftovers(ctx context.Context, store ports.JournalStore, inspector exec
 			continue
 		}
 		for _, l := range domain.BackgroundLaunches(s.ID, loaded.Entries) {
-			state, err := inspector.Inspect(ctx, toLaunch(l.Launch))
+			state, err := inspector.Inspect(ctx, toLaunch(l.CallID, l.Launch))
 			if err != nil {
 				scan.Skipped = append(scan.Skipped, fmt.Errorf("checking call %s of session %s: %w", l.CallID, l.SessionID, err))
 				continue
@@ -51,13 +51,13 @@ func FindLeftovers(ctx context.Context, store ports.JournalStore, inspector exec
 func StopLeftovers(ctx context.Context, inspector executionports.ProcessInspector, leftovers []domain.Leftover) error {
 	var errs []error
 	for _, l := range leftovers {
-		if err := inspector.Terminate(ctx, toLaunch(l.Launch)); err != nil {
+		if err := inspector.Terminate(ctx, toLaunch(l.CallID, l.Launch)); err != nil {
 			errs = append(errs, fmt.Errorf("stopping process group %d (%s): %w", l.Launch.PGID, l.Command, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func toLaunch(l domain.Launch) execution.Launch {
-	return execution.Launch{PGID: l.PGID, StartTime: l.StartTime}
+func toLaunch(callID string, l domain.Launch) execution.Launch {
+	return execution.Launch{CallID: callID, PGID: l.PGID, StartTime: l.StartTime}
 }

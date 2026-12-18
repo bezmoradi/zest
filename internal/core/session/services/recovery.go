@@ -92,7 +92,7 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 		result, err := checkEdit(cfg, p)
 		return domain.Recovery{Result: result}, nil, err
 	}
-	launch := execution.Launch{PGID: p.Launch.PGID, StartTime: p.Launch.StartTime}
+	launch := execution.Launch{CallID: p.Call.ID, PGID: p.Launch.PGID, StartTime: p.Launch.StartTime}
 	if !execution.ValidLaunch(launch) {
 		return domain.Recovery{}, nil, fmt.Errorf("%w: call %s has no valid process group recorded", domain.ErrDamaged, p.Call.ID)
 	}

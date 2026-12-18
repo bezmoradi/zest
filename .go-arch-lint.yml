@@ -51,6 +51,7 @@ components:
   changes:               { in: internal/adapters/changes/** }
   tools-adapters:        { in: internal/adapters/tools/** }
   tool-input:            { in: internal/adapters/tools/toolinput }
+  contain:               { in: internal/adapters/contain }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
@@ -108,15 +109,15 @@ deps:
   providers:
     mayDependOn: [provider-wire, conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
-    mayDependOn: [execution-domain, execution-ports, permission-domain, permission-ports]
+    mayDependOn: [contain, execution-domain, execution-ports, permission-domain, permission-ports]
     canUse: [x-sys]
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
-    mayDependOn: [execution-domain, execution-ports]
+    mayDependOn: [contain, execution-domain, execution-ports]
   sanitizers:
     mayDependOn: [contracts]
     canUse: [ansi]
@@ -133,7 +134,7 @@ deps:
     mayDependOn: [permission-domain, permission-ports, contracts]
     canUse: [x-sys]
   classifiers:
-    mayDependOn: [permission-domain, permission-ports]
+    mayDependOn: [contain, permission-domain, permission-ports]
     canUse: [mvdan-sh]
   configs:
     mayDependOn: [conversation-domain, permission-domain]
@@ -151,7 +152,7 @@ deps:
     mayDependOn: [agent-ports, conversation-domain]
 
   cmd:
-    mayDependOn: [contracts, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
+    mayDependOn: [contracts, contain, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

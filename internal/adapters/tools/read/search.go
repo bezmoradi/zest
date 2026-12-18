@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"io/fs"
 	"os"
@@ -101,7 +102,7 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 		return domain.PreparedCall{}, s.refused(read.Shown + " does not exist")
 	}
 	read.Real, read.Linked = real, linked(cfg.SessionRoot, realRoot, read.Path, real)
-	_, inside := within(realRoot, real)
+	_, inside := contain.Rel(realRoot, real)
 	if !inside && cfg.InsideOnly != "" {
 		return domain.PreparedCall{}, s.refused(read.Shown + " is outside the project, and " + cfg.InsideOnly)
 	}
@@ -232,7 +233,7 @@ func (s *Search) walkBase(read permission.FileRead) (string, string, func(string
 		if err != nil {
 			return "", "", nil, fmt.Sprintf("the session root %s can't be resolved: %v", cfg.SessionRoot, err)
 		}
-		rel, inside := within(realRoot, read.Real)
+		rel, inside := contain.Rel(realRoot, read.Real)
 		if !inside {
 			return "", "", nil, read.Shown + " changed after it was checked: it is no longer inside the project"
 		}

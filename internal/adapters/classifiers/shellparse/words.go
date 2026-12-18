@@ -9,6 +9,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -357,25 +358,10 @@ func globbed(pattern string) []string {
 
 func withReal(path string) []string {
 	path = filepath.Clean(path)
-	if real, ok := realPath(path); ok && real != path {
+	if real, ok := contain.RealPath(path); ok && real != path {
 		return []string{path, real}
 	}
 	return []string{path}
-}
-
-func realPath(path string) (string, bool) {
-	rest := ""
-	for current := path; ; {
-		if real, err := filepath.EvalSymlinks(current); err == nil {
-			return filepath.Join(real, rest), true
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", false
-		}
-		rest = filepath.Join(filepath.Base(current), rest)
-		current = parent
-	}
 }
 
 func (e *expander) word(w *syntax.Word, quoted, assignment bool) ([]string, bool) {

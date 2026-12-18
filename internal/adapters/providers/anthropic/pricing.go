@@ -111,25 +111,13 @@ func ModelChoices() []ModelChoice {
 	}
 	for i, c := range choices {
 		m := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(m.standard.input), dollars(m.standard.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", dollars(m.standard.input), dollars(m.standard.output))
+		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatPrice(m.standard.input), domain.FormatPrice(m.standard.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatPrice(m.standard.input), domain.FormatPrice(m.standard.output))
 		if m.longOver > 0 {
-			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", dollars(m.longPrompt.input), dollars(m.longPrompt.output), domain.GroupDigits(m.longOver))
+			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", domain.FormatPrice(m.longPrompt.input), domain.FormatPrice(m.longPrompt.output), domain.GroupDigits(m.longOver))
 		}
 	}
 	return choices
-}
-
-func dollars(perMillionMicroUSD int64) string {
-	whole, frac := perMillionMicroUSD/microUSD, perMillionMicroUSD%microUSD
-	if frac == 0 {
-		return fmt.Sprintf("$%d", whole)
-	}
-	digits := strings.TrimRight(fmt.Sprintf("%06d", frac), "0")
-	for len(digits) < 2 {
-		digits += "0"
-	}
-	return fmt.Sprintf("$%d.%s", whole, digits)
 }
 
 func priced(model string, u domain.Usage) domain.Usage {

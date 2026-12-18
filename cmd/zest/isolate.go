@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
@@ -92,7 +93,7 @@ func isolateGuarded(paths configs.Paths) ([]string, error) {
 		return nil, fmt.Errorf("finding your home folder, which isolated commands must not reach: %w", err)
 	}
 	guarded := append(zestFolders(paths), home)
-	if real, ok := realPath(home); ok && real != home {
+	if real, ok := contain.RealPath(home); ok && real != home {
 		guarded = append(guarded, real)
 	}
 	return guarded, nil
@@ -108,7 +109,7 @@ func sharedFolders(getenv func(string) string) []string {
 	var out []string
 	for _, dir := range folders {
 		out = append(out, dir)
-		if real, ok := realPath(dir); ok && real != dir {
+		if real, ok := contain.RealPath(dir); ok && real != dir {
 			out = append(out, real)
 		}
 	}

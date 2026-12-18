@@ -3,7 +3,10 @@ package domain
 import (
 	"cmp"
 	"strconv"
+	"strings"
 )
+
+const microUSDPerUSD = 1_000_000
 
 type Usage struct {
 	InputTokens        int64
@@ -71,4 +74,20 @@ func GroupDigits(n int64) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return sign + s
+}
+
+func FormatPrice(microUSD int64) string {
+	sign := ""
+	if microUSD < 0 {
+		sign, microUSD = "-", -microUSD
+	}
+	whole, frac := microUSD/microUSDPerUSD, microUSD%microUSDPerUSD
+	if frac == 0 {
+		return sign + "$" + strconv.FormatInt(whole, 10)
+	}
+	digits := strings.TrimRight(strconv.FormatInt(microUSDPerUSD+frac, 10)[1:], "0")
+	for len(digits) < 2 {
+		digits += "0"
+	}
+	return sign + "$" + strconv.FormatInt(whole, 10) + "." + digits
 }

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 )
 
 const (
@@ -57,7 +59,7 @@ func loadBaseline(file, root string) (map[string]fs.FileMode, bool, error) {
 		kind, quoted, ok := strings.Cut(scanner.Text(), " ")
 		path, err := strconv.Unquote(quoted)
 		mode, known := map[string]fs.FileMode{"d": fs.ModeDir, "f": 0, "l": fs.ModeSymlink, "o": fs.ModeIrregular}[kind]
-		if !ok || err != nil || !known || !filepath.IsAbs(path) || !within(root, path) || path == root {
+		if !ok || err != nil || !known || !filepath.IsAbs(path) || !contain.Within(root, path) || path == root {
 			return nil, false, damaged(n)
 		}
 		entries[path] = mode
@@ -147,7 +149,7 @@ func compareGit(old map[string]fs.FileMode, now gitScan, callID, since string) (
 		changes = append(changes, fmt.Sprintf("%s appeared %s, so Zest moved it to %s", path, since, dest))
 	}
 	for _, path := range byDepth(slices.Collect(maps.Keys(old))) {
-		if _, ok := now.entries[path]; !ok && !slices.ContainsFunc(now.blocked, func(b string) bool { return within(b, path) }) {
+		if _, ok := now.entries[path]; !ok && !slices.ContainsFunc(now.blocked, func(b string) bool { return contain.Within(b, path) }) {
 			changes = append(changes, fmt.Sprintf("%s, found %s, is gone", path, since))
 		}
 	}

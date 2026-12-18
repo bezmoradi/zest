@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 )
 
 type Flavor int
@@ -94,7 +96,7 @@ func resolveProgram(found, root string) (string, error) {
 		return "", fmt.Errorf("check the session root: %w", err)
 	}
 	for _, p := range []string{abs, path} {
-		if within(root, p) || ancestorIs(p, rootInfo) {
+		if contain.Within(root, p) || contain.UnderByIdentity(p, rootInfo) {
 			return "", fmt.Errorf("refusing %s: it is inside the session root %s, so the project could supply it", p, root)
 		}
 	}
@@ -194,8 +196,8 @@ func (rt Runtime) listed(name string, all bool) (bool, error) {
 	return strings.TrimSpace(out) != "", nil
 }
 
-func (rt Runtime) projectContainers(ctx context.Context, root, group string) ([]string, error) {
-	out, err := rt.output(ctx, infoTimeout, "ps", "--filter", "label="+LabelGroup+"="+group, "--filter", "volume="+root, "--format", "{{.Names}}")
+func (rt Runtime) projectContainers(ctx context.Context, root, callID, group string) ([]string, error) {
+	out, err := rt.output(ctx, infoTimeout, "ps", "--filter", "label="+LabelCall+"="+safeID(callID), "--filter", "label="+LabelGroup+"="+group, "--filter", "volume="+root, "--format", "{{.Names}}")
 	if err != nil {
 		return nil, err
 	}
@@ -226,14 +228,6 @@ func clean(s string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
-}
-
-func within(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func hostUser() (int, int) {

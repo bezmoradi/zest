@@ -3,8 +3,10 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/files/osroot"
 	"github.com/bezmoradi/zest/internal/adapters/tools/edit"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -34,7 +36,7 @@ func personalAgents() []string {
 	}
 	agents := filepath.Join(home, ".agents")
 	dirs := []string{agents}
-	if real, ok := realPath(agents); ok && real != agents {
+	if real, ok := contain.RealPath(agents); ok && real != agents {
 		dirs = append(dirs, real)
 	}
 	return dirs
@@ -50,23 +52,10 @@ func rootHoldsHome(root string) bool {
 		return true
 	}
 	homes := []string{filepath.Clean(home)}
-	if real, ok := realPath(home); ok && real != homes[0] {
+	if real, ok := contain.RealPath(home); ok && real != homes[0] {
 		homes = append(homes, real)
 	}
-	for _, h := range homes {
-		for dir := h; ; dir = filepath.Dir(dir) {
-			if dir == root {
-				return true
-			}
-			if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
-				return true
-			}
-			if filepath.Dir(dir) == dir {
-				break
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(homes, func(h string) bool { return contain.Within(root, h) || contain.UnderByIdentity(h, rootInfo) })
 }
 
 func autopilotRefused() error {
@@ -80,25 +69,9 @@ func zestFolders(paths configs.Paths) []string {
 			continue
 		}
 		dirs = append(dirs, dir)
-		if real, ok := realPath(dir); ok && real != dir {
+		if real, ok := contain.RealPath(dir); ok && real != dir {
 			dirs = append(dirs, real)
 		}
 	}
 	return dirs
-}
-
-func realPath(path string) (string, bool) {
-	rest := ""
-	current := filepath.Clean(path)
-	for {
-		if real, err := filepath.EvalSymlinks(current); err == nil {
-			return filepath.Join(real, rest), true
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", false
-		}
-		rest = filepath.Join(filepath.Base(current), rest)
-		current = parent
-	}
 }

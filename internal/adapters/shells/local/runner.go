@@ -9,12 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 	"golang.org/x/sys/unix"
@@ -118,7 +118,7 @@ func (r *Runner) resolve() (string, error) {
 	if r.cfg.SessionRoot == "" {
 		return "", errors.New("resolve shell: session root not set")
 	}
-	root, err := canonical(r.cfg.SessionRoot)
+	root, err := contain.Canonical(r.cfg.SessionRoot)
 	if err != nil {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
@@ -139,41 +139,11 @@ func (r *Runner) resolve() (string, error) {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
 	for _, p := range []string{abs, path} {
-		if within(root, p) || insideByIdentity(rootInfo, p) {
+		if contain.Within(root, p) || contain.UnderByIdentity(p, rootInfo) {
 			return "", fmt.Errorf("refusing shell %s: it is inside the session root %s", p, root)
 		}
 	}
 	return path, nil
-}
-
-func insideByIdentity(root os.FileInfo, path string) bool {
-	dir := filepath.Dir(path)
-	for {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
-}
-
-func canonical(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
-}
-
-func within(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {

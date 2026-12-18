@@ -5,8 +5,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 )
 
 const executeAccess = 1
@@ -47,19 +50,9 @@ func executable(path string) bool {
 }
 
 func under(path string, root fs.FileInfo) bool {
-	paths := []string{path}
+	candidates := []string{path}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
-		paths = append(paths, real)
+		candidates = append(candidates, real)
 	}
-	for _, p := range paths {
-		for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {
-			if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
-				return true
-			}
-			if filepath.Dir(dir) == dir {
-				break
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(candidates, func(p string) bool { return contain.UnderByIdentity(filepath.Dir(p), root) })
 }

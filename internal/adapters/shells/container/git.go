@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	"golang.org/x/sys/unix"
@@ -115,8 +116,8 @@ func (p *protector) add(path string) {
 
 func (p *protector) place(path, what string) (string, bool, error) {
 	path = filepath.Clean(path)
-	if !within(p.root, path) {
-		if rel, ok := relByIdentity(p.root, path); ok {
+	if !contain.Within(p.root, path) {
+		if rel, ok := contain.RelByIdentity(p.root, path); ok {
 			path = filepath.Join(p.root, rel)
 		}
 	}
@@ -125,7 +126,7 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	if err != nil && !missing {
 		return "", false, fmt.Errorf("%s names %s, which Zest can't resolve: %w", what, path, err)
 	}
-	if within(p.root, path) {
+	if contain.Within(p.root, path) {
 		switch {
 		case path == p.root:
 			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
@@ -140,30 +141,13 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	if missing {
 		return "", false, nil
 	}
-	if within(p.root, real) {
+	if contain.Within(p.root, real) {
 		if real == p.root {
 			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
 		}
 		p.add(real)
 	}
 	return real, true, nil
-}
-
-func relByIdentity(root, path string) (string, bool) {
-	rootInfo, err := os.Stat(root)
-	if err != nil {
-		return "", false
-	}
-	rest := ""
-	for dir := path; ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
-			return rest, rest != "" && filepath.IsLocal(rest)
-		}
-		if filepath.Dir(dir) == dir {
-			return "", false
-		}
-		rest = filepath.Join(filepath.Base(dir), rest)
-	}
 }
 
 func (p *protector) gitdirOf(file string) (string, bool, error) {
@@ -457,7 +441,7 @@ func configValue(raw string) string {
 func mountParents(root string, protected []string) []string {
 	seen := map[string]bool{}
 	for _, p := range protected {
-		for dir := filepath.Dir(p); dir != root && within(root, dir); dir = filepath.Dir(dir) {
+		for dir := filepath.Dir(p); dir != root && contain.Within(root, dir); dir = filepath.Dir(dir) {
 			if !insideAny(dir, protected) {
 				seen[dir] = true
 			}
@@ -467,7 +451,7 @@ func mountParents(root string, protected []string) []string {
 }
 
 func insideAny(dir string, protected []string) bool {
-	return slices.ContainsFunc(protected, func(p string) bool { return within(p, dir) })
+	return slices.ContainsFunc(protected, func(p string) bool { return contain.Within(p, dir) })
 }
 
 func byDepth(paths []string) []string {

@@ -22,8 +22,8 @@ The welcome screen and `zest key set` store the key in OpenAI's own key file, `o
 
 | Model ID | Name | Input | Cache write | Cached input | Output |
 |---|---|---|---|---|---|
-| `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2.00 | $2.50 | $0.10 | $10.00 |
-| `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8.00 | $10.00 | $0.40 | $40.00 |
+| `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2 | $2.50 | $0.10 | $10 |
+| `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8 | $10 | $0.40 | $40 |
 
 Prices are US dollars per million tokens, OpenAI's standard rates for prompts up to 272,000 tokens, as OpenAI's pricing page listed them on 2026-12-12. Input tokens OpenAI reports as written to its cache (`cache_write_tokens`) cost 1.25 times the input price. `/model`, `/settings` and the welcome screen offer these two.
 

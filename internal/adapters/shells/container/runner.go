@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -79,7 +80,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if cfg.SessionRoot == "" {
 		return nil, errors.New("session root not set")
 	}
-	root, err := canonical(cfg.SessionRoot)
+	root, err := contain.Canonical(cfg.SessionRoot)
 	if err != nil {
 		return nil, fmt.Errorf("resolve the session root: %w", err)
 	}
@@ -343,11 +344,11 @@ func (r *Runner) workdir(dir string) (string, error) {
 	if dir == "" {
 		return "", errors.New("run command: working directory not set")
 	}
-	resolved, err := canonical(dir)
+	resolved, err := contain.Canonical(dir)
 	if err != nil {
 		return "", fmt.Errorf("check working directory: %w", err)
 	}
-	if !within(r.root, resolved) {
+	if !contain.Within(r.root, resolved) {
 		return "", fmt.Errorf("check working directory: %s is outside the session root %s, which is all the container sees", resolved, r.root)
 	}
 	return resolved, nil
@@ -523,10 +524,10 @@ func checkGuarded(given, root string, cfg Config) error {
 		roots = append(roots, abs)
 	}
 	holds := func(g string) bool {
-		if slices.ContainsFunc(roots, func(r string) bool { return within(r, g) }) {
+		if slices.ContainsFunc(roots, func(r string) bool { return contain.Within(r, g) }) {
 			return true
 		}
-		return ancestorIs(g, rootInfo)
+		return contain.UnderByIdentity(g, rootInfo)
 	}
 	for _, g := range cfg.Guarded {
 		g, err := filepath.Abs(g)
@@ -555,26 +556,15 @@ func checkGuarded(given, root string, cfg Config) error {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("check Zest's own folder %s: %w", g, err)
 		}
-		inside := slices.ContainsFunc(roots, func(r string) bool { return within(g, r) })
+		inside := slices.ContainsFunc(roots, func(r string) bool { return contain.Within(g, r) })
 		if !inside && err == nil {
-			inside = ancestorIs(root, info)
+			inside = contain.UnderByIdentity(root, info)
 		}
 		if inside {
 			return fmt.Errorf("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, g)
 		}
 	}
 	return nil
-}
-
-func ancestorIs(path string, target fs.FileInfo) bool {
-	for dir := path; ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(target, info) {
-			return true
-		}
-		if filepath.Dir(dir) == dir {
-			return false
-		}
-	}
 }
 
 func checkNotRepository(root string) error {
@@ -669,14 +659,6 @@ func randomHex() (string, error) {
 
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-func canonical(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
 }
 
 func (r *Runner) refresh(ctx context.Context) error {

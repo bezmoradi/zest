@@ -34,14 +34,10 @@ func ModelChoices() []ModelChoice {
 	}
 	for i, c := range choices {
 		p := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", dollars(p.input), dollars(p.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", dollars(p.input), dollars(p.output))
+		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatPrice(p.input), domain.FormatPrice(p.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatPrice(p.input), domain.FormatPrice(p.output))
 	}
 	return choices
-}
-
-func dollars(microUSDPerMillion int64) string {
-	return fmt.Sprintf("$%.2f", float64(microUSDPerMillion)/1_000_000)
 }
 
 func (a *Adapter) ContextWindow(string) int64 {

@@ -8,6 +8,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
@@ -300,7 +301,7 @@ func sourceText(command string, node syntax.Node) string {
 }
 
 func anyOutside(paths []string, root string) bool {
-	realRoot, _ := realPath(filepath.Clean(root))
+	realRoot, _ := contain.RealPath(filepath.Clean(root))
 	return slices.ContainsFunc(paths, func(p string) bool {
 		return outside(p, root) && (realRoot == "" || outside(p, realRoot))
 	})
@@ -340,18 +341,10 @@ func outside(target, root string) bool {
 		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
 			return false
 		}
-		return root == "" || !within(clean, root)
+		return root == "" || !contain.Within(root, clean)
 	}
 	if root == "" {
 		return strings.HasPrefix(filepath.Clean(target), "..")
 	}
-	return !within(filepath.Join(root, target), root)
-}
-
-func within(path, root string) bool {
-	rel, err := filepath.Rel(filepath.Clean(root), path)
-	if err != nil {
-		return false
-	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	return !contain.Within(root, filepath.Join(root, target))
 }
