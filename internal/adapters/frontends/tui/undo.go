@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -16,26 +17,61 @@ const (
 	undoNothing   = "the task changed no file that is still in the project, so there is nothing to undo"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
+	hintUndoing   = "/undo is working: wait for it"
+	hintForking   = "/fork is undoing tasks: wait for it"
 )
 
-func (m *model) undoCommand(args []string) {
+type undoPlannedMsg struct {
+	plan session.UndoPlan
+	err  error
+}
+
+type undoneMsg struct {
+	target session.Undoable
+	rec    session.UndoRecord
+	err    error
+}
+
+func (m *model) undoCommand(args []string) tea.Cmd {
 	if m.session.Undoer == nil {
 		m.commitUsage("/undo isn't available in this session")
-		return
+		return nil
 	}
 	switch {
 	case len(args) == 0:
-		m.planUndo()
+		return m.planUndo()
 	case len(args) == 1 && (args[0] == "yes" || args[0] == "overwrite"):
-		m.applyUndo(args[0] == "overwrite")
+		return m.applyUndo(args[0] == "overwrite")
 	default:
 		m.commitUsage(undoUsage)
+		return nil
 	}
 }
 
-func (m *model) planUndo() {
+func (m *model) planUndo() tea.Cmd {
 	m.undoPlan = nil
-	plan, err := m.session.Undoer.PlanUndo(m.parent)
+	undoer, ctx := m.session.Undoer, m.parent
+	return m.startUndoing(hintUndoing, func() tea.Msg {
+		plan, err := undoer.PlanUndo(ctx)
+		return undoPlannedMsg{plan: plan, err: err}
+	})
+}
+
+func (m *model) startUndoing(hint string, work tea.Cmd) tea.Cmd {
+	m.undoing = hint
+	return tea.Batch(work, m.setHint(hint, false))
+}
+
+func (m *model) stopUndoing() {
+	if m.hint == m.undoing {
+		m.clearHint()
+	}
+	m.undoing = ""
+}
+
+func (m *model) onUndoPlanned(msg undoPlannedMsg) {
+	m.stopUndoing()
+	plan, err := msg.plan, msg.err
 	if err != nil {
 		m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
 		return
@@ -74,18 +110,23 @@ func (m *model) undoRow(label, value string, style lipgloss.Style) reportRow {
 	return reportRow{cols: []span{{label, m.th.muted}}, value: []span{{value, style}}}
 }
 
-func (m *model) applyUndo(overwrite bool) {
+func (m *model) applyUndo(overwrite bool) tea.Cmd {
 	plan := m.undoPlan
 	m.undoPlan = nil
 	if plan == nil {
 		m.commitInfo([]span{{undoNoPlan, m.th.muted}})
-		return
+		return nil
 	}
-	rec, err := m.session.Undoer.Undo(m.parent, *plan, overwrite)
-	m.showUndo(plan.Target, rec, err)
+	undoer, ctx, shown := m.session.Undoer, m.parent, *plan
+	return m.startUndoing(hintUndoing, func() tea.Msg {
+		rec, err := undoer.Undo(ctx, shown, overwrite)
+		return undoneMsg{target: shown.Target, rec: rec, err: err}
+	})
 }
 
-func (m *model) showUndo(target session.Undoable, rec session.UndoRecord, err error) {
+func (m *model) onUndone(msg undoneMsg) {
+	m.stopUndoing()
+	target, rec, err := msg.target, msg.rec, msg.err
 	if err != nil && len(rec.Changed()) == 0 && len(rec.Failed) == 0 {
 		m.commitFailure(err, undoUnchanged)
 		return

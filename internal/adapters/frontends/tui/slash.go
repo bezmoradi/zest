@@ -57,7 +57,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case "/retry":
 		return m.retryCommand(args)
 	case "/undo":
-		m.undoCommand(args)
+		return m.undoCommand(args)
 	case "/fork":
 		return m.forkCommand(args)
 	case "/review":

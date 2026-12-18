@@ -148,6 +148,7 @@ type model struct {
 	run      *activeRun
 	review   *agentdomain.ReviewProgress
 	undoPlan *session.UndoPlan
+	undoing  string
 	picking  bool
 	picked   int
 	live     *liveText
@@ -458,6 +459,14 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case sessionMsg:
 		return m.onSession(msg)
+	case undoPlannedMsg:
+		m.onUndoPlanned(msg)
+		return nil
+	case undoneMsg:
+		m.onUndone(msg)
+		return nil
+	case forkUndoneMsg:
+		return m.onForkUndone(msg)
 	case printedMsg:
 		m.printing = false
 		return nil

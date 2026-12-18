@@ -79,21 +79,40 @@ func (m *model) forkCommand(args []string) tea.Cmd {
 		return nil
 	}
 	f := &forkOpening{point: point, from: m.session.Info.ID, model: m.session.Info.Model, autopilot: m.autopilotOn, keptFiles: len(after) > 0 && mode == forkKeep}
-	notice := ""
 	if mode == forkUndo && len(after) > 0 {
-		done, err := m.session.Undoer.UndoSince(m.parent, point.Time)
-		if err != nil {
-			m.showForkUndoFailure(done, err)
-			return nil
-		}
-		notice, f.undone, f.left = done.Notice, done.Changed, done.Left
-		if done.Blocked != nil {
-			f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
-		}
+		undoer, ctx := m.session.Undoer, m.parent
+		return m.startUndoing(hintForking, func() tea.Msg {
+			done, err := undoer.UndoSince(ctx, point.Time)
+			return forkUndoneMsg{fork: f, done: done, err: err}
+		})
 	}
-	sessions := m.sessions
+	return m.openFork(f, "")
+}
+
+type forkUndoneMsg struct {
+	fork *forkOpening
+	done session.UndoneSince
+	err  error
+}
+
+func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
+	m.stopUndoing()
+	f, done := msg.fork, msg.done
+	if msg.err != nil {
+		m.showForkUndoFailure(done, msg.err)
+		return nil
+	}
+	f.undone, f.left = done.Changed, done.Left
+	if done.Blocked != nil {
+		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
+	}
+	return m.openFork(f, done.Notice)
+}
+
+func (m *model) openFork(f *forkOpening, notice string) tea.Cmd {
+	sessions, seq := m.sessions, f.point.Seq
 	cmd := m.openSession(openFork, f.from, func(ctx context.Context) (Session, error) {
-		return sessions.Fork(ctx, f.from, point.Seq, notice)
+		return sessions.Fork(ctx, f.from, seq, notice)
 	})
 	m.opening.fork = f
 	return cmd

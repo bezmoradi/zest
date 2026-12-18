@@ -70,6 +70,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "ctrl+d":
 		if m.run == nil && m.input.Value() == "" {
+			if m.undoing != "" {
+				return m.setHint(m.undoing, true)
+			}
 			if m.opening != nil {
 				if m.opening.purpose == openFork {
 					return m.setHint(hintStarting, true)
@@ -159,6 +162,9 @@ func (m *model) continueLine() bool {
 }
 
 func (m *model) interrupt() tea.Cmd {
+	if m.undoing != "" {
+		return m.setHint(m.undoing, true)
+	}
 	if m.opening != nil {
 		if m.opening.stopping {
 			return m.quit(agentdomain.ExitInterrupted)
@@ -221,6 +227,9 @@ func (m *model) submit(queue bool) tea.Cmd {
 			m.queuePrompt(text, m.expandPastes(text), att)
 		}
 		return nil
+	}
+	if m.undoing != "" {
+		return m.setHint(m.undoing, true)
 	}
 	if m.opening != nil {
 		if m.opening.purpose == openFork {
