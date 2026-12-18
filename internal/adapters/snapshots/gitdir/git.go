@@ -41,12 +41,8 @@ type git struct {
 	environ []string
 }
 
-func newGit(gitDir, root string) (*git, error) {
-	path, err := exec.LookPath("git")
-	if err != nil {
-		return nil, ErrNoGit
-	}
-	return &git{path: path, gitDir: gitDir, root: root, environ: environ(os.Environ(), gitDir, root)}, nil
+func newGit(path, gitDir, root string) *git {
+	return &git{path: path, gitDir: gitDir, root: root, environ: environ(os.Environ(), gitDir, root)}
 }
 
 func environ(inherited []string, gitDir, root string) []string {

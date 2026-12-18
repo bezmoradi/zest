@@ -2609,3 +2609,64 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: un-22-project-git-on-path
+    name: when PATH finds git inside the project, such as an activated virtual environment's bin folder, Zest takes no snapshots and never runs that git, not even for the first snapshot as the session opens, and the task's snapshot_after names the reason
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un22-${run.id}/bin/git", "#!/bin/sh\ntouch un22-${run.id}-git-ran\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un22-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "un22-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "un22-${run.id}-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'b\\n' > un22-${run.id}-a.txt" } } }
+            - { anthropic: { text: "Tried the change for un22 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [first, "un22-${run.id}/bin", "Change a file for ${run.id}"], env: { ZEST_HOME: "${state}/un22-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "un22-${run.id}-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "un22-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "un22-${run.id}/sessions/${journal}" }
+        expect:
+          matches: { $.text: '(?s).*"type":"snapshot_after","run_id":"[0-9a-f]{16}","text":"PATH finds git at [^"]*/un22-${run.id}/bin/git, inside the project[^"]*"\}\n.*' }
