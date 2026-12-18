@@ -226,14 +226,17 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if err != nil {
 			return userError(path, "%v", err)
 		}
+		if err := checkKeySource(path, name, other, src); err != nil {
+			return err
+		}
 		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
 		return userError(path, "%v", err)
 	}
-	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
-		return userError(path, "provider.%s.key_source must be %s, got %q", c.Provider, orList(src.KeySources), facts.KeySource)
+	if err := checkKeySource(path, c.Provider, facts, src); err != nil {
+		return err
 	}
 	c.APIKeyEnv = facts.APIKeyEnv
 	c.KeySource = facts.KeySource
@@ -242,6 +245,13 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.Effort = facts.Effort
 	if u.Model == "" && facts.Model != "" {
 		c.Model = facts.Model
+	}
+	return nil
+}
+
+func checkKeySource(path, provider string, facts ProviderFacts, src Sources) error {
+	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), facts.KeySource)
 	}
 	return nil
 }
