@@ -1,6 +1,6 @@
 scenarios:
   - id: ae-09-bash-call
-    name: a bash call Zest runs for Claude gets AGENT=zest and ZEST=1 in its environment, overriding the values the user's own environment had for them, while ZEST_ variables stay out
+    name: a bash call Zest runs for the model gets AGENT=zest and ZEST=1 in its environment, overriding the values the user's own environment had for them, while ZEST_ variables stay out
     steps:
       - id: state
         do: zest.run

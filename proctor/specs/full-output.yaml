@@ -1,6 +1,6 @@
 scenarios:
   - id: fout-01-bash-saved
-    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result Claude gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --autopilot and no terminal
+    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result the model gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --autopilot and no terminal
     steps:
       - id: fixture
         do: zest.run
@@ -276,7 +276,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Start a session with retention ${run.id}" }
 
   - id: fout-04-mcp
-    name: an MCP result cut to shell.max_output_bytes is saved whole too, and the result Claude gets names the file
+    name: an MCP result cut to shell.max_output_bytes is saved whole too, and the result the model gets names the file
     steps:
       - id: state
         do: zest.run
@@ -336,7 +336,7 @@ scenarios:
             $.sha256: 1342b239f1a5c0f3d23fdcb1c2ba49a8146aeaaeca038c4164ab7a2715794210
 
   - id: fout-06-save-fails
-    name: when the full output can't be saved, the cut result still reaches Claude as before, without a path, and Zest shows one warning
+    name: when the full output can't be saved, the cut result still reaches the model as before, without a path, and Zest shows one warning
     steps:
       - id: fixture
         do: zest.run

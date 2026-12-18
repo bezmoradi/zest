@@ -1111,7 +1111,7 @@ scenarios:
           excludes: { $.stdout_text: ["Continue:", "--resume"] }
 
   - id: uis-16-resumed-zest-messages
-    name: a resumed session shows the messages Zest itself sent Claude (an output-limit continue, a turn_end hook's send-back and a limit summary request) the way the live session showed them, as notices and the hook's run, never as lines the user typed
+    name: a resumed session shows the messages Zest itself sent the model (an output-limit continue, a turn_end hook's send-back and a limit summary request) the way the live session showed them, as notices and the hook's run, never as lines the user typed
     steps:
       - id: state
         do: zest.run

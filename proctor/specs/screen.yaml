@@ -1197,7 +1197,7 @@ scenarios:
 
 
   - id: scr-013-slash-list-during-run
-    name: typing / while Claude is answering shows the command list with a note that the commands work once Claude finishes, and the run goes on
+    name: typing / while the model is answering shows the command list with a note that the commands work once the model finishes, and the run goes on
     steps:
       - id: answer
         do: anthropic.respond

@@ -1,6 +1,6 @@
 scenarios:
   - id: un-01-undo-a-command
-    name: /undo after a bash command that changed, created and deleted files shows what it will restore, remove and bring back, and /undo yes puts the changed files back, removes the created file and its new folder, brings back the deleted file, leaves a git-ignored file as the command left it, records the undo in the journal, tells Claude in the next request, and a further /undo says nothing is left to undo
+    name: /undo after a bash command that changed, created and deleted files shows what it will restore, remove and bring back, and /undo yes puts the changed files back, removes the created file and its new folder, brings back the deleted file, leaves a git-ignored file as the command left it, records the undo in the journal, tells the model in the next request, and a further /undo says nothing is left to undo
     steps:
       - id: keep
         do: zest.run

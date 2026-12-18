@@ -130,7 +130,7 @@ scenarios:
             "$.entries[1].body.messages[3].content[0].text": ["reached a limit", "no more tools can run", "short summary", "what is done", "what to do next"]
 
   - id: lsum-02-tool-call-limit-print
-    name: at the tool-call limit --print says on stderr that it asks Claude for a summary, prints the summary on stdout as the final answer, and ends at max_tool_calls with exit 4
+    name: at the tool-call limit --print says on stderr that it asks the model for a summary, prints the summary on stdout as the final answer, and ends at max_tool_calls with exit 4
     steps:
       - id: state
         do: zest.run
@@ -301,7 +301,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].status": 400 }
 
   - id: lsum-07-resume-same-history
-    name: the summary instruction and the summary are kept in the journal, so resuming the session sends the conversation the model saw, with the instruction as a user message and the summary as Claude's reply
+    name: the summary instruction and the summary are kept in the journal, so resuming the session sends the conversation the model saw, with the instruction as a user message and the summary as the model's reply
     steps:
       - id: state
         do: zest.run
@@ -370,7 +370,7 @@ scenarios:
           equal: { "$.entries[2].body.messages[3].content[0].text": "${sent}" }
 
   - id: lsum-08-session
-    name: the session says it asks Claude for a summary at the spending limit, shows the summary as Claude's answer, then the limit, and /export writes the message Zest sent Claude
+    name: the session says it asks the model for a summary at the spending limit, shows the summary as the model's answer, then the limit, and /export writes the message Zest sent the model
     steps:
       - id: state
         do: zest.run

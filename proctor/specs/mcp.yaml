@@ -53,7 +53,7 @@ scenarios:
           excludes: { $.text: "call " }
 
   - id: mcp-02-approve-in-ui
-    name: in the terminal UI an MCP call asks first, showing the server, the tool and the arguments, nothing reaches the server before the answer, and y calls it and sends Claude the tool's text
+    name: in the terminal UI an MCP call asks first, showing the server, the tool and the arguments, nothing reaches the server before the answer, and y calls it and sends the model the tool's text
     steps:
       - id: state
         do: zest.run
@@ -132,7 +132,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: mcp-03-deny-on-the-line
-    name: with --print on a terminal the line prompt names the server, the tool and the arguments, n denies the call, the server never receives it, and Claude gets not run (denied)
+    name: with --print on a terminal the line prompt names the server, the tool and the arguments, n denies the call, the server never receives it, and the model gets not run (denied)
     steps:
       - id: state
         do: zest.run
@@ -285,7 +285,7 @@ scenarios:
           excludes: { $.text: "call fail" }
 
   - id: mcp-05-results
-    name: under --autopilot, JSON Lines records an MCP call as kind mcp with the server, the tool and the exact arguments, approved by autopilot; a tool error reaches Claude as an error, an invalid reply is a failed call, and a huge reply is cut to its head and tail within shell.max_output_bytes
+    name: under --autopilot, JSON Lines records an MCP call as kind mcp with the server, the tool and the exact arguments, approved by autopilot; a tool error reaches the model as an error, an invalid reply is a failed call, and a huge reply is cut to its head and tail within shell.max_output_bytes
     steps:
       - id: state
         do: zest.run
@@ -451,7 +451,7 @@ scenarios:
           contains: { $.text: "started stdio hang" }
 
   - id: mcp-09-call-timeout
-    name: a call still unanswered after the server's call_timeout_seconds ends as timed out, telling Claude the server may still act on it, and the run goes on
+    name: a call still unanswered after the server's call_timeout_seconds ends as timed out, telling the model the server may still act on it, and the run goes on
     steps:
       - id: state
         do: zest.run
@@ -713,7 +713,7 @@ scenarios:
             "$.entries[2].body.messages[5].content[0].content": "Not run (no-approval-channel)"
 
   - id: mcp-13-list
-    name: zest mcp list shows each server of the user's config, whether it connected, and its tools under the names Claude sees, and exits 1 when a server is off; with none configured it says where to add one
+    name: zest mcp list shows each server of the user's config, whether it connected, and its tools under the names the model sees, and exits 1 when a server is off; with none configured it says where to add one
     steps:
       - id: state
         do: zest.run

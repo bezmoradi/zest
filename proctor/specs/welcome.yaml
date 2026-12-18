@@ -1,6 +1,6 @@
 scenarios:
   - id: wl-01-first-run-welcome
-    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list with Claude Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
+    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list with the model Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
     steps:
       - id: answer
         do: anthropic.respond

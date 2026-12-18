@@ -1128,7 +1128,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n› /\n▸ /allowlist-defaults " }
   - id: ins-16-path-first-is-a-prompt
-    name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to Claude as typed instead of being refused as an unknown command, while a / and a name alone is still a command
+    name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to the model as typed instead of being refused as an unknown command, while a / and a name alone is still a command
     steps:
       - id: answer
         do: anthropic.respond

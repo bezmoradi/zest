@@ -1,6 +1,6 @@
 scenarios:
   - id: ap-01-print-holds-the-still-ask-list
-    name: under --autopilot a chained command, an edit inside the project and a read outside it run without asking, while sudo, git push, a delete outside the project, a command naming a secret-looking file, a permissions.ask entry and an edit outside the project are held and not run with the reason, every decision is recorded with the source autopilot or no-approval-channel, Claude is told why each held call never ran, and zest exits 3 because some calls needed an approval nobody could give
+    name: under --autopilot a chained command, an edit inside the project and a read outside it run without asking, while sudo, git push, a delete outside the project, a command naming a secret-looking file, a permissions.ask entry and an edit outside the project are held and not run with the reason, every decision is recorded with the source autopilot or no-approval-channel, the model is told why each held call never ran, and zest exits 3 because some calls needed an approval nobody could give
     steps:
       - id: state
         do: zest.run

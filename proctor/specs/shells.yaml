@@ -794,7 +794,7 @@ scenarios:
             "$.entries[3].body.messages[-1].content[0].text": ["Background shell bg1 that you watch still runs and has printed nothing for 2m 0", "shell_stop", "watch false, which leaves it running"]
 
   - id: bg-14-watch-wakes-ui
-    name: in the terminal UI, a watched background shell that ends while Zest is idle starts a turn by itself, showing the notice and Claude's answer without a prompt from you
+    name: in the terminal UI, a watched background shell that ends while Zest is idle starts a turn by itself, showing the notice and the model's answer without a prompt from you
     steps:
       - id: answer
         do: anthropic.respond

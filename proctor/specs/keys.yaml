@@ -499,7 +499,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: k25-key-hidden-from-tool-results
-    name: a project file that holds Zest's own API key, read with read and with cat, reaches Claude, the screen and the journal with the key replaced by a placeholder
+    name: a project file that holds Zest's own API key, read with read and with cat, reaches the model, the screen and the journal with the key replaced by a placeholder
     steps:
       - id: file
         do: zest.run

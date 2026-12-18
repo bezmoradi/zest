@@ -1,6 +1,6 @@
 scenarios:
   - id: ol-01-continue-once
-    name: a reply cut off at the output limit is discarded with none of its tool calls run, Claude is told so and asked to continue in smaller steps, and the run goes on to its final answer with exit 0; JSON Lines shows an output_limit_continue record
+    name: a reply cut off at the output limit is discarded with none of its tool calls run, the model is told so and asked to continue in smaller steps, and the run goes on to its final answer with exit 0; JSON Lines shows an output_limit_continue record
     steps:
       - id: answer
         do: anthropic.respond
@@ -113,7 +113,7 @@ scenarios:
           excludes: { "$.entries[2].body.messages": [tool_use, "m09-maxtokens-${run.id}", "Partial words", "partial words"] }
 
   - id: ol-03-print-notice
-    name: --print says on stderr each time a cut-off reply was discarded and Claude was asked to continue, numbering each try out of 2, and prints the final answer on stdout
+    name: --print says on stderr each time a cut-off reply was discarded and the model was asked to continue, numbering each try out of 2, and prints the final answer on stdout
     steps:
       - id: answer
         do: anthropic.respond
@@ -141,7 +141,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
 
   - id: ol-04-session-notice
-    name: the session shows the notice when a cut-off reply was discarded and Claude was asked to continue, then the answer, and /export writes the message Zest sent Claude
+    name: the session shows the notice when a cut-off reply was discarded and the model was asked to continue, then the answer, and /export writes the message Zest sent the model
     steps:
       - id: answer
         do: anthropic.respond
@@ -215,7 +215,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ol-05-resume-same-history
-    name: the message asking Claude to continue is kept in the journal, so resuming the session sends the same conversation the model saw, without the discarded reply
+    name: the message asking the model to continue is kept in the journal, so resuming the session sends the same conversation the model saw, without the discarded reply
     steps:
       - id: answer
         do: anthropic.respond
@@ -274,7 +274,7 @@ scenarios:
           equal: { "$.entries[2].body.messages[1].content[0].text": "${sent}" }
 
   - id: ol-06-turn-limit
-    name: each continue is a new request that counts toward agent.max_turns, so a turn limit reached after a cut-off reply ends the run at the limit with exit 4, after Claude's summary from one request that allows no tool
+    name: each continue is a new request that counts toward agent.max_turns, so a turn limit reached after a cut-off reply ends the run at the limit with exit 4, after the model's summary from one request that allows no tool
     steps:
       - id: state
         do: zest.run

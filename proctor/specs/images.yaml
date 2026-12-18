@@ -297,7 +297,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 3, "$.entries[1].body.messages[0].content": 2, "$.entries[1].body.messages[2].content": 1 }
 
   - id: img-007-ui-drop-and-mention
-    name: in the session, a pasted or dropped image path, quoted or not, becomes a chip with the image's name and size, an @path written in the prompt attaches its image and is listed under the prompt, all of them go to Claude before the text, and /export names each image without its bytes
+    name: in the session, a pasted or dropped image path, quoted or not, becomes a chip with the image's name and size, an @path written in the prompt attaches its image and is listed under the prompt, all of them go to the model before the text, and /export names each image without its bytes
     steps:
       - id: fixture
         do: zest.run
@@ -413,7 +413,7 @@ scenarios:
           excludes: { $.text: ["iVBORw0KGgo", "R0lGODlh"] }
 
   - id: img-008-ui-clipboard
-    name: Ctrl+V in the session reads an image from the system clipboard through the system's own tool and shows it as a chip that goes to Claude before the text, and says so when the clipboard holds no image
+    name: Ctrl+V in the session reads an image from the system clipboard through the system's own tool and shows it as a chip that goes to the model before the text, and says so when the clipboard holds no image
     steps:
       - id: fakes
         do: zest.run

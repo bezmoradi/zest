@@ -1,6 +1,6 @@
 scenarios:
   - id: pm-01-print-autopilot-reason-named
-    name: under --autopilot with no terminal, a hold on a word Zest can't work out names that exact word, and a git push names its rule, on stderr, in the decision Claude is told about and as reason in the journal's approval record, and neither runs
+    name: under --autopilot with no terminal, a hold on a word Zest can't work out names that exact word, and a git push names its rule, on stderr, in the decision the model is told about and as reason in the journal's approval record, and neither runs
     steps:
       - id: state
         do: zest.run

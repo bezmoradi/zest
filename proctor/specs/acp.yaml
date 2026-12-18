@@ -407,7 +407,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}" }
 
   - id: acp-05-bash-allow-once
-    name: a bash call is reported as a pending execute tool call titled with its command, asks with session/request_permission naming the tool call and offering allow once, always allow and reject, reports requires_action then running, runs once allowed, and reports completed with the command's output, which Claude gets back
+    name: a bash call is reported as a pending execute tool call titled with its command, asks with session/request_permission naming the tool call and offering allow once, always allow and reject, reports requires_action then running, runs once allowed, and reports completed with the command's output, which the model gets back
     steps:
       - id: state
         do: zest.run
@@ -487,7 +487,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "out-${run.id}" }
 
   - id: acp-06-bash-reject
-    name: rejecting a bash call in the editor never runs it, reports the tool call cancelled, and sends Claude not run (denied)
+    name: rejecting a bash call in the editor never runs it, reports the tool call cancelled, and sends the model not run (denied)
     steps:
       - id: state
         do: zest.run
@@ -984,7 +984,7 @@ scenarios:
           equal: { $.count: 1 }
 
   - id: acp-13-resume-replay
-    name: a later connection lists the session for its folder with the first prompt as its title, resumes it with replayFrom start by replaying the user message under the ID its prompt returned, the tool call completed and the answer, then replay_complete and an idle state before the response, and a new prompt carries the old history to Claude
+    name: a later connection lists the session for its folder with the first prompt as its title, resumes it with replayFrom start by replaying the user message under the ID its prompt returned, the tool call completed and the answer, then replay_complete and an idle state before the response, and a new prompt carries the old history to the model
     steps:
       - id: state
         do: zest.run
@@ -1293,7 +1293,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "auto ${run.id}\n" } }
 
   - id: acp-16-slash-commands
-    name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry right after it ends idle with an error stop reason that says the conversation was just compacted, and an unadvertised /name passes through to Claude as an ordinary prompt
+    name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry right after it ends idle with an error stop reason that says the conversation was just compacted, and an unadvertised /name passes through to the model as an ordinary prompt
     steps:
       - id: state
         do: zest.run
@@ -1387,7 +1387,7 @@ scenarios:
           contains: { "$.entries[2].body.messages[?@.role=='user'].content[0].text": { some: "/explain-${run.id} this" } }
 
   - id: acp-17-prompt-content
-    name: an image block reaches Claude as an image, an embedded resource reaches it as text framed as data from the editor with its URI, a resource link is named in the prompt, and an audio block, which zest acp doesn't advertise, is refused with -32602 before insertion
+    name: an image block reaches the model as an image, an embedded resource reaches it as text framed as data from the editor with its URI, a resource link is named in the prompt, and an audio block, which zest acp doesn't advertise, is refused with -32602 before insertion
     steps:
       - id: state
         do: zest.run
@@ -1470,7 +1470,7 @@ scenarios:
           excludes: { "$.entries[0].body.messages[0].content[1].text": "Hear this for ${run.id}" }
 
   - id: acp-18-client-mcp-server
-    name: a stdio MCP server the editor names in session/new is started for that session with the editor's environment variables, its tools reach Claude as <server>__<tool>, a call asks for permission first and returns the tool's text, a relative command, a duplicate name and an sse server are refused with -32602, and nothing is written to the user's config
+    name: a stdio MCP server the editor names in session/new is started for that session with the editor's environment variables, its tools reach the model as <server>__<tool>, a call asks for permission first and returns the tool's text, a relative command, a duplicate name and an sse server are refused with -32602, and nothing is written to the user's config
     steps:
       - id: state
         do: zest.run
@@ -2075,7 +2075,7 @@ scenarios:
           excludes: { "$.entries[2].body.messages": "outside words for ${run.id}" }
 
   - id: acp-24-output-limit-continue
-    name: a reply cut off at the output limit is cleared from the editor with none of its tool calls run, a notice says Zest asks Claude to continue in smaller steps, and the run goes on to its answer and ends idle with end_turn
+    name: a reply cut off at the output limit is cleared from the editor with none of its tool calls run, a notice says Zest asks the model to continue in smaller steps, and the run goes on to its answer and ends idle with end_turn
     steps:
       - id: state
         do: zest.run
@@ -2152,7 +2152,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[1].content[0].text": smaller steps }
 
   - id: acp-25-deny-list
-    name: a bash call that matches permissions.deny is refused in an editor session too, before any approval request, so the editor is never asked and the command never runs, and Claude is told the user's rule refused it
+    name: a bash call that matches permissions.deny is refused in an editor session too, before any approval request, so the editor is never asked and the command never runs, and the model is told the user's rule refused it
     steps:
       - id: state
         do: zest.run

@@ -75,7 +75,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: cln-02-print-control
-    name: the same config and skills without --clean still give Claude the command tool, the skill tool and the MCP server's tools with the skills block, run the hook and start the server, and print no --clean line
+    name: the same config and skills without --clean still give the model the command tool, the skill tool and the MCP server's tools with the skills block, run the hook and start the server, and print no --clean line
     steps:
       - id: skills
         do: zest.run

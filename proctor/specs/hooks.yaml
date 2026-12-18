@@ -1,6 +1,6 @@
 scenarios:
   - id: hk-01-turn-end-passes
-    name: a turn_end hook from the user config runs once Claude finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it, and hooks in project config files are never run
+    name: a turn_end hook from the user config runs once the model finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it, and hooks in project config files are never run
     steps:
       - id: state
         do: zest.run
@@ -78,7 +78,7 @@ scenarios:
             $.text: '(?s).*"type":"assistant_message".*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/bin/sh","-c","cat > hook-input.json"\],"status":"passed","exit_code":0,"truncated":false,"output":"exit code: 0\\nstdout: empty\\nstderr: empty"\},"snapshot":"[0-9a-f]{40}","hook_id":"[0-9a-f]{16}-hook-1"\}\n.*"type":"run_completed".*'
 
   - id: hk-02-turn-end-sends-back
-    name: a turn_end hook that exits non-zero sends Claude back to work with the hook's output in a user message that names the hook and counts the tries, the run goes on until the hook passes, and a resumed session sends that message again from the journal
+    name: a turn_end hook that exits non-zero sends the model back to work with the hook's output in a user message that names the hook and counts the tries, the run goes on until the hook passes, and a resumed session sends that message again from the journal
     steps:
       - id: state
         do: zest.run
@@ -158,7 +158,7 @@ scenarios:
           length: { "$.entries[2].body.messages": 5 }
 
   - id: hk-03-turn-end-limit
-    name: a turn_end hook that keeps failing sends Claude back at most 3 times for one user message, then Zest stops the run with exit code 1 and says why, and --output jsonl has a hook_run record for each of the 4 runs
+    name: a turn_end hook that keeps failing sends the model back at most 3 times for one user message, then Zest stops the run with exit code 1 and says why, and --output jsonl has a hook_run record for each of the 4 runs
     steps:
       - id: state
         do: zest.run
@@ -231,7 +231,7 @@ scenarios:
             "$.entries[3].body.messages[6].content[0].text": ["(3 of 3)", still failing]
 
   - id: hk-04-before-tool-blocks
-    name: a before_tool hook gets on stdin the fields Claude Code's hooks use (hook_event_name, session_id, cwd, tool_name, tool_use_id and tool_input) plus the action as the journal records it, and its non-zero exit blocks the call even under --autopilot, without asking, with decision source hook, while Claude gets the hook's output as the call's result and the journal records the hook run and the denial
+    name: a before_tool hook gets on stdin the fields Claude Code's hooks use (hook_event_name, session_id, cwd, tool_name, tool_use_id and tool_input) plus the action as the journal records it, and its non-zero exit blocks the call even under --autopilot, without asking, with decision source hook, while the model gets the hook's output as the call's result and the journal records the hook run and the denial
     steps:
       - id: state
         do: zest.run
@@ -650,7 +650,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: hk-10-turn-end-could-not-run
-    name: a turn_end hook that couldn't run, because its program doesn't exist, it timed out or a signal killed it, is a warning to the user and never sends Claude back, so the run finishes with exit code 0 after one request, and the journal records each hook run with its own status
+    name: a turn_end hook that couldn't run, because its program doesn't exist, it timed out or a signal killed it, is a warning to the user and never sends the model back, so the run finishes with exit code 0 after one request, and the journal records each hook run with its own status
     steps:
       - id: state
         do: zest.run
@@ -723,7 +723,7 @@ scenarios:
           excludes: { $.text: '"text":"The turn_end hook' }
 
   - id: hk-11-ui-export-hook-message
-    name: in the session, a turn_end hook that fails shows as failed, Claude is sent back, and /export writes the message the hook sent Claude as its own section
+    name: in the session, a turn_end hook that fails shows as failed, the model is sent back, and /export writes the message the hook sent the model as its own section
     steps:
       - id: state
         do: zest.run
@@ -1190,7 +1190,7 @@ scenarios:
           contains: { $.stdout_text: "hooks = [{ event = \"before_tool\", command = [\"/bin/sh\", \"-c\", \"touch edit-hook-ran; exit 1\"], timeout_seconds = 60, tools = [\"edit\"] }, { event = \"before_tool\", command = \"cat > bash-hook.json\", timeout_seconds = 60, tools = [\"bash\", \"read\"] }]\n" }
 
   - id: hk-17-after-tool
-    name: an after_tool hook runs after a call ran, with the call on stdin as a before_tool hook gets it; when it fails its output goes to Claude after the call's own result, which stands, and the journal records the hook run before the call's result; an after_tool hook for another tool doesn't run
+    name: an after_tool hook runs after a call ran, with the call on stdin as a before_tool hook gets it; when it fails its output goes to the model after the call's own result, which stands, and the journal records the hook run before the call's result; an after_tool hook for another tool doesn't run
     steps:
       - id: state
         do: zest.run
@@ -1267,7 +1267,7 @@ scenarios:
             $.text: '(?s).*"type":"tool_started".*"type":"hook_run","run_id":"[0-9a-f]+","call_id":"[^"]+","hook":\{"event":"after_tool",[^\n]*"status":"failed","exit_code":1,[^\n]*\n[^\n]*"type":"tool_completed"[^\n]*formatter broke hk17.*'
 
   - id: hk-18-parallel
-    name: hooks of the same event marked parallel = true run at the same time, so two turn_end hooks that each wait for the other both finish, and when both fail Claude gets one message with both results in file order
+    name: hooks of the same event marked parallel = true run at the same time, so two turn_end hooks that each wait for the other both finish, and when both fail the model gets one message with both results in file order
     steps:
       - id: state
         do: zest.run
