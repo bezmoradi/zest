@@ -101,32 +101,3 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Project rule for pa-${run.id}-big"
           excludes:
             "$.entries[0].body.messages[0].content[0].text": ["home/.agents/AGENTS.md", "Zest stopped reading here"]
-
-  - id: pa-04-eval-off
-    name: --eval-off agents-md leaves out the personal file as well as the project's
-    steps:
-      - id: fixture
-        do: zest.run
-        with: { command: skills-fixture, args: [personal-project, "pa-${run.id}-off"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { text: "None read for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: skills-print, args: ["pa-${run.id}-off", --eval-off, agents-md, "Read none for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_text: "None read for ${run.id}.\n" }
-      - id: request
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
-          excludes:
-            "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "Personal rule", "Project rule"]

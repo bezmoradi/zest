@@ -112,37 +112,6 @@ scenarios:
             "$.entries[2].body.messages[2].content[0].text": "smaller steps"
           excludes: { "$.entries[2].body.messages": [tool_use, "m09-maxtokens-${run.id}", "Partial words", "partial words"] }
 
-  - id: ol-02-eval-off
-    name: --eval-off output-limit-continue gives the old behavior, so the first reply cut off at the output limit ends the run as output_limit with exit 1 after one request and no notice
-    steps:
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "touch ol02-${run.id}" } }, stop_reason: max_tokens } }
-            - { anthropic: { text: "Never asked for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: eval-off-zest, args: [--print, --autopilot, --eval-off, output-limit-continue, "Cut off without continuing for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: ["eval switches off for this session: output-limit-continue", "zest: run ended: output_limit: output limit reached; no tool ran"] }
-          excludes: { $.stderr_text: ["smaller steps", "Never asked for ${run.id}."] }
-      - id: no-marker
-        do: files.read
-        with: { root: project, path: "ol02-${run.id}" }
-        expect:
-          equal: { $.exists: false }
-      - id: one-request
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
-
   - id: ol-03-print-notice
     name: --print says on stderr each time a cut-off reply was discarded and Claude was asked to continue, numbering each try out of 2, and prints the final answer on stdout
     steps:

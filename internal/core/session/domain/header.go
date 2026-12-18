@@ -25,7 +25,6 @@ type Header struct {
 	ZestVersion   string
 	System        string
 	Tools         []conversation.ToolSpec
-	EvalOff       []string
 	ForkedFrom    string
 	ForkedAtSeq   int64
 }

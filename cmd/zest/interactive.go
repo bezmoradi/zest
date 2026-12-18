@@ -143,7 +143,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			return code, err
 		}
 		h := old.Loaded.Header
-		if err := errors.Join(providerRefused(h, cfg.Provider, sanitizer), evalSessionRefused(h, sanitizer)); err != nil {
+		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, errors.Join(err, old.Journal.Close())
 		}
 		sessions.first = &old
@@ -397,7 +397,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := s.mcp.register(ctx, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
-	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{}); err != nil {
+	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withReview(ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
@@ -440,7 +440,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	if change != nil {
 		client = change.provider
 	}
-	settings := sessionSettings(cfg, client, s.auto, s.readOnly, s.isolateOptions, evalOff{})
+	settings := sessionSettings(cfg, client, s.auto, s.readOnly, s.isolateOptions)
 	sh, _, err := s.shellFor(s.cwd)
 	if err != nil {
 		return tui.Session{}, err
@@ -553,9 +553,6 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	if err := providerRefused(h, s.cfg.Provider, s.sanitizer); err != nil {
 		return tui.Session{}, err
 	}
-	if err := evalSessionRefused(h, s.sanitizer); err != nil {
-		return tui.Session{}, err
-	}
 	var notices []string
 	if h.Root != s.cwd {
 		notices = append(notices, fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
@@ -583,7 +580,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions, evalOff{}), true, notices)
+	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, notices)
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {

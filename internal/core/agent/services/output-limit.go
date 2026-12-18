@@ -11,7 +11,7 @@ func (rn *run) outputLimit(resp conversation.Response) (domain.RunEnd, bool) {
 	if end := rn.discard(resp, session.DiscardOutputLimit, limitEnd); end.Reason != domain.EndOutputLimit {
 		return end, false
 	}
-	if !rn.cfg.ContinueOutputLimit || rn.continued == domain.MaxOutputLimitContinues {
+	if rn.continued == domain.MaxOutputLimitContinues {
 		return limitEnd, false
 	}
 	if kind := rn.budget.BeforeRequest(); kind != domain.LimitNone {

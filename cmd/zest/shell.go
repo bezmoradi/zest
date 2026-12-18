@@ -139,40 +139,28 @@ func newShell(ctx context.Context, cfg configs.Config, root string, kills *killS
 }
 
 func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
-	return newEvalTools(cfg, root, sh, sanitizer, evalOff{}, saved)
-}
-
-func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
-	bashCfg.ReadTool = off.keeps(switchRead)
-	bashCfg.EditTool = off.keeps(switchEdit)
-	bashCfg.SearchTool = off.keeps(switchSearch)
+	bashCfg.EditTool = true
 	if err := registry.Register(bash.New(bashCfg)); err != nil {
 		return nil, err
 	}
-	if off.keeps(switchEdit) {
-		if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
-			return nil, err
-		}
+	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
+		return nil, err
 	}
-	if off.keeps(switchRead) {
-		tool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated), searchTool: off.keeps(switchSearch)})
-		if err != nil {
-			return nil, err
-		}
-		if err := registry.Register(tool); err != nil {
-			return nil, err
-		}
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	if err != nil {
+		return nil, err
 	}
-	if off.keeps(switchSearch) {
-		tool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
-		if err != nil {
-			return nil, err
-		}
-		if err := registry.Register(tool); err != nil {
-			return nil, err
-		}
+	if err := registry.Register(readTool); err != nil {
+		return nil, err
+	}
+	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
+	if err != nil {
+		return nil, err
+	}
+	if err := registry.Register(searchTool); err != nil {
+		return nil, err
 	}
 	if err := addCommandTools(registry, cfg, root, sh, sanitizer); err != nil {
 		return nil, err

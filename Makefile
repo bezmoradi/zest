@@ -82,7 +82,7 @@ shell:
 	@git ls-files -z '*.sh' | xargs -0 docker run --rm --network none -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -S warning
 
 markdown:
-	@git ls-files -z '*.md' ':!:evals/*/tasks/*/instruction.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/workdir:ro" -w /workdir $(MARKDOWNLINT_IMAGE)
+	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/workdir:ro" -w /workdir $(MARKDOWNLINT_IMAGE)
 
 spelling:
 	@command -v typos >/dev/null || { echo "spelling: typos isn't installed; install typos $(TYPOS_VERSION) from https://github.com/crate-ci/typos/releases"; exit 1; }
@@ -106,27 +106,3 @@ proctor: build
 
 proctor-docker:
 	@proctor run --config proctor-docker/proctor.yaml
-
-.PHONY: eval-setup eval-build eval eval-selftest
-
-eval-setup:
-	@[ -n "$(ZEST_EVAL_VENV)" ] || { echo 'eval-setup: set ZEST_EVAL_VENV to a folder outside the repository'; exit 2; }
-	@uv venv --python 3.13 "$(ZEST_EVAL_VENV)"
-	@uv pip install --python "$(ZEST_EVAL_VENV)/bin/python" --require-hashes --only-binary :all: -r evals/requirements.txt
-
-eval-build:
-	@CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o evals/build/zest-linux-amd64 ./cmd/zest
-	@CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o evals/build/zest-linux-arm64 ./cmd/zest
-	@go build -o evals/build/zest-host ./cmd/zest
-
-eval:
-	@[ -n "$$ZEST_EVAL_ANTHROPIC_API_KEY" ] || { echo 'eval: set ZEST_EVAL_ANTHROPIC_API_KEY to the key this eval may spend; no other key or login is read'; exit 2; }
-	@evals/run.sh $(EVAL_ARGS)
-
-eval-selftest:
-	@evals/selftest/run.sh
-
-.PHONY: eval-oracle
-
-eval-oracle:
-	@evals/run.sh --oracle $(EVAL_ARGS)

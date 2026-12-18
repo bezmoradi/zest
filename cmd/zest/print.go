@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -124,15 +123,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header)
-	if err != nil {
-		return agentdomain.ExitUsage, err
-	}
-	if len(off.names) > 0 {
-		if err := printNotice(stderr, "eval switches off for this session: "+strings.Join(off.names, ", ")); err != nil {
-			return agentdomain.ExitError, err
-		}
-	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -164,7 +154,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	shell = shell.withBackground(kills)
 	shell.reserveShellIDs(opened.Loaded.Entries)
 	saved := &savedOutputFolder{}
-	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
+	tools, err := newTools(cfg, root, shell, sanitizer, saved)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -181,7 +171,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
-	if off.keeps(switchSkills) && !opts.clean {
+	if !opts.clean {
 		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -196,7 +186,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved, off); err != nil {
+	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved); err != nil {
 		return agentdomain.ExitError, err
 	}
 	if workspace, err = withShells(workspace, shell, sanitizer); err != nil {
@@ -229,7 +219,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
-	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions, off)
+	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {

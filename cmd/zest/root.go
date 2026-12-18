@@ -29,7 +29,6 @@ type options struct {
 	images   []string
 	trace    bool
 	isolateOptions
-	evalOff evalOff
 }
 
 type usageError struct{ msg string }
@@ -74,10 +73,6 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				if cmd.Flags().Changed("output") {
 					*exitCode = agentdomain.ExitUsage
 					return usageError{"--output works only with --print"}
-				}
-				if cmd.Flags().Changed("eval-off") {
-					*exitCode = agentdomain.ExitUsage
-					return usageError{"--eval-off works only with --print"}
 				}
 				if cmd.Flags().Changed("image") {
 					*exitCode = agentdomain.ExitUsage
@@ -130,9 +125,6 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
-	if err := addEvalOffFlag(flags, &opts.evalOff); err != nil {
-		return nil, err
-	}
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))

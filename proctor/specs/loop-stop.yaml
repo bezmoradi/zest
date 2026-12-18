@@ -252,58 +252,6 @@ scenarios:
         expect:
           equal: { $.count: 12, $.unmatched: 0 }
 
-  - id: ls-07-eval-off
-    name: --eval-off repeat-stop switches the repeated-call stop off for an eval, so six identical calls with the same result all run, stderr says the switch is off, and the journal header records it
-    steps:
-      - id: dir
-        do: zest.run
-        with: { command: fixture, args: [path, "project/ls07-${run.id}/.git", "-"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo x >> marks" } } } }
-            - { anthropic: { text: "No stop for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: eval-off, args: ["ls07-${run.id}", --eval-off, repeat-stop, "Repeat freely for ${run.id}"] }
-        expect:
-          equal:
-            $.exit_code: 0
-            $.stdout_json.invalid: []
-            "$.stdout_json.records[-1].reason": finished
-          count:
-            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 6 }
-          contains: { $.stderr_text: "eval switches off for this session: repeat-stop" }
-        save: { sid: "$.stdout_json.records[0].session_id" }
-      - id: six-ran
-        do: files.read
-        with: { root: project, path: "ls07-${run.id}/marks", format: lines }
-        expect:
-          equal: { $.lines: ["x", "x", "x", "x", "x", "x"] }
-      - id: header
-        do: files.read
-        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
-        expect:
-          equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*"eval_off":\["repeat-stop"\].*\}' }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 7, $.unmatched: 0 }
-
   - id: ls-08-ui-stops
     name: in the UI, a reply with six identical commands allowed together with b and y runs only five of them, and the UI says the run stopped at the repeated_tool_call limit, naming the tool and the count
     steps:

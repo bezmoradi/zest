@@ -56,11 +56,8 @@ type Config struct {
 	SessionID             string
 	SessionRoot           string
 	SavedOutput           string
-	ReadTool              bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
-	ContinueOutputLimit   bool
-	SummarizeAtLimit      bool
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
@@ -73,7 +70,6 @@ type Config struct {
 	ReadOnly              bool
 	LeftReadOnly          bool
 	LastEnd               string
-	StopRepeats           bool
 	ContextUsed           int64
 	ContextFrom           int
 	ParentCallID          string

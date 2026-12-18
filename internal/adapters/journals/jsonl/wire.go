@@ -14,7 +14,6 @@ type wireHeader struct {
 	ZestVersion   string     `json:"zest_version"`
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`
-	EvalOff       []string   `json:"eval_off,omitzero"`
 	ForkedFrom    string     `json:"forked_from,omitzero"`
 	ForkedAtSeq   int64      `json:"forked_at_seq,omitzero"`
 }

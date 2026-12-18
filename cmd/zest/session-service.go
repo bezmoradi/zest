@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -81,7 +82,7 @@ func withRunnerHint(err error, cfg configs.Config) error {
 	return err
 }
 
-func sessionSettings(cfg configs.Config, client conversationports.Provider, autopilot, readOnly bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
+func sessionSettings(cfg configs.Config, client conversationports.Provider, autopilot, readOnly bool, iso isolateOptions) agentservices.SessionSettings {
 	return agentservices.SessionSettings{
 		Model:           cfg.Model,
 		ExploreModel:    cfg.ExploreModel,
@@ -93,15 +94,9 @@ func sessionSettings(cfg configs.Config, client conversationports.Provider, auto
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		Runner:              runnerOf(iso),
-		EvalOff:             off.names,
-		Snapshot:            snapshotSettings(cfg, autopilot, readOnly),
-		ReadOnly:            readOnly,
-		ReadInstructions:    off.keeps(switchAgentsMD),
-		StopRepeats:         off.keeps(switchRepeatStop),
-		ContinueOutputLimit: off.keeps(switchOutputLimitContinue),
-		SummarizeAtLimit:    off.keeps(switchLimitSummary),
-		ReadTool:            off.keeps(switchRead),
+		Runner:   runnerOf(iso),
+		Snapshot: snapshotSettings(cfg, autopilot, readOnly),
+		ReadOnly: readOnly,
 	}
 }
 
@@ -136,4 +131,11 @@ func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("session %s used the model %s; --model switches it to %s from the next request", info.ID, info.Model, flag), true
+}
+
+func providerRefused(h session.Header, provider string, sanitizer contracts.Sanitizer) error {
+	if h.Provider == provider {
+		return nil
+	}
+	return usageError{fmt.Sprintf("session %s uses the provider %s, which this Zest isn't set up for", sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Provider))}
 }

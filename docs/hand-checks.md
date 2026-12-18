@@ -152,22 +152,6 @@ Podman isn't installed where the specs run, so its paths were built from its doc
 - Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
 - Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. Repeat with `zest --print --isolate --continue` instead: it finds the container too, prints the command and its process group, runs nothing and exits 1, and the container is still there.
 
-## Eval checks
-
-### HC-19: The eval pipeline against the fake model (Section 11.3)
-
-Proctor doesn't run Harbor, so the eval adapter and report are checked by their own self-test.
-
-- Steps: with Docker Desktop running and the eval virtual environment set up as `docs/evals.md` says, run `ZEST_EVAL_VENV="$HOME/.local/share/zest-evals/venv" make eval-selftest`.
-- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials, reaches only the simulator's host, reports the simulator's token counts and one compaction per task; the second pass, with `--eval-off edit`, offers only `bash`, records the switch in the journal header and the report, and passes; the third pass stops at the third reply, the one that crosses 2,000,000 input tokens; the fourth pass flags its trial for the answer scan, the network filter and the git history, counts it as failed, ends it at the $0.015 spending limit, and flags the simulator's host as unexpected when judged against another API host; the fifth pass hits its 30-second agent timeout, counts the trial as failed, and the task's tests find no process of the run left and its file no longer growing.
-
-### HC-20: Counting the prompt with the real endpoint (SYS-03)
-
-The self-test's simulator answers `count_tokens` with fixed numbers, so it shows the probe's arithmetic and wiring, not that Anthropic's endpoint accepts the probe's requests (system blocks with `cache_control`, Zest's tool schemas) or that the counts are plausible. Only the maintainer runs it, with the eval key; `count_tokens` is free, but it needs a real key.
-
-- Steps: `make eval-build`; then, with `ZEST_EVAL_ANTHROPIC_API_KEY` set, run `PYTHONPATH=evals "$ZEST_EVAL_VENV/bin/python" -m zest_harbor.probe --zest evals/build/zest-host --model claude-opus-5-5 --out /tmp/probe-on.json --count-tokens`, and the same with `--eval-off edit --out /tmp/probe-off.json`.
-- Expected: both exit 0 and print a positive token count for the system prompt and for the tools; the system prompt's count is the same in both, the tools' count is smaller with `--eval-off edit`, and `tool_names` in `probe-off.json` is `["bash"]`. The first real `make eval` does the same, and its report shows the counts.
-
 ## Compaction checks
 
 These cover what `proctor/specs/compaction.yaml` can't: the specs answer with hand-written event streams built from Anthropic's documentation, so only the real API shows that the requests are accepted and that the answers look as the specs assume. Both need the maintainer's own key, so they are never run by an agent.

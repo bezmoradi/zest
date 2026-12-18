@@ -29,10 +29,7 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	rn := &run{Runner: r, ctx: ctx, id: id, budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens}
-	if r.cfg.StopRepeats {
-		rn.repeats = &domain.RepeatWatch{}
-	}
+	rn := &run{Runner: r, ctx: ctx, id: id, budget: domain.NewBudget(r.limits), maxOutputTokens: r.maxOutputTokens, repeats: &domain.RepeatWatch{}}
 	if err := r.recordPendingModel(rn.id); err != nil {
 		return nil, err
 	}

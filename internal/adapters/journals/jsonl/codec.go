@@ -174,9 +174,6 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		ForkedFrom:    h.ForkedFrom,
 		ForkedAtSeq:   h.ForkedAtSeq,
 	}
-	if len(h.EvalOff) > 0 {
-		w.EvalOff = h.EvalOff
-	}
 	for _, t := range h.Tools {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
@@ -233,7 +230,6 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		ShellRunner:   runner,
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
-		EvalOff:       w.EvalOff,
 		ForkedFrom:    w.ForkedFrom,
 		ForkedAtSeq:   w.ForkedAtSeq,
 	}

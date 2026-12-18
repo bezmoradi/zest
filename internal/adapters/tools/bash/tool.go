@@ -34,6 +34,7 @@ const (
 	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls, one call per file or line range."
 	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
+	noAskAdvice       = " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
 )
 
 type Config struct {
@@ -44,9 +45,7 @@ type Config struct {
 	Timeout        time.Duration
 	MaxOutputBytes int
 	ShellVersion   string
-	ReadTool       bool
 	EditTool       bool
-	SearchTool     bool
 	Background     executionports.BackgroundShells
 }
 
@@ -100,32 +99,15 @@ func (t *Tool) description() string {
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
 		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
-	if t.cfg.ReadTool {
-		text += readAdvice
-	}
+	text += readAdvice
 	if t.cfg.EditTool {
 		text += editAdvice
 	}
-	if t.cfg.SearchTool {
-		text += searchAdvice
-	}
-	text += noAskAdvice(t.cfg.ReadTool, t.cfg.SearchTool)
+	text += searchAdvice + noAskAdvice
 	if t.cfg.Background != nil {
 		text += backgroundAdvice
 	}
 	return text
-}
-
-func noAskAdvice(read, search bool) string {
-	switch {
-	case read && search:
-		return " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
-	case read:
-		return " Inside the project, read runs without asking, while a bash command asks unless the allowlist covers it."
-	case search:
-		return " Inside the project, search runs without asking, while a bash command asks unless the allowlist covers it."
-	}
-	return ""
 }
 
 func byteSize(n int) string {

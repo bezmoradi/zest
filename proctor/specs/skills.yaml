@@ -416,53 +416,6 @@ scenarios:
           excludes:
             "$.entries[0].body.system": deploy-helper
 
-  - id: skl-08-eval-off
-    name: --eval-off skills sends neither the skills list nor the skill tool though skills are installed, and the journal header records the switch
-    steps:
-      - id: fixture
-        do: zest.run
-        with: { command: skills-fixture, args: [basic, "skl-${run.id}-off"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: user-skill
-        do: files.read
-        with: { root: hostile, path: "skl-${run.id}-off/home/.agents/skills/write-docs/SKILL.md" }
-        expect:
-          equal: { $.exists: true, $.type: file }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { text: "No skills for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: skills-jsonl, args: ["skl-${run.id}-off", --eval-off, skills, "Work without skills for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
-          contains: { $.stderr_text: "eval switches off for this session: skills" }
-        save:
-          sid: "$.stdout_json.records[0].session_id"
-      - id: request
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal:
-            $.count: 1
-            "$.entries[0].body.messages[0].content[0].text": "Work without skills for ${run.id}"
-            "$.entries[0].body.tools[0].name": bash
-            "$.entries[0].body.tools[1].name": edit
-          length: { "$.entries[0].body.tools": 9 }
-      - id: header
-        do: files.read
-        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
-        expect:
-          equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*"eval_off":\["skills"\].*\}' }
-
   - id: skl-09-ui
     name: /skills in the session lists each skill with where it came from and its folder, and the clash notice; a skill the model loads shows as one short line with no approval prompt
     steps:

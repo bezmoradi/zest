@@ -44,7 +44,6 @@ type Config struct {
 	SavedOutput func() string
 	InsideOnly  string
 	NeverAsks   string
-	SearchTool  bool
 	Images      conversation.ImageLimits
 }
 
@@ -102,7 +101,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + t.cfg.searchHint("; search with name finds a file by name"))
+		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + "; search with name finds a file by name")
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := within(realRoot, real)
@@ -407,13 +406,6 @@ func unwrapPath(err error) error {
 		return pathErr.Err
 	}
 	return err
-}
-
-func (c Config) searchHint(hint string) string {
-	if c.SearchTool {
-		return hint
-	}
-	return ""
 }
 
 func (t *Tool) refused(text string) error {

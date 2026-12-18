@@ -1,6 +1,6 @@
 # Commands
 
-Every command, flag and slash command in Zest, as `zest --help`, each subcommand's `--help` and `/help` in the session list them. The one flag left out is `--eval-off`, a hidden flag for [evals](../evals.md) that `zest --help` doesn't list either.
+Every command, flag and slash command in Zest, as `zest --help`, each subcommand's `--help` and `/help` in the session list them.
 
 ```text
 zest [flags] [prompt]       open the interactive session, or run once with --print

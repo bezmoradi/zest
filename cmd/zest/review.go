@@ -18,11 +18,10 @@ func withReview(ws agentports.Workspace, cfg configs.Config, root string, sh she
 	inner := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.Background = nil
-	bashCfg.ReadTool, bashCfg.SearchTool = true, true
 	if err := inner.Register(bash.New(bashCfg)); err != nil {
 		return ws, err
 	}
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated), searchTool: true})
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
 	if err != nil {
 		return ws, err
 	}

@@ -326,7 +326,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 			return acpWorkspace{}, err
 		}
 	}
-	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved, evalOff{}); err != nil {
+	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -408,7 +408,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	settings := sessionSettings(h.cfg, w.provider, false, h.readOnly, h.iso, evalOff{})
+	settings := sessionSettings(h.cfg, w.provider, false, h.readOnly, h.iso)
 	started, err := w.core.Create(ctx, setup.Root, settings)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
@@ -447,9 +447,6 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if err := providerRefused(hdr, h.cfg.Provider, h.sanitizer); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
-	if err := evalSessionRefused(hdr, h.sanitizer); err != nil {
-		return acp.Session{}, &acp.InvalidError{Err: err}
-	}
 	cfg := h.cfg
 	cfg.Model = opened.Loaded.Model()
 	w, err := h.build(ctx, cfg, hdr.Root, setup, &savedOutputFolder{})
@@ -473,7 +470,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
-	settings := sessionSettings(cfg, w.provider, false, h.readOnly, h.iso, evalOff{})
+	settings := sessionSettings(cfg, w.provider, false, h.readOnly, h.iso)
 	w.Session = started
 	return h.finish(ctx, w, settings, setup, true)
 }

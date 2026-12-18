@@ -1244,34 +1244,6 @@ drivers:
           fixed_env:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
-        eval-off:
-          program: /bin/sh
-          args: [-c, 's=$1; cd "$2" && shift 2 && exec zest-jsonl-check --schema "$s" -- --print --autopilot --output jsonl "$@"', eval-off, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
-          kind: act
-          targets: [model]
-          extra_args: 8
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ZEST_EVAL_OFF: edit
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        eval-off-zest:
-          program: zest
-          args: []
-          kind: act
-          targets: [model]
-          extra_args: 5
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
         cfg:
           program: /bin/sh
           args:

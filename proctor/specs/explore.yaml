@@ -272,57 +272,6 @@ scenarios:
             "$.entries[3].body.messages[2].content[0].content": "gamma is on line 3 for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
             "$.entries[7].body.messages[2].content[0].content": "alpha is on line 1 for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
 
-  - id: ex-05-eval-off
-    name: --eval-off explore sends no explore tool and the journal header records the switch; without it the request offers explore after search
-    steps:
-      - id: fixture
-        do: zest.run
-        with: { command: read-fixture, args: [search, "ex-${run.id}-eo"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: fixture-check
-        do: files.read
-        with: { root: project, path: "ex-${run.id}-eo/proj/src/main.txt" }
-        expect: { equal: { $.exists: true, $.type: file } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { text: "With explore for ${run.id}." } }
-            - { anthropic: { text: "Without explore for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: on
-        do: zest.run
-        with: { command: eval-off, args: ["ex-${run.id}-eo/proj", "Work with explore for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
-      - id: off
-        do: zest.run
-        with: { command: eval-off, args: ["ex-${run.id}-eo/proj", --eval-off, explore, "Work without explore for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
-          contains: { $.stderr_text: "eval switches off for this session: explore" }
-        save: { off_sid: "$.stdout_json.records[0].session_id" }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal:
-            $.count: 2
-            "$.entries[0].body.tools[3].name": search
-            "$.entries[0].body.tools[4].name": explore
-          length: { "$.entries[1].body.tools": 8 }
-          excludes:
-            "$.entries[1].body.tools": '"explore"'
-      - id: off-header
-        do: files.read
-        with: { root: state, path: "sessions/${off_sid}.jsonl", format: lines }
-        expect:
-          equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${off_sid}",.*"eval_off":\["explore"\].*\}' }
-
   - id: ex-06-never-asks-reason
     name: with the session root at the home folder, a read inside explore needs approval, so it doesn't run, and its result says the explore helper never asks rather than blaming a non-interactive run; the file's text never reaches the model
     steps:

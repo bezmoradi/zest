@@ -418,7 +418,7 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 		return nil
 	}
 	if path != "" && out.Truncated {
-		out.SavedNote = domain.SavedOutputNote(path, cut, rn.cfg.ReadTool)
+		out.SavedNote = domain.SavedOutputNote(path, cut)
 	}
 	return nil
 }

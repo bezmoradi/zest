@@ -83,12 +83,14 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch m08r-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08r-${run.id}" } }, stop_reason: max_tokens } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch m08r-${run.id}" } }, stop_reason: max_tokens } }
             - { anthropic: { text: "After the discard for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: eval-off-zest, args: [--print, --autopilot, --eval-off, output-limit-continue, "Cut off for ${run.id}"] }
+        with: { command: print-auto, args: ["Cut off for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
       - id: resume
@@ -106,14 +108,17 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 2
+            $.count: 4
             $.unmatched: 0
-            "$.entries[1].body.messages[0].role": user
-            "$.entries[1].body.messages[0].content[0].text": "Cut off for ${run.id}"
-            "$.entries[1].body.messages[1].role": user
-            "$.entries[1].body.messages[1].content[0].text": "Resume after the cut ${run.id}"
-          length: { "$.entries[1].body.messages": 2 }
-          excludes: { "$.entries[1].body.messages": [tool_use, "m08r-${run.id}"] }
+            "$.entries[3].body.messages[0].role": user
+            "$.entries[3].body.messages[0].content[0].text": "Cut off for ${run.id}"
+            "$.entries[3].body.messages[-1].role": user
+            "$.entries[3].body.messages[-1].content[-1].text": "Resume after the cut ${run.id}"
+          length: { "$.entries[3].body.messages": 4 }
+          contains:
+            "$.entries[3].body.messages[1].content[0].text": "output token limit"
+            "$.entries[3].body.messages[2].content[0].text": "output token limit"
+          excludes: { "$.entries[3].body.messages": [tool_use, "m08r-${run.id}"] }
 
   - id: s16-second-process
     name: a second Zest process on a session that another one holds fails clearly, sends nothing, and sessions rm refuses to delete it

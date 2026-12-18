@@ -22,8 +22,8 @@ const (
 	descriptionStart = "Asks a read-only helper a question about the project, such as where something is defined or how a part works. " +
 		"A question without helper starts a new helper with an empty conversation of its own; it looks through the files with read and search, and returns only its answer, " +
 		"so the files it reads don't fill this conversation. It can't edit files, run commands or read outside the project, and it never asks the user. " +
-		"Use it for a question that needs several files to answer"
-	descriptionEnd = ". Write the question so it stands on its own: the helper sees nothing of this conversation. " +
+		"Use it for a question that needs several files to answer; for one known file, use read, and for one search, use search. "
+	descriptionEnd = "Write the question so it stands on its own: the helper sees nothing of this conversation. " +
 		"Several explore calls in one reply run at the same time. " +
 		"Each answer names its helper, such as explore-2. The helper stays open with what it has read: send it a follow-up with helper and question, and it answers from its own conversation without reading the same files again. " +
 		"Close a helper with close and its ID as soon as you have what you need from it; every helper still open closes when this run ends, and a closed helper takes no more questions. " +
@@ -43,22 +43,11 @@ type input struct {
 	Close    *string `json:"close"`
 }
 
-func New(sanitizer contracts.Sanitizer, readTool, searchTool bool) (*Tool, error) {
+func New(sanitizer contracts.Sanitizer) (*Tool, error) {
 	if sanitizer == nil {
 		return nil, errors.New("explore tool: no sanitizer")
 	}
-	var instead []string
-	if readTool {
-		instead = append(instead, "for one known file, use read")
-	}
-	if searchTool {
-		instead = append(instead, "for one search, use search")
-	}
-	text := descriptionStart
-	if len(instead) > 0 {
-		text += "; " + strings.Join(instead, ", and ")
-	}
-	return &Tool{sanitizer: sanitizer, description: text + descriptionEnd}, nil
+	return &Tool{sanitizer: sanitizer, description: descriptionStart + descriptionEnd}, nil
 }
 
 func (t *Tool) Name() string {

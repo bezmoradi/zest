@@ -42,22 +42,16 @@ type SessionConfig struct {
 }
 
 type SessionSettings struct {
-	Model               string
-	ExploreModel        string
-	Provider            string
-	Client              conversationports.Provider
-	MaxOutputTokens     int
-	Limits              domain.Limits
-	Runner              string
-	EvalOff             []string
-	Snapshot            []session.Setting
-	ReadInstructions    bool
-	StopRepeats         bool
-	ContinueOutputLimit bool
-	SummarizeAtLimit    bool
-	ReadTool            bool
-	ReadOnly            bool
-	ExploreApprover     permissionports.Approver
+	Model           string
+	ExploreModel    string
+	Provider        string
+	Client          conversationports.Provider
+	MaxOutputTokens int
+	Limits          domain.Limits
+	Runner          string
+	Snapshot        []session.Setting
+	ReadOnly        bool
+	ExploreApprover permissionports.Approver
 }
 
 type Session struct {
@@ -107,7 +101,6 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		ShellVersion:  ws.ShellVersion,
 		ShellRunner:   settings.Runner,
 		ZestVersion:   s.cfg.ZestVersion,
-		EvalOff:       settings.EvalOff,
 		System: domain.SystemPrompt(domain.PromptFacts{
 			OS:           ws.OS,
 			ShellPath:    ws.ShellPath,
@@ -146,15 +139,10 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 }
 
 func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
-	var instructions domain.Instructions
-	var source ports.ProjectInstructions
-	if settings.ReadInstructions {
-		source = s.deps.Instructions
-		instructions = source.Load(ctx, sess.Header.Root)
-		for _, notice := range instructions.Notices {
-			if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
-				return nil, fmt.Errorf("writing output: %w", err)
-			}
+	instructions := s.deps.Instructions.Load(ctx, sess.Header.Root)
+	for _, notice := range instructions.Notices {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
 	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
@@ -170,7 +158,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Hooks:    sess.workspace.HookRunner,
 		Outputs:  s.deps.Outputs,
 
-		Instructions: source,
+		Instructions: s.deps.Instructions,
 
 		ExploreTools:    sess.workspace.ExploreTools,
 		ExploreApprover: settings.ExploreApprover,
@@ -193,11 +181,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		SavedOutput:           outputFolder,
-		ReadTool:              settings.ReadTool,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
-		ContinueOutputLimit:   settings.ContinueOutputLimit,
-		SummarizeAtLimit:      settings.SummarizeAtLimit,
 		Tools:                 sess.Header.Tools,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
@@ -210,7 +195,6 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ReadOnly:              settings.ReadOnly,
 		LeftReadOnly:          sess.LeftReadOnly,
 		LastEnd:               sess.State.LastEnd,
-		StopRepeats:           settings.StopRepeats,
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
 		PendingReview:         pendingReview(sess.State.PendingReview),

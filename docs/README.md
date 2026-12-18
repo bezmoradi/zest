@@ -40,7 +40,6 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Development](development.md): build Zest, check a change, run the Proctor specifications, and release.
 - [Core contracts](reference/contracts.md): what each value in the core types and ports means.
 - [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
-- [Evals](evals.md): the model-in-the-loop eval suite.
 - [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
 
 The rules for changing the code, for people and coding agents alike, are in [CLAUDE.md](../CLAUDE.md) and the rule files it links in [`.claude/rules/`](../.claude/rules/).

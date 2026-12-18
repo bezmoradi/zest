@@ -49,8 +49,6 @@ specifications:
     path: specs/agentsmd.yaml
   - id: m3-resume
     path: specs/m3-resume.yaml
-  - id: eval-off
-    path: specs/eval-off.yaml
   - id: compaction
     path: specs/compaction.yaml
   - id: notes
