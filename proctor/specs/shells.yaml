@@ -334,6 +334,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Started it for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
           matches: { $.stdout_text: '(?s).*\n─{160}\n[^\n]* · 1 shell · \$[0-9.]+\n.*' }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started it for ${run.id}\..*\n / for commands.*' }
       - id: list
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /shells] }
@@ -582,6 +589,12 @@ scenarios:
         do: files.read
         with: { root: state, path: "bg05-${run.id}/config.toml" }
         expect: { contains: { $.text: "timeout_seconds = 300" } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Started it for ${run.id}\..*/ for commands.*' }
       - id: reload
         do: zest.stdin
         on: zest

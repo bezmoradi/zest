@@ -245,6 +245,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "Done-n03-${run.id}" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Done-n03-${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -712,6 +718,12 @@ scenarios:
         do: files.read
         with: { root: state, path: "notify/n08-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nnotify = \"auto\"\n" } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Done-n08-${run.id}.*/ for commands.*' }
       - id: reload
         do: zest.stdin
         on: zest

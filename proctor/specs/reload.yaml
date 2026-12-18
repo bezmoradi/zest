@@ -80,6 +80,12 @@ scenarios:
         do: files.read
         with: { root: state, path: "rl01-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "theme = \"probe\"" } }
+      - id: first-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Before the reload for ${run.id}.*/ for commands.*' }
       - id: reload
         do: zest.stdin
         on: zest
@@ -117,6 +123,12 @@ scenarios:
           excludes:
             $.stdout_text:
               - 'Run this command?'
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*After the reload for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -633,6 +645,13 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/rl07-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "verbosity = \"normal\"" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Before done ${run.id}\..*\n / for commands.*' }
       - id: reload
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /reload] }

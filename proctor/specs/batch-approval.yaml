@@ -75,6 +75,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Allowed together for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allowed together for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -311,6 +317,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba03-${run.id}-two" }
         expect: { equal: { $.exists: true, $.type: file } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Mixed batch done for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -431,6 +443,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba04-${run.id}-two" }
         expect: { equal: { $.exists: true, $.type: file } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*One at a time for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1028,6 +1046,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Tall batch done ${run.id}"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Tall batch done ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1111,6 +1135,12 @@ scenarios:
         wait: 1s
         with: { text: "\x03" }
         expect: { equal: { $.closed: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch ba12-${run.id}-stale.*stopped.*/ for commands.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -1143,6 +1173,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba12-${run.id}-stale" }
         expect: { equal: { $.exists: false } }
+      - id: second-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Asked again for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1408,6 +1444,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba15-${run.id}/ba15-first" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*UI batch notice shown for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest

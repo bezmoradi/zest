@@ -2215,6 +2215,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["$ echo quiet-${run.id}\n", "Quiet done ${run.id}."] }
           excludes: { $.stdout_text: ["exit 0", "1 line"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Quiet done ${run.id}\..*\n / for commands.*' }
       - id: verbose
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/verbosity verbose"] }

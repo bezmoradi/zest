@@ -107,6 +107,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer sd02 for ${run.id}.*' }
+      - id: first-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*First answer sd02 for ${run.id}.*/ for commands.*' }
       - id: compact
         do: zest.stdin
         on: zest
@@ -182,6 +188,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "sd02-${run.id}-marker" }
         expect: { equal: { $.exists: true, $.type: file } }
+      - id: run-ended
+        do: zest.output
+        on: resumed
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*After resume sd02 for ${run.id}.*/ for commands.*' }
       - id: status-again
         do: zest.stdin
         on: resumed
@@ -337,6 +349,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sd03-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Allowed after the lock for ${run.id}.*' }
           excludes: { $.stdout_text: "couldn't add to the allowlist" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allowed after the lock for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -473,6 +491,12 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "lock held\nwritten\n" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Ran once without the entry for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

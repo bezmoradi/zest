@@ -70,6 +70,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "un01-${run.id}/keep.txt" }
         expect: { equal: { $.type: file, $.text: "new\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Changed the files for un01 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u1-${run.id}", "/undo"] }
@@ -145,6 +152,13 @@ scenarios:
               - "Zest note: the user undid your earlier task \"Change the files for ${run.id}\", so its file changes are gone."
               - "These files went back to how they were before it: keep.txt, gone.txt, made/new.txt."
               - "What now for ${run.id}"
+      - id: second-run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Noted the undo for un01 ${run.id}\..*\n / for commands.*' }
       - id: type-again
         do: zest.run
         with: { command: tmux, args: [type, "u1-${run.id}", "/undo"] }
@@ -254,6 +268,13 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Edited for un02 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u2-${run.id}", "/undo"] }
@@ -390,6 +411,13 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Ran for un03 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u3-${run.id}", "/undo"] }
@@ -572,6 +600,13 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Ran for un05 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u5-${run.id}", /undo] }
@@ -689,6 +724,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "un06-${run.id}/notes.txt" }
         expect: { equal: { $.type: file, $.text: "two\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Edited for un06 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u6-${run.id}", "/undo"] }
@@ -792,6 +834,13 @@ scenarios:
         with: { root: project, path: "un07-${run.id}/hooked.txt" }
         eventually: { within: 10s, every: 200ms }
         expect: { equal: { $.type: file, $.text: "hooked\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Answered un07 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u7-${run.id}", "/undo"] }
@@ -1065,6 +1114,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Started un10 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started un10 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u10-${run.id}", "/undo"] }
@@ -1200,6 +1256,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Made a for un11 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u11a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Made a for un11 ${run.id}\..*\n / for commands.*' }
       - id: type-exit-a
         do: zest.run
         with: { command: tmux, args: [type, "u11a-${run.id}", "/exit"] }
@@ -1247,6 +1310,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Made b for un11 ${run.id}." }
+      - id: run-ended-b
+        do: zest.run
+        with: { command: tmux-screen, args: ["u11b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Made b for un11 ${run.id}\..*\n / for commands.*' }
       - id: type-exit-b
         do: zest.run
         with: { command: tmux, args: [type, "u11b-${run.id}", "/exit"] }
@@ -1504,6 +1574,13 @@ scenarios:
         with: { root: project, path: "un13-${run.id}/bg.txt" }
         eventually: { within: 10s, every: 200ms }
         expect: { equal: { $.type: file, $.text: "bg\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started un13 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u13-${run.id}", "/undo"] }
@@ -1610,6 +1687,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "un14-${run.id}/hooked.txt" }
         expect: { equal: { $.type: file, $.text: "hooked\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Blocked un14 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u14-${run.id}", "/undo"] }
@@ -1803,6 +1887,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "un16-${run.id}/b.txt" }
         expect: { equal: { $.type: file, $.text: "b\n" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Built un16 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u16-${run.id}", "/undo"] }
@@ -1947,6 +2038,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Did two un17 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Did two un17 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u17-${run.id}", "/undo"] }
@@ -2119,6 +2217,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Changed un18 ${run.id}." }
           excludes: { $.stdout_text: ["couldn't take a snapshot", "takes no snapshots", "no more snapshots"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Changed un18 ${run.id}\..*\n / for commands.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u18-${run.id}", "/undo"] }

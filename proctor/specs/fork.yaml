@@ -75,6 +75,13 @@ scenarios:
         expect:
           matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
         save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Did two fork01 ${run.id}\..*\n / for commands.*' }
       - id: type-picker
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/fork"] }
@@ -180,6 +187,13 @@ scenarios:
         with: { root: state, path: "keys/fork01-${run.id}/sessions/${original}.jsonl" }
         expect:
           matches: { $.text: '(?s).*"type":"undo",[^\n]*"removed":\["two\.txt"\]}\n$' }
+      - id: fork-run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Forked answer fork01 ${run.id}\..*\n / for commands.*' }
       - id: type-sessions
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/sessions"] }
@@ -278,6 +292,13 @@ scenarios:
         expect:
           matches: { $.text: '(?s).*"type":"run_completed".*' }
         save: { sha: $.sha256 }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Did one fork02 ${run.id}\..*\n / for commands.*' }
       - id: type-bad
         do: zest.run
         with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 1 later"] }
@@ -593,6 +614,14 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Slept fork04 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Slept fork04 ${run.id}." }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: enter-again
         do: zest.run
         with: { command: tmux, args: [keys, "fk4-${run.id}", Enter] }

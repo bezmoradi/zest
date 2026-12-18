@@ -301,6 +301,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "a05-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Always allowed for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Always allowed for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -452,6 +458,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Prefix allowed for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Prefix allowed for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -584,6 +596,12 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied)"
             "$.entries[1].body.messages[2].content[1].content": "Not run (denied)"
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Both declined for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -705,6 +723,12 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           length: { "$.entries[1].body.messages[2].content": 4 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Hints seen for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

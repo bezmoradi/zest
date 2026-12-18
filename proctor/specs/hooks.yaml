@@ -630,6 +630,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .echo checked-hk09..*↳(?:\x1b\[[0-9;:]*m|[ ])*passed.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -769,6 +775,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*First go for ${run.id}.*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*Second go for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*passed.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Second go for ${run.id}.*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest

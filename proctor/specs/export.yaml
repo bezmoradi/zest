@@ -48,6 +48,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*red-${run.id} here.*\n / for commands.*' }
       - id: export
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /export] }

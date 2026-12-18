@@ -200,6 +200,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
           contains: { "$.entries[1].body.messages[2].content[0].content": "made-${run.id}" }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Marker made for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -295,6 +301,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
           length: { "$.entries[1].body.messages[2].content": 1 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Marker declined for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -383,6 +395,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Marker made with Enter for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -468,6 +486,12 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Keys drawn bright for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -786,6 +810,12 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "cmd-${run.id}" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Clean-${run.id} .*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1193,6 +1223,12 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "l19" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Short terminal done ${run.id}.*\x07.*' }
       - id: quit
         do: zest.stdin
         on: zest

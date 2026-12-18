@@ -613,6 +613,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Started for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started for ${run.id}\..*\n / for commands.*' }
       - id: on
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
@@ -945,6 +952,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Started for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started for ${run.id}\..*\n / for commands.*' }
       - id: on
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }

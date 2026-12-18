@@ -219,6 +219,13 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Chained for ${run.id}\..*\n / for commands.*' }
       - id: off-typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }

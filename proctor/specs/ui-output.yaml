@@ -143,6 +143,12 @@ scenarios:
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["F1-${run.id}", "F10-${run.id}", "exit code: 3"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*The command failed for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -212,6 +218,12 @@ scenarios:
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["sig-${run.id}", "ended by signal SIGKILL"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*The signal ended it for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
