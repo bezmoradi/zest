@@ -45,7 +45,7 @@ func sessionsStore(stderr io.Writer, exitCode *int, load configLoader) (sessionp
 	if err != nil {
 		return nil, err
 	}
-	store, err := newJournalStore(cfg.Paths, newSanitizer(), stderr)
+	store, err := newJournalStore(cfg, newSanitizer(), stderr)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return nil, err
@@ -104,7 +104,7 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 	if err != nil {
 		return err
 	}
-	store, err := newJournalStore(cfg.Paths, newSanitizer(), stderr)
+	store, err := newJournalStore(cfg, newSanitizer(), stderr)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err

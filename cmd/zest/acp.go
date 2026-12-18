@@ -139,7 +139,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		}
 	}()
 	sanitizer := newSanitizer()
-	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -363,7 +363,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Changes:       newReviewChanges(cfg),
 		Reviews:       h.store,
 		Notes:         h.store,
-		Snapshots:     newSnapshots(cfg.Paths),
+		Snapshots:     newSnapshots(cfg),
 		ReviewPrompts: prompts,
 		MergeTool:     mergedfindings.Tool{},
 		TypedText:     typedText,

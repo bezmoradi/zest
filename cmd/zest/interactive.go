@@ -108,7 +108,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	sanitizer := newSanitizer()
 	var notes bytes.Buffer
-	store, err := newJournalStore(cfg.Paths, sanitizer, &notes)
+	store, err := newJournalStore(cfg, sanitizer, &notes)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -281,7 +281,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ReviewPrompts: prompts,
 		MergeTool:     mergedfindings.Tool{},
 		Notes:         store,
-		Snapshots:     newSnapshots(cfg.Paths),
+		Snapshots:     newSnapshots(cfg),
 		TypedText:     typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion: VERSION,

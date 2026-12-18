@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -41,8 +40,8 @@ type git struct {
 	environ []string
 }
 
-func newGit(path, gitDir, root string) *git {
-	return &git{path: path, gitDir: gitDir, root: root, environ: environ(os.Environ(), gitDir, root)}
+func newGit(path, gitDir, root string, inherited []string) *git {
+	return &git{path: path, gitDir: gitDir, root: root, environ: environ(inherited, gitDir, root)}
 }
 
 func environ(inherited []string, gitDir, root string) []string {

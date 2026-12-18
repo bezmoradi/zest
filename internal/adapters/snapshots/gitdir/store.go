@@ -29,16 +29,17 @@ var errHomeRoot = errors.New("the session root is your home folder or holds it, 
 
 type Store struct {
 	dir       string
+	env       []string
 	holdsHome func(root string) bool
 	findGit   func(root string) (string, error)
 }
 
-func NewStore(dir string, holdsHome func(root string) bool, findGit func(root string) (string, error)) *Store {
-	return &Store{dir: dir, holdsHome: holdsHome, findGit: findGit}
+func NewStore(dir string, env []string, holdsHome func(root string) bool, findGit func(root string) (string, error)) *Store {
+	return &Store{dir: dir, env: env, holdsHome: holdsHome, findGit: findGit}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	r := &Repo{store: s.dir, id: sessionID, root: root, findGit: s.findGit}
+	r := &Repo{store: s.dir, env: s.env, id: sessionID, root: root, findGit: s.findGit}
 	if s.holdsHome(root) {
 		r.off = errHomeRoot
 	}
@@ -64,6 +65,7 @@ func checkSessionID(id string) error {
 
 type Repo struct {
 	store   string
+	env     []string
 	id      string
 	root    string
 	findGit func(root string) (string, error)
@@ -86,7 +88,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		return nil, err
 	}
 	gitDir := filepath.Join(r.store, r.id)
-	g := newGit(path, gitDir, r.root)
+	g := newGit(path, gitDir, r.root, r.env)
 	if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
 		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("creating the snapshot folder: %w", err)

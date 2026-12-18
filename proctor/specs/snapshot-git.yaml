@@ -1,0 +1,49 @@
+scenarios:
+  - id: sgit-01-snapshot-git-gets-no-key
+    name: the git that takes undo snapshots runs without the API key in its environment, as every command Zest starts does
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: wrapper
+        do: zest.run
+        with: { command: fixture, args: [write, "home/sg01-${run.id}/git", "#!/bin/sh\nenv >> sg01-${run.id}-env.txt\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "home/sg01-${run.id}/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'b\\n' > sg01-${run.id}-a.txt" } } }
+            - { anthropic: { text: "Tried the change for sg01 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [home-first, "sg01-${run.id}", "Change a file for ${run.id}"], env: { ZEST_HOME: "${state}/sg01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: git-env
+        do: files.read
+        with: { root: project, path: "sg01-${run.id}-env.txt" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: "GIT_DIR=" }
+          excludes: { $.text: ["ANTHROPIC_API_KEY", "proctor-dummy-key-not-a-secret"] }

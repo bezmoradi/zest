@@ -82,7 +82,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	sanitizer := newSanitizer()
-	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -217,7 +217,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Outputs:      store,
 		Tracer:       tel.tracer(tracerOf(tw)),
 		Notes:        store,
-		Snapshots:    newSnapshots(cfg.Paths),
+		Snapshots:    newSnapshots(cfg),
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,

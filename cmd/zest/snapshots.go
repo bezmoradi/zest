@@ -8,8 +8,8 @@ import (
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-func newSnapshots(paths configs.Paths) sessionports.SnapshotStore {
-	return gitdir.NewStore(paths.Snapshots(), rootHoldsHome, snapshotGit)
+func newSnapshots(cfg configs.Config) sessionports.SnapshotStore {
+	return gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), rootHoldsHome, snapshotGit)
 }
 
 func snapshotGit(root string) (string, error) {
