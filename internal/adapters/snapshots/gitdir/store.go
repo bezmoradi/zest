@@ -321,9 +321,10 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	if !samePlan(p, shown) {
 		return domain.UndoRecord{}, ErrPlanChanged
 	}
-	rec := domain.UndoRecord{ID: p.Target.ID, Restored: p.Restore, Removed: p.Remove, BroughtBack: p.BringBack}
 	restore := slices.Concat(p.Restore, p.BringBack)
 	remove := slices.Clone(p.Remove)
+	broughtBack := slices.Clone(p.BringBack)
+	var left []string
 	if overwrite {
 		changed, err := diff(ctx, g, p.Target.Before, p.Target.After)
 		if err != nil {
@@ -332,41 +333,63 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 		for _, name := range p.Conflicts {
 			if changed[name].oldMode == absent {
 				remove = append(remove, name)
-				rec.Removed = append(rec.Removed, name)
 			} else {
 				restore = append(restore, name)
-				rec.Restored = append(rec.Restored, name)
 			}
 		}
 	} else {
-		rec.Left = p.Conflicts
+		left = p.Conflicts
 	}
-	if err := r.remove(ctx, g, p.Target.Before, remove); err != nil {
-		return domain.UndoRecord{}, err
-	}
+	removed, applyErr := r.remove(ctx, g, p.Target.Before, remove)
 	if len(restore) > 0 {
 		list := []byte(strings.Join(restore, "\x00") + "\x00")
 		if _, err := g.run(ctx, list, "restore", "--source="+p.Target.Before, "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
-			return domain.UndoRecord{}, err
+			applyErr = errors.Join(applyErr, err)
 		}
 	}
-	final, _, err := r.take(ctx, g)
-	if err != nil {
-		return domain.UndoRecord{}, err
-	}
-	still, err := diff(ctx, g, p.Target.Before, final)
-	if err != nil {
-		return domain.UndoRecord{}, err
-	}
-	for _, name := range slices.Concat(restore, remove) {
-		if _, ok := still[name]; ok {
+	notBack, checkErr := r.notBack(ctx, g, p.Target.Before)
+	rec := domain.UndoRecord{ID: p.Target.ID, Left: left}
+	for _, name := range restore {
+		switch {
+		case checkErr != nil || notBack[name]:
 			rec.Failed = append(rec.Failed, name)
+		case slices.Contains(broughtBack, name):
+			rec.BroughtBack = append(rec.BroughtBack, name)
+		default:
+			rec.Restored = append(rec.Restored, name)
+		}
+	}
+	for _, name := range remove {
+		if (checkErr == nil && notBack[name]) || (checkErr != nil && !removed[name]) {
+			rec.Failed = append(rec.Failed, name)
+		} else {
+			rec.Removed = append(rec.Removed, name)
 		}
 	}
 	slices.Sort(rec.Restored)
 	slices.Sort(rec.Removed)
+	slices.Sort(rec.BroughtBack)
 	slices.Sort(rec.Failed)
-	return rec, nil
+	if checkErr != nil {
+		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
+	}
+	return rec, errors.Join(applyErr, checkErr)
+}
+
+func (r *Repo) notBack(ctx context.Context, g *git, before string) (map[string]bool, error) {
+	final, _, err := r.take(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	still, err := diff(ctx, g, before, final)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(still))
+	for name := range still {
+		out[name] = true
+	}
+	return out, nil
 }
 
 func samePlan(a, b domain.UndoPlan) bool {
@@ -374,24 +397,28 @@ func samePlan(a, b domain.UndoPlan) bool {
 		slices.Equal(a.BringBack, b.BringBack) && slices.Equal(a.Conflicts, b.Conflicts)
 }
 
-func (r *Repo) remove(ctx context.Context, g *git, before string, names []string) (err error) {
+func (r *Repo) remove(ctx context.Context, g *git, before string, names []string) (removed map[string]bool, err error) {
+	removed = map[string]bool{}
 	if len(names) == 0 {
-		return nil
+		return removed, nil
 	}
 	root, err := os.OpenRoot(r.root)
 	if err != nil {
-		return fmt.Errorf("opening the project folder: %w", err)
+		return removed, fmt.Errorf("opening the project folder: %w", err)
 	}
 	defer func() {
 		if cerr := root.Close(); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("closing the project folder: %w", cerr))
 		}
 	}()
+	var errs []error
 	dirs := map[string]bool{}
 	for _, name := range names {
 		if err := root.Remove(filepath.FromSlash(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("removing %s: %w", name, err)
+			errs = append(errs, fmt.Errorf("removing %s: %w", name, err))
+			continue
 		}
+		removed[name] = true
 		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
 			dirs[dir] = true
 		}
@@ -407,11 +434,12 @@ func (r *Repo) remove(ctx context.Context, g *git, before string, names []string
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("reading the folder %s: %w", dir, err)
+			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, err))
+			continue
 		}
 		if err := root.Remove(filepath.FromSlash(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("removing the empty folder %s: %w", dir, err)
+			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, err))
 		}
 	}
-	return nil
+	return removed, errors.Join(errs...)
 }

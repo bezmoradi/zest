@@ -76,9 +76,16 @@ func (r UndoRecord) Changed() []string {
 
 func UndoNotice(u Undoable, r UndoRecord) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s, so its file changes are gone.", u.Named())
+	if len(r.Failed) == 0 {
+		fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s, so its file changes are gone.", u.Named())
+	} else {
+		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but the undo didn't finish.", u.Named())
+	}
 	if paths := r.Changed(); len(paths) > 0 {
 		fmt.Fprintf(&b, " These files went back to how they were before it: %s.", strings.Join(paths, ", "))
+	}
+	if len(r.Failed) > 0 {
+		fmt.Fprintf(&b, " These files are still not as they were before it: %s.", strings.Join(r.Failed, ", "))
 	}
 	if len(r.Left) > 0 {
 		fmt.Fprintf(&b, " These files had changed since and were left as they are: %s.", strings.Join(r.Left, ", "))

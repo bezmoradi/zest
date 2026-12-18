@@ -1,10 +1,11 @@
 package tui
 
 import (
-	"errors"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -81,20 +82,38 @@ func (m *model) applyUndo(overwrite bool) {
 		return
 	}
 	rec, err := m.session.Undoer.Undo(m.parent, *plan, overwrite)
-	if err != nil {
+	m.showUndo(plan.Target, rec, err)
+}
+
+func (m *model) showUndo(target session.Undoable, rec session.UndoRecord, err error) {
+	if err != nil && len(rec.Changed()) == 0 && len(rec.Failed) == 0 {
 		m.commitFailure(err, undoUnchanged)
 		return
 	}
-	if len(rec.Failed) > 0 {
-		m.commitFailure(errors.New("undo didn't finish: these files are still not as they were before the task: "+strings.Join(rec.Failed, ", ")), "")
-		return
-	}
-	lines := [][]span{{{"undid the task " + m.reveal(plan.Target.Named()), m.th.plain}}}
+	var details []span
 	if paths := rec.Changed(); len(paths) > 0 {
-		lines = append(lines, []span{{"back as before: " + m.reveal(strings.Join(paths, ", ")), m.th.muted}})
+		details = append(details, span{"back as before: " + m.reveal(strings.Join(paths, ", ")), m.th.muted})
+	}
+	if len(rec.Failed) > 0 {
+		details = append(details, span{"still not as before: " + m.reveal(strings.Join(rec.Failed, ", ")), m.th.warning})
 	}
 	if len(rec.Left) > 0 {
-		lines = append(lines, []span{{"left alone: " + m.reveal(strings.Join(rec.Left, ", ")), m.th.warning}})
+		details = append(details, span{"left alone: " + m.reveal(strings.Join(rec.Left, ", ")), m.th.warning})
 	}
-	m.commitDone(lines...)
+	if err == nil && len(rec.Failed) == 0 {
+		lines := [][]span{{{"undid the task " + m.reveal(target.Named()), m.th.plain}}}
+		for _, d := range details {
+			lines = append(lines, []span{d})
+		}
+		m.commitDone(lines...)
+		return
+	}
+	text := "the undo of the task " + m.reveal(target.Named()) + " didn't finish"
+	if err != nil {
+		text += ": " + m.sanitize(err.Error())
+	}
+	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, text, m.th.danger)
+	for _, d := range details {
+		m.commitWrapped(span{"  ", m.th.plain}, d.text, d.style)
+	}
 }

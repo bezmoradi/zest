@@ -115,20 +115,20 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	defer r.setActiveRun("")
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite)
-	if err != nil {
+	if len(rec.Changed()) == 0 && err != nil {
 		return rec, err
 	}
 	notice := session.UndoNotice(plan.Target, rec)
-	if err := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); err != nil {
-		return rec, fmt.Errorf("the files went back, but recording the undo in the journal failed: %w", err)
+	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
+		return rec, errors.Join(err, fmt.Errorf("files went back, but recording the undo in the journal failed: %w", jerr))
 	}
 	r.mu.Lock()
-	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); len(rec.Failed) == 0 && i >= 0 {
+	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); err == nil && len(rec.Failed) == 0 && i >= 0 {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
 	r.mu.Unlock()
-	return rec, nil
+	return rec, err
 }
 
 func (r *Runner) claimUndo(id string) error {
