@@ -505,10 +505,7 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 	if err != nil {
 		return tui.Session{}, err
 	}
-	id, err := agentservices.NewSessionID(time.Now())
-	if err != nil {
-		return tui.Session{}, err
-	}
+	id := agentservices.NewSessionID(time.Now())
 	h := loaded.Header
 	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, time.Now(), from, at
 	journal, err := s.store.Create(h)

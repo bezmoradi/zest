@@ -88,10 +88,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		return Session{}, err
 	}
 	started := time.Now()
-	id, err := NewSessionID(started)
-	if err != nil {
-		return Session{}, err
-	}
+	id := NewSessionID(started)
 	header := session.Header{
 		SchemaVersion: session.SchemaVersion,
 		SessionID:     id,
@@ -272,12 +269,10 @@ func pendingReview(report string) string {
 	return domain.ReviewAttachment(report, "")
 }
 
-func NewSessionID(now time.Time) (string, error) {
+func NewSessionID(now time.Time) string {
 	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("making a session ID: %w", err)
-	}
-	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:]), nil
+	_, _ = rand.Read(b[:])
+	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
 }
 
 func sentInstructions(recorded []session.InstructionsSent) []domain.InstructionsSent {
