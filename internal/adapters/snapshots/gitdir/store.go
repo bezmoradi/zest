@@ -67,9 +67,6 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 			return nil, err
 		}
 		r.stored = nil
-		if err := r.seed(gitDir); err != nil {
-			return nil, err
-		}
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
 	}

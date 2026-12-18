@@ -1197,8 +1197,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: un-11-seeded-snapshots
-    name: a new session in a project that had one before starts its snapshots from the earlier session's, sharing its stored files by hard links rather than copying them, and deleting the earlier session leaves the new one's undo working
+  - id: un-11-own-snapshots
+    name: a new session in a project that had one before keeps snapshots of its own, sharing no stored file with the earlier session's by a hard link, so deleting the earlier session frees its files and leaves the new one's undo working
     steps:
       - id: state
         do: zest.run
@@ -1339,11 +1339,12 @@ scenarios:
           equal: { $.count: 2 }
           any: { $.entries: { path: "${first}" } }
         save: { second: "$.entries[1].path" }
-      - id: shared
+      - id: not-shared
         do: files.tree
         with: { root: state, path: "keys/un11-${run.id}/snapshots/${second}/objects/pack", depth: 1 }
         expect:
-          any: { $.entries: { type: file, links: 2 } }
+          any: { $.entries: { type: file, links: 1 } }
+          none: { $.entries: { type: file, links: 2 } }
       - id: remove-first
         do: zest.run
         with: { command: sessions-rm-home, args: ["${first}"], env: { ZEST_HOME: "${state}/keys/un11-${run.id}" } }
