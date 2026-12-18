@@ -123,21 +123,29 @@ func (r ignoreRule) matches(rel string, dir bool) bool {
 }
 
 func globParts(pattern, parts []string) bool {
-	if len(pattern) == 0 {
-		return len(parts) == 0
-	}
-	if pattern[0] == anyDepth {
-		if len(pattern) == 1 {
-			return len(parts) > 0
-		}
-		for i := range len(parts) + 1 {
-			if globParts(pattern[1:], parts[i:]) {
-				return true
+	reach := make([]bool, len(parts)+1)
+	reach[0] = true
+	for i, part := range pattern {
+		next := make([]bool, len(parts)+1)
+		if part == anyDepth {
+			if i == len(pattern)-1 {
+				return slices.Contains(reach[:len(parts)], true)
+			}
+			first := slices.Index(reach, true)
+			if first < 0 {
+				return false
+			}
+			for j := first; j <= len(parts); j++ {
+				next[j] = true
+			}
+		} else {
+			for j, name := range parts {
+				next[j+1] = reach[j] && globSegment(part, name)
 			}
 		}
-		return false
+		reach = next
 	}
-	return len(parts) > 0 && globSegment(pattern[0], parts[0]) && globParts(pattern[1:], parts[1:])
+	return reach[len(parts)]
 }
 
 func globSegment(pattern, name string) bool {

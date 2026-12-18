@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A `.gitignore` pattern that repeats `**`, such as `**/d/**/d/**/d/x`, no longer makes the search tool take minutes, or longer, on a deep folder: matching a path against a pattern now takes time in proportion to their lengths.
 - An answer typed at the `--print` line prompt right after its question appears is no longer thrown away now and then, which left Zest waiting for an answer already given: Zest drops what was typed before it asks, then shows the question, instead of the other way round.
 - A command that always asks, `sudo`, `doas`, `git push` or an entry of `permissions.ask`, can only be run once or denied at its prompt: no `a` always allow and no `s` session in the terminal UI and at the `--print` line prompt, no *Always allow* or *Allow for this session* over ACP, and it is no longer part of `b`'s *allow these N*, so it is always asked on its own, and its prompt names the reason, such as `asks: git push always asks` ([commands.md](docs/reference/commands.md#commands-that-always-ask)). An allowlist entry written into the config file by hand still runs it without asking.
 - `p` at the *always allow* step no longer shortens an entry to a prefix that would also cover a command that always asks, such as `git` from `git status`, or a prefix that leaves the command open, such as `env FOO=1` from `env FOO=1 ls` or any prefix of `bash -c pwd`, which would have let `git push` run without asking; it goes back to the exact entry instead.
