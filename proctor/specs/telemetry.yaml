@@ -1,6 +1,6 @@
 scenarios:
   - id: otel-01-run-spans
-    name: with OTEL_EXPORTER_OTLP_ENDPOINT set, a --print run with one tool call sends an invoke_agent span, a chat span per model request and an execute_tool span under it with the GenAI attributes, and metrics; no prompt, reply, command or output by default, never the API key or a header value; without an endpoint nothing is sent
+    name: with OTEL_EXPORTER_OTLP_ENDPOINT set, a --print run with one tool call sends a zest session span, an invoke_agent span under it, a chat span per model request and an execute_tool span under the run with the GenAI attributes and a service.instance.id, and metrics; no prompt, reply, command or output by default, never the API key or a header value, and the command doesn't see OTEL_EXPORTER_OTLP_HEADERS; without an endpoint nothing is sent
     steps:
       - id: state
         do: zest.run
@@ -48,7 +48,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "echo otel01-cmd-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo otel01-cmd-${run.id} \"h=[$OTEL_EXPORTER_OTLP_HEADERS]\"" } } }
             - { anthropic: { text: "Exported for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -56,19 +56,32 @@ scenarios:
         do: zest.run
         with: { command: otel-print, args: ["Export otel01-prompt-${run.id}"], env: { ZEST_HOME: "${state}/otel01-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_EXPORTER_OTLP_HEADERS: "x-zest-probe=${header}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Exported for ${run.id}." }, excludes: { $.stderr_text: telemetry } }
+      - id: session-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: zest session }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": ""
+            "$.spans[0].kind": internal
+            "$.spans[0].attributes['gen_ai.agent.name']": zest
+          present: ["$.spans[0].attributes['gen_ai.conversation.id']", "$.spans[0].resource['service.instance.id']"]
+        save: { session: "$.spans[0].span_id", conversation: "$.spans[0].attributes['gen_ai.conversation.id']", instance: "$.spans[0].resource['service.instance.id']" }
+        eventually: { within: 10s, every: 250ms }
       - id: agent-span
         do: otel.spans
         with: { service: "zest-${run.id}", name: invoke_agent zest }
         expect:
           equal:
             $.count: 1
-            "$.spans[0].parent_span_id": ""
+            "$.spans[0].parent_span_id": "${session}"
+            "$.spans[0].attributes['gen_ai.conversation.id']": "${conversation}"
+            "$.spans[0].resource['service.instance.id']": "${instance}"
             "$.spans[0].attributes['gen_ai.operation.name']": invoke_agent
             "$.spans[0].attributes['gen_ai.agent.name']": zest
             "$.spans[0].attributes['gen_ai.provider.name']": anthropic
             "$.spans[0].attributes['gen_ai.request.model']": claude-opus-5-5
             "$.spans[0].attributes['zest.run.end_reason']": finished
-          present: ["$.spans[0].attributes['gen_ai.conversation.id']"]
         save: { agent: "$.spans[0].span_id", trace: "$.spans[0].trace_id" }
         eventually: { within: 10s, every: 250ms }
       - id: chat-spans
@@ -102,7 +115,7 @@ scenarios:
         do: otel.spans
         with: { trace_id: "${trace}" }
         expect:
-          equal: { $.count: 4 }
+          equal: { $.count: 5 }
           excludes: { $.attribute_keys: [gen_ai.input.messages, gen_ai.output.messages, gen_ai.system_instructions, gen_ai.tool.call.arguments, gen_ai.tool.call.result, x-zest-probe] }
       - id: nothing-without-endpoint
         do: otel.spans
@@ -119,6 +132,10 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "otel01-prompt-${run.id}" }
         expect: { equal: { $.count: 2 } }
+      - id: no-headers-in-command
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "otel01-cmd-${run.id} h=[]" }
+        expect: { equal: { $.count: 1 } }
       - id: off-requests
         do: anthropic.received
         with: { after: "${off_mark}", where: { $.route: messages }, text_contains: "Do not export otel01-${run.id}" }
@@ -196,7 +213,7 @@ scenarios:
         expect: { equal: { $.count: 2 } }
 
   - id: otel-03-collector-down
-    name: when the collector can't be reached, the --print run still answers and exits 0, and Zest prints exactly one telemetry notice, as its last line, naming the endpoint from [telemetry], which wins over OTEL_EXPORTER_OTLP_ENDPOINT
+    name: when the collector can't be reached, the --print run still answers and exits 0, and Zest prints exactly one telemetry notice, as its last line, naming the failed signal's URL under the endpoint from [telemetry] and that Zest was exiting, which wins over OTEL_EXPORTER_OTLP_ENDPOINT
     steps:
       - id: state
         do: zest.run
@@ -229,7 +246,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Still answered for ${run.id}." }
-          matches: { $.stderr_text: '\A(?:(?:(?:[^z\n]|z[^e\n]|ze[^s\n]|zes[^t\n]|zest[^:\n]|zest:[^ \n]|zest: [^t\n]|zest: t[^e\n])[^\n]*)?\n)*zest: telemetry: sending telemetry to http://127\.0\.0\.1:9/v1/traces failed, so some of it is lost; the session goes on: [^\n]+\n\z' }
+          matches: { $.stderr_text: '\A(?:(?:(?:[^z\n]|z[^e\n]|ze[^s\n]|zes[^t\n]|zest[^:\n]|zest:[^ \n]|zest: [^t\n]|zest: t[^e\n])[^\n]*)?\n)*zest: telemetry: sending telemetry to http://127\.0\.0\.1:9/v1/(?:traces|metrics) failed as Zest exited, so some of it is lost: [^\n]+\n\z' }
       - id: nothing-arrived
         do: otel.spans
         with: { service: "zest-${run.id}" }
@@ -396,3 +413,130 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "ACP otel05-${run.id}" }
         expect: { equal: { $.count: 1 } }
+
+  - id: otel-06-refused-calls
+    name: a tool call refused before it ran gets an execute_tool span with outcome rejected or not_run, a call to a tool that doesn't exist under the fixed name (unknown) rather than the model's name, and a call past agent.max_tool_calls a not_run span
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel06-${run.id}/config.toml", 'schema_version = 1\n\n[agent]\nmax_tool_calls = 2\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "otel06-${run.id}/config.toml" }
+        expect: { contains: { $.text: "max_tool_calls = 2" }, equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: "madeup_otel06_${run.id}", input: { x: 1 } } }
+                  - { tool_use: { name: bash, input: { wrong: "otel06-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo otel06-${run.id}" } } }
+            - { anthropic: { text: "Summary for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Refused otel06-${run.id}"], env: { ZEST_HOME: "${state}/otel06-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.exit_code: 4 }, contains: { $.stdout_text: "Summary for ${run.id}." } }
+      - id: agent
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: invoke_agent zest }
+        expect: { equal: { $.count: 1 } }
+        save: { agent: "$.spans[0].span_id", trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: unknown
+        do: otel.spans
+        with: { trace_id: "${trace}", name: execute_tool (unknown) }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${agent}"
+            "$.spans[0].status.code": error
+            "$.spans[0].attributes['gen_ai.tool.name']": (unknown)
+            "$.spans[0].attributes['zest.tool.outcome']": rejected
+            "$.spans[0].attributes['error.type']": rejected
+          present: ["$.spans[0].attributes['gen_ai.tool.call.id']"]
+      - id: bash
+        do: otel.spans
+        with: { trace_id: "${trace}", name: execute_tool bash }
+        expect:
+          equal: { $.count: 2 }
+          count:
+            $.spans: { where: { "attributes['zest.tool.outcome']": rejected }, is: 1 }
+          any: { $.spans: { "attributes['zest.tool.outcome']": not_run, parent_span_id: "${agent}" } }
+      - id: no-model-name
+        do: otel.spans
+        with: { trace_id: "${trace}", attribute_contains: { gen_ai.tool.name: "madeup_otel06_${run.id}" } }
+        expect: { equal: { $.count: 0 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Refused otel06-${run.id}" }
+        expect: { equal: { $.count: 2 } }
+
+  - id: otel-07-explore
+    name: an explore helper's invoke_agent span sits under the execute_tool explore span that started it, and the helper's chat spans under the helper's run, not under the tool span
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel07-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "otel07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" }, equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is it for otel07-${run.id}?" } } } }
+            - { anthropic: { text: "Nowhere for otel07-${run.id}." } }
+            - { anthropic: { text: "Explored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Explore otel07-${run.id}"], env: { ZEST_HOME: "${state}/otel07-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Explored for ${run.id}." } }
+      - id: tool
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: execute_tool explore }
+        expect: { equal: { $.count: 1, "$.spans[0].attributes['zest.tool.outcome']": completed } }
+        save: { tool: "$.spans[0].span_id", trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: helper
+        do: otel.spans
+        with: { trace_id: "${trace}", name: invoke_agent zest }
+        expect:
+          equal: { $.count: 2 }
+          count:
+            $.spans: { where: { parent_span_id: "${tool}" }, is: 1 }
+        save: { helper: "$.spans[?@.parent_span_id=='${tool}'].span_id" }
+      - id: chats
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5 }
+        expect:
+          equal: { $.count: 3 }
+          count:
+            $.spans: { where: { parent_span_id: "${helper}" }, is: 1 }
+          none: { $.spans: { parent_span_id: "${tool}" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "otel07-${run.id}" }
+        expect: { equal: { $.count: 3 } }

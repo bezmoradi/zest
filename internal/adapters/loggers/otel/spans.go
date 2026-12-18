@@ -16,6 +16,7 @@ import (
 
 const (
 	agentName         = "zest"
+	sessionSpanName   = "zest session"
 	toolTypeFunction  = "function"
 	statusCompleted   = "completed"
 	outcomeDenied     = "denied"
@@ -78,7 +79,7 @@ func (e *Exporter) Trace(kind string, list ...any) {
 	now := time.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed {
+	if e.exiting.Load() {
 		return
 	}
 	switch kind {
@@ -98,26 +99,30 @@ func (e *Exporter) Trace(kind string, list ...any) {
 }
 
 func (e *Exporter) parent(f fields) context.Context {
-	ctx := context.Background()
-	if call := f.text("parent_call_id"); call != "" {
-		if t, ok := e.tools[call]; ok {
-			return trace.ContextWithSpan(ctx, t.span)
-		}
-	}
 	if span, ok := e.runs[f.text("run_id")]; ok {
-		return trace.ContextWithSpan(ctx, span)
+		return trace.ContextWithSpan(context.Background(), span)
 	}
-	return ctx
+	return context.Background()
+}
+
+func (e *Exporter) runParent(f fields) context.Context {
+	ctx := context.Background()
+	if t, ok := e.tools[f.text("parent_call_id")]; ok {
+		return trace.ContextWithSpan(ctx, t.span)
+	}
+	id := f.text("session_id")
+	session, ok := e.sessions[id]
+	if !ok {
+		_, session = e.tracer.Start(ctx, sessionSpanName,
+			trace.WithSpanKind(trace.SpanKindInternal),
+			trace.WithAttributes(semconv.GenAIAgentName(agentName), semconv.GenAIConversationID(id)))
+		e.sessions[id] = session
+	}
+	return trace.ContextWithSpan(ctx, session)
 }
 
 func (e *Exporter) runStart(f fields) {
-	ctx := context.Background()
-	if call := f.text("parent_call_id"); call != "" {
-		if t, ok := e.tools[call]; ok {
-			ctx = trace.ContextWithSpan(ctx, t.span)
-		}
-	}
-	_, span := e.tracer.Start(ctx, "invoke_agent "+agentName,
+	_, span := e.tracer.Start(e.runParent(f), "invoke_agent "+agentName,
 		trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithAttributes(
 			semconv.GenAIOperationNameInvokeAgent,
@@ -220,22 +225,27 @@ func (e *Exporter) approval(f fields, now time.Time) {
 }
 
 func (e *Exporter) toolStart(f fields) {
+	e.tools[f.text("call_id")] = e.startTool(f)
+}
+
+func (e *Exporter) startTool(f fields) toolSpan {
 	call := f.text("call_id")
 	a := e.approvals[call]
 	delete(e.approvals, call)
 	_, span := e.tracer.Start(e.parent(f), "execute_tool "+f.text("tool"),
 		trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithAttributes(append(toolAttributes(f), keyApprovalSource.String(a.source))...))
-	e.tools[call] = toolSpan{span: span, source: a.source}
+	return toolSpan{span: span, source: a.source}
 }
 
 func (e *Exporter) toolEnd(f fields) {
 	call := f.text("call_id")
 	t, ok := e.tools[call]
-	if !ok {
-		return
+	if ok {
+		delete(e.tools, call)
+	} else {
+		t = e.startTool(f)
 	}
-	delete(e.tools, call)
 	span := t.span
 	status := f.text("status")
 	span.SetAttributes(keyToolOutcome.String(status))

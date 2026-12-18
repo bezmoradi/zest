@@ -1,7 +1,6 @@
 package otel
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -48,8 +47,11 @@ type plan struct {
 
 func (p plan) on() bool { return p.traces.on || p.metrics.on }
 
-func (p plan) destination() string {
-	if p.traces.on {
+func (p plan) destinations() string {
+	switch {
+	case p.traces.on && p.metrics.on:
+		return p.traces.shownURL + " and " + p.metrics.shownURL
+	case p.traces.on:
 		return p.traces.shownURL
 	}
 	return p.metrics.shownURL
@@ -109,5 +111,3 @@ func withoutUserinfo(raw string) string {
 	u.User = nil
 	return u.String()
 }
-
-var errNoFailureHandler = errors.New("telemetry needs a failure handler")

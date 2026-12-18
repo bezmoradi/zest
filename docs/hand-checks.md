@@ -775,8 +775,8 @@ Proctor runs Zest on macOS against the real login keychain only by touching the 
 
 Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session in one scenario, and the TUI's notice arrives from a background export.
 
-- Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc263 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read `http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
-- Expected: after `/quit` and after Ctrl+C the receiver holds `invoke_agent zest`, two `chat` spans and `execute_tool bash` for service `hc263`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
+- Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc267 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read the spans with `curl -s -X POST -H 'Content-Type: application/json' -d '{"service":"hc267"}' http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
+- Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest` under it, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
 
 ### HC-270: Ctrl+C while the keychain is still answering
 

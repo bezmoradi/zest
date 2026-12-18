@@ -2,6 +2,7 @@ package otel
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
@@ -32,18 +34,19 @@ const (
 
 type Exporter struct {
 	settings Settings
-	where    string
+	plan     plan
 	traces   *sdktrace.TracerProvider
 	metrics  *sdkmetric.MeterProvider
 	tracer   trace.Tracer
 	inst     instruments
 	failures atomic.Int64
+	exiting  atomic.Bool
 
 	mu        sync.Mutex
+	sessions  map[string]trace.Span
 	runs      map[string]trace.Span
 	tools     map[string]toolSpan
 	approvals map[string]approval
-	closed    bool
 }
 
 type toolSpan struct {
@@ -59,18 +62,19 @@ type approval struct {
 var _ contracts.Tracer = (*Exporter)(nil)
 
 func New(ctx context.Context, s Settings) (*Exporter, error) {
-	if s.Getenv == nil || s.OnFailure == nil {
-		return nil, errNoFailureHandler
-	}
 	p, err := planFor(s)
 	if err != nil || !p.on() {
 		return nil, err
 	}
-	e := &Exporter{settings: s, where: p.destination(), runs: map[string]trace.Span{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}}
+	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]trace.Span{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}}
 	otelapi.SetLogger(logr.Discard())
-	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(e.failed))
+	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
+	instance, err := instanceID()
+	if err != nil {
+		return nil, fmt.Errorf("telemetry: %w", err)
+	}
 	res, err := resource.New(ctx,
-		resource.WithAttributes(semconv.ServiceName(defaultServiceName), semconv.ServiceVersion(s.ServiceVersion)),
+		resource.WithAttributes(semconv.ServiceName(defaultServiceName), semconv.ServiceVersion(s.ServiceVersion), semconv.ServiceInstanceID(instance)),
 		resource.WithTelemetrySDK(),
 		resource.WithFromEnv(),
 	)
@@ -82,14 +86,14 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 		if err != nil {
 			return nil, fmt.Errorf("telemetry: setting up the trace exporter: %w", err)
 		}
-		e.traces = sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp), sdktrace.WithResource(res))
+		e.traces = sdktrace.NewTracerProvider(sdktrace.WithBatcher(spanExporter{exp, e, p.traces.shownURL}), sdktrace.WithResource(res))
 	}
 	if p.metrics.on {
 		exp, err := otlpmetrichttp.New(ctx, metricOptions(s, p.metrics)...)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("telemetry: setting up the metric exporter: %w", err), e.shutdownTraces(ctx))
 		}
-		e.metrics = sdkmetric.NewMeterProvider(sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp)), sdkmetric.WithResource(res))
+		e.metrics = sdkmetric.NewMeterProvider(sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricExporter{exp, e, p.metrics.shownURL})), sdkmetric.WithResource(res))
 	}
 	e.tracer = e.newTracer()
 	if e.inst, err = newInstruments(e.meter()); err != nil {
@@ -136,15 +140,55 @@ func metricOptions(s Settings, sig signal) []otlpmetrichttp.Option {
 	return opts
 }
 
-func (e *Exporter) failed(err error) {
+func instanceID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("making service.instance.id: %w", err)
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+type spanExporter struct {
+	sdktrace.SpanExporter
+	e   *Exporter
+	url string
+}
+
+func (x spanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
+	if err := x.SpanExporter.ExportSpans(ctx, spans); err != nil {
+		x.e.failed(x.url, err)
+	}
+	return nil
+}
+
+type metricExporter struct {
+	sdkmetric.Exporter
+	e   *Exporter
+	url string
+}
+
+func (x metricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetrics) error {
+	if err := x.Exporter.Export(ctx, rm); err != nil {
+		x.e.failed(x.url, err)
+	}
+	return nil
+}
+
+func (e *Exporter) failed(where string, err error) {
 	first := e.failures.Add(1) == 1
 	detail := strings.Join(strings.Fields(err.Error()), " ")
-	e.settings.OnFailure(fmt.Errorf("sending telemetry to %s failed, so some of it is lost; the session goes on: %s", e.where, detail), first)
+	if e.exiting.Load() {
+		e.settings.OnFailure(fmt.Errorf("sending telemetry to %s failed as Zest exited, so some of it is lost: %s", where, detail), first)
+		return
+	}
+	e.settings.OnFailure(fmt.Errorf("sending telemetry to %s failed, so some of it is lost; the session goes on: %s", where, detail), first)
 }
 
 func (e *Exporter) Shutdown(ctx context.Context) {
 	e.mu.Lock()
-	e.closed = true
+	e.exiting.Store(true)
 	for id, t := range e.tools {
 		unfinished(t.span)
 		delete(e.tools, id)
@@ -153,18 +197,27 @@ func (e *Exporter) Shutdown(ctx context.Context) {
 		unfinished(span)
 		delete(e.runs, id)
 	}
+	for id, span := range e.sessions {
+		span.End()
+		delete(e.sessions, id)
+	}
 	e.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), FlushTimeout)
-	defer cancel()
+	ctx = context.WithoutCancel(ctx)
+	var wg sync.WaitGroup
 	if e.traces != nil {
-		if err := e.traces.Shutdown(ctx); err != nil {
-			e.failed(err)
-		}
+		wg.Go(func() { e.flush(ctx, e.plan.traces.shownURL, e.traces.Shutdown) })
 	}
 	if e.metrics != nil {
-		if err := e.metrics.Shutdown(ctx); err != nil {
-			e.failed(err)
-		}
+		wg.Go(func() { e.flush(ctx, e.plan.metrics.shownURL, e.metrics.Shutdown) })
+	}
+	wg.Wait()
+}
+
+func (e *Exporter) flush(ctx context.Context, where string, shutdown func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(ctx, FlushTimeout)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		e.failed(where, err)
 	}
 }
 

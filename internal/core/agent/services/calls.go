@@ -17,6 +17,8 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
+const unknownToolName = "(unknown)"
+
 type halt struct {
 	end  domain.RunEnd
 	rest domain.NotRunReason
@@ -100,7 +102,9 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 	}
 	for i := 0; i < len(calls); {
 		if h != nil {
-			finish(calls[i], notRun(h.rest), false)
+			out := notRun(h.rest)
+			rn.traceUnrun(calls[i], out)
+			finish(calls[i], out, false)
 			i++
 			continue
 		}
@@ -160,6 +164,7 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 	for k, call := range batch {
 		if stop != nil {
 			outs[k] = notRun(stop.rest)
+			rn.traceUnrun(call, outs[k])
 			continue
 		}
 		ran[k] = true
@@ -219,6 +224,25 @@ func (rn *run) call(resp conversation.Response, call conversation.ToolCall, late
 }
 
 func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (*admittedCall, domain.Outcome, *halt) {
+	var denied bool
+	a, out, h := rn.admitCall(resp, call, later, &denied)
+	if a == nil && !denied {
+		rn.traceUnrun(call, out)
+	}
+	return a, out, h
+}
+
+func (rn *run) traceUnrun(call conversation.ToolCall, out domain.Outcome) {
+	name := call.Name
+	if _, ok := rn.deps.Tools.Lookup(name); !ok {
+		name = unknownToolName
+	}
+	rn.trace("tool", "call_id", call.ID, "tool", name, "status", string(resultStatuses[out.Status]), "duration_ms", int64(0),
+		"arguments", contracts.Content(func() any { return string(call.Input) }),
+		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
+}
+
+func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall, denied *bool) (*admittedCall, domain.Outcome, *halt) {
 	if rn.ctx.Err() != nil {
 		out, h := cancelledCall()
 		return nil, out, h
@@ -279,6 +303,7 @@ func (rn *run) admit(resp conversation.Response, call conversation.ToolCall, lat
 	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, autopilot, later)
 	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
+	*denied = !decision.Allowed
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}

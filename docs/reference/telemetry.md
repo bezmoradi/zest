@@ -1,6 +1,6 @@
 # Telemetry
 
-Zest can send OpenTelemetry traces and metrics of what it does to a collector you run, such as the OpenTelemetry Collector, Jaeger, Grafana Tempo or Honeycomb. Each run, model request and tool call becomes a span named and described by the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), version 1.41.0, so tools that read those conventions show Zest's work without set-up of their own.
+Zest can send OpenTelemetry traces and metrics of what it does to a collector you run, such as the OpenTelemetry Collector, Jaeger, Grafana Tempo or Honeycomb. Each session, run, model request and tool call becomes a span named and described by the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), version 1.41.0, so tools that read those conventions show Zest's work without set-up of their own.
 
 Telemetry is **off** until you name an endpoint. Zest sends OTLP over HTTP with protobuf, the only protocol it speaks.
 
@@ -33,7 +33,7 @@ What Zest reads, and which wins:
 |---|---|---|
 | Endpoint | `telemetry.endpoint`, else `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` (each used as written), else `OTEL_EXPORTER_OTLP_ENDPOINT` (with `/v1/traces` and `/v1/metrics` added) | Traces go out only when an endpoint for traces is known, and metrics only when one for metrics is: setting only the traces variable sends no metrics. |
 | Headers | `telemetry.headers`, else `OTEL_EXPORTER_OTLP_HEADERS` and its per-signal forms | The config's headers replace the variables' headers. |
-| Service | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `service.name` is `zest` unless you set it; `service.version` is Zest's version. Zest adds no host or process attributes. |
+| Service | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `service.name` is `zest` unless you set it; `service.version` is Zest's version; `service.instance.id` is a random UUID made each time Zest starts, unless `OTEL_RESOURCE_ATTRIBUTES` sets it. Zest adds no host or process attributes. |
 | Sampling | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Every span is kept unless you set them. |
 | Batching | `OTEL_BSP_*`, `OTEL_METRIC_EXPORT_INTERVAL` | Spans go out in batches, every 5 seconds by default; metrics every 60 seconds; both once more when Zest exits. |
 | Off | `OTEL_SDK_DISABLED=true`, or `OTEL_TRACES_EXPORTER=none` / `OTEL_METRICS_EXPORTER=none` for one signal | `OTEL_SDK_DISABLED` wins over the config file too. |
@@ -46,9 +46,10 @@ Spans, each with `gen_ai.operation.name` and the attributes below:
 
 | Span | Parent | Attributes |
 |---|---|---|
-| `invoke_agent zest`, one per run (a prompt and everything Zest did for it) | none; for an [explore](explore.md) helper's run, the `execute_tool explore` span that started it | `gen_ai.agent.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.conversation.id` (the session's ID), `zest.run.id`, `zest.run.end_reason`, `zest.run.exit_code`; status error when the run didn't finish |
+| `zest session`, one per session (span kind internal) | none | `gen_ai.agent.name`, `gen_ai.conversation.id` (the session's ID). It starts with the session's first run and ends when Zest exits, so a long terminal session is one trace that grows as you work, and the span itself arrives only at exit; a session left with `/new` or `/resume` stays open until then too. |
+| `invoke_agent zest`, one per run (a prompt and everything Zest did for it) | the session; for an [explore](explore.md) helper's run, the `execute_tool explore` span that started it | `gen_ai.agent.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.conversation.id` (the session's ID), `zest.run.id`, `zest.run.end_reason`, `zest.run.exit_code`; status error when the run didn't finish |
 | `chat <model>`, one per model request, its retries included (span kind client) | the run | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.request.max_tokens`, `gen_ai.response.model`, `gen_ai.usage.input_tokens` (cached tokens included), `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.response.finish_reasons` (the provider's stop reason), `zest.request.purpose` (`turn`, `summary`, `compaction` or `review_merge`), `zest.request.cost_usd`; on failure `error.type` (the failure's kind, such as `rate limit` or `overloaded`) and status error |
-| `execute_tool <tool>`, one per tool call | the run | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `zest.approval.source` (such as `user`, `allowlist` or `autopilot`), `zest.tool.outcome` (`completed`, `failed`, `timed_out`, `cancelled`, `rejected`, `not_run` or `denied`); `error.type` and status error for any outcome but `completed`. A denied call's span covers the wait for the decision. |
+| `execute_tool <tool>`, one per tool call, including calls refused before they ran | the run | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `zest.approval.source` (such as `user`, `allowlist` or `autopilot`; empty when no decision was made), `zest.tool.outcome` (`completed`, `failed`, `timed_out`, `cancelled`, `rejected`, `not_run` or `denied`); `error.type` and status error for any outcome but `completed`. A denied call's span covers the wait for the decision; a call refused before a decision (`rejected`, such as invalid input, or `not_run`, such as past a limit or after an earlier call stopped the run) gets a span of no length. A call to a tool Zest doesn't have is named `(unknown)`, not by the name the model made up, so metric series stay few. |
 
 Metrics:
 
@@ -56,7 +57,7 @@ Metrics:
 |---|---|---|
 | `gen_ai.client.token.usage` | histogram, `{token}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.token.type` (`input` or `output`), `gen_ai.request.model`, `gen_ai.response.model` |
 | `gen_ai.client.operation.duration` | histogram, `s` | as above without the token type, and `error.type` for a failed request |
-| `zest.model.cost` | counter, `USD` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/cost` shows |
+| `zest.model.cost` | counter, `{USD}` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/cost` shows |
 | `zest.tool.calls` | counter, `{call}` | `gen_ai.tool.name`, `zest.approval.source`, `zest.tool.outcome` |
 
 Metric attributes hold no session, run or call ID, so a collector's series stay few.
@@ -64,7 +65,7 @@ Metric attributes hold no session, run or call ID, so a collector's series stay 
 ## What is never sent
 
 - **The API key**, in any form, and no request header Zest sends to the model.
-- **The collector's headers**: they go only to the collector as headers, and `zest config show`, the logs, the journal, the trace file and error messages never show their values.
+- **The collector's headers**: they go only to the collector as headers, and `zest config show`, the logs, the journal, the trace file and error messages never show their values. Zest keeps `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_HEADERS` out of the environment of every command it runs, as it does the API key.
 - **Content**, unless `telemetry.include_content = true`: no prompt, reply, system prompt, command, path, file content or output. Error spans carry the error's kind, never its message, since a message can hold a path.
 
 With `include_content = true`, the chat spans also carry `gen_ai.system_instructions`, `gen_ai.input.messages` and `gen_ai.output.messages`, and the tool spans `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, in the conventions' JSON message format. A tool result has the API key removed, as the model gets it. Images are sent as their media type only. Turn it on only for a collector you trust with your code.
@@ -77,7 +78,7 @@ Telemetry never stops or slows a session. Spans wait in a queue of 2048 (`OTEL_B
 zest: telemetry: sending telemetry to http://127.0.0.1:4318/v1/traces failed, so some of it is lost; the session goes on: …
 ```
 
-and later failures are only written to Zest's log. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, waiting at most 3 seconds. A second Ctrl+C, which force-quits, doesn't wait.
+naming the URL of the signal that failed, traces or metrics, and later failures are only written to Zest's log. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, traces and metrics side by side, waiting at most 3 seconds for each, so a collector that hangs on one doesn't cost the other; a failure then says `failed as Zest exited` instead of that the session goes on. A second Ctrl+C, which force-quits, doesn't wait.
 
 ## The trace file
 
