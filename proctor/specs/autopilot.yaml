@@ -1001,3 +1001,248 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+  - id: ap-13-print-holds-git-plumbing-aborts-and-nested
+    name: under --autopilot git rm, mv and checkout-index with -f or --force, git read-tree with -u or --reset, git merge, cherry-pick, revert and am with --abort or --quit, git worktree remove with --force, git submodule deinit with --force, git's own runners of other commands, submodule foreach, bisect run, difftool -x or --extcmd and for-each-repo, the names that aren't git builtins, instaweb, mergetool and request-pull, which an alias can stand for, and a git pull --rebase whose --no-rebase is only the value of an option such as -o, -X or --server-option ask; none of them runs and each names its reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-rm-f && git rm -f notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-rm-force && git rm --force notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-read-tree-u && git read-tree -u -m HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-read-tree-reset && git read-tree --reset HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-checkout-index-f && git checkout-index -f -a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-checkout-index-force && git checkout-index --force -a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-merge-abort && git merge --abort" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-merge-quit && git merge --quit" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-cherry-pick-abort && git cherry-pick --abort" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-revert-abort && git revert --abort" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-am-abort && git am --abort" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-worktree-remove-force && git worktree remove --force ../wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-worktree-remove-f && git worktree remove -f ../wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-mv-f && git mv -f a.txt b.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-mv-force && git mv --force a.txt b.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-submodule-deinit-f && git submodule deinit -f --all" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-submodule-quiet-deinit-force && git submodule --quiet deinit --force --all" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-submodule-foreach && git submodule foreach git status" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-bisect-run && git bisect run git status" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-difftool-x && git difftool -y -x true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-difftool-extcmd && git difftool --extcmd=true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-for-each-repo && git for-each-repo --config=maintenance.repo status" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-instaweb && git instaweb" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-mergetool && git mergetool" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-request-pull && git request-pull HEAD origin" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-pull-o-no-rebase && git pull --rebase -o --no-rebase origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-pull-x-no-rebase && git pull --rebase -X --no-rebase origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-pull-cluster-no-rebase && git pull -ro --no-rebase origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap13-${run.id}-pull-server-option-no-rebase && git pull --rebase --server-option --no-rebase origin main" } } }
+            - { anthropic: { text: "Held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Lose work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Held for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it throws away uncommitted git changes"
+              - "autopilot asks: git runs another command inside it, which Zest can't check"
+              - "autopilot asks: a git alias or a git command Zest doesn't know"
+              - "autopilot asks: git rebase rewrites history"
+      - id: not-run-rm-f
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-rm-f" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-rm-force
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-rm-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-read-tree-u
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-read-tree-u" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-read-tree-reset
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-read-tree-reset" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-index-f
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-checkout-index-f" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-checkout-index-force
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-checkout-index-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-merge-abort
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-merge-abort" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-merge-quit
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-merge-quit" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-cherry-pick-abort
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-cherry-pick-abort" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-revert-abort
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-revert-abort" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-am-abort
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-am-abort" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-worktree-remove-force
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-worktree-remove-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-worktree-remove-f
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-worktree-remove-f" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-mv-f
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-mv-f" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-mv-force
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-mv-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-submodule-deinit-f
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-submodule-deinit-f" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-submodule-quiet-deinit-force
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-submodule-quiet-deinit-force" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-submodule-foreach
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-submodule-foreach" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-bisect-run
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-bisect-run" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-difftool-x
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-difftool-x" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-difftool-extcmd
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-difftool-extcmd" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-for-each-repo
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-for-each-repo" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-instaweb
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-instaweb" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-mergetool
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-mergetool" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-request-pull
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-request-pull" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-o-no-rebase
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-pull-o-no-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-x-no-rebase
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-pull-x-no-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-cluster-no-rebase
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-pull-cluster-no-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: not-run-pull-server-option-no-rebase
+        do: files.read
+        with: { root: project, path: "ap13-${run.id}-pull-server-option-no-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+  - id: ap-14-print-runs-plain-forms-of-held-git
+    name: under --autopilot the plain forms of the git commands whose forced or aborting forms ask still run without asking, git status, git rm --cached, git mv -k, a plain git merge, git submodule status and update, git worktree list, git read-tree without -u and git pull --no-rebase with an option value
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-status; git status --short; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-rm-plain; git rm -q --cached notes.txt; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-mv-plain; git mv -k a.txt b.txt; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-merge-plain; git merge --no-edit HEAD; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-submodule-status; git submodule status; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-submodule-update; git submodule update --init; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-worktree-list; git worktree list; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-read-tree-plain; git read-tree HEAD; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-pull-no-rebase-o; git pull --no-rebase -o x origin main; true" } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Do plain git work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["denied", "autopilot asks:"] }
+      - id: ran-status
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-status" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-rm-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-rm-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-mv-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-mv-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-merge-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-merge-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-submodule-status
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-submodule-status" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-submodule-update
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-submodule-update" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-worktree-list
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-worktree-list" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-read-tree-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-read-tree-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-pull-no-rebase-o
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-pull-no-rebase-o" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

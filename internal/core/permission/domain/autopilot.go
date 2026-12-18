@@ -54,6 +54,7 @@ const (
 	HoldGitAmend           = autopilotAsks + "git commit --amend rewrites history"
 	HoldGitUnknown         = autopilotAsks + "a git alias or a git command Zest doesn't know"
 	HoldGitPull            = autopilotAsks + "git pull can rebase, which rewrites history, unless it says --no-rebase"
+	HoldGitNested          = autopilotAsks + "git runs another command inside it, which Zest can't check"
 )
 
 func HoldBuiltin(calls [][]string) string {
@@ -151,6 +152,59 @@ func holdGitCommand(command string, args, all []string) string {
 		if hasLong(args, "--amend") {
 			return HoldGitAmend
 		}
+	case "rm", "mv", "checkout-index":
+		if forced(args) {
+			return HoldGitDiscard
+		}
+	case "read-tree":
+		if hasShort(args, 'u') || hasLong(args, "--reset") {
+			return HoldGitDiscard
+		}
+	case "merge", "cherry-pick", "revert", "am":
+		if hasLong(args, "--abort") || hasLong(args, "--quit") {
+			return HoldGitDiscard
+		}
+	case "worktree":
+		if firstWord(all) == "remove" && forced(args) {
+			return HoldGitDiscard
+		}
+	case "submodule":
+		return holdGitSubmodule(args, all)
+	case "bisect":
+		if firstWord(all) == "run" {
+			return HoldGitNested
+		}
+	case "difftool":
+		if hasShort(args, 'x') || hasLong(args, "--extcmd") {
+			return HoldGitNested
+		}
+	case "for-each-repo":
+		return HoldGitNested
+	}
+	return ""
+}
+
+func holdGitSubmodule(args, all []string) string {
+	switch firstWord(all) {
+	case "foreach":
+		return HoldGitNested
+	case "deinit":
+		if forced(args) {
+			return HoldGitDiscard
+		}
+	}
+	return ""
+}
+
+func forced(args []string) bool {
+	return hasShort(args, 'f') || hasLong(args, "--force")
+}
+
+func firstWord(all []string) string {
+	for _, arg := range all {
+		if !strings.HasPrefix(arg, "-") {
+			return arg
+		}
 	}
 	return ""
 }
@@ -170,18 +224,42 @@ func holdGitCheckout(args, all []string) string {
 	return ""
 }
 
+var (
+	gitPullShortValues = "oXsj"
+	gitPullLongValues  = []string{
+		"--server-option", "--strategy", "--strategy-option", "--upload-pack", "--depth", "--deepen",
+		"--shallow-since", "--shallow-exclude", "--negotiation-tip", "--refmap", "--jobs", "--cleanup",
+	}
+)
+
 func holdGitPull(args []string) string {
 	hold := HoldGitPull
-	for _, arg := range args {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		switch {
-		case shortFlag(arg, 'r'):
-			hold = HoldGitRebase
-		case longOption(arg, "--no-rebase"):
-			hold = ""
-		case longOption(arg, "--rebase"):
-			hold = HoldGitRebase
-			if _, value, set := strings.Cut(arg, "="); set && slices.Contains(gitFalse, strings.ToLower(value)) {
+		case strings.HasPrefix(arg, "--"):
+			if !strings.Contains(arg, "=") && slices.ContainsFunc(gitPullLongValues, func(name string) bool { return longOption(arg, name) }) {
+				i++
+				continue
+			}
+			if longOption(arg, "--no-rebase") {
 				hold = ""
+			} else if longOption(arg, "--rebase") {
+				hold = HoldGitRebase
+				if _, value, set := strings.Cut(arg, "="); set && slices.Contains(gitFalse, strings.ToLower(value)) {
+					hold = ""
+				}
+			}
+		case strings.HasPrefix(arg, "-") && len(arg) > 1:
+			flags := arg[1:]
+			if at := strings.IndexAny(flags, gitPullShortValues); at >= 0 {
+				if at == len(flags)-1 {
+					i++
+				}
+				flags = flags[:at]
+			}
+			if strings.ContainsRune(flags, 'r') {
+				hold = HoldGitRebase
 			}
 		}
 	}
