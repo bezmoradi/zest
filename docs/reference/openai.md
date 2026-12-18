@@ -14,14 +14,16 @@ export OPENAI_API_KEY=<your key>
 zest
 ```
 
+The Provider row of `/settings` does the same from a session: it lists Anthropic and OpenAI, and choosing the other one saves `provider.name`, which takes effect from the next `/new` and when Zest starts again, never in the middle of a conversation: the running conversation keeps the provider it started with. `/reload` after editing `provider.name` does the same. It is refused, and nothing is written, while that provider has no API key, naming the variable to set; and it removes `model.id` from the config file unless it is one of the new provider's models, since a model of one provider means nothing to the other, so the new provider starts with its own default model. While `provider.name` names another provider than the running conversation's, a model chosen as the default for new sessions applies to the conversation but isn't saved as `model.id`.
+
 The welcome screen and `zest key set` store the key in OpenAI's own key file, `openai-api-key` in Zest's config folder; Zest never reads the Anthropic key file `api-key` for OpenAI, or OpenAI's for Anthropic ([The API key](keys.md)). `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([Config](config.md)).
 
 ## Models and prices
 
 | Model ID | Name | Input | Cache write | Cached input | Output |
 |---|---|---|---|---|---|
-| `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2.00 | $2.50 | $0.10 | $10.00 |
-| `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8.00 | $10.00 | $0.40 | $40.00 |
+| `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2 | $2.50 | $0.10 | $10 |
+| `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8 | $10 | $0.40 | $40 |
 
 Prices are US dollars per million tokens, OpenAI's standard rates for prompts up to 272,000 tokens, as OpenAI's pricing page listed them on 2026-12-12. Input tokens OpenAI reports as written to its cache (`cache_write_tokens`) cost 1.25 times the input price. `/model`, `/settings` and the welcome screen offer these two.
 

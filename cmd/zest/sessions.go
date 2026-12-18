@@ -45,7 +45,7 @@ func sessionsStore(stderr io.Writer, exitCode *int, load configLoader) (sessionp
 	if err != nil {
 		return nil, err
 	}
-	store, err := newJournalStore(cfg.Paths, newSanitizer(), stderr)
+	store, err := newJournalStore(cfg, newSanitizer(), stderr)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return nil, err
@@ -69,20 +69,22 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 	}
 	sanitizer := newSanitizer()
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tROOT\tFIRST PROMPT"); err != nil {
+	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tROOT"); err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
 	}
 	for _, s := range summaries {
-		prompt := sanitizer.Sanitize(s.FirstPrompt)
-		if s.Unreadable != "" {
-			prompt = "(" + sanitizer.Sanitize(s.Unreadable) + ")"
-		}
 		when := "-"
 		if !s.LastActivity.IsZero() {
 			when = s.LastActivity.Local().Format("2006-01-02 15:04")
 		}
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(s.Model), sanitizer.Reveal(s.Root), prompt); err != nil {
+		line := fmt.Sprintf("%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(s.Model), sanitizer.Reveal(s.Root))
+		if s.Unreadable != "" {
+			line += "\t(" + sanitizer.Sanitize(s.Unreadable) + ")"
+		} else if s.ForkedFrom != "" {
+			line += "\t(fork of " + sanitizer.Reveal(s.ForkedFrom) + ")"
+		}
+		if _, err := fmt.Fprintln(w, line); err != nil {
 			*exitCode = agentdomain.ExitError
 			return err
 		}
@@ -102,7 +104,7 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 	if err != nil {
 		return err
 	}
-	store, err := newJournalStore(cfg.Paths, newSanitizer(), stderr)
+	store, err := newJournalStore(cfg, newSanitizer(), stderr)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err

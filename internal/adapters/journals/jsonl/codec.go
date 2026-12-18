@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ var stopKinds = map[conversation.StopKind]string{
 	conversation.StopUnexpected:       "unexpected",
 	conversation.StopCompacted:        "compacted",
 	conversation.StopCompactionFailed: "compaction_failed",
+	conversation.StopPaused:           "paused",
 }
 
 var blockKinds = map[conversation.BlockKind]string{
@@ -50,13 +52,19 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordRunCompleted: true, domain.RecordRunFailed: true, domain.RecordRunCancelled: true,
 	domain.RecordRecovery: true, domain.RecordConfigSnapshot: true, domain.RecordOutputLimitContinue: true,
 	domain.RecordEditWriting: true, domain.RecordCompaction: true,
-	domain.RecordPolicyChanged: true,
-	domain.RecordModelChanged:  true,
-	domain.RecordHookRun:       true,
-	domain.RecordLimitSummary:  true,
-	domain.RecordUsage:         true,
-	domain.RecordHookStarted:   true,
-	domain.RecordReview:        true,
+	domain.RecordPolicyChanged:   true,
+	domain.RecordModelChanged:    true,
+	domain.RecordHookRun:         true,
+	domain.RecordLimitSummary:    true,
+	domain.RecordUsage:           true,
+	domain.RecordHookStarted:     true,
+	domain.RecordReview:          true,
+	domain.RecordReadOnlyChanged: true,
+	domain.RecordUndo:            true,
+	domain.RecordBackgroundEnded: true,
+	domain.RecordForked:          true,
+	domain.RecordSnapshotBefore:  true,
+	domain.RecordSnapshotAfter:   true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -166,9 +174,8 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		ZestVersion:   h.ZestVersion,
 		System:        h.System,
 		Tools:         []wireTool{},
-	}
-	if len(h.EvalOff) > 0 {
-		w.EvalOff = h.EvalOff
+		ForkedFrom:    h.ForkedFrom,
+		ForkedAtSeq:   h.ForkedAtSeq,
 	}
 	for _, t := range h.Tools {
 		if !utf8.Valid(t.InputSchema) {
@@ -226,7 +233,11 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		ShellRunner:   runner,
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
-		EvalOff:       w.EvalOff,
+		ForkedFrom:    w.ForkedFrom,
+		ForkedAtSeq:   w.ForkedAtSeq,
+	}
+	if (w.ForkedFrom == "") != (w.ForkedAtSeq == 0) || (w.ForkedFrom != "" && !domain.ValidSessionID(w.ForkedFrom)) || w.ForkedAtSeq < 0 {
+		return domain.Header{}, errors.New("the header has forked_from without forked_at_seq, or the other way round")
 	}
 	for _, t := range w.Tools {
 		native, ok := nativeByName[t.Native]
@@ -264,9 +275,29 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.Action = encodeAction(e.Action)
 	case domain.RecordApprovalResolved:
 		allowed := e.Approval.Allowed
-		w.CallID, w.Allowed, w.Source, w.Detail = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail
+		w.CallID, w.Allowed, w.Source, w.Detail, w.Reason = e.CallID, &allowed, e.Approval.Source, e.Approval.Detail, e.Approval.Reason
 	case domain.RecordToolStarted:
 		w.CallID = e.CallID
+	case domain.RecordBackgroundEnded:
+		w.CallID, w.Snapshot = e.CallID, e.Snapshot
+	case domain.RecordSnapshotBefore:
+		text := e.Text
+		w.Text, w.Snapshot = &text, e.Snapshot
+	case domain.RecordSnapshotAfter:
+		w.Snapshot = e.Snapshot
+		if e.Text != "" {
+			text := e.Text
+			w.Text = &text
+		}
+	case domain.RecordForked:
+		if e.Text != "" {
+			text := e.Text
+			w.Text = &text
+		}
+	case domain.RecordUndo:
+		text := e.Text
+		w.Text, w.Undone = &text, e.Undo.ID
+		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed, w.Unchecked = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed, e.Undo.Unchecked
 	case domain.RecordToolLaunched:
 		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
 	case domain.RecordEditWriting:
@@ -274,6 +305,9 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID, w.Before, w.After = e.CallID, &before, e.Hashes.After
 	case domain.RecordModelChanged:
 		w.Model = e.Model
+	case domain.RecordReadOnlyChanged:
+		on := e.ReadOnly
+		w.ReadOnly = &on
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
 		if err != nil {
@@ -354,7 +388,10 @@ func encodeAction(a domain.Action) *wireAction {
 		w.Path, w.Location, w.Pattern, w.Name = a.Path, a.Location, a.Pattern, a.Name
 	}
 	if a.Kind == domain.ActionExplore {
-		w.Question = a.Question
+		w.Question, w.Helper, w.Operation = a.Question, a.Helper, a.Operation
+	}
+	if a.Kind == domain.ActionToolbox {
+		w.Operation, w.Pattern, w.Server, w.Name, w.Offset = a.Operation, a.Pattern, a.Server, a.Name, a.Offset
 	}
 	if a.Kind == domain.ActionEdit {
 		oldText, newText := a.OldText, a.NewText
@@ -364,8 +401,17 @@ func encodeAction(a domain.Action) *wireAction {
 }
 
 func decodeAction(w *wireAction, tool string) (domain.Action, error) {
-	a := domain.Action{Kind: w.Kind, Tool: tool, Command: w.Command, Background: w.Background, Path: w.Path, Location: w.Location, Create: w.Create}
-	if w.Kind == domain.ActionShell {
+	if err := strayActionFields(w); err != nil {
+		return domain.Action{}, err
+	}
+	a := domain.Action{Kind: w.Kind, Tool: tool}
+	switch w.Kind {
+	case domain.ActionCommand:
+		if w.Command == "" {
+			return domain.Action{}, errors.New("a command action without its command")
+		}
+		a.Command, a.Background = w.Command, w.Background
+	case domain.ActionShell:
 		if w.Operation == "" || w.ShellID == "" {
 			return domain.Action{}, errors.New("a shell action without its operation or id")
 		}
@@ -373,51 +419,72 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, fmt.Errorf("a shell action with a negative wait_seconds %d", w.WaitSeconds)
 		}
 		a.Operation, a.ShellID, a.WaitSeconds = w.Operation, w.ShellID, w.WaitSeconds
-		return a, nil
-	}
-	if w.Kind == domain.ActionSkill {
+	case domain.ActionSkill:
 		if w.Skill == "" {
 			return domain.Action{}, errors.New("a skill action without its skill")
 		}
 		a.Skill, a.File = w.Skill, w.File
-		return a, nil
-	}
-	if w.Kind == domain.ActionMCP {
+	case domain.ActionMCP:
 		if w.Server == "" || w.Name == "" || w.Args == "" {
 			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
 		}
 		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
-		return a, nil
-	}
-	if w.Kind == domain.ActionRead {
+	case domain.ActionRead:
 		if w.Path == "" || w.Location == "" || w.Offset < 0 || w.Limit < 0 {
 			return domain.Action{}, errors.New("a read action without its path or location, or with a negative offset or limit")
 		}
-		a.Offset, a.Limit = w.Offset, w.Limit
-		return a, nil
-	}
-	if w.Kind == domain.ActionExplore {
-		if w.Question == "" {
-			return domain.Action{}, errors.New("an explore action without its question")
+		a.Path, a.Location, a.Offset, a.Limit = w.Path, w.Location, w.Offset, w.Limit
+	case domain.ActionToolbox:
+		if w.Operation == "" || w.Offset < 0 {
+			return domain.Action{}, errors.New("a toolbox action without its operation, or with a negative page")
 		}
-		a.Question = w.Question
-		return a, nil
-	}
-	if w.Kind == domain.ActionSearch {
+		a.Operation, a.Pattern, a.Server, a.Name, a.Offset = w.Operation, w.Pattern, w.Server, w.Name, w.Offset
+	case domain.ActionExplore:
+		return decodeExplore(w, a)
+	case domain.ActionSearch:
 		if w.Path == "" || w.Location == "" || w.Pattern == "" && w.Name == "" {
 			return domain.Action{}, errors.New("a search action without its path, location, or a pattern or name")
 		}
-		a.Pattern, a.Name = w.Pattern, w.Name
-		return a, nil
+		a.Path, a.Location, a.Pattern, a.Name = w.Path, w.Location, w.Pattern, w.Name
+	case domain.ActionEdit:
+		if w.Path == "" || w.Location == "" || w.OldText == nil || w.NewText == nil {
+			return domain.Action{}, errors.New("an edit action without its path, location, old_text or new_text")
+		}
+		a.Path, a.Location, a.Create, a.OldText, a.NewText = w.Path, w.Location, w.Create, *w.OldText, *w.NewText
 	}
-	if w.Kind != domain.ActionEdit {
-		return a, nil
-	}
-	if w.Path == "" || w.Location == "" || w.OldText == nil || w.NewText == nil {
-		return domain.Action{}, errors.New("an edit action without its path, location, old_text or new_text")
-	}
-	a.OldText, a.NewText = *w.OldText, *w.NewText
 	return a, nil
+}
+
+func strayActionFields(w *wireAction) error {
+	rest := *w
+	rest.Kind = ""
+	switch w.Kind {
+	case domain.ActionCommand:
+		rest.Command, rest.Background = "", false
+	case domain.ActionShell:
+		rest.Operation, rest.ShellID, rest.WaitSeconds = "", "", 0
+	case domain.ActionSkill:
+		rest.Skill, rest.File = "", ""
+	case domain.ActionMCP:
+		rest.Server, rest.Name, rest.Args = "", "", ""
+	case domain.ActionRead:
+		rest.Path, rest.Location, rest.Offset, rest.Limit = "", "", 0, 0
+	case domain.ActionSearch:
+		rest.Path, rest.Location, rest.Pattern, rest.Name = "", "", "", ""
+	case domain.ActionExplore:
+		rest.Question, rest.Helper, rest.Operation = "", "", ""
+	case domain.ActionToolbox:
+		rest.Operation, rest.Pattern, rest.Server, rest.Name, rest.Offset = "", "", "", "", 0
+	case domain.ActionEdit:
+		rest.Path, rest.Location, rest.Create, rest.OldText, rest.NewText = "", "", false, nil, nil
+	case domain.ActionNotes:
+	default:
+		return fmt.Errorf("an action of unknown kind %q", w.Kind)
+	}
+	if rest != (wireAction{}) {
+		return fmt.Errorf("a %s action with a field that only another kind of action has", w.Kind)
+	}
+	return nil
 }
 
 func encodeUsage(u conversation.Usage) *wireUsage {
@@ -475,6 +542,18 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 		return fmt.Errorf("unknown stop kind %d", a.Stop.Kind)
 	}
 	w.Stop = &wireStop{Kind: kind, Raw: a.Stop.Raw, Detail: a.Stop.Detail}
+	for _, c := range a.Web {
+		ww := wireWeb{ID: c.ID, Kind: c.Kind.String(), Error: c.Error, CostMicroUSD: c.CostMicroUSD}
+		switch c.Kind {
+		case conversation.WebSearch:
+			ww.Query = c.Target
+		case conversation.WebFetch:
+			ww.URL = c.Target
+		default:
+			return fmt.Errorf("unknown web call kind %d", c.Kind)
+		}
+		w.Web = append(w.Web, ww)
+	}
 	u := a.Usage
 	w.Usage = encodeUsage(u)
 	w.Disposition = dispositionKept
@@ -490,6 +569,12 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		return nil, err
 	}
 	w := &wireResult{Status: string(r.Status), NotRunReason: r.NotRun, Truncated: r.Truncated, Content: r.Content, IsError: r.IsError, Images: images}
+	if sent := r.Instructions; len(sent.Folders) > 0 {
+		w.Instructions = &wireSent{Folders: sent.Folders, Text: sent.Block}
+		for _, f := range sent.Files {
+			w.Instructions.Files = append(w.Instructions.Files, wireInstruction{Path: f.Path, Bytes: f.Bytes})
+		}
+	}
 	if r.HasExitCode {
 		code := r.ExitCode
 		w.ExitCode = &code
@@ -508,6 +593,7 @@ func encodeRecovery(w *wireEntry, e domain.Entry) error {
 	if r.Pending {
 		return nil
 	}
+	w.Snapshot, w.Changed = e.Snapshot, r.Changed
 	result, err := encodeResult(r.Result)
 	if err != nil {
 		return err
@@ -614,11 +700,39 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.Action = a
+	case domain.RecordToolStarted:
+	case domain.RecordForked:
+		if w.CallID != "" || (w.Text != nil && *w.Text == "") {
+			return domain.Entry{}, errors.New("a forked record that names a tool call or has empty text")
+		}
+		if w.Text != nil {
+			e.Text = *w.Text
+		}
+	case domain.RecordBackgroundEnded:
+		if w.CallID == "" || w.RunID == "" {
+			return domain.Entry{}, errors.New("a background_ended record without its call_id or run_id")
+		}
+		e.CallID, e.Snapshot = w.CallID, w.Snapshot
+	case domain.RecordSnapshotBefore, domain.RecordSnapshotAfter:
+		before := e.Type == domain.RecordSnapshotBefore
+		if w.RunID == "" || w.CallID != "" || (before && w.Text == nil) || (!before && w.Text != nil && (*w.Text == "" || w.Snapshot != "")) {
+			return domain.Entry{}, fmt.Errorf("a %s record without its run_id, with a call_id, or with text it can't have", e.Type)
+		}
+		if w.Text != nil {
+			e.Text = *w.Text
+		}
+		e.Snapshot = w.Snapshot
+	case domain.RecordUndo:
+		if w.Text == nil || w.Undone == "" || w.CallID != "" {
+			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
+		}
+		e.Text = *w.Text
+		e.Undo = domain.UndoRecord{ID: w.Undone, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked}
 	case domain.RecordApprovalResolved:
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")
 		}
-		e.Approval = domain.Approval{Allowed: *w.Allowed, Source: w.Source, Detail: w.Detail}
+		e.Approval = domain.Approval{Allowed: *w.Allowed, Source: w.Source, Detail: w.Detail, Reason: w.Reason}
 	case domain.RecordToolLaunched:
 		launch, err := decodeLaunch(w)
 		if err != nil {
@@ -635,6 +749,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, fmt.Errorf("a model_changed record's model %s", problem)
 		}
 		e.Model = w.Model
+	case domain.RecordReadOnlyChanged:
+		if w.ReadOnly == nil {
+			return domain.Entry{}, errors.New("a read_only_changed record without read_only")
+		}
+		e.ReadOnly = *w.ReadOnly
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {
@@ -651,7 +770,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err != nil {
 			return domain.Entry{}, err
 		}
-		e.Recovery = r
+		if (w.Snapshot != "" || w.Changed != nil) && (r.Pending || r.Result.Status != domain.ResultOutcomeUnknown) {
+			return domain.Entry{}, errors.New("a recovery record with a snapshot or changed paths whose outcome isn't unknown")
+		}
+		e.Recovery, e.Snapshot = r, w.Snapshot
+		e.Recovery.Changed = w.Changed
 	case domain.RecordConfigSnapshot:
 		for _, s := range w.Config {
 			e.Config = append(e.Config, domain.Setting{Name: s.Name, Value: s.Value})
@@ -754,6 +877,13 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 	if w.Usage != nil {
 		a.Usage = decodeUsage(*w.Usage)
 	}
+	for _, ww := range w.Web {
+		c, err := decodeWeb(ww)
+		if err != nil {
+			return domain.Assistant{}, err
+		}
+		a.Web = append(a.Web, c)
+	}
 	a.Message.Role = conversation.RoleAssistant
 	for _, wb := range w.Blocks {
 		kind, ok := blockKindsByName[wb.Kind]
@@ -785,6 +915,22 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 	return a, nil
 }
 
+func decodeWeb(w wireWeb) (conversation.WebCall, error) {
+	c := conversation.WebCall{ID: w.ID, Error: w.Error, CostMicroUSD: w.CostMicroUSD}
+	switch {
+	case w.Kind == conversation.WebSearch.String() && w.Query != "" && w.URL == "":
+		c.Kind, c.Target = conversation.WebSearch, w.Query
+	case w.Kind == conversation.WebFetch.String() && w.URL != "" && w.Query == "":
+		c.Kind, c.Target = conversation.WebFetch, w.URL
+	default:
+		return c, fmt.Errorf("a web call of kind %q needs a query for a search or a URL for a fetch", w.Kind)
+	}
+	if c.CostMicroUSD < 0 {
+		return c, fmt.Errorf("a web call has a negative cost %d", c.CostMicroUSD)
+	}
+	return c, nil
+}
+
 func decodeLaunch(w wireEntry) (domain.Launch, error) {
 	if w.PGID <= 1 {
 		return domain.Launch{}, fmt.Errorf("process group %d is not valid", w.PGID)
@@ -812,7 +958,36 @@ func decodeResult(w *wireResult) (domain.Result, error) {
 	if w.ExitCode != nil {
 		r.ExitCode, r.HasExitCode = *w.ExitCode, true
 	}
+	if w.Instructions != nil {
+		sent, err := decodeSent(*w.Instructions)
+		if err != nil {
+			return domain.Result{}, err
+		}
+		r.Instructions = sent
+	}
 	return r, nil
+}
+
+func decodeSent(w wireSent) (domain.InstructionsSent, error) {
+	if len(w.Folders) == 0 {
+		return domain.InstructionsSent{}, errors.New("the result's instructions name no folder")
+	}
+	for _, f := range w.Folders {
+		if f == "" || path.IsAbs(f) || path.Clean(f) != f || f == ".." || strings.HasPrefix(f, "../") {
+			return domain.InstructionsSent{}, fmt.Errorf("the result's instructions name the folder %q, which isn't a folder below the session root", f)
+		}
+	}
+	if (len(w.Files) == 0) != (w.Text == "") {
+		return domain.InstructionsSent{}, errors.New("the result's instructions must have both files and text, or neither")
+	}
+	sent := domain.InstructionsSent{Folders: w.Folders, Block: w.Text}
+	for _, f := range w.Files {
+		if f.Path == "" || f.Bytes < 0 {
+			return domain.InstructionsSent{}, fmt.Errorf("the result's instructions name a file %q of %d bytes", f.Path, f.Bytes)
+		}
+		sent.Files = append(sent.Files, domain.InstructionFile{Path: f.Path, Bytes: f.Bytes})
+	}
+	return sent, nil
 }
 
 func decodeRecovery(w wireEntry) (domain.Recovery, error) {
@@ -840,4 +1015,21 @@ func decodeRecovery(w wireEntry) (domain.Recovery, error) {
 	}
 	r.Result = result
 	return r, nil
+}
+
+func decodeExplore(w *wireAction, a domain.Action) (domain.Action, error) {
+	switch w.Operation {
+	case "":
+	case domain.HelperFollowUp, domain.HelperClose:
+		if w.Helper == "" {
+			return domain.Action{}, fmt.Errorf("an explore %s action without its helper", w.Operation)
+		}
+	default:
+		return domain.Action{}, fmt.Errorf("an explore action with an unknown operation %q", w.Operation)
+	}
+	if (w.Question == "") != (w.Operation == domain.HelperClose) {
+		return domain.Action{}, errors.New("an explore action without its question, or a close with one")
+	}
+	a.Question, a.Helper, a.Operation = w.Question, w.Helper, w.Operation
+	return a, nil
 }

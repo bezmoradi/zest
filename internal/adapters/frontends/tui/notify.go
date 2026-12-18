@@ -67,7 +67,7 @@ func (m *model) setNotify(n Notifier) {
 	m.cfg.Notify = n
 }
 
-func (m *model) applyNotify(setting string) error {
+func (m *model) applyNotify(setting string, save bool) error {
 	if m.cfg.Settings == nil || m.cfg.Notifier == nil {
 		return errors.New("notifications can't be changed in this session")
 	}
@@ -77,6 +77,10 @@ func (m *model) applyNotify(setting string) error {
 	}
 	m.setNotify(m.cfg.Notifier(setting))
 	shown := "notifications " + setting
+	if !save {
+		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
+		return nil
+	}
 	if err := m.cfg.Settings.SaveNotify(setting); err != nil {
 		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil

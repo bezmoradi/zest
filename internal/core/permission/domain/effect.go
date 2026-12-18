@@ -2,7 +2,7 @@ package domain
 
 import "errors"
 
-const AutopilotOnNotice = "autopilot: on. Commands and edits now run without asking, except the few autopilot still asks for, and can't be undone, so commit first."
+const AutopilotOnNotice = "autopilot: on. Commands and edits now run without asking, except the few autopilot still asks for; /undo takes back only their file changes in the project, so commit first."
 
 const HomeRootReason = "the session root is your home folder or holds it, so autopilot could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
 
@@ -11,6 +11,8 @@ var ErrAutopilotAtHome = errors.New("autopilot can't be turned on here: " + Home
 type Offer struct {
 	AlwaysAllow   bool
 	AllowlistPath string
+	Entries       []Entry
+	AllowSession  bool
 }
 
 type EffectKind int
@@ -20,6 +22,7 @@ const (
 	EffectAllowlistHad
 	EffectAllowlistFailed
 	EffectAllowlistUpdated
+	EffectSessionGranted
 )
 
 type Effect struct {
@@ -43,6 +46,8 @@ func (e Effect) Describe(path, reason string) string {
 		return e.Entry.String() + " is already in the allowlist in " + path
 	case EffectAllowlistFailed:
 		return "couldn't add to the allowlist: " + reason + "; running it once"
+	case EffectSessionGranted:
+		return "allowed " + e.Entry.String() + " for the rest of this session"
 	}
 	return ""
 }

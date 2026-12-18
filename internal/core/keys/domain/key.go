@@ -15,18 +15,21 @@ var (
 const redacted = "[redacted]"
 
 type Key struct {
-	value string
+	secret *string
 }
 
 func NewKey(value string) (Key, error) {
 	if value == "" || strings.IndexFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
 		return Key{}, ErrKeyInvalid
 	}
-	return Key{value: value}, nil
+	return Key{secret: &value}, nil
 }
 
 func (k Key) Reveal() string {
-	return k.value
+	if k.secret == nil {
+		return ""
+	}
+	return *k.secret
 }
 
 func (k Key) String() string {

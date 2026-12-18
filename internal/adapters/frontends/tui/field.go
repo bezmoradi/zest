@@ -40,8 +40,6 @@ func (f *lineField) key(k tea.KeyPressMsg) {
 		if len(f.value) > 0 {
 			f.value = f.value[:len(f.value)-1]
 		}
-	case "ctrl+u":
-		f.value = nil
 	default:
 		f.insert(k.Text)
 	}

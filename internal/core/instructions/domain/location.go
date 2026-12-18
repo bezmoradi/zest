@@ -8,9 +8,13 @@ import (
 	"strings"
 )
 
-const (
-	FileName = "AGENTS.md"
-	MaxBytes = 32 * 1024
+const MaxBytes = 32 * 1024
+
+var (
+	MainNames         = []string{"AGENTS.md", "CLAUDE.md"}
+	LocalNames        = []string{"AGENTS.local.md", "CLAUDE.local.md"}
+	PersonalMainNames = MainNames[:1]
+	PersonalLocalName = LocalNames[:1]
 )
 
 var (
@@ -30,30 +34,51 @@ func (l Location) Path() string {
 	return filepath.Join(l.Base, filepath.FromSlash(l.Rel))
 }
 
+type Folder struct {
+	Base     string
+	Rel      string
+	Personal bool
+}
+
+func (f Folder) File(name string) Location {
+	return Location{Base: f.Base, Rel: path.Join(f.Rel, name)}
+}
+
+func (f Folder) Names() [][]string {
+	if f.Personal {
+		return [][]string{PersonalMainNames, PersonalLocalName}
+	}
+	return [][]string{MainNames, LocalNames}
+}
+
 type Content struct {
 	Data      []byte
 	Truncated bool
 	Real      string
 }
 
-func Chain(projectRoot, sessionRoot string) ([]Location, error) {
+func Chain(projectRoot, sessionRoot string) ([]Folder, error) {
 	rel, err := filepath.Rel(projectRoot, sessionRoot)
 	if err != nil || !filepath.IsAbs(projectRoot) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("%s is not inside %s", sessionRoot, projectRoot)
 	}
-	var chain []Location
+	var chain []Folder
 	if rel != "." {
-		chain = append(chain, Location{Base: projectRoot, Rel: FileName})
+		chain = append(chain, Folder{Base: projectRoot, Rel: "."})
 		parts := strings.Split(filepath.ToSlash(rel), "/")
 		dir := ""
 		for _, p := range parts[:len(parts)-1] {
 			dir = path.Join(dir, p)
-			chain = append(chain, Location{Base: projectRoot, Rel: path.Join(dir, FileName)})
+			chain = append(chain, Folder{Base: projectRoot, Rel: dir})
 		}
 	}
-	return append(chain, Location{Base: sessionRoot, Rel: FileName}), nil
+	return append(chain, SessionFolder(sessionRoot)), nil
 }
 
-func PersonalLocation(home string) Location {
-	return Location{Base: home, Rel: ".agents/" + FileName}
+func SessionFolder(sessionRoot string) Folder {
+	return Folder{Base: sessionRoot, Rel: "."}
+}
+
+func PersonalFolder(home string) Folder {
+	return Folder{Base: home, Rel: ".agents", Personal: true}
 }

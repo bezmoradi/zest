@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/base64"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,7 @@ var recordedKinds = map[string]permission.ActionKind{
 	session.ActionExplore: permission.ActionExplore,
 	session.ActionShell:   permission.ActionShell,
 	session.ActionNotes:   permission.ActionNotes,
+	session.ActionToolbox: permission.ActionToolbox,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -41,7 +43,15 @@ func recordedAction(a session.Action) permission.Action {
 		Read:       permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
 		Search:     permission.SearchQuery{Pattern: a.Pattern, Name: a.Name},
 		Question:   a.Question,
+		Helper:     a.Helper,
+		HelperOp:   recordedHelperOps[a.Operation],
+		Toolbox:    permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Page: a.Offset},
 	}
+}
+
+var recordedHelperOps = map[string]permission.HelperOp{
+	session.HelperFollowUp: permission.HelperFollowUp,
+	session.HelperClose:    permission.HelperClose,
 }
 
 func resultStatus(r session.Result) string {
@@ -81,6 +91,9 @@ func (s *sess) replay(entries []session.Entry) {
 			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
 		case session.RecordAssistantMessage:
 			responses++
+			for _, call := range e.Assistant.Web {
+				s.sendNow(s.webUpdate(agentdomain.Event{Web: call}))
+			}
 			for _, call := range e.Assistant.Message.ToolCalls() {
 				names[call.ID] = call.Name
 			}

@@ -6,6 +6,12 @@ routes:
   - id: reviewer_security
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its security reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the security reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_adversarial_read_only
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*This session is in read-only mode.*", tools_exactly: [read, search] } }
+    respond: { anthropic: { text: "Report of the read-only adversarial reviewer, which found nothing.\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_security_read_only
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its security reviewer\\..*This session is in read-only mode.*", tools_exactly: [read, search] } }
+    respond: { anthropic: { text: "Report of the read-only security reviewer, which found nothing.\n\n## Findings table\n\nNo findings.\n" } }
   - id: reviewer_go
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its go reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the go reviewer, which found nothing.\n\nThe system prompt it read:\n\n<system>\n{{body.system.0.text}}\n</system>\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }

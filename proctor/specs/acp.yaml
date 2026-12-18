@@ -407,7 +407,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}" }
 
   - id: acp-05-bash-allow-once
-    name: a bash call is reported as a pending execute tool call titled with its command, asks with session/request_permission naming the tool call and offering allow once, always allow and reject, reports requires_action then running, runs once allowed, and reports completed with the command's output, which Claude gets back
+    name: a bash call is reported as a pending execute tool call titled with its command, asks with session/request_permission naming the tool call and offering allow once, always allow and reject, reports requires_action then running, runs once allowed, and reports completed with the command's output, which the model gets back
     steps:
       - id: state
         do: zest.run
@@ -487,7 +487,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "out-${run.id}" }
 
   - id: acp-06-bash-reject
-    name: rejecting a bash call in the editor never runs it, reports the tool call cancelled, and sends Claude not run (denied)
+    name: rejecting a bash call in the editor never runs it, reports the tool call cancelled, and sends the model not run (denied)
     steps:
       - id: state
         do: zest.run
@@ -612,7 +612,7 @@ scenarios:
           count:
             $.stdout_json.messages: { where: { method: session/request_permission }, is: 1 }
           contains:
-            "$.stdout_json.got.perm.params.options[?@.kind=='allow_always'].name": "echo always-${run.id}"
+            "$.stdout_json.got.perm.params.options[?@.optionId=='allow-always'].name": "echo always-${run.id}"
             "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: 'added ["echo", "always-${run.id}"] to the allowlist in ' }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
@@ -957,7 +957,7 @@ scenarios:
               {"wait": {"id": 4, "result.messageId": "{{mid}}"}, "as": "retry"},
               {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "idempotencyKey": "", "prompt": [{"type": "text", "text": "Empty key for ${run.id}"}]}}},
               {"wait": {"id": 5}, "as": "emptykey"},
-              {"sleep_ms": 1000}
+              {"sleep_ms": 3000}
               ]}
         expect: { equal: { $.exit_code: 0 } }
       - id: script-written
@@ -984,7 +984,7 @@ scenarios:
           equal: { $.count: 1 }
 
   - id: acp-13-resume-replay
-    name: a later connection lists the session for its folder with the first prompt as its title, resumes it with replayFrom start by replaying the user message under the ID its prompt returned, the tool call completed and the answer, then replay_complete and an idle state before the response, and a new prompt carries the old history to Claude
+    name: a later connection lists the session for its folder with the first prompt as its title, resumes it with replayFrom start by replaying the user message under the ID its prompt returned, the tool call completed and the answer, then replay_complete and an idle state before the response, and a new prompt carries the old history to the model
     steps:
       - id: state
         do: zest.run
@@ -1271,7 +1271,7 @@ scenarios:
             $.stdout_json.got.badid.error.code: -32602
             $.stdout_json.got.badtype.error.code: -32602
             $.stdout_json.got.idle.params.update.stopReason: end_turn
-          length: { $.stdout_json.unparsed: 0, $.stdout_json.got.model.result.configOptions: 3, "$.stdout_json.got.effort.result.configOptions[1].options": 5 }
+          length: { $.stdout_json.unparsed: 0, $.stdout_json.got.model.result.configOptions: 4, "$.stdout_json.got.effort.result.configOptions[1].options": 5 }
           any:
             $.stdout_json.messages: { params.update.sessionUpdate: config_option_update, "params.update.configOptions[2].currentValue": autopilot }
           none:
@@ -1293,7 +1293,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "auto ${run.id}\n" } }
 
   - id: acp-16-slash-commands
-    name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry right after it ends idle with an error stop reason that says the conversation was just compacted, and an unadvertised /name passes through to Claude as an ordinary prompt
+    name: a prompt that starts with /compact compacts the conversation as a live-only user message and ends idle with end_turn, /retry right after it ends idle with an error stop reason that says the conversation was just compacted, and an unadvertised /name passes through to the model as an ordinary prompt
     steps:
       - id: state
         do: zest.run
@@ -1387,7 +1387,7 @@ scenarios:
           contains: { "$.entries[2].body.messages[?@.role=='user'].content[0].text": { some: "/explain-${run.id} this" } }
 
   - id: acp-17-prompt-content
-    name: an image block reaches Claude as an image, an embedded resource reaches it as text framed as data from the editor with its URI, a resource link is named in the prompt, and an audio block, which zest acp doesn't advertise, is refused with -32602 before insertion
+    name: an image block reaches the model as an image, an embedded resource reaches it as text framed as data from the editor with its URI, a resource link is named in the prompt, and an audio block, which zest acp doesn't advertise, is refused with -32602 before insertion
     steps:
       - id: state
         do: zest.run
@@ -1470,7 +1470,7 @@ scenarios:
           excludes: { "$.entries[0].body.messages[0].content[1].text": "Hear this for ${run.id}" }
 
   - id: acp-18-client-mcp-server
-    name: a stdio MCP server the editor names in session/new is started for that session with the editor's environment variables, its tools reach Claude as <server>__<tool>, a call asks for permission first and returns the tool's text, a relative command, a duplicate name and an sse server are refused with -32602, and nothing is written to the user's config
+    name: a stdio MCP server the editor names in session/new is started for that session with the editor's environment variables, its tools reach the model as <server>__<tool>, a call asks for permission first and returns the tool's text, a relative command, a duplicate name and an sse server are refused with -32602, and nothing is written to the user's config
     steps:
       - id: state
         do: zest.run
@@ -1493,7 +1493,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: edfake__echo, input: { text: "hello a18-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: edfake__echo, arguments: { text: "hello a18-${run.id}" } } } } }
             - { anthropic: { text: "Echoed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1551,7 +1551,7 @@ scenarios:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "echo: hello a18-${run.id}"
           any:
-            "$.entries[0].body.tools": { name: edfake__echo }
+            "$.entries[0].body.tools": { name: toolbox }
       - id: server-log
         do: files.read
         with: { root: state, path: "a18-${run.id}/fake.log" }
@@ -1704,8 +1704,8 @@ scenarios:
           absent: [$.stdout_json.error]
       - id: stopped
         do: files.read
-        wait: 5s
         with: { root: project, path: "a20-${run.id}/late-${run.id}" }
+        consistently: { for: 5s, every: 500ms }
         expect: { equal: { $.exists: false } }
       - id: requests
         do: anthropic.received
@@ -1738,6 +1738,76 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.init.result.protocolVersion: 2 }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
+
+  - id: acp-38-stalled-editor
+    name: closing stdin exits 0 even when the editor has stopped reading Zest's output and a write to it is stuck
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a38-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-0" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-1" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-2" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-3" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-4" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-5" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-6" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-7" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-8" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 30000 /dev/zero | tr '\\0' a; echo a38-9" } } } }
+            - { anthropic: { text: "Flooded for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a38-${run.id}/stall.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "mode", "type": "id", "value": "autopilot"}}},
+              {"wait": {"id": 3}, "as": "mode"},
+              {"stop_reading": true},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Flood the editor for ${run.id}"}]}}},
+              {"sleep_ms": 4000},
+              {"close": true}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a38-${run.id}/stall.json" }
+        expect: { contains: { $.text: "Flood the editor for ${run.id}" } }
+      - id: stall
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a38-${run.id}/stall.json", acp], env: { ZEST_HOME: "${state}/a38-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, "$.stdout_json.got.mode.result.configOptions[2].currentValue": autopilot }
+          absent: [$.stdout_json.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Flood the editor for ${run.id}" }
 
   - id: acp-21-compact-focus
     name: /compact followed by text compacts with that text as the focus in the compaction instructions, as the terminal UI does, and /retry with text is refused with -32602
@@ -2005,7 +2075,7 @@ scenarios:
           excludes: { "$.entries[2].body.messages": "outside words for ${run.id}" }
 
   - id: acp-24-output-limit-continue
-    name: a reply cut off at the output limit is cleared from the editor with none of its tool calls run, a notice says Zest asks Claude to continue in smaller steps, and the run goes on to its answer and ends idle with end_turn
+    name: a reply cut off at the output limit is cleared from the editor with none of its tool calls run, a notice says Zest asks the model to continue in smaller steps, and the run goes on to its answer and ends idle with end_turn
     steps:
       - id: state
         do: zest.run
@@ -2082,7 +2152,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[1].content[0].text": smaller steps }
 
   - id: acp-25-deny-list
-    name: a bash call that matches permissions.deny is refused in an editor session too, before any approval request, so the editor is never asked and the command never runs, and Claude is told the user's rule refused it
+    name: a bash call that matches permissions.deny is refused in an editor session too, before any approval request, so the editor is never asked and the command never runs, and the model is told the user's rule refused it
     steps:
       - id: state
         do: zest.run
@@ -2558,7 +2628,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/a32-${run.id}/signal.txt; exit 0' TERM; printf 'secret-a32-${run.id}'; sleep 60 & wait", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/a32-${run.id}/signal.txt; exit 0' TERM; : > ${state}/a32-${run.id}/trapped; printf 'secret-a32-${run.id}'; sleep 60 & wait", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e ${state}/a32-${run.id}/trapped ]; do sleep 0.1; done; echo trapped-${run.id}" } } } }
             - { anthropic: { text: "Started for ${run.id}." } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
             - { anthropic: { text: "Read for ${run.id}." } }
@@ -2582,6 +2653,7 @@ scenarios:
               {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "${proj}"}}},
               {"wait": {"id": 3}, "save": {"second": "result.sessionId"}},
               {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{first}}", "prompt": [{"type": "text", "text": "Start a shell for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{first}}"}, "choose": "allow_once"},
               {"answer": {"method": "session/request_permission", "params.sessionId": "{{first}}"}, "choose": "allow_once"},
               {"wait": {"id": 4}, "as": "started"},
               {"wait": {"method": "session/update", "params.sessionId": "{{first}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "first-idle"},
@@ -2619,16 +2691,17 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 6
-            "$.entries[3].body.messages[2].content[0].type": tool_result
-            "$.entries[3].body.messages[2].content[0].is_error": true
-            "$.entries[5].body.messages[-1].content[0].type": tool_result
+            $.count: 7
+            "$.entries[4].body.messages[2].content[0].type": tool_result
+            "$.entries[4].body.messages[2].content[0].is_error": true
+            "$.entries[6].body.messages[-1].content[0].type": tool_result
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Started in the background as bg1"
-            "$.entries[3].body.messages[2].content[0].content": "no background shell bg1 in this session"
-            "$.entries[5].body.messages[-1].content[0].content": term-ended
+            "$.entries[2].body.messages[4].content[0].content": "trapped-${run.id}"
+            "$.entries[4].body.messages[2].content[0].content": "no background shell bg1 in this session"
+            "$.entries[6].body.messages[-1].content[0].content": term-ended
           excludes:
-            "$.entries[3].body.messages[2].content[0].content": "secret-a32"
+            "$.entries[4].body.messages[2].content[0].content": "secret-a32"
 
   - id: acp-33-editor-server-sign-in
     name: an editor's HTTP MCP server that needs a sign-in is off for the session with a notice that says zest mcp login works only for servers in the config file, not one that sends the user to a command that can't sign it in
@@ -2723,3 +2796,307 @@ scenarios:
             $.stdout_json.stderr: "zest: zest acp takes no arguments other than setup\n"
           length: { $.stdout_json.messages: 0, $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
+
+  - id: acp-35-edit-revealed
+    name: an edit's permission request describes the change itself with hidden characters shown as escapes, and adds a warning line when something in it was escaped, so the editor's raw diff can't hide a right-to-left override; rejecting it writes nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a35-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "note-${run.id}.txt", old_text: "", new_text: "safe‮${run.id}\n" } } } }
+            - { anthropic: { text: "Rejected it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a35-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Write a hidden note for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "reject_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a35-${run.id}/script.json" }
+        expect: { contains: { $.text: "Write a hidden note for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a35-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a35-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          contains:
+            $.stdout_json.got.perm.params.description: ["safe\\u202e${run.id}", "Warning: this change holds characters shown above as escapes"]
+          excludes:
+            $.stdout_json.got.perm.params.description: "‮"
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "a35-${run.id}/note-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: acp-36-wire-edge-cases
+    name: a response-shaped message with no result or error gets no answer, session/new with a regular file as cwd gets -32602, and a request reusing the ID of a request still in flight gets -32600 while the first one still finishes
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a36-${run.id}/not-a-folder.txt", "a file, not a folder\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a36-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer for ${run.id} that keeps going for a long while.", stream: { pause: 300ms } } }
+            - { anthropic: { text: "The held answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a36-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": "resp-${run.id}"}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}/not-a-folder.txt"}}},
+              {"wait": {"id": 2}, "as": "file"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 3}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Go slowly for ${run.id}"}]}}},
+              {"wait": {"id": 4}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Held for ${run.id}"}]}}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Same ID for ${run.id}"}]}}},
+              {"wait": {"id": 5, "error.code": -32600}, "as": "duplicate", "within_ms": 1500},
+              {"wait": {"id": 5}, "after": "duplicate", "as": "held", "within_ms": 20000},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "held", "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a36-${run.id}/script.json" }
+        expect: { contains: { $.text: "Same ID for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a36-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a36-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.file.error.code: -32602
+            $.stdout_json.got.duplicate.error.code: -32600
+          contains: { $.stdout_json.got.file.error.message: "isn't a folder" }
+          none: { $.stdout_json.messages: { id: "resp-${run.id}" } }
+          present: [$.stdout_json.got.held.result.messageId]
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[-1].text": "Held for ${run.id}" }
+
+  - id: acp-37-editor-server-no-saved-sign-in
+    name: an editor's HTTP MCP server never uses a sign-in that zest mcp login saved for a config server of the same name and address; it is off for the session with the sign-in notice, and the server sees no token
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a37-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a37-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: browser
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp-browser.sh", 'exec zest-mcp-fake browse "$1"'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/a37-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.edweb]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd-browser, args: [login, edweb], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to edweb" }
+      - id: tokens
+        do: files.read
+        with: { root: state, path: "a37-${run.id}/mcp-tokens.json", format: json }
+        expect:
+          equal: { $.exists: true, $.json.servers.edweb.url: "${url}" }
+      - id: no-config-server
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/a37-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a37-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "http", "name": "edweb", "url": "${url}", "headers": []}]}}},
+              {"wait": {"id": 2}, "as": "created"},
+              {"sleep_ms": 3000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a37-${run.id}/script.json" }
+        expect: { contains: { $.text: "edweb" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a37-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+          present: [$.stdout_json.got.created.result.sessionId]
+          contains:
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "MCP server edweb is off for this session: it needs you to sign in: Zest signs in only to servers in your config file" }
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "a37-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "unauthorized request" }
+
+  - id: acp-39-multi-line-title
+    name: a multi-line bash call is titled with its first line and the command's line count, with a letter from another script shown as an escape, while the raw input keeps every line; rejecting it runs nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a38-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo raw.githubusercоntent.com\necho second\ntouch ran-${run.id}" } } } }
+            - { anthropic: { text: "Rejected it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a38-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Run three lines for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.status": "pending"}, "as": "pending"},
+              {"answer": {"method": "session/request_permission"}, "choose": "reject_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a38-${run.id}/script.json" }
+        expect: { contains: { $.text: "Run three lines for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a38-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a38-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.pending.params.update.title: "echo raw.githubuserc\\u043entent.com (3 lines)"
+            $.stdout_json.got.pending.params.update.rawInput: { command: "echo raw.githubuserc\\u043entent.com\necho second\ntouch ran-${run.id}" }
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          contains:
+            $.stdout_json.got.perm.params.description: ["raw.githubuserc\\u043entent.com", "touch ran-${run.id}"]
+          excludes:
+            $.stdout_json.got.perm.params.description: "githubusercоntent"
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "a38-${run.id}/ran-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }

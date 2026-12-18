@@ -147,9 +147,9 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 func (rn *run) compactionRequest() conversation.Request {
 	return conversation.Request{
 		Model:           rn.cfg.Model,
-		System:          rn.cfg.System,
-		Tools:           rn.tools,
-		Messages:        append([]conversation.Message(nil), rn.messages...),
+		System:          domain.SystemFor(rn.cfg.System, rn.readOnlyRun),
+		Tools:           rn.offered,
+		Messages:        rn.messages,
 		MaxOutputTokens: rn.maxOutputTokens,
 		Trace:           rn.scope(),
 	}
@@ -157,7 +157,7 @@ func (rn *run) compactionRequest() conversation.Request {
 
 func (rn *run) requestCompaction(focus string) (conversation.Response, int, error) {
 	req := rn.compactionRequest()
-	resp, err := rn.deps.Provider.Compact(rn.ctx, req, focus)
+	resp, err := rn.compactCall(req, focus)
 	if !doesNotFit(err) {
 		return resp, 0, err
 	}
@@ -165,13 +165,17 @@ func (rn *run) requestCompaction(focus string) (conversation.Response, int, erro
 	for i := 1; i <= len(cuts) && rn.ctx.Err() == nil; i *= 2 {
 		end := cuts[i-1]
 		rn.trace("compaction", "reason", "the whole conversation didn't fit the context window, so only the older messages are compacted", "left_out", len(rn.messages)-end)
-		req.Messages = append([]conversation.Message(nil), rn.messages[:end]...)
-		resp, err = rn.deps.Provider.Compact(rn.ctx, req, focus)
+		req.Messages = rn.messages[:end]
+		resp, err = rn.compactCall(req, focus)
 		if !doesNotFit(err) {
 			return resp, len(rn.messages) - end, err
 		}
 	}
 	return resp, 0, err
+}
+
+func (rn *run) compactCall(req conversation.Request, focus string) (conversation.Response, error) {
+	return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
 }
 
 func doesNotFit(err error) bool {
@@ -298,7 +302,7 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	if blocks := domain.Blocks(rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock(), session.RequestBlock(rn.asked)); blocks != "" {
+	if blocks := domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(), session.RequestBlock(rn.asked)); blocks != "" {
 		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
 			return err
 		}

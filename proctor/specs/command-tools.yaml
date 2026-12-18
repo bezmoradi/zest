@@ -85,7 +85,7 @@ scenarios:
               additionalProperties: false
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[it's $(touch pwned.txt); a  b * \"q\" `x`]\n[fixed arg]\nstderr: empty"
-          length: { "$.entries[0].body.tools": 9 }
+          length: { "$.entries[0].body.tools": 12 }
           contains:
             "$.entries[0].body.tools[4].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, "It asks for approval as a bash call does"]
           excludes: { "$.entries[0].body": project_tool }
@@ -111,7 +111,7 @@ scenarios:
           contains: { $.stdout_text: ["tools = [\"show_args\"]\n", "hooks = []\n"] }
 
   - id: ct-02-ui-deny-then-allow
-    name: in the UI a command tool call asks like a bash call and shows the exact argument list it runs; n denies it, so it never runs and Claude gets a not-run result, and y at the next call runs it
+    name: in the UI a command tool call asks like a bash call and shows the exact argument list it runs; n denies it, so it never runs and the model gets a not-run result, and y at the next call runs it
     steps:
       - id: state
         do: zest.run
@@ -168,6 +168,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "/bin/sh -c 'printf noted > \"$1.out\"' write_note allowed-${run.id}" }
+          matches: { $.stdout_text: '(?s).*denied \(user\).*Run this command\?.*write_note allowed-${run.id}.*' }
       - id: allow
         do: zest.stdin
         on: zest
@@ -189,6 +190,12 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "ct02-${run.id}/denied-${run.id}.out" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Notes done for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

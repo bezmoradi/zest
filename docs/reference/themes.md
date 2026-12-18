@@ -43,7 +43,7 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 /reload          read config.toml and the theme it names again
 ```
 
-The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does. `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you answer `t` to the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
 ## The format
 
@@ -77,15 +77,15 @@ A theme is one JSON object with exactly these keys:
 
 | Color | Used for |
 |---|---|
-| `accent` | The `zest` header, the model in the status line, command names in `/help`, the activity indicator, headings and keywords in code in Claude's answers |
-| `user` | The `›` before your prompts, function, class and other names in code in Claude's answers |
+| `accent` | The `zest` header, the model in the status line, command names in `/help`, the activity indicator, headings and keywords in code in the model's answers |
+| `user` | The `›` before your prompts, function, class and other names in code in the model's answers |
 | `assistant` | The `◆` before the model's replies |
-| `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in Claude's answers |
-| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in Claude's answers, list markers, the `│` of block quotes, link addresses and comments in code |
-| `success` | A command that exited 0, lines an edit adds, strings and added lines in code in Claude's answers |
-| `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in Claude's answers |
-| `error` | Denials, errors and failed results (`✗`), removed lines in code in Claude's answers |
-| `rule` | Horizontal rules and separators, horizontal rules in Claude's answers |
+| `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in the model's answers |
+| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in the model's answers, list markers, the `│` of block quotes, link addresses and comments in code |
+| `success` | A command that exited 0, lines an edit adds, strings and added lines in code in the model's answers |
+| `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in the model's answers |
+| `error` | Denials, errors and failed results (`✗`), removed lines in code in the model's answers |
+| `rule` | Horizontal rules and separators, horizontal rules in the model's answers |
 
 Zest refuses a theme, naming the problem, when:
 
@@ -120,10 +120,10 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 
 | When | Settings |
 |---|---|
-| applied now | the theme (`ui.theme`, or a changed theme file) and `ui.notify` ([Desktop notifications](config.md#desktop-notifications)) |
+| applied now | the theme (`ui.theme`, or a changed theme file), `ui.notify` ([Desktop notifications](config.md#desktop-notifications)) and `ui.settings_scope` ([Session-only or saved](commands.md#session-only-or-saved)) |
 | from the next request | `permissions.allow`, `permissions.deny`, `permissions.allow_mcp_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
-| with `/new` | `model.id`, `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
-| when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers` and the provider's settings |
+| with `/new` | `model.id`, `provider.name` (with the new provider's own settings), `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
+| when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers` and the running provider's settings |
 
 The system prompt and the tools of a session never change during it: the shell's settings are part of the tool description and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead. Hooks and command tools are set up when a session opens, so a changed list leaves the session you're in as it was: the session `/new` opens runs the new hooks and offers the new tools, and a session you `/resume` runs the new hooks and offers the tools it was created with ([command tools](command-tools.md)). With `--clean`, hooks and command tools stay off, so `/reload` doesn't list them. `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
 

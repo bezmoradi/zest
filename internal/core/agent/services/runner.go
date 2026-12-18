@@ -42,36 +42,43 @@ type Deps struct {
 	ReviewPrompts []domain.ReviewerPrompt
 	Reviews       sessionports.ReviewStore
 	Notes         ports.SessionNotes
+	Watch         ports.ShellWatch
+	Snapshots     sessionports.Snapshots
+	Instructions  ports.ProjectInstructions
 }
 
 type Config struct {
 	Model                 string
+	ExploreModel          string
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
+	ShareBudget           bool
 	SessionID             string
 	SessionRoot           string
 	SavedOutput           string
-	ReadTool              bool
+	Web                   bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
-	ContinueOutputLimit   bool
-	SummarizeAtLimit      bool
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
-	Instructions          string
+	Instructions          domain.Instructions
+	SentInstructions      []domain.InstructionsSent
 	Skills                string
 	ResendBlocks          bool
 	ResendNotes           bool
 	Autopilot             bool
+	ReadOnly              bool
+	LeftReadOnly          bool
 	LastEnd               string
-	StopRepeats           bool
 	ContextUsed           int64
 	ContextFrom           int
 	ParentCallID          string
 	NeverAsks             string
 	PendingReview         string
+	PendingUndo           string
+	Undoable              []session.Undoable
 	EarlierPrompts        []string
 	HiddenKeys            []string
 }
@@ -88,20 +95,35 @@ type Runner struct {
 	resendBlocks     bool
 	resendNotes      bool
 	notesNudged      bool
+	entered          map[string]bool
+	sentFolders      []domain.InstructionsSent
+	instructionBytes int
 
-	mu              sync.Mutex
-	autopilot       bool
-	activeRun       string
-	lastEnd         string
-	lastResendable  bool
-	maxOutputTokens int
-	limits          domain.Limits
-	recordedModel   string
-	contextUsed     int64
-	compacted       bool
-	review          *reviewRun
-	pendingReview   string
-	typed           []string
+	mu               sync.Mutex
+	autopilot        bool
+	readOnly         bool
+	recordedReadOnly bool
+	readOnlySaid     bool
+	activeRun        string
+	steers           []string
+	lastEnd          string
+	lastResendable   bool
+	maxOutputTokens  int
+	limits           domain.Limits
+	sharedBudget     *domain.Budget
+	recordedModel    string
+	contextUsed      int64
+	compacted        bool
+	review           *reviewRun
+	pendingReview    string
+	typed            []string
+	helpers          exploreHelpers
+	pendingUndo      string
+	undoable         []session.Undoable
+	snapshotFailure  string
+	waiting          map[string]int
+	backgroundErr    error
+	warm             chan struct{}
 }
 
 var (
@@ -113,27 +135,52 @@ var (
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
-	tools := cfg.Tools
-	if tools == nil {
-		tools = deps.Tools.Specs()
+	tools := deps.Tools.Specs()
+	if cfg.Tools != nil {
+		tools = slices.Clone(cfg.Tools)
+	}
+	entered, used := map[string]bool{}, cfg.Instructions.Bytes
+	for _, sent := range cfg.SentInstructions {
+		for _, f := range sent.Folders {
+			entered[f] = true
+		}
+		for _, f := range sent.Files {
+			used += f.Bytes
+		}
 	}
 	return &Runner{
-		deps:            deps,
-		cfg:             cfg,
-		tools:           tools,
-		messages:        slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
-		measuredLen:     len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
-		autopilot:       cfg.Autopilot,
-		lastEnd:         cfg.LastEnd,
-		resendBlocks:    cfg.ResendBlocks,
-		resendNotes:     cfg.ResendNotes,
-		maxOutputTokens: cfg.MaxOutputTokens,
-		limits:          cfg.Limits,
-		recordedModel:   cfg.Model,
-		contextUsed:     cfg.ContextUsed,
-		compacted:       cfg.ContextFrom > 0,
-		pendingReview:   cfg.PendingReview,
+		entered:          entered,
+		sentFolders:      slices.Clone(cfg.SentInstructions),
+		instructionBytes: used,
+		deps:             deps,
+		cfg:              cfg,
+		tools:            tools,
+		messages:         slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
+		measuredLen:      len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
+		autopilot:        cfg.Autopilot,
+		readOnly:         cfg.ReadOnly || cfg.LeftReadOnly,
+		recordedReadOnly: cfg.LeftReadOnly,
+		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
+		lastEnd:          cfg.LastEnd,
+		resendBlocks:     cfg.ResendBlocks,
+		resendNotes:      cfg.ResendNotes,
+		maxOutputTokens:  cfg.MaxOutputTokens,
+		limits:           cfg.Limits,
+		recordedModel:    cfg.Model,
+		contextUsed:      cfg.ContextUsed,
+		compacted:        cfg.ContextFrom > 0,
+		pendingReview:    cfg.PendingReview,
+		pendingUndo:      cfg.PendingUndo,
+		undoable:         slices.Clone(cfg.Undoable),
+		sharedBudget:     sharedBudget(cfg),
 	}
+}
+
+func sharedBudget(cfg Config) *domain.Budget {
+	if !cfg.ShareBudget {
+		return nil
+	}
+	return domain.NewBudget(cfg.Limits)
 }
 
 type run struct {
@@ -150,17 +197,32 @@ type run struct {
 	textErr         error
 	asked           []string
 	notesWarning    string
+	usageMu         sync.Mutex
+	stopHelpers     context.CancelCauseFunc
+	replies         int
+	shown           map[string]bool
+	reply           string
+	readOnlyRun     bool
+	offered         []conversation.ToolSpec
+	prompt          string
+	task            *task
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
-	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.loop(prompt) })
+	return r.execute(ctx, func(rn *run) domain.RunEnd {
+		rn.prompt = prompt.Shown()
+		return rn.loop(prompt)
+	})
 }
 
 func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
 	if err := r.CanRetry(); err != nil {
 		return refusedEnd(err)
 	}
-	return r.execute(ctx, func(rn *run) domain.RunEnd { return rn.turns() })
+	return r.execute(ctx, func(rn *run) domain.RunEnd {
+		rn.prompt = r.lastTyped()
+		return rn.turns()
+	})
 }
 
 func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) domain.RunEnd {
@@ -168,8 +230,23 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	if err != nil {
 		return refusedEnd(err)
 	}
+	return r.runClaimed(rn, body)
+}
+
+func (r *Runner) runClaimed(rn *run, body func(*run) domain.RunEnd) domain.RunEnd {
 	defer r.setActiveRun("")
-	end := rn.summarize(body(rn))
+	started := time.Now()
+	rn.trace("run_start", "session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model)
+	end := rn.endRun(rn.finishTask(rn.summarize(body(rn))))
+	rn.trace("run_end", "reason", end.Reason.String(), "exit_code", end.ExitCode, "duration_ms", since(started))
+	return end
+}
+
+func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
+	r := rn.Runner
+	if err := r.closeHelpers(); err != nil && end.Reason != domain.EndCancelled {
+		end = outputError(err)
+	}
 	r.setLastEnd(end)
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
@@ -208,8 +285,14 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if attached := rn.takeReview(); attached != "" {
 		sent, typed = attached+"\n\n"+prompt.Text, prompt.Shown()
 	}
+	if notice := rn.takeReadOnlyNotice(); notice != "" {
+		sent, typed = notice+"\n\n"+sent, prompt.Shown()
+	}
+	if undone := rn.takeUndoNotice(); undone != "" {
+		sent, typed = undone+"\n\n"+sent, prompt.Shown()
+	}
 	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(sent, rn.cfg.Instructions, rn.cfg.Skills, rn.notesBlock())
+		sent = domain.WithBlocks(sent, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock())
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock())
 	}
@@ -237,6 +320,9 @@ func (rn *run) turns() domain.RunEnd {
 		if err := rn.nudgeNotesIfDue(); err != nil {
 			return journalEnd(err)
 		}
+		if end, ok := rn.deliverShellNotices(); !ok {
+			return end
+		}
 		if err := rn.warnNotes(); err != nil {
 			return outputError(err)
 		}
@@ -251,8 +337,16 @@ func (rn *run) turns() domain.RunEnd {
 		}
 		switch resp.Stop.Kind {
 		case conversation.StopFinished:
+			if len(resp.Message.ToolCalls()) > 0 {
+				return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model ended its reply while asking for a tool; its reply was discarded and no tool ran"})
+			}
 			if end, ok := rn.keep(resp); !ok {
 				return end
+			}
+			if end, ok, steered := rn.applySteers(); !ok {
+				return end
+			} else if steered {
+				continue
 			}
 			if end, again := rn.turnEnd(); !again {
 				return end
@@ -268,6 +362,16 @@ func (rn *run) turns() domain.RunEnd {
 				return end
 			}
 			if end, stop := rn.runCalls(resp); stop {
+				return end
+			}
+			if end, ok, _ := rn.applySteers(); !ok {
+				return end
+			}
+		case conversation.StopPaused:
+			if len(resp.Message.ToolCalls()) > 0 {
+				return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: "the model paused its turn while asking for a tool; its reply was discarded and no tool ran"})
+			}
+			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
 		case conversation.StopOutputLimit:
@@ -358,14 +462,19 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
-			System:          rn.cfg.System,
-			Tools:           rn.tools,
-			Messages:        append([]conversation.Message(nil), rn.messages...),
+			System:          domain.SystemFor(rn.cfg.System, rn.readOnlyRun),
+			Tools:           rn.offered,
+			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
+			Web:             rn.cfg.Web && kind == turnRequest,
 			Trace:           rn.scope(),
 		}
-		resp, err := rn.deps.Provider.Stream(rn.ctx, req, rn.emitText)
+		purpose := "turn"
+		if kind == summaryRequest {
+			purpose = "summary"
+		}
+		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
 			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
@@ -431,7 +540,7 @@ func (rn *run) countUsage(u conversation.Usage) error {
 	}
 	if u.PriceAssumed && !rn.priceNoticeShown {
 		rn.priceNoticeShown = true
-		text := fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", rn.cfg.Model)
+		text := unpricedNotice(u)
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
 	}
 	return nil
@@ -463,6 +572,10 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
 		return
 	}
+	if d.Web.Kind != 0 {
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
+		return
+	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
 }
 
@@ -479,4 +592,8 @@ func withDetail(msg, detail string) string {
 		return msg
 	}
 	return msg + ": " + detail
+}
+
+func unpricedNotice(u conversation.Usage) string {
+	return fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", u.UnpricedModel)
 }

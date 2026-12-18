@@ -369,7 +369,7 @@ scenarios:
         with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
         eventually: { within: 15s, every: 500ms }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
 
   - id: ish-10-unlistable-folder-refused
     name: under --isolate a folder inside the project that you own but can't list stops Zest at startup, since a .git could hide in it, and nothing is sent or run
@@ -475,7 +475,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received

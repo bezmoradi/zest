@@ -17,23 +17,26 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
-	LabelCall    = "zest.call"
-	LabelGroup   = "zest.pgid"
-	namePrefix   = "zest-"
-	tmpfsOptions = "/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777"
-	probeTimeout = 10 * time.Minute
-	staleSource  = "bind source path does not exist"
-	refreshPoint = "/zest-refresh"
-	killDelay    = 500 * time.Millisecond
-	maxNameID    = 64
-	pidsLimit    = 1024
-	pidsPrefix   = "pids.max "
-	probeScript  = `set -e; : > "$1"; shift; command -v bash; printf '%s\n' "$BASH_VERSION"; p=$(cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max 2>/dev/null) || p=; printf 'pids.max %s\n' "$p"; r=$(stat -c %d .); for m do d=$(stat -c %d "$m" 2>/dev/null) || d=unknown; [ "$d" = "$r" ] || printf 'visible %s\n' "$m"; done`
+	LabelCall       = "zest.call"
+	LabelGroup      = "zest.pgid"
+	namePrefix      = "zest-"
+	tmpfsOptions    = "/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777"
+	probeTimeout    = 10 * time.Minute
+	staleSource     = "bind source path does not exist"
+	refreshPoint    = "/zest-refresh"
+	killDelay       = 500 * time.Millisecond
+	maxNameID       = 64
+	interruptedCall = "interrupted"
+	pidsLimit       = 1024
+	pidsPrefix      = "pids.max "
+	probeScript     = `set -e; : > "$1"; shift; command -v bash; printf '%s\n' "$BASH_VERSION"; p=$(cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max 2>/dev/null) || p=; printf 'pids.max %s\n' "$p"; r=$(stat -c %d .); for m do d=$(stat -c %d "$m" 2>/dev/null) || d=unknown; [ "$d" = "$r" ] || printf 'visible %s\n' "$m"; done`
 )
 
 const probeFilePrefix = ".zest-isolate-probe-"
@@ -44,20 +47,26 @@ type Config struct {
 	Env         []string
 	Host        ports.ShellRunner
 	Guarded     []string
+	Private     []string
+	Shared      []string
+	StateDir    string
 }
 
 type Runner struct {
-	cfg      Config
-	root     string
-	rt       Runtime
-	fixed    []string
-	sources  []string
-	gits     map[string]fs.FileMode
-	info     domain.ShellInfo
-	liveMu   sync.Mutex
-	live     map[string]struct{}
-	brokenMu sync.Mutex
-	broken   error
+	cfg       Config
+	root      string
+	rt        Runtime
+	fixed     []string
+	sources   []string
+	gits      map[string]fs.FileMode
+	info      domain.ShellInfo
+	liveMu    sync.Mutex
+	live      map[string]struct{}
+	unwatched bool
+	brokenMu  sync.Mutex
+	broken    error
+	recheckMu sync.Mutex
+	baseline  string
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -72,14 +81,28 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if cfg.SessionRoot == "" {
 		return nil, errors.New("session root not set")
 	}
-	root, err := canonical(cfg.SessionRoot)
+	root, err := contain.Canonical(cfg.SessionRoot)
 	if err != nil {
 		return nil, fmt.Errorf("resolve the session root: %w", err)
 	}
-	if err := checkGuarded(cfg.SessionRoot, root, cfg.Guarded); err != nil {
+	if err := checkGuarded(cfg.SessionRoot, root, cfg); err != nil {
+		return nil, err
+	}
+	if err := checkNotRepository(root); err != nil {
 		return nil, err
 	}
 	if err := checkMountPath(root); err != nil {
+		return nil, err
+	}
+	if cfg.StateDir == "" {
+		return nil, errors.New("no state folder to keep the project's .git list in")
+	}
+	baseline := baselinePath(cfg.StateDir, root)
+	first, err := scanGit(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBaseline(baseline, root, first); err != nil {
 		return nil, err
 	}
 	scan, err := scanGit(root)
@@ -107,7 +130,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
 		return nil, fmt.Errorf("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
 	}
-	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, live: map[string]struct{}{}}
+	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)
 	info, err := r.probe(ctx, submounts)
@@ -116,6 +139,41 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	}
 	r.info = info
 	return r, nil
+}
+
+func (r *Runner) CheckLeftovers(ctx context.Context, ownCalls []string) error {
+	out, err := r.rt.output(ctx, infoTimeout, "ps", "--filter", "label="+LabelCall, "--filter", "volume="+r.root, "--format", `{{.Names}} {{.Label "`+LabelCall+`"}}`)
+	if err != nil {
+		return fmt.Errorf("looking for commands another Zest session left running in this project: %w", err)
+	}
+	own := map[string]bool{}
+	for _, id := range ownCalls {
+		own[safeID(id)] = true
+	}
+	ownLeftover := false
+	r.liveMu.Lock()
+	for line := range strings.Lines(out) {
+		name, call, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if name == "" {
+			continue
+		}
+		if _, live := r.live[name]; live {
+			continue
+		}
+		if !own[call] {
+			r.liveMu.Unlock()
+			return fmt.Errorf("container %s still runs a command from another Zest session in this project, and a .git it makes couldn't be checked; stop it with %s rm --force %s once you have looked at it, wait for it to end, or resume the session that started it", clean(name), filepath.Base(r.rt.Path), clean(name))
+		}
+		ownLeftover = true
+	}
+	r.unwatched = r.unwatched || ownLeftover
+	r.liveMu.Unlock()
+	if !ownLeftover {
+		return nil
+	}
+	r.recheckMu.Lock()
+	defer r.recheckMu.Unlock()
+	return saveBaseline(r.baseline, r.gits, true)
 }
 
 func (r *Runner) Runtime() Runtime {
@@ -138,10 +196,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil {
 		return domain.RunResult{}, err
 	}
-	name, err := containerName(opts.CallID)
-	if err != nil {
-		return domain.RunResult{}, err
-	}
+	name := containerName(opts.CallID)
 	program, marker, err := containerProgram(opts)
 	if err != nil {
 		return domain.RunResult{}, err
@@ -151,7 +206,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	host.Args = nil
 	host.Command = r.commandLine(name, dir, opts, program)
 
-	r.track(name)
+	if err := r.track(name); err != nil {
+		return domain.RunResult{}, err
+	}
 	defer r.untrack(name)
 	var killMu sync.Mutex
 	var killErrs []error
@@ -190,6 +247,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil || timedOut.Load() {
 		err = errors.Join(err, r.remove(name))
 	}
+	r.untrack(name)
 	if breach := r.recheck(opts.CallID); breach != nil {
 		r.stop(breach)
 		return result, errors.Join(breach, err)
@@ -224,6 +282,12 @@ func (r *Runner) KillActive() error {
 		wg.Go(func() { errs[i] = r.remove(name) })
 	}
 	wg.Wait()
+	if len(names) > 0 {
+		if breach := r.recheck(interruptedCall); breach != nil {
+			r.stop(breach)
+			errs = append(errs, breach)
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -241,10 +305,18 @@ func (r *Runner) stop(err error) {
 	}
 }
 
-func (r *Runner) track(name string) {
+func (r *Runner) track(name string) error {
+	r.recheckMu.Lock()
+	defer r.recheckMu.Unlock()
 	r.liveMu.Lock()
 	defer r.liveMu.Unlock()
+	if len(r.live) == 0 {
+		if err := saveBaseline(r.baseline, r.gits, true); err != nil {
+			return err
+		}
+	}
 	r.live[name] = struct{}{}
+	return nil
 }
 
 func (r *Runner) untrack(name string) {
@@ -281,11 +353,11 @@ func (r *Runner) workdir(dir string) (string, error) {
 	if dir == "" {
 		return "", errors.New("run command: working directory not set")
 	}
-	resolved, err := canonical(dir)
+	resolved, err := contain.Canonical(dir)
 	if err != nil {
 		return "", fmt.Errorf("check working directory: %w", err)
 	}
-	if !within(r.root, resolved) {
+	if !contain.Within(r.root, resolved) {
 		return "", fmt.Errorf("check working directory: %s is outside the session root %s, which is all the container sees", resolved, r.root)
 	}
 	return resolved, nil
@@ -328,10 +400,7 @@ func containerProgram(opts domain.RunOptions) ([]string, string, error) {
 }
 
 func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {
-	suffix, err := randomHex()
-	if err != nil {
-		return domain.ShellInfo{}, err
-	}
+	suffix := randomHex()
 	name := namePrefix + "probe-" + suffix
 	if err := removeProbeLeftovers(r.root); err != nil {
 		return domain.ShellInfo{}, err
@@ -421,6 +490,7 @@ func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
 		"--init",
+		"--read-only",
 		"--pids-limit", strconv.Itoa(pidsLimit),
 		"--cgroupns", "private",
 		"--log-driver", "none",
@@ -450,7 +520,7 @@ func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 	return args
 }
 
-func checkGuarded(given, root string, guarded []string) error {
+func checkGuarded(given, root string, cfg Config) error {
 	rootInfo, err := os.Stat(root)
 	if err != nil {
 		return fmt.Errorf("check the session root: %w", err)
@@ -459,25 +529,75 @@ func checkGuarded(given, root string, guarded []string) error {
 	if abs, err := filepath.Abs(given); err == nil {
 		roots = append(roots, abs)
 	}
-	for _, g := range guarded {
+	holds := func(g string) bool {
+		if slices.ContainsFunc(roots, func(r string) bool { return contain.Within(r, g) }) {
+			return true
+		}
+		return contain.UnderByIdentity(g, rootInfo)
+	}
+	for _, g := range cfg.Guarded {
 		g, err := filepath.Abs(g)
 		if err != nil {
 			return fmt.Errorf("check the folders isolated commands must not reach: %w", err)
 		}
-		holds := slices.ContainsFunc(roots, func(r string) bool { return within(r, g) })
-		for dir := g; !holds; dir = filepath.Dir(dir) {
-			if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
-				holds = true
-			}
-			if filepath.Dir(dir) == dir {
-				break
-			}
-		}
-		if holds {
+		if holds(g) {
 			return fmt.Errorf("the session root %s is or holds %s, and an isolated command must not reach your home folder or Zest's own files; start Zest in the project's own folder", root, g)
 		}
 	}
+	for _, g := range cfg.Shared {
+		g, err := filepath.Abs(g)
+		if err != nil {
+			return fmt.Errorf("check the temporary and runtime folders: %w", err)
+		}
+		if holds(g) {
+			return fmt.Errorf("the session root %s is or holds %s, a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block; start Zest in the project's own folder", root, g)
+		}
+	}
+	for _, g := range cfg.Private {
+		g, err := filepath.Abs(g)
+		if err != nil {
+			return fmt.Errorf("check Zest's own folders: %w", err)
+		}
+		info, err := os.Stat(g)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("check Zest's own folder %s: %w", g, err)
+		}
+		inside := slices.ContainsFunc(roots, func(r string) bool { return contain.Within(g, r) })
+		if !inside && err == nil {
+			inside = contain.UnderByIdentity(root, info)
+		}
+		if inside {
+			return fmt.Errorf("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, g)
+		}
+	}
 	return nil
+}
+
+func checkNotRepository(root string) error {
+	for dir := root; ; dir = filepath.Dir(dir) {
+		if permission.SameName(filepath.Base(dir), ".git") {
+			return fmt.Errorf("the session root %s is inside the git folder %s, which commands must not change; start Zest in the project's own folder", root, dir)
+		}
+		if looksLikeGitDir(dir) {
+			return fmt.Errorf("the session root %s is inside %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", root, dir)
+		}
+		if filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
+func looksLikeGitDir(dir string) bool {
+	head, err := os.Stat(filepath.Join(dir, "HEAD"))
+	if err != nil || !head.Mode().IsRegular() {
+		return false
+	}
+	for _, sub := range []string{"objects", "refs"} {
+		if info, err := os.Stat(filepath.Join(dir, sub)); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 func bindMount(rt Runtime, path string, readOnly bool) string {
@@ -508,12 +628,8 @@ func checkImage(image string) error {
 	return nil
 }
 
-func containerName(callID string) (string, error) {
-	suffix, err := randomHex()
-	if err != nil {
-		return "", err
-	}
-	return namePrefix + safeID(callID) + "-" + suffix, nil
+func containerName(callID string) string {
+	return namePrefix + safeID(callID) + "-" + randomHex()
 }
 
 func safeID(id string) string {
@@ -535,24 +651,14 @@ func safeID(id string) string {
 	return b.String()
 }
 
-func randomHex() (string, error) {
+func randomHex() string {
 	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("make a container name: %w", err)
-	}
-	return hex.EncodeToString(b[:]), nil
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-func canonical(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
 }
 
 func (r *Runner) refresh(ctx context.Context) error {

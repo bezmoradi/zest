@@ -1,6 +1,6 @@
 scenarios:
   - id: wl-01-first-run-welcome
-    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list with Claude Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
+    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list with the model Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
     steps:
       - id: answer
         do: anthropic.respond
@@ -122,6 +122,13 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: "[model]\nid = \"claude-haiku-5-5\"\n" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Welcome answer for ${run.id}\..*\n / for commands.*' }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "w1-${run.id}", /exit] }
@@ -162,7 +169,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: wl-02-bad-key-then-ctrl-c
-    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+C then quits with exit 130 and nothing is written
+    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+U doesn't clear the field; Ctrl+C then quits with exit 130 and nothing is written
     steps:
       - id: mark
         do: anthropic.received
@@ -234,6 +241,21 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "? API key  ******** 2 characters\n" }
           excludes: { $.stdout_text: ["the API key is empty or contains spaces or control characters", "✗"] }
+      - id: ctrl-u
+        do: zest.run
+        with: { command: tmux, args: [keys, "w2-${run.id}", C-u] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: after-ctrl-u
+        do: zest.run
+        with: { command: tmux, args: [type, "w2-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ctrl-u-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key  ******** 3 characters\n" }
       - id: ctrl-c
         do: zest.run
         with: { command: tmux, args: [keys, "w2-${run.id}", C-c] }
@@ -696,3 +718,34 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/wl09-${run.id}/api-key" }
         expect: { equal: { $.exists: false } }
+  - id: wl-10-problem-wraps
+    name: in a narrow window the welcome screen's error wraps onto as many rows as it needs, the rows after the first indented under the text after ✗, instead of being cut with …
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w10-${run.id}", "20", "30", "wl10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux-screen, args: ["w10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key" }
+      - id: empty-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "w10-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ paste your API key\n  first\n" }
+          excludes: { $.stdout_text: "API ke…" }

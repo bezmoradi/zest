@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -47,8 +48,11 @@ type User struct {
 	CompactAtTokens    int
 	Theme              string
 	Notify             string
+	Verbosity          string
+	SettingsScope      string
 	Found              bool
 	Model              string
+	ExploreModel       string
 	MaxOutputTokens    int
 	Provider           string
 	Providers          map[string]map[string]any
@@ -63,10 +67,12 @@ type User struct {
 	RetentionDays      int
 	IsolateImage       string
 	UpdatesCheck       *bool
+	Web                *bool
 	Tools              []Tool
 	Hooks              []Hook
 	MCPServers         []MCPServer
 	AllowMCPTools      []permission.MCPAllowEntry
+	Telemetry          Telemetry
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -179,11 +185,8 @@ type userDecoder struct {
 }
 
 func validateUser(path string, doc map[string]any) (User, error) {
-	if len(doc) == 0 {
-		return User{}, nil
-	}
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "ui", "tools", "hooks", "mcp"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -191,9 +194,9 @@ func validateUser(path string, doc map[string]any) (User, error) {
 		return User{}, userError(path, "schema_version is missing; set schema_version = %d", UserSchemaVersion)
 	}
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
-		return User{}, userError(path, "schema_version must be %d, got %s", UserSchemaVersion, show(version))
+		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.ui, d.tools, d.hooks, d.mcp} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -309,6 +312,22 @@ func (d *userDecoder) model(doc map[string]any) error {
 	return nil
 }
 
+func (d *userDecoder) explore(doc map[string]any) error {
+	t, err := d.table(doc, "explore", "model")
+	if err != nil || t == nil {
+		return err
+	}
+	id, ok, err := d.text(t, "model")
+	if err != nil || !ok {
+		return prefixed(err, "explore.")
+	}
+	if problem := conversation.ModelProblem(id); problem != "" {
+		return d.err("explore.model %s, got %q", problem, id)
+	}
+	d.user.ExploreModel = id
+	return nil
+}
+
 func (d *userDecoder) provider(doc map[string]any) error {
 	raw, ok := doc["provider"]
 	if !ok {
@@ -360,11 +379,10 @@ func (d *userDecoder) agent(doc map[string]any) error {
 	if !ok {
 		return nil
 	}
-	usd := dollarAmount(raw)
-	if !runCostAllowed(usd) {
-		return d.err("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, show(raw))
+	micro, problem := runCostMicroUSD(dollarAmount(raw), show(raw))
+	if problem != "" {
+		return d.err("%s", problem)
 	}
-	micro := int64(math.Round(usd * microUSDPerUSD))
 	d.user.MaxRunCostMicroUSD = &micro
 	return nil
 }
@@ -379,8 +397,15 @@ func dollarAmount(v any) float64 {
 	return math.NaN()
 }
 
-func runCostAllowed(usd float64) bool {
-	return !math.IsNaN(usd) && usd >= 0 && usd <= MaxRunCostUSD
+func runCostMicroUSD(usd float64, shown string) (int64, string) {
+	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
+		return 0, fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, shown)
+	}
+	micro := int64(math.Round(usd * microUSDPerUSD))
+	if usd > 0 && micro == 0 {
+		return 0, fmt.Sprintf("%s must be 0 (no limit) or at least 0.000001, got %s", runCostKey, shown)
+	}
+	return micro, ""
 }
 
 func (d *userDecoder) shell(doc map[string]any) error {
@@ -517,12 +542,35 @@ func (d *userDecoder) updates(doc map[string]any) error {
 	return nil
 }
 
+func (d *userDecoder) web(doc map[string]any) error {
+	t, err := d.table(doc, "web", "enabled")
+	if err != nil || t == nil {
+		return err
+	}
+	raw, ok := t["enabled"]
+	if !ok {
+		return nil
+	}
+	enabled, isBool := raw.(bool)
+	if !isBool {
+		return d.err("web.enabled must be true or false, got %s", show(raw))
+	}
+	d.user.Web = &enabled
+	return nil
+}
+
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity")
 	if err != nil || t == nil {
 		return err
 	}
 	if d.user.Notify, err = d.choice(t, "notify", NotifyAuto, NotifyBell, NotifyOff); err != nil {
+		return prefixed(err, "ui.")
+	}
+	if d.user.SettingsScope, err = d.choice(t, "settings_scope", ScopeAsk, ScopeSession, ScopeDefault); err != nil {
+		return prefixed(err, "ui.")
+	}
+	if d.user.Verbosity, err = d.choice(t, "verbosity", VerbosityMinimal, VerbosityNormal, VerbosityVerbose); err != nil {
 		return prefixed(err, "ui.")
 	}
 	value, ok := t["theme"]
@@ -556,6 +604,8 @@ func prefixed(err error, prefix string) error {
 	return err
 }
 
+const largestPlainFloat = 1e21
+
 func show(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -570,7 +620,15 @@ func show(v any) string {
 			}
 			return "-inf"
 		}
-		return fmt.Sprintf("%v", x)
+		format := byte('f')
+		if math.Abs(x) >= largestPlainFloat {
+			format = 'g'
+		}
+		text := strconv.FormatFloat(x, format, -1, 64)
+		if !strings.ContainsAny(text, ".e") {
+			text += ".0"
+		}
+		return text
 	case map[string]any:
 		return "a table"
 	case []any:

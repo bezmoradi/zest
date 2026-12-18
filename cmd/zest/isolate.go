@@ -6,8 +6,10 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"strconv"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
@@ -16,7 +18,7 @@ import (
 
 const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
-	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and those changes can't be undone, so commit or stash first."
+	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and /undo takes back only changes to files git doesn't ignore, so commit or stash first."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
 
@@ -51,6 +53,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		return shell{}, fmt.Errorf(isolateRefusal, err)
 	}
 	sh.runner = runner
+	sh.container, sh.containerHost = runner, host
 	if notice != nil {
 		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
 			sh.release()
@@ -74,6 +77,9 @@ func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config,
 		Env:         commandEnv(cfg),
 		Host:        host,
 		Guarded:     guarded,
+		Private:     zestFolders(cfg.Paths),
+		Shared:      sharedFolders(os.Getenv),
+		StateDir:    cfg.Paths.State,
 	})
 	if err != nil {
 		return nil, fmt.Errorf(isolateRefusal, err)
@@ -87,10 +93,27 @@ func isolateGuarded(paths configs.Paths) ([]string, error) {
 		return nil, fmt.Errorf("finding your home folder, which isolated commands must not reach: %w", err)
 	}
 	guarded := append(zestFolders(paths), home)
-	if real, ok := realPath(home); ok && real != home {
+	if real, ok := contain.RealPath(home); ok && real != home {
 		guarded = append(guarded, real)
 	}
 	return guarded, nil
+}
+
+func sharedFolders(getenv func(string) string) []string {
+	folders := []string{"/tmp", "/var/tmp", "/run/user/" + strconv.Itoa(os.Getuid())}
+	for _, name := range []string{"TMPDIR", "XDG_RUNTIME_DIR"} {
+		if dir := getenv(name); dir != "" {
+			folders = append(folders, dir)
+		}
+	}
+	var out []string
+	for _, dir := range folders {
+		out = append(out, dir)
+		if real, ok := contain.RealPath(dir); ok && real != dir {
+			out = append(out, real)
+		}
+	}
+	return out
 }
 
 func isolateNotice(runtime, image string) string {

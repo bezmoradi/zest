@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -74,7 +75,7 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 		m.menuClosed = m.input.Value()
 	case "enter":
 		m.setInput(items[m.menuSel].fill)
-		return m.submit(), true
+		return m.submit(false), true
 	default:
 		return nil, false
 	}
@@ -213,13 +214,20 @@ func (m *model) restoreQueued(q queuedPrompt, around string) string {
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
+	since := m.lastStarted
+	m.lastStarted = time.Time{}
+	m.unsteered()
 	if len(m.queued) == 0 || m.quitting {
 		return nil
 	}
 	if finished {
 		next := m.queued[0]
 		m.queued = m.queued[1:]
-		return m.startRun(next.shown, next.text, next.att)
+		cmd := m.startRun(next.shown, next.text, next.att)
+		if m.run != nil && !since.IsZero() {
+			m.run.started = since
+		}
+		return cmd
 	}
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {

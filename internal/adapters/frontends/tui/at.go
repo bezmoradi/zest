@@ -1,0 +1,148 @@
+package tui
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+const maxFileRows = 8
+
+type fileListState int
+
+const (
+	filesNotListed fileListState = iota
+	filesListing
+	filesListed
+)
+
+type filesMsg struct {
+	files []string
+	err   error
+}
+
+type fileCompletion struct {
+	state  fileListState
+	files  []string
+	token  string
+	sel    int
+	top    int
+	closed string
+}
+
+func (m *model) atToken() (string, bool) {
+	if m.cfg.ProjectFiles == nil || m.approval != nil || m.quitting || m.opening != nil || m.picking {
+		return "", false
+	}
+	value := m.input.Value()
+	lines := strings.Split(value, "\n")
+	last := lines[len(lines)-1]
+	if m.input.Line() != len(lines)-1 || m.input.Column() != utf8.RuneCountInString(last) {
+		return "", false
+	}
+	start := strings.LastIndexFunc(value, unicode.IsSpace) + 1
+	word := value[start:]
+	if !strings.HasPrefix(word, "@") {
+		return "", false
+	}
+	return word, true
+}
+
+func (m *model) fileItems() []string {
+	token, ok := m.atToken()
+	if !ok || m.input.Value() == m.at.closed {
+		return nil
+	}
+	if m.at.state != filesListed {
+		return nil
+	}
+	typed := strings.ToLower(strings.TrimPrefix(token, "@"))
+	var first, rest []string
+	for _, f := range m.at.files {
+		lower := strings.ToLower(f)
+		switch {
+		case strings.HasPrefix(lower, typed):
+			first = append(first, f)
+		case strings.Contains(lower, typed):
+			rest = append(rest, f)
+		}
+	}
+	items := append(first, rest...)
+	if len(items) == 1 && "@"+items[0] == token {
+		return nil
+	}
+	if token != m.at.token {
+		m.at.token, m.at.sel, m.at.top = token, 0, 0
+	}
+	return items
+}
+
+func (m *model) listFiles() tea.Cmd {
+	if _, ok := m.atToken(); !ok {
+		if m.at.state == filesListed {
+			m.at.state = filesNotListed
+		}
+		return nil
+	}
+	if m.at.state != filesNotListed {
+		return nil
+	}
+	m.at.state = filesListing
+	list, ctx := m.cfg.ProjectFiles, m.parent
+	return func() tea.Msg {
+		files, err := list(ctx)
+		return filesMsg{files: files, err: err}
+	}
+}
+
+func (m *model) onFiles(msg filesMsg) {
+	if msg.err != nil {
+		m.at.state = filesListed
+		m.at.files = nil
+		m.commitError("couldn't list the project's files for @: " + m.sanitize(msg.err.Error()))
+		return
+	}
+	m.at.state, m.at.files = filesListed, msg.files
+}
+
+func (m *model) fileKey(stroke string, items []string) bool {
+	m.at.sel = min(m.at.sel, len(items)-1)
+	switch stroke {
+	case "up":
+		m.at.sel = max(m.at.sel-1, 0)
+	case "down":
+		m.at.sel = min(m.at.sel+1, len(items)-1)
+	case "tab":
+		token, _ := m.atToken()
+		value := m.input.Value()
+		m.setInput(strings.TrimSuffix(value, token) + "@" + items[m.at.sel] + " ")
+	case "esc":
+		m.at.closed = m.input.Value()
+	default:
+		return false
+	}
+	return true
+}
+
+func (m *model) fileLines(items []string, room int) []string {
+	rows := min(len(items), maxFileRows, max(room, 1))
+	m.at.top = min(m.at.top, m.at.sel)
+	if m.at.sel >= m.at.top+rows {
+		m.at.top = m.at.sel - rows + 1
+	}
+	th := m.th
+	lines := make([]string, 0, rows+1)
+	for i := m.at.top; i < m.at.top+rows; i++ {
+		lead, style := span{"  ", th.plain}, th.muted
+		if i == m.at.sel {
+			lead, style = span{glyphSelected + " ", th.accent}, th.accent
+		}
+		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
+	}
+	if more := len(items) - rows; more > 0 {
+		lines = append(lines, th.muted.Render(fit("  "+plural(more, "more file", "more files")+" · Tab completes · Esc closes", m.width)))
+	}
+	return lines
+}

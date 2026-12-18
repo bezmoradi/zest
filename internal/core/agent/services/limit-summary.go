@@ -15,7 +15,7 @@ var summaryDiscards = map[conversation.StopKind]session.DiscardReason{
 }
 
 func (rn *run) summarize(end domain.RunEnd) domain.RunEnd {
-	if !rn.cfg.SummarizeAtLimit || !domain.SummarizesAt(end) || rn.ctx.Err() != nil {
+	if !domain.SummarizesAt(end) || rn.ctx.Err() != nil {
 		return end
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.LimitSummaryNotice(end.Limit)}); err != nil {

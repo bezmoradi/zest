@@ -16,6 +16,7 @@ type sessionRecord struct {
 	ZestVersion  string `json:"zest_version"`
 	ShellPath    string `json:"shell_path,omitempty"`
 	ShellVersion string `json:"shell_version,omitempty"`
+	ReadOnly     bool   `json:"read_only"`
 }
 
 type textRecord struct {
@@ -75,14 +76,25 @@ type searchAction struct {
 	Name     string `json:"name,omitzero"`
 }
 
+type toolboxAction struct {
+	Kind      string `json:"kind"`
+	Operation string `json:"operation"`
+	Query     string `json:"query,omitzero"`
+	Server    string `json:"server,omitzero"`
+	Name      string `json:"name,omitzero"`
+	Page      int    `json:"page,omitzero"`
+}
+
 type notesAction struct {
 	Kind string `json:"kind"`
 	Text string `json:"text"`
 }
 
 type exploreAction struct {
-	Kind     string `json:"kind"`
-	Question string `json:"question"`
+	Kind      string `json:"kind"`
+	Operation string `json:"operation,omitzero"`
+	Helper    string `json:"helper"`
+	Question  string `json:"question,omitzero"`
 }
 
 type actionRequestedRecord struct {
@@ -98,6 +110,7 @@ type decisionRecord struct {
 	Allowed  bool   `json:"allowed"`
 	Source   string `json:"source"`
 	Detail   string `json:"detail,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 type actionResultRecord struct {
@@ -108,6 +121,15 @@ type actionResultRecord struct {
 	ExitCode     *int   `json:"exit_code,omitempty"`
 	Truncated    bool   `json:"truncated"`
 	Output       string `json:"output"`
+}
+
+type recoveryRecord struct {
+	header
+	ActionID       string `json:"action_id"`
+	ParentActionID string `json:"parent_action_id,omitempty"`
+	Status         string `json:"status"`
+	NotRunReason   string `json:"not_run_reason,omitempty"`
+	ProcessGroup   *int   `json:"process_group,omitempty"`
 }
 
 type usageRecord struct {
@@ -122,6 +144,15 @@ type usageRecord struct {
 	Estimated          bool    `json:"estimated"`
 	PriceAssumed       bool    `json:"price_assumed"`
 	Compactions        int64   `json:"compactions,omitzero"`
+}
+
+type webRecord struct {
+	header
+	Kind    string  `json:"kind"`
+	Query   string  `json:"query,omitempty"`
+	URL     string  `json:"url,omitempty"`
+	Error   string  `json:"error,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
 }
 
 type runEndRecord struct {

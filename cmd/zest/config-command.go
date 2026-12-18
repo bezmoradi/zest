@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -37,7 +38,7 @@ func loadConfig(path string) (configs.Config, error) {
 }
 
 func keySourceNames() []string {
-	return []string{file.New("", "").Source(), env.New("").Source()}
+	return []string{file.New("", "").Source(), env.New("").Source(), keychainSource}
 }
 
 func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
@@ -220,7 +221,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 		}
 	}
-	for _, w := range configs.Lint(cfg) {
+	for _, w := range configs.Lint(cfg, shellparse.RepositoryTop) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	if w := modelWarning(ctx, cfg); w != "" {

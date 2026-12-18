@@ -39,7 +39,7 @@ tables:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
-            $.stdout_json.types: [session, user_message, usage, action_result, usage, run_end]
+            $.stdout_json.types: [session, user_message, usage, action_requested, action_result, usage, run_end]
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
             "$.stdout_json.records[-1].exit_code": 4
@@ -130,7 +130,7 @@ scenarios:
             "$.entries[1].body.messages[3].content[0].text": ["reached a limit", "no more tools can run", "short summary", "what is done", "what to do next"]
 
   - id: lsum-02-tool-call-limit-print
-    name: at the tool-call limit --print says on stderr that it asks Claude for a summary, prints the summary on stdout as the final answer, and ends at max_tool_calls with exit 4
+    name: at the tool-call limit --print says on stderr that it asks the model for a summary, prints the summary on stdout as the final answer, and ends at max_tool_calls with exit 4
     steps:
       - id: state
         do: zest.run
@@ -233,13 +233,13 @@ scenarios:
           equal:
             $.exit_code: 4
             $.stdout_json.invalid: []
-            $.stdout_json.types: [session, user_message, usage, action_result, usage, assistant_text, run_end]
-            "$.stdout_json.records[3].not_run_reason": limit
-            "$.stdout_json.records[5].text": "Summary lsum03 for ${run.id}: nothing ran, the budget ran out."
+            $.stdout_json.types: [session, user_message, usage, action_requested, action_result, usage, assistant_text, run_end]
+            "$.stdout_json.records[4].not_run_reason": limit
+            "$.stdout_json.records[6].text": "Summary lsum03 for ${run.id}: nothing ran, the budget ran out."
             "$.stdout_json.records[-1].reason": limit
             "$.stdout_json.records[-1].limit": max_run_cost_usd
             "$.stdout_json.records[-1].exit_code": 4
-          at_least: { "$.stdout_json.records[4].run_cost_usd": 28 }
+          at_least: { "$.stdout_json.records[5].run_cost_usd": 28 }
           at_most: { "$.stdout_json.records[2].run_cost_usd": 24.01 }
           contains: { "$.stdout_json.records[-1].message": "it has cost $28.00 so far" }
       - id: no-marker
@@ -300,66 +300,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].status": 400 }
 
-  - id: lsum-06-eval-off
-    name: --eval-off limit-summary gives the old behavior, so a run that reaches the spending limit ends at once after one request, with no summary and no notice
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/lsum06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "lsum06-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
-      - id: dir
-        do: zest.run
-        with: { command: fixture, args: [path, "project/lsum06-${run.id}/.git", "-"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - anthropic:
-                tool_use: { name: bash, input: { command: "touch lsum06-${run.id}" } }
-                usage: { input_tokens: 6000000, output_tokens: 10 }
-            - { anthropic: { text: "Never asked for lsum06 ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: eval-off, args: ["lsum06-${run.id}", --config, "${state}/lsum06-${run.id}/config.toml", --eval-off, limit-summary, "Spend past the budget lsum06 for ${run.id}"] }
-        expect:
-          equal:
-            $.exit_code: 4
-            $.stdout_json.invalid: []
-            $.stdout_json.types: [session, user_message, usage, action_result, run_end]
-            "$.stdout_json.records[-1].reason": limit
-            "$.stdout_json.records[-1].limit": max_run_cost_usd
-          contains: { $.stderr_text: "eval switches off for this session: limit-summary" }
-          excludes: { $.stderr_text: "asking the model for a short summary" }
-        save: { sid: "$.stdout_json.records[0].session_id" }
-      - id: header
-        do: files.read
-        with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
-        expect:
-          equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":3,"type":"header","session_id":"${sid}",.*"eval_off":\["limit-summary"\].*\}' }
-      - id: one-request
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
-
   - id: lsum-07-resume-same-history
-    name: the summary instruction and the summary are kept in the journal, so resuming the session sends the conversation the model saw, with the instruction as a user message and the summary as Claude's reply
+    name: the summary instruction and the summary are kept in the journal, so resuming the session sends the conversation the model saw, with the instruction as a user message and the summary as the model's reply
     steps:
       - id: state
         do: zest.run
@@ -428,7 +370,7 @@ scenarios:
           equal: { "$.entries[2].body.messages[3].content[0].text": "${sent}" }
 
   - id: lsum-08-session
-    name: the session says it asks Claude for a summary at the spending limit, shows the summary as Claude's answer, then the limit, and /export writes the message Zest sent Claude
+    name: the session says it asks the model for a summary at the spending limit, shows the summary as the model's answer, then the limit, and /export writes the message Zest sent the model
     steps:
       - id: state
         do: zest.run
@@ -479,6 +421,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*' }
           excludes: { $.stdout_text: "Run this command?" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest
@@ -491,7 +439,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: ["## You\n\nSpend past the budget lsum08 for ${run.id}\n", "## Zest\n\nThis run has reached a limit", "short summary", "## Claude\n\nSession summary lsum08 for ${run.id}\n"] }
+          contains: { $.text: ["## You\n\nSpend past the budget lsum08 for ${run.id}\n", "## Zest\n\nThis run has reached a limit", "short summary", "## Opus 5.5\n\nSession summary lsum08 for ${run.id}\n"] }
       - id: no-marker
         do: files.read
         with: { root: project, path: "lsum08-${run.id}" }
@@ -515,8 +463,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: lsum-09-esc-stops-summary
-    name: Esc while the summary request is waiting stops the run like any other, so the session shows stopped instead of the limit, no summary arrives later and no other request follows
+  - id: lsum-09-ctrl-c-stops-summary
+    name: Ctrl+C while the summary request is waiting stops the run like any other, so the session shows stopped instead of the limit, no summary arrives later and no other request follows
     steps:
       - id: state
         do: zest.run
@@ -574,9 +522,9 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: [asking the model for a short summary, Ctrl+C to stop] }
-      - id: esc
+      - id: ctrl-c
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
         do: zest.run
@@ -584,7 +532,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! stopped", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["! stopped", "cursor-row=› continue · Tab to use it\n"] }
           excludes: { $.stdout_text: [Ctrl+C to stop, stopped at a limit, Too late summary] }
       - id: no-marker
         do: files.read

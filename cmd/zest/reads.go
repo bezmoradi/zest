@@ -45,7 +45,6 @@ const (
 type readScope struct {
 	insideOnly string
 	neverAsks  string
-	searchTool bool
 }
 
 func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
@@ -83,7 +82,6 @@ func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, 
 		SavedOutput: saved.get,
 		InsideOnly:  scope.insideOnly,
 		NeverAsks:   scope.neverAsks,
-		SearchTool:  scope.searchTool,
 		Images:      wiring.images(),
 	}, nil
 }

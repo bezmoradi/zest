@@ -15,7 +15,10 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const maxListedTheme = 200
+const (
+	maxListedTheme = 200
+	fromNextNew    = "from the next /new"
+)
 
 type themeFiles struct {
 	dir string
@@ -112,16 +115,18 @@ var reloadKeys = map[string]reloadKey{
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
 	"KeySource":          {providerKeyPrefix + "key_source", afterRestart},
+	"ProviderKeySources": {"provider.*.key_source", afterRestart},
 	"BaseURLFrom":        {providerKeyPrefix + "base_url", afterRestart},
 	"Effort":             {providerKeyPrefix + "effort", afterRestart},
 	"ShellRunner":        {"shell.runner", afterRestart},
 	"Compaction":         {"context.compaction", afterRestart},
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
+	"Web":                {"web.enabled", afterRestart},
 	"MCPServers":         {"mcp.servers", afterRestart},
 }
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "User": true, "Paths": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true}
 
 type reloader struct {
 	sessions   *uiSessions
@@ -160,7 +165,15 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	s.mu.Lock()
 	extensions := extensionsChanged(s.cfg.User, fresh.User)
 	next, out := reloadedConfig(s.cfg, fresh)
-	if r.flagModel == "" && fresh.Model != r.fileModel {
+	out.Provider = fresh.Provider
+	if fresh.Provider != s.cfg.Provider {
+		s.nextProvider = fresh.Provider
+		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey })
+		out.NextSession = append(out.NextSession, providerKey)
+	} else {
+		s.nextProvider = ""
+	}
+	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == s.cfg.Provider {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
 		out.NextSession = append([]string{modelKey}, out.NextSession...)
@@ -181,6 +194,8 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	out.NextRequest = append(listsChanged, out.NextRequest...)
 	out.Theme = theme
 	out.Notify = fresh.Notify
+	out.Scope = fresh.SettingsScope
+	out.Verbosity = fresh.Verbosity
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
 		MaxTurns:           next.MaxTurns,
@@ -191,6 +206,16 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 }
 
 func (r *reloader) saveModel(id string) error {
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		return err
+	}
+	r.sessions.mu.Lock()
+	running := r.sessions.cfg.Provider
+	r.sessions.mu.Unlock()
+	if fresh.Provider != running {
+		return fmt.Errorf("provider.name is now %s, %s, so a model of %s isn't saved as model.id", providerWirings[fresh.Provider].label, fromNextNew, providerWirings[running].label)
+	}
 	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
 		return err
 	}

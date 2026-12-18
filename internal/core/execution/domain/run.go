@@ -20,9 +20,11 @@ type RunOptions struct {
 	Timeout        time.Duration
 	MaxOutputBytes int
 	SaveOutput     func([]byte)
+	Ended          func()
 }
 
 type Launch struct {
+	CallID    string
 	PGID      int
 	StartTime time.Time
 }

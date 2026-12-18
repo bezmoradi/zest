@@ -46,6 +46,100 @@ tables:
       - [k23-group-readable, "0640"]
       - [k23-others-writable, "0606"]
 
+  - id: k27-keychain-without-secret-service
+    name: with key_source = "keychain" and no Secret Service to reach, a run, zest key status, zest key set and zest key rm stop naming the missing D-Bus session bus and the env and file sources, zest config show names the source without a key, no key file is written and nothing is sent
+    os: [linux]
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/k27-${row.provider}-${run.id}/config.toml", "${row.toml}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/k27-${row.provider}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "key_source = \"keychain\"" } }
+      - id: status
+        do: zest.run
+        with: { command: key-cmd-env, args: ["k27-${row.provider}-${run.id}", status] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["can't use the system keychain: reading the key from the system keychain (service \"zest\", account \"${row.provider}\") failed: there is no D-Bus session bus", "set key_source to \"env\" to use ${row.var} or to \"file\" to use the key file"] }
+          excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, "welcome screen"] }
+      - id: print
+        do: zest.run
+        with: { command: key-print-env, args: ["k27-${row.provider}-${run.id}", "Never sent without a keychain ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["can't use the system keychain", "there is no D-Bus session bus", "Secret Service"] }
+          excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, "using the key from"] }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/keys/k27-${row.provider}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider.${row.provider}.key_source = \"keychain\"\n", "API key: none usable: can't use the system keychain"] }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: rm
+        do: zest.run
+        with: { command: key-cmd-env, args: ["k27-${row.provider}-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "can't use the system keychain: removing the key from the system keychain (service \"zest\", account \"${row.provider}\") failed" }
+      - id: start-set
+        do: zest.start
+        as: zest
+        with: { command: key-set-tty, args: ["k27-${row.provider}-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "proctor-typed-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: not-stored
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.stdout_text: "can't use the system keychain: storing the key in the system keychain (service \"zest\", account \"${row.provider}\") failed: there is no D-Bus session bus" }
+          excludes: { $.stdout_text: [proctor-typed-key-not-a-secret, "Stored the API key"] }
+      - id: no-key-file
+        do: files.tree
+        with: { root: state, path: "keys/k27-${row.provider}-${run.id}", depth: 2 }
+        expect:
+          equal: { $.count: 4, "$.entries[0].path": config.toml, "$.entries[1].path": logs, "$.entries[2].path": logs/zest.log, "$.entries[2].type": file, "$.entries[3].path": sessions, "$.entries[3].type": folder }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, provider, var, toml]
+    rows:
+      - [k27-anthropic, anthropic, "$ANTHROPIC_API_KEY", "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"keychain\"\n"]
+      - [k27-openai, openai, "$OPENAI_API_KEY", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nkey_source = \"keychain\"\n"]
+
 scenarios:
   - id: k01-file-source
     name: with only a private key file, a --print run sends its request, prints no environment notice, and zest key status names the key file
@@ -499,7 +593,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: k25-key-hidden-from-tool-results
-    name: a project file that holds Zest's own API key, read with read and with cat, reaches Claude, the screen and the journal with the key replaced by a placeholder
+    name: a project file that holds Zest's own API key, read with read and with cat, reaches the model, the screen and the journal with the key replaced by a placeholder
     steps:
       - id: file
         do: zest.run
@@ -542,3 +636,55 @@ scenarios:
         expect:
           contains: { $.text: "[Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
+
+  - id: k26-set-makes-folder-private
+    name: zest key set makes an existing config folder that other users can read private, mode 0700, and stores the key there with mode 0600
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/k26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-folder
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/k26-${run.id}", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "keys/k26-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0755" }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: key-set-tty, args: ["k26-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "API key (input is hidden): " }
+      - id: type
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "proctor-typed-key-not-a-secret\r" }
+        expect: { equal: { $.closed: false } }
+      - id: stored
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stored the API key in ", "k26-${run.id}/api-key"] }
+      - id: private-folder
+        do: files.read
+        with: { root: state, path: "keys/k26-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/k26-${run.id}/api-key" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600", $.text: "proctor-typed-key-not-a-secret\n" }

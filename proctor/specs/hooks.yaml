@@ -1,6 +1,6 @@
 scenarios:
   - id: hk-01-turn-end-passes
-    name: a turn_end hook from the user config runs once Claude finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it, and hooks in project config files are never run
+    name: a turn_end hook from the user config runs once the model finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it, and hooks in project config files are never run
     steps:
       - id: state
         do: zest.run
@@ -75,10 +75,10 @@ scenarios:
         with: { root: state, path: "hk01-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"assistant_message".*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/bin/sh","-c","cat > hook-input.json"\],"status":"passed","exit_code":0,"truncated":false,"output":"exit code: 0\\nstdout: empty\\nstderr: empty"\}\}\n.*"type":"run_completed".*'
+            $.text: '(?s).*"type":"assistant_message".*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/bin/sh","-c","cat > hook-input.json"\],"status":"passed","exit_code":0,"truncated":false,"output":"exit code: 0\\nstdout: empty\\nstderr: empty"\}}\n.*"type":"run_completed".*'
 
   - id: hk-02-turn-end-sends-back
-    name: a turn_end hook that exits non-zero sends Claude back to work with the hook's output in a user message that names the hook and counts the tries, the run goes on until the hook passes, and a resumed session sends that message again from the journal
+    name: a turn_end hook that exits non-zero sends the model back to work with the hook's output in a user message that names the hook and counts the tries, the run goes on until the hook passes, and a resumed session sends that message again from the journal
     steps:
       - id: state
         do: zest.run
@@ -141,7 +141,7 @@ scenarios:
         with: { root: state, path: "hk02-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"hook_run","run_id":"[0-9a-f]+","text":"The turn_end hook [^\n]+","hook":\{"event":"turn_end","command":\[[^\n]+\],"status":"failed","exit_code":1,"truncated":false,"output":"exit code: 1\\nstdout:\\ntests failed: fix hk02\\nstderr:\\nmore detail"\}\}\n.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\[[^\n]+\],"status":"passed","exit_code":0,.*'
+            $.text: '(?s).*"type":"hook_run","run_id":"[0-9a-f]+","text":"The turn_end hook [^\n]+","hook":\{"event":"turn_end","command":\[[^\n]+\],"status":"failed","exit_code":1,"truncated":false,"output":"exit code: 1\\nstdout:\\ntests failed: fix hk02\\nstderr:\\nmore detail"\}}\n.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\[[^\n]+\],"status":"passed","exit_code":0,.*'
       - id: resume
         do: zest.run
         with: { command: ext-print, args: ["hk02-${run.id}", --continue, "Carry on for ${run.id}"], env: { ZEST_HOME: "${state}/hk02-${run.id}" } }
@@ -158,7 +158,7 @@ scenarios:
           length: { "$.entries[2].body.messages": 5 }
 
   - id: hk-03-turn-end-limit
-    name: a turn_end hook that keeps failing sends Claude back at most 3 times for one user message, then Zest stops the run with exit code 1 and says why, and --output jsonl has a hook_run record for each of the 4 runs
+    name: a turn_end hook that keeps failing sends the model back at most 3 times for one user message, then Zest stops the run with exit code 1 and says why, and --output jsonl has a hook_run record for each of the 4 runs
     steps:
       - id: state
         do: zest.run
@@ -231,7 +231,7 @@ scenarios:
             "$.entries[3].body.messages[6].content[0].text": ["(3 of 3)", still failing]
 
   - id: hk-04-before-tool-blocks
-    name: a before_tool hook gets on stdin the fields Claude Code's hooks use (hook_event_name, session_id, cwd, tool_name, tool_use_id and tool_input) plus the action as the journal records it, and its non-zero exit blocks the call even under --autopilot, without asking, with decision source hook, while Claude gets the hook's output as the call's result and the journal records the hook run and the denial
+    name: a before_tool hook gets on stdin the fields Claude Code's hooks use (hook_event_name, session_id, cwd, tool_name, tool_use_id and tool_input) plus the action as the journal records it, and its non-zero exit blocks the call even under --autopilot, without asking, with decision source hook, while the model gets the hook's output as the call's result and the journal records the hook run and the denial
     steps:
       - id: state
         do: zest.run
@@ -507,7 +507,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: hk-08-bad-config
-    name: a hook with an event Zest doesn't have, an empty command, a shell line instead of an argument list, an unknown key or a timeout out of range is refused with exit code 2 and a message that names the problem, before any request
+    name: a hook with an event Zest doesn't have, an empty command, an unknown key or a timeout out of range is refused with exit code 2 and a message that names the problem, before any request
     steps:
       - id: state
         do: zest.run
@@ -525,7 +525,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: config-event
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/hk08-${run.id}-event/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = [\"/bin/true\"]\n"] }
+        with: { command: fixture, args: [write, "zest-home/hk08-${run.id}-event/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"on_start\"\ncommand = [\"/bin/true\"]\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: written-event
         do: files.read
@@ -536,7 +536,7 @@ scenarios:
         with: { command: ext-print, args: ["hk08-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk08-${run.id}-event" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["hooks entry 1:", "event must be \"turn_end\" or \"before_tool\"", "\"after_tool\""] }
+          contains: { $.stderr_text: ["hooks entry 1:", "event must be \"turn_end\", \"before_tool\" or \"after_tool\"", "\"on_start\""] }
       - id: config-empty
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/hk08-${run.id}-empty/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = []\n"] }
@@ -551,20 +551,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["hooks entry 1:", "command must be an array of 1 or more"] }
-      - id: config-line
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/hk08-${run.id}-line/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \"make check\"\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: written-line
-        do: files.read
-        with: { root: state, path: "hk08-${run.id}-line/config.toml" }
-        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
-      - id: run-line
-        do: zest.run
-        with: { command: ext-print, args: ["hk08-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk08-${run.id}-line" } }
-        expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["hooks entry 1:", "not one shell line"] }
       - id: config-key
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/hk08-${run.id}-key/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/bin/true\"]\nmatcher = \"bash\"\n"] }
@@ -578,7 +564,7 @@ scenarios:
         with: { command: ext-print, args: ["hk08-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk08-${run.id}-key" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["hooks entry 1:", "unknown key \"matcher\"", "event, command and timeout_seconds"] }
+          contains: { $.stderr_text: ["hooks entry 1:", "unknown key \"matcher\"", "event, command, timeout_seconds, tools and parallel"] }
       - id: config-timeout
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/hk08-${run.id}-timeout/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"/bin/true\"]\ntimeout_seconds = 0\n"] }
@@ -644,6 +630,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*⚑(?:\x1b\[[0-9;:]*m|[ ])*hook turn_end: /bin/sh -c .echo checked-hk09..*↳(?:\x1b\[[0-9;:]*m|[ ])*passed.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -664,7 +656,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: hk-10-turn-end-could-not-run
-    name: a turn_end hook that couldn't run, because its program doesn't exist, it timed out or a signal killed it, is a warning to the user and never sends Claude back, so the run finishes with exit code 0 after one request, and the journal records each hook run with its own status
+    name: a turn_end hook that couldn't run, because its program doesn't exist, it timed out or a signal killed it, is a warning to the user and never sends the model back, so the run finishes with exit code 0 after one request, and the journal records each hook run with its own status
     steps:
       - id: state
         do: zest.run
@@ -737,7 +729,7 @@ scenarios:
           excludes: { $.text: '"text":"The turn_end hook' }
 
   - id: hk-11-ui-export-hook-message
-    name: in the session, a turn_end hook that fails shows as failed, Claude is sent back, and /export writes the message the hook sent Claude as its own section
+    name: in the session, a turn_end hook that fails shows as failed, the model is sent back, and /export writes the message the hook sent the model as its own section
     steps:
       - id: state
         do: zest.run
@@ -783,6 +775,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*First go for ${run.id}.*hook turn_end: /bin/sh -c .*↳(?:\x1b\[[0-9;:]*m|[ ])*failed: exit code 1.*Second go for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*passed.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Second go for ${run.id}.*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest
@@ -801,7 +799,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true, $.type: file }
-          matches: { $.text: '(?s).*## Claude\n\nFirst go for ${run.id}\n.*## Hook\n\nThe turn_end hook /bin/sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nlint failed for hk11\nstderr: empty\n.*## Claude\n\nSecond go for ${run.id}\n.*' }
+          matches: { $.text: '(?s).*## Opus 5.5\n\nFirst go for ${run.id}\n.*## Hook\n\nThe turn_end hook /bin/sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nlint failed for hk11\nstderr: empty\n.*## Opus 5.5\n\nSecond go for ${run.id}\n.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -839,7 +837,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "hook hk12-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "hook hk12-${run.id}" } } } } }
             - { anthropic: { text: "Echoed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -878,7 +876,7 @@ scenarios:
           contains: { $.text: "call echo" }
 
   - id: hk-13-ui-hooks-command
-    name: /hooks in the session lists the hooks the config file sets, grouped by event in the order they run, each with its command and timeout, names the config file, and says when each event runs and that a change applies from the next session after /reload; /hooks with an argument is refused with its usage, and /help lists it
+    name: /hooks in the session lists the hooks the config file sets, grouped by event in the order they run, each with its command and timeout, and the tools it runs for and parallel when set, names the config file, and says when each event runs and that a change applies from the next session after /reload; /hooks with an argument is refused with its usage, and /help lists it
     steps:
       - id: config
         do: zest.run
@@ -887,7 +885,7 @@ scenarios:
           args:
             - write
             - "zest-home/keys/hk13-${run.id}/config.toml"
-            - "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"check\"]\ntimeout_seconds = 300\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/bin/sh\", \"-c\", \"exit 0\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"two words\", \"hk13-${run.id}\"]\n"
+            - "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"check\"]\ntimeout_seconds = 300\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/bin/sh\", \"-c\", \"exit 0\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"two words\", \"hk13-${run.id}\"]\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = \"gofmt -w .\"\ntools = [\"edit\", \"bash\"]\nparallel = true\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -923,7 +921,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n\n    turn_end runs when the model finishes a reply and before_tool before each tool call, each event.s hooks in this order\. A config file change applies from the next session \(/new\) after /reload\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    after_tool {3}sh -c .gofmt -w \.. · timeout 60 s · tools edit, bash · parallel\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n\n    turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event.s hooks in this order, parallel ones next to each other at the\n    same time\. A config file change applies from the next session \(/new\) after /reload\.\n.*' }
       - id: type-arg
         do: zest.run
         with: { command: tmux, args: [type, "h13-${run.id}", "/hooks all"] }
@@ -1080,7 +1078,7 @@ scenarios:
           contains: { $.stdout_text: "\n› /hooks\n  hooks are off for this run: Zest started with --clean\n" }
           excludes: { $.stdout_text: "echo hk15-${run.id}" }
 
-  - id: hk-11-crash-during-a-hook
+  - id: hk-20-crash-during-a-hook
     name: Zest records a hook's start before running it, so when Zest is killed while a turn_end hook runs, resuming the session says that hook was running and may still be
     steps:
       - id: state
@@ -1133,3 +1131,286 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: hk-16-tools-filter
+    name: a hook entry with tools = [...] runs only for the tools it names by their exact names, so a failing before_tool hook for edit doesn't block a bash call while a before_tool hook for bash and read, given as one shell line, runs for it; zest config show prints the entry with its shell line and tools
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk16-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              tools = ["edit"]
+              command = ["/bin/sh", "-c", "touch edit-hook-ran; exit 1"]
+
+              [[hooks]]
+              event = "before_tool"
+              tools = ["bash", "read"]
+              command = "cat > bash-hook.json"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ran-hk16" } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk16-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ hook before_tool: sh -c 'cat > bash-hook.json'\n  passed\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: ran
+        do: files.read
+        with: { root: hostile, path: "hk16-${run.id}/ran-hk16" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: edit-hook-never-ran
+        do: files.read
+        with: { root: hostile, path: "hk16-${run.id}/edit-hook-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: input
+        do: files.read
+        with: { root: hostile, path: "hk16-${run.id}/bash-hook.json" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '^\{"hook_event_name":"before_tool",[^\n]*"tool_name":"bash",[^\n]*"action":\{"kind":"command","command":"touch ran-hk16"\}\}\n$' }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/hk16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "hooks = [{ event = \"before_tool\", command = [\"/bin/sh\", \"-c\", \"touch edit-hook-ran; exit 1\"], timeout_seconds = 60, tools = [\"edit\"] }, { event = \"before_tool\", command = \"cat > bash-hook.json\", timeout_seconds = 60, tools = [\"bash\", \"read\"] }]\n" }
+
+  - id: hk-17-after-tool
+    name: an after_tool hook runs after a call ran, with the call on stdin as a before_tool hook gets it; when it fails its output goes to the model after the call's own result, which stands, and the journal records the hook run before the call's result; an after_tool hook for another tool doesn't run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk17-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = "touch edit-hook-ran"
+
+              [[hooks]]
+              event = "after_tool"
+              command = "cat > after.json; test -e ran-hk17 && echo 'formatter broke hk17'; exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ran-hk17; echo output-hk17" } } } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk17-${run.id}", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${state}/hk17-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ hook after_tool: sh -c 'cat > after.json; test -e ran-hk17 && echo '\\''formatter broke hk17'\\''; exit 1'\n  failed: exit code 1\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s)^exit code: 0\nstdout:\noutput-hk17\n.*\n\nthe after_tool hook sh -c [^\n]+ failed after this call ran; the call.s result above stands\. The hook.s result:\nexit code: 1\nstdout:\nformatter broke hk17\nstderr: empty$'
+          absent: [ "$.entries[1].body.messages[2].content[0].is_error" ]
+      - id: input
+        do: files.read
+        with: { root: hostile, path: "hk17-${run.id}/after.json" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '^\{"hook_event_name":"after_tool","session_id":"[0-9]{8}-[0-9]{6}-[0-9a-f]{8}","cwd":"/[^"]*/hk17-${run.id}","tool_name":"bash","tool_use_id":"[^"]+","tool_input":\{"command":"touch ran-hk17; echo output-hk17"\},"action":\{"kind":"command","command":"touch ran-hk17; echo output-hk17"\}\}\n$' }
+      - id: edit-hook-never-ran
+        do: files.read
+        with: { root: hostile, path: "hk17-${run.id}/edit-hook-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "hk17-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "hk17-${run.id}/sessions/${journal}" }
+        expect:
+          matches:
+            $.text: '(?s).*"type":"tool_started".*"type":"hook_run","run_id":"[0-9a-f]+","call_id":"[^"]+","hook":\{"event":"after_tool",[^\n]*"status":"failed","exit_code":1,[^\n]*\n[^\n]*"type":"tool_completed"[^\n]*formatter broke hk17.*'
+
+  - id: hk-18-parallel
+    name: hooks of the same event marked parallel = true run at the same time, so two turn_end hooks that each wait for the other both finish, and when both fail the model gets one message with both results in file order
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk18-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              parallel = true
+              timeout_seconds = 10
+              command = "[ -e a-done ] && exit 0; : > a-here; while [ ! -e b-here ]; do sleep 0.1; done; : > a-done; echo 'first hk18'; exit 1"
+
+              [[hooks]]
+              event = "turn_end"
+              parallel = true
+              timeout_seconds = 10
+              command = "[ -e b-done ] && exit 0; : > b-here; while [ ! -e a-here ]; do sleep 0.1; done; : > b-done; echo 'second hk18'; exit 2"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk18-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "parallel = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First try for ${run.id}." } }
+            - { anthropic: { text: "Fixed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk18-${run.id}", "Make it pass for ${run.id}"], env: { ZEST_HOME: "${state}/hk18-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Fixed for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: sh -c [^\n]*first hk18[^\n]*\n  failed: exit code 1\n⚑ hook turn_end: sh -c [^\n]*second hk18[^\n]*\n  failed: exit code 2\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].role": user }
+          length: { "$.entries[1].body.messages": 3 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].text": '(?s)^The turn_end hook sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nfirst hk18\nstderr: empty\n\nThe turn_end hook sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 2\nstdout:\nsecond hk18\nstderr: empty$'
+
+  - id: hk-19-bad-config-round-two
+    name: strict loading refuses, with exit code 2 before any request, tools on a turn_end hook, an empty tools list, a parallel that isn't true or false, and a command given as an empty shell line
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Should never be sent for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config-turn-end-tools
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk19-${run.id}-te/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ntools = [\"bash\"]\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-turn-end-tools
+        do: files.read
+        with: { root: state, path: "hk19-${run.id}-te/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-turn-end-tools
+        do: zest.run
+        with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-te" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["hooks entry 1:", "tools applies only to before_tool and after_tool hooks"] }
+      - id: config-empty-tools
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk19-${run.id}-et/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = []\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-empty-tools
+        do: files.read
+        with: { root: state, path: "hk19-${run.id}-et/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-empty-tools
+        do: zest.run
+        with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-et" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["hooks entry 1:", "tools must be an array of 1 or more tool names"] }
+      - id: config-parallel
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk19-${run.id}-pa/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\nparallel = \"yes\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-parallel
+        do: files.read
+        with: { root: state, path: "hk19-${run.id}-pa/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-parallel
+        do: zest.run
+        with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-pa" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["hooks entry 1:", "parallel must be true or false"] }
+      - id: config-blank-line
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk19-${run.id}-bl/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \" \"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-blank-line
+        do: files.read
+        with: { root: state, path: "hk19-${run.id}-bl/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-blank-line
+        do: zest.run
+        with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-bl" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["hooks entry 1:", "command as one string must be a shell line"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }

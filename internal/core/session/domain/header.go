@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 const maxSessionIDLength = 128
 
@@ -25,7 +25,8 @@ type Header struct {
 	ZestVersion   string
 	System        string
 	Tools         []conversation.ToolSpec
-	EvalOff       []string
+	ForkedFrom    string
+	ForkedAtSeq   int64
 }
 
 type Loaded struct {
@@ -60,6 +61,24 @@ func (l Loaded) Model() string {
 	return l.Header.Model
 }
 
+const ReadOnlySetting = "read_only"
+
+func (l Loaded) ReadOnly() bool {
+	for _, e := range slices.Backward(l.Entries) {
+		switch e.Type {
+		case RecordReadOnlyChanged:
+			return e.ReadOnly
+		case RecordConfigSnapshot:
+			for _, s := range e.Config {
+				if s.Name == ReadOnlySetting {
+					return s.Value == "true"
+				}
+			}
+		}
+	}
+	return false
+}
+
 type Summary struct {
 	ID           string
 	Root         string
@@ -67,6 +86,7 @@ type Summary struct {
 	Created      time.Time
 	LastActivity time.Time
 	FirstPrompt  string
+	ForkedFrom   string
 	Unreadable   string
 }
 

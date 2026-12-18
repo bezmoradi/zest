@@ -34,15 +34,20 @@ func withFoldedProgram(words []string) []string {
 	if len(words) == 0 {
 		return words
 	}
-	program := FoldName(programName(words[0]))
-	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
-		program = trimmed
-	}
+	program := ProgramKey(words[0])
 	rest := words[1:]
 	if program == "git" {
 		rest = gitSubcommand(rest)
 	}
 	return append([]string{program}, rest...)
+}
+
+func ProgramKey(word string) string {
+	program := FoldName(programName(word))
+	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
+		return trimmed
+	}
+	return program
 }
 
 var gitOptionsWithValue = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}

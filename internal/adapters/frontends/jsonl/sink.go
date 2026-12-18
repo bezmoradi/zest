@@ -66,6 +66,7 @@ func (s *Sink) Emit(ev domain.Event) error {
 			Allowed:  ev.Decision.Allowed,
 			Source:   s.clean(string(ev.Decision.Source)),
 			Detail:   s.clean(ev.Decision.Detail),
+			Reason:   s.clean(ev.Decision.Reason),
 		})
 	case domain.EventActionResult:
 		return s.actionResult(ev)
@@ -77,6 +78,10 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.hookRun(ev)
 	case domain.EventOutputLimitContinue:
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
+	case domain.EventRecovery:
+		return s.recovery(ev.Recovery)
+	case domain.EventWeb:
+		return s.web(ev)
 	case domain.EventNotice:
 		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n"); err != nil {
 			return fmt.Errorf("writing a notice to stderr: %w", err)
@@ -99,6 +104,7 @@ func (s *Sink) session(info domain.SessionInfo) sessionRecord {
 		ZestVersion:  s.exact(info.ZestVersion),
 		ShellPath:    s.exact(info.ShellPath),
 		ShellVersion: s.clean(info.ShellVersion),
+		ReadOnly:     info.ReadOnly,
 	}
 }
 
@@ -147,9 +153,12 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 		}
 		rec.Action = readAction{Kind: "read", Path: s.exact(r.Path), Location: location, Offset: r.Offset, Limit: r.Limit}
 	case permission.ActionExplore:
-		rec.Action = exploreAction{Kind: "explore", Question: s.exact(ev.Action.Question)}
+		rec.Action = exploreAction{Kind: "explore", Operation: helperOps[ev.Action.HelperOp], Helper: ev.Action.Helper, Question: s.exact(ev.Action.Question)}
 	case permission.ActionNotes:
 		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
+	case permission.ActionToolbox:
+		t := ev.Action.Toolbox
+		rec.Action = toolboxAction{Kind: "toolbox", Operation: t.Operation, Query: s.exact(t.Query), Server: s.exact(t.Group), Name: s.exact(t.Tool), Page: t.Page}
 	case permission.ActionSearch:
 		r := ev.Action.Read
 		location, ok := locations[r.Location]
@@ -187,6 +196,32 @@ func (s *Sink) actionResult(ev domain.Event) error {
 	return s.write(rec)
 }
 
+var recoveryStatuses = map[domain.RecoveryStatus]string{
+	domain.RecoveryCompleted:      "completed",
+	domain.RecoveryNotRun:         "not_run",
+	domain.RecoveryOutcomeUnknown: "outcome_unknown",
+	domain.RecoveryStillRunning:   "still_running",
+}
+
+func (s *Sink) recovery(c domain.RecoveredCall) error {
+	status, ok := recoveryStatuses[c.Status]
+	if !ok {
+		return fmt.Errorf("jsonl: recovered action %s has unknown status %d", c.CallID, c.Status)
+	}
+	rec := recoveryRecord{
+		header:         head("recovery"),
+		ActionID:       s.exact(c.CallID),
+		ParentActionID: s.exact(c.ParentCallID),
+		Status:         status,
+		NotRunReason:   s.clean(c.NotRun),
+	}
+	if c.Status == domain.RecoveryStillRunning {
+		pgid := c.PGID
+		rec.ProcessGroup = &pgid
+	}
+	return s.write(rec)
+}
+
 func (s *Sink) usage(ev domain.Event) usageRecord {
 	u := ev.Usage
 	return usageRecord{
@@ -202,6 +237,17 @@ func (s *Sink) usage(ev domain.Event) usageRecord {
 		PriceAssumed:       u.PriceAssumed,
 		Compactions:        u.Compactions,
 	}
+}
+
+func (s *Sink) web(ev domain.Event) error {
+	c := ev.Web
+	rec := webRecord{header: head("web"), Kind: c.Kind.String(), Error: s.clean(c.Error), CostUSD: usd(c.CostMicroUSD)}
+	if domain.IsWebSearch(c) {
+		rec.Query = s.exact(c.Target)
+	} else {
+		rec.URL = s.exact(c.Target)
+	}
+	return s.write(rec)
 }
 
 func usd(micro int64) float64 {
@@ -239,4 +285,9 @@ func (s *Sink) clean(text string) string {
 
 func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
+}
+
+var helperOps = map[permission.HelperOp]string{
+	permission.HelperFollowUp: "follow_up",
+	permission.HelperClose:    "close",
 }

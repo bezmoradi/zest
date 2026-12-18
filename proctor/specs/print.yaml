@@ -37,7 +37,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
             "$.entries[0].headers.anthropic-version": ["2026-10-21"]
             "$.entries[0].headers.x-api-key": ["[redacted]"]
-          length: { "$.entries[0].body.tools": 8, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 11, "$.entries[0].body.messages": 1 }
           contains:
             "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01
             "$.entries[0].body.system[0].text": "Most calls need approval before they run. "
@@ -221,6 +221,71 @@ scenarios:
           equal: { $.exists: true }
           matches: { $.text: '(?s).*\ntime=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z level=INFO msg="run ended" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} exit_code=0 reason=finished\n.*' }
           excludes: { $.text: ["reason=1", "limit=\"\"", "-05:00", "-04:00"] }
+
+  - id: prt-07-fresh-shell-no-stdin
+    name: each bash call gets a fresh shell in the project, so a cd and an export don't carry over to the next call, and its stdin is empty even when Zest's own stdin holds text
+    steps:
+      - id: stdin
+        do: zest.run
+        with: { command: fixture, args: [write, "project/p07-${run.id}.txt", "Piped secret p07-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stdin-written
+        do: files.read
+        with: { root: project, path: "p07-${run.id}.txt" }
+        expect: { equal: { $.text: "Piped secret p07-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cd /tmp && export Z=p07-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "pwd; echo \"Z=[$Z]\"; cat; echo eof-${run.id}" } } }
+            - { anthropic: { text: "Fresh shells ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-yes-stdin-file, args: ["Fresh shells ${run.id}", "p07-${run.id}.txt"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Fresh shells ${run.id}." }
+      - id: results
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[1].type": tool_result }
+          matches: { "$.entries[1].body.messages[2].content[1].content": '(?s).*\n/[^\n]*/project\nZ=\[\]\neof-${run.id}\n.*' }
+          excludes: { "$.entries[1].body.messages[2].content[1].content": ["Piped secret", "Z=[p07"] }
+
+  - id: prt-08-signal-result
+    name: --print names the signal that ended a command, never calling it completed
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo before-${run.id}; kill -KILL $$" } } } }
+            - { anthropic: { text: "Signal seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Kill the shell for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Signal seen for ${run.id}.\n" }
+          contains: { $.stderr_text: "\n  ended by signal SIGKILL\n" }
+          excludes: { $.stderr_text: "completed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: none, ended by signal SIGKILL", "before-${run.id}"] }
 
 tables:
   - id: prt-04-piped-input-refused

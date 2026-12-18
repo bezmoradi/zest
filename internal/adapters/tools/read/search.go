@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"io/fs"
 	"os"
@@ -37,7 +38,7 @@ const (
 		"and with both, only files with that name are searched for the pattern. Give `pattern`, `name` or both. " +
 		"`path` is the folder or file to search, relative to the session root or absolute; it defaults to the session root. " +
 		"Paths in the result are relative to the session root, or absolute outside it, in folder-name order. " +
-		"At most 200 results or 64 KiB come back, with the total. .gitignore isn't read, so set `path` to keep out folders such as node_modules. " +
+		"At most 200 results or 64 KiB come back, with the total. Files and folders the project's .gitignore files list are skipped, such as node_modules; set `path` to one to search it. " +
 		"Folders named .git and links are skipped, and the pattern isn't searched for in binary files, files over 1 MiB, " +
 		"or files with a secret-looking name such as .env; the result says how many it skipped. " +
 		"Searching inside the project runs without asking."
@@ -69,6 +70,7 @@ func (s *Search) Name() string {
 
 func (s *Search) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
+		ReadOnly:    true,
 		Name:        searchName,
 		Description: searchDescription,
 		InputSchema: []byte(searchSchema),
@@ -101,7 +103,7 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 		return domain.PreparedCall{}, s.refused(read.Shown + " does not exist")
 	}
 	read.Real, read.Linked = real, linked(cfg.SessionRoot, realRoot, read.Path, real)
-	_, inside := within(realRoot, real)
+	_, inside := contain.Rel(realRoot, real)
 	if !inside && cfg.InsideOnly != "" {
 		return domain.PreparedCall{}, s.refused(read.Shown + " is outside the project, and " + cfg.InsideOnly)
 	}
@@ -112,6 +114,7 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if problem := kindProblem(info.Mode()); problem != "" {
 		return domain.PreparedCall{}, s.refused(read.Shown + problem)
 	}
+	read.Dir = info.IsDir()
 	if inside && hardLinked(info) {
 		if cfg.InsideOnly != "" {
 			return domain.PreparedCall{}, s.refused(read.Shown + hardLinkedOutside + ", and " + cfg.InsideOnly)
@@ -197,7 +200,7 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
 	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside}
-	run.guarded = func(rel string) bool { return s.read.guarded(filepath.Join(base, filepath.FromSlash(rel))) }
+	run.guarded = func(rel string) bool { return s.read.guardedByName(filepath.Join(base, filepath.FromSlash(rel))) }
 	folders := s.read.guardedFolders()
 	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
 	if a.Search.Pattern != "" {
@@ -231,7 +234,7 @@ func (s *Search) walkBase(read permission.FileRead) (string, string, func(string
 		if err != nil {
 			return "", "", nil, fmt.Sprintf("the session root %s can't be resolved: %v", cfg.SessionRoot, err)
 		}
-		rel, inside := within(realRoot, read.Real)
+		rel, inside := contain.Rel(realRoot, read.Real)
 		if !inside {
 			return "", "", nil, read.Shown + " changed after it was checked: it is no longer inside the project"
 		}
@@ -334,6 +337,9 @@ func (r *searchRun) skipped() string {
 	}
 	if failed := r.failed + r.unread + int(r.closeFails.Load()); failed > 0 {
 		parts = append(parts, count(failed, "file or folder", "files or folders")+" that couldn't be read")
+	}
+	if r.ignored > 0 {
+		parts = append(parts, count(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
 	}
 	if r.secret > 0 {
 		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")

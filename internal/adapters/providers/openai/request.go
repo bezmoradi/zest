@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -60,7 +61,7 @@ type apiRequest struct {
 	Model           string     `json:"model"`
 	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
-	Tools           []apiTool  `json:"tools,omitzero"`
+	Tools           []any      `json:"tools,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
@@ -73,6 +74,10 @@ type compactionData struct {
 	Summary string `json:"summary"`
 }
 
+type webSearchTool struct {
+	Type string `json:"type"`
+}
+
 func buildBody(req domain.Request, effort string, extra []inputMessage, noTools bool) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
@@ -80,7 +85,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	input, err := convert(view(req.Messages))
+	input, err := convert(req.Messages, len(extra))
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +103,8 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
-	if !req.NoToolUse && !noTools {
+	if !req.NoToolUse && !noTools && len(req.Tools) > 0 {
+		body.Tools = make([]any, 0, len(req.Tools)+1)
 		for _, spec := range req.Tools {
 			schema := jsontext.Value(spec.InputSchema)
 			if !schema.IsValid() || schema.Kind() != '{' {
@@ -106,22 +112,25 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
+		if req.Web {
+			body.Tools = append(body.Tools, webSearchTool{Type: "web_search"})
+		}
 	}
 	return json.Marshal(body)
 }
 
-func view(messages []domain.Message) []domain.Message {
+func lastSummary(messages []domain.Message) (int, string) {
 	for i, m := range slices.Backward(messages) {
-		if _, ok := summaryOf(m); ok {
-			return messages[i:]
+		if summary, ok := summaryOf(m); ok {
+			return i, summary
 		}
 	}
-	return messages
+	return -1, ""
 }
 
 func summaryOf(m domain.Message) (string, bool) {
 	for _, b := range m.Blocks {
-		if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name {
+		if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
 			continue
 		}
 		var c compactionData
@@ -132,13 +141,14 @@ func summaryOf(m domain.Message) (string, bool) {
 	return "", false
 }
 
-func convert(messages []domain.Message) ([]any, error) {
-	out := make([]any, 0, len(messages))
+func convert(messages []domain.Message, extra int) ([]any, error) {
+	start, summary := lastSummary(messages)
+	messages = messages[start+1:]
+	out := make([]any, 0, len(messages)+1+extra)
+	if start >= 0 {
+		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
+	}
 	for _, m := range messages {
-		if summary, ok := summaryOf(m); ok {
-			out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
-			continue
-		}
 		switch m.Role {
 		case domain.RoleUser:
 			converted, err := userMessages(m)

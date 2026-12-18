@@ -10,6 +10,7 @@ sha256_darwin_arm64='@SHA256_DARWIN_ARM64@'
 repo=bezmoradi/zest
 latest="https://github.com/$repo/releases/latest/download/install.sh"
 base="https://github.com/$repo/releases/download/v$version"
+max_link_hops=40
 LC_ALL=C
 export LC_ALL
 
@@ -122,15 +123,31 @@ main() {
 	if [ -d "$dir/zest" ]; then
 		stop "$dir/zest is a folder or a link to one; move it away and run this again. Nothing in $dir was changed."
 	fi
-	stage=$(mktemp -d "$dir/.zest-install.XXXXXX" 2>/dev/null) || stop "couldn't write in $dir; nothing in it was changed."
+	target="$dir/zest"
+	hops=0
+	while [ -L "$target" ]; do
+		hops=$((hops + 1))
+		[ "$hops" -le "$max_link_hops" ] || stop "$dir/zest is a chain of more than $max_link_hops links; nothing in $dir was changed."
+		link=$(readlink "$target") || stop "couldn't read the link $target; nothing in $dir was changed."
+		case $link in
+		/*) target=$link ;;
+		*) target="$(dirname "$target")/$link" ;;
+		esac
+	done
+	into=$(dirname "$target")
+	stage=$(mktemp -d "$into/.zest-install.XXXXXX" 2>/dev/null) || stop "couldn't write in $into; nothing in it was changed."
 	if ! cp "$pkg/zest" "$stage/zest" || ! chmod 0755 "$stage/zest"; then
-		stop "couldn't copy zest into $dir; nothing in it was changed."
+		stop "couldn't copy zest into $into; nothing in it was changed."
 	fi
-	mv -f "$stage/zest" "$dir/zest" || stop "couldn't move zest into place in $dir; nothing in it was changed."
+	mv -f "$stage/zest" "$target" || stop "couldn't move zest into place in $into; nothing in it was changed."
 	rm -rf "$stage"
 	stage=
 
-	echo "Installed Zest v$version for $os/$arch in $dir/zest"
+	if [ "$target" = "$dir/zest" ]; then
+		echo "Installed Zest v$version for $os/$arch in $dir/zest"
+	else
+		echo "Installed Zest v$version for $os/$arch in $target, which $dir/zest links to"
+	fi
 	installed=$("$dir/zest" version) || stop "$dir/zest doesn't run."
 	echo "$dir/zest version: $installed"
 	command -v bash >/dev/null 2>&1 || echo "Note: bash isn't on PATH, and Zest runs the model's commands with bash. Install bash before you use Zest."

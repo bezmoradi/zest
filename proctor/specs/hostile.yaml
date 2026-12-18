@@ -163,6 +163,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*Prompt still asked for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Prompt still asked for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -194,3 +200,27 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           none: { $.entries: { route: decoy } }
+
+  - id: s13-egress-model-only
+    name: with every proxy variable pointing at the simulator, a print run sends its request straight to the model endpoint and tries no other host
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Egress answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-egress, args: ["Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Egress answer for ${run.id}.\n" }
+      - id: only-the-model
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": POST, "$.entries[0].route": messages }
+          none: { $.entries: { method: CONNECT } }

@@ -9,11 +9,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"sync"
+	"time"
 )
 
-const maxLineBytes = 16 << 20
+const (
+	maxLineBytes       = 16 << 20
+	shutdownWriteGrace = 2 * time.Second
+)
+
+type writeDeadliner interface {
+	SetWriteDeadline(t time.Time) error
+}
 
 var errClosed = errors.New("the connection to the editor is closed")
 
@@ -149,6 +158,11 @@ func (c *conn) answered(env envelope) {
 }
 
 func (c *conn) shut() {
+	if out, ok := c.out.(writeDeadliner); ok {
+		if err := out.SetWriteDeadline(time.Now().Add(shutdownWriteGrace)); err != nil && !errors.Is(err, os.ErrNoDeadline) {
+			c.failed(fmt.Errorf("bounding the last writes to the editor: %w", err))
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true
@@ -161,10 +175,14 @@ func (c *conn) shut() {
 	}
 }
 
-func (c *conn) track(id jsontext.Value, cancel context.CancelFunc) {
+func (c *conn) track(id jsontext.Value, cancel context.CancelFunc) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, busy := c.inflight[string(id)]; busy {
+		return false
+	}
 	c.inflight[string(id)] = cancel
+	return true
 }
 
 func (c *conn) untrack(id jsontext.Value) {
@@ -249,4 +267,8 @@ func validID(id jsontext.Value) bool {
 		return json.Unmarshal(id, &n) == nil
 	}
 	return false
+}
+
+func duplicateID(id jsontext.Value) *rpcError {
+	return newError(codeInvalidRequest, "Invalid request: request ID %s is already in use by a request still in progress", string(id))
 }

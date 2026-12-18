@@ -10,7 +10,7 @@ usage() {
 [ $# -eq 2 ] || usage
 repo=$1
 tag=$2
-[[ $tag =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]] || { echo "check-patch-release: $tag isn't a release tag" >&2; usage; }
+[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]] || { echo "check-patch-release: $tag isn't a release tag" >&2; usage; }
 major=${BASH_REMATCH[1]}
 minor=${BASH_REMATCH[2]}
 patch=$((10#${BASH_REMATCH[3]}))
@@ -24,7 +24,7 @@ fi
 prev=
 best=-1
 while IFS= read -r t; do
-	[[ $t =~ ^v$major\.$minor\.([0-9]+)$ ]] || continue
+	[[ $t =~ ^v$major\.$minor\.(0|[1-9][0-9]*)$ ]] || continue
 	n=$((10#${BASH_REMATCH[1]}))
 	if [ "$n" -lt "$patch" ] && [ "$n" -gt "$best" ]; then
 		best=$n

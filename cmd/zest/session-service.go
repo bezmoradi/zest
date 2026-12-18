@@ -10,6 +10,8 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -23,6 +25,7 @@ func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cf
 			return isolateInspector(iso, cfg, root, local.NewInspector())
 		},
 		Files:         newFileEditor(),
+		Snapshots:     newSnapshots(cfg),
 		RetentionDays: cfg.RetentionDays,
 		CreateLazily:  lazy,
 	})
@@ -79,24 +82,22 @@ func withRunnerHint(err error, cfg configs.Config) error {
 	return err
 }
 
-func sessionSettings(cfg configs.Config, autopilot bool, iso isolateOptions, off evalOff) agentservices.SessionSettings {
+func sessionSettings(cfg configs.Config, client conversationports.Provider, autopilot, readOnly bool, iso isolateOptions) agentservices.SessionSettings {
 	return agentservices.SessionSettings{
 		Model:           cfg.Model,
+		ExploreModel:    cfg.ExploreModel,
 		Provider:        cfg.Provider,
+		Client:          client,
 		MaxOutputTokens: cfg.MaxOutputTokens,
 		Limits: agentdomain.Limits{
 			MaxTurns:           cfg.MaxTurns,
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		Runner:              runnerOf(iso),
-		EvalOff:             off.names,
-		Snapshot:            snapshotSettings(cfg, autopilot),
-		ReadInstructions:    off.keeps(switchAgentsMD),
-		StopRepeats:         off.keeps(switchRepeatStop),
-		ContinueOutputLimit: off.keeps(switchOutputLimitContinue),
-		SummarizeAtLimit:    off.keeps(switchLimitSummary),
-		ReadTool:            off.keeps(switchRead),
+		Runner:   runnerOf(iso),
+		Snapshot: snapshotSettings(cfg, autopilot, readOnly),
+		ReadOnly: readOnly,
+		Web:      cfg.Web,
 	}
 }
 
@@ -113,14 +114,17 @@ func (w fixedWorkspace) For(context.Context, string) (agentports.Workspace, erro
 }
 
 type instructionsFor struct {
-	sink  agentports.EventSink
 	rules instructionRules
 }
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
-func (i instructionsFor) Load(ctx context.Context, root string) (string, error) {
-	return projectInstructions(ctx, root, i.rules, i.sink)
+func (i instructionsFor) Load(ctx context.Context, root string) agentdomain.Instructions {
+	return projectInstructions(ctx, root, i.rules)
+}
+
+func (i instructionsFor) Folders(ctx context.Context, root string, folders []string, used int) agentdomain.Instructions {
+	return folderInstructions(ctx, root, folders, used, i.rules)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {
@@ -128,4 +132,11 @@ func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("session %s used the model %s; --model switches it to %s from the next request", info.ID, info.Model, flag), true
+}
+
+func providerRefused(h session.Header, provider string, sanitizer contracts.Sanitizer) error {
+	if h.Provider == provider {
+		return nil
+	}
+	return usageError{fmt.Sprintf("session %s uses the provider %s, which this Zest isn't set up for", sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Provider))}
 }

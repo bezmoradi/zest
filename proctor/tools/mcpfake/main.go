@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -53,6 +53,8 @@ type fake struct {
 	logPath  string
 	toolPath string
 	crashOn  string
+	bulk     int
+	bulkBad  int
 	mu       sync.Mutex
 }
 
@@ -108,10 +110,13 @@ func serveStdio(args []string) int {
 	invalid := flags.Bool("stderr-invalid", false, "write one line to stderr when it starts that holds a byte that isn't valid UTF-8")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	childPath := flags.String("child", "", "start a child that keeps this server's stderr open, outlives it, and writes term-ended to this file when SIGTERM stops it")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+	bulk := flags.Int("bulk", 0, "offer this many more tools, bulk_1 to bulk_N, after the built-in ones")
+	gate := flags.String("gate", "", "answer nothing until this FIFO has been written to and closed")
+	bulkBad := flags.Int("bulk-bad", 0, "offer this many more tools whose 200-character names hold a dot, which a tool name can't")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad}
 	f.note("started stdio %s", *start)
 	if *noise < 0 || *noise > maxHugeBytes {
 		return usageError()
@@ -163,6 +168,14 @@ func serveStdio(args []string) int {
 	case "ok":
 	default:
 		return usageError()
+	}
+	if *gate != "" {
+		f.note("waiting at the gate")
+		if _, err := os.ReadFile(*gate); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: gate: %v\n", err)
+			return 1
+		}
+		f.note("gate opened")
 	}
 	var writeMu sync.Mutex
 	write := func(reply []byte) {
@@ -243,7 +256,14 @@ func (f *fake) handle(line []byte, token string) []byte {
 
 func (f *fake) toolList() ([][]byte, error) {
 	var list [][]byte
-	for _, t := range tools() {
+	all := tools()
+	for i := 1; i <= f.bulk; i++ {
+		all = append(all, map[string]any{"name": fmt.Sprintf("bulk_%d", i), "description": fmt.Sprintf("Bulk tool number %d, which looks up record %d in the fake store.", i, i), "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string", "description": "The record ID."}}, "required": []string{"id"}, "additionalProperties": false}})
+	}
+	for i := 1; i <= f.bulkBad; i++ {
+		all = append(all, map[string]any{"name": fmt.Sprintf("bad.%s%04d", strings.Repeat("x", 191), i), "description": "A tool whose long name holds a dot.", "inputSchema": map[string]any{"type": "object"}})
+	}
+	for _, t := range all {
 		raw, err := json.Marshal(t, json.Deterministic(true))
 		if err != nil {
 			return nil, err
@@ -328,6 +348,15 @@ func (f *fake) call(id jsontext.Value, params callParams, token string) []byte {
 	case "invalid":
 		return fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%s,"result":{"content":"not a list"}}`, id)
 	}
+	if n, ok := strings.CutPrefix(params.Name, "bulk_"); ok {
+		if i, err := strconv.Atoi(n); err == nil && i >= 1 && i <= f.bulk {
+			record, ok := params.Arguments["id"].(string)
+			if !ok {
+				return text(params.Name+": id must be a string", true)
+			}
+			return text(fmt.Sprintf("%s: record %s", params.Name, record), false)
+		}
+	}
 	return failure(id, -32602, "no tool "+params.Name)
 }
 
@@ -365,6 +394,7 @@ type server struct {
 	codes    map[string]grant
 	access   map[string]time.Time
 	refresh  map[string]bool
+	moved    bool
 }
 
 func serveHTTP(args []string) int {
@@ -374,6 +404,7 @@ func serveHTTP(args []string) int {
 	life := flags.Int("token-life", 3600, "seconds an access token lasts")
 	clientID := flags.String("client-id", "", "accept only this pre-registered client, with no dynamic registration")
 	secret := flags.String("client-secret", "", "the secret the pre-registered client must send")
+	movedRefresh := flags.Bool("refresh-redirect", false, "answer a refresh_token grant with a redirect to /token-moved")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || (*secret != "" && *clientID == "") {
 		return usageError()
 	}
@@ -392,6 +423,7 @@ func serveHTTP(args []string) int {
 		codes:    map[string]grant{},
 		access:   map[string]time.Time{},
 		refresh:  map[string]bool{},
+		moved:    *movedRefresh,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(mcpPath, s.mcp)
@@ -402,6 +434,7 @@ func serveHTTP(args []string) int {
 	}
 	mux.HandleFunc("GET /authorize", s.authorize)
 	mux.HandleFunc("POST /token", s.token)
+	mux.HandleFunc("POST /token-moved", s.tokenMoved)
 	s.note("started http %s", s.base)
 	fmt.Printf("listening on %s%s\n", s.base, mcpPath)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -550,6 +583,11 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "refresh_token":
+		if s.moved {
+			s.note("refresh redirected")
+			http.Redirect(w, r, s.base+"/token-moved", http.StatusTemporaryRedirect)
+			return
+		}
 		old := r.PostForm.Get("refresh_token")
 		if !s.refresh[old] {
 			s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
@@ -607,4 +645,11 @@ func browse(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func (s *server) tokenMoved(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.note("redirected refresh followed")
+	s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
 }

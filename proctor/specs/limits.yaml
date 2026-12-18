@@ -1,6 +1,6 @@
 scenarios:
   - id: s29-cost-budget
-    name: a reply whose usage crosses the run's cost budget runs none of its calls, gives the call one not-run (limit) result, gets Claude's summary from one request that allows no tool, names the budget in run_end and exits 4
+    name: a reply whose usage crosses the run's cost budget runs none of its calls, gives the call one not-run (limit) result, gets the model's summary from one request that allows no tool, names the budget in run_end and exits 4
     steps:
       - id: state
         do: zest.run
@@ -58,7 +58,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: s28-call-limit-mid-reply
-    name: when the tool-call limit is reached partway through a reply, the calls before it run in order and every later call gets one not-run (limit) result, and after Claude's summary from one request that allows no tool the run ends at the limit with exit code 4
+    name: when the tool-call limit is reached partway through a reply, the calls before it run in order and every later call gets one not-run (limit) result, and after the model's summary from one request that allows no tool the run ends at the limit with exit code 4
     steps:
       - id: state
         do: zest.run

@@ -34,7 +34,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: always
         do: zest.stdin
         on: tty
@@ -207,6 +207,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Home UI edits asked for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Home UI edits asked for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -219,7 +225,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          excludes: { $.stdout_text: "can't be undone" }
+          excludes: { $.stdout_text: "so commit first" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -227,7 +233,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: ae-06-autopilot-confirmation
-    name: in the UI, /autopilot on says commands and edits now run without asking and can't be undone, so commit first
+    name: in the UI, /autopilot on says commands and edits now run without asking and /undo takes back only their file changes in the project, so commit first
     steps:
       - id: start
         do: zest.start
@@ -251,7 +257,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*can.t(?:\x1b\[[0-9;:]*m|[ ])+be(?:\x1b\[[0-9;:]*m|[ ])+undone,(?:\x1b\[[0-9;:]*m|[ ])+so(?:\x1b\[[0-9;:]*m|[ ])+commit(?:\x1b\[[0-9;:]*m|[ ])+first.*' }
+          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*/undo(?:\x1b\[[0-9;:]*m|[ ])+takes(?:\x1b\[[0-9;:]*m|[ ])+back(?:\x1b\[[0-9;:]*m|[ ])+only(?:\x1b\[[0-9;:]*m|[ ])+their(?:\x1b\[[0-9;:]*m|[ ])+file(?:\x1b\[[0-9;:]*m|[ ])+changes(?:\x1b\[[0-9;:]*m|[ ])+in(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+project,(?:\x1b\[[0-9;:]*m|[ ])+so(?:\x1b\[[0-9;:]*m|[ ])+commit(?:\x1b\[[0-9;:]*m|[ ])+first.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -299,6 +305,12 @@ scenarios:
         on: zest
         expect:
           matches: { $.stdout_text: '(?s).*\$(?:\x1b\[[0-9;:]*m|[ ])+true aaaa[a]*(?:\x1b\[[0-9;:]*m)*···(?:\x1b\[[0-9;:?]*[A-Za-z]|[\r\n])+↪(?:\x1b\[[0-9;:]*m|[ ])+···(?:\x1b\[[0-9;:]*m)*bbbbbbbbbb-${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Long command shown for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

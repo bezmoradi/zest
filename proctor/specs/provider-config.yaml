@@ -1,5 +1,5 @@
 scenarios:
-  - id: pc-01-model-listed
+  - id: pc-10-model-listed
     name: zest config check pages through GET /v1/models with the key until it finds model.id, prints no model warning and exits 0; a --print run and zest config show never ask for the list
     steps:
       - id: state
@@ -9,16 +9,16 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/pc01-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-pc01-${run.id}\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/pc10-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-pc10-${run.id}\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-private
         do: zest.run
-        with: { command: fixture, args: [mode, "zest-home/pc01-${run.id}/config.toml", "0600"] }
+        with: { command: fixture, args: [mode, "zest-home/pc10-${run.id}/config.toml", "0600"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
-        with: { root: state, path: "pc01-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "claude-pc01-${run.id}" } }
+        with: { root: state, path: "pc10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-pc10-${run.id}" } }
       - id: pages
         do: anthropic.respond
         as: pages
@@ -31,19 +31,19 @@ scenarios:
                 first_id: "claude-other-${run.id}"
                 last_id: "claude-other-${run.id}"
             - json:
-                data: [{ type: model, id: "claude-pc01-${run.id}", display_name: Listed, created_at: "2026-09-21T00:00:00Z" }]
+                data: [{ type: model, id: "claude-pc10-${run.id}", display_name: Listed, created_at: "2026-09-21T00:00:00Z" }]
                 has_more: false
-                first_id: "claude-pc01-${run.id}"
-                last_id: "claude-pc01-${run.id}"
+                first_id: "claude-pc10-${run.id}"
+                last_id: "claude-pc10-${run.id}"
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: check
         do: zest.run
-        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/pc10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "pc01-${run.id}/config.toml is valid" }
-          excludes: { $.stdout_text: ["warning:", "claude-pc01-${run.id}"] }
+          contains: { $.stdout_text: "pc10-${run.id}/config.toml is valid" }
+          excludes: { $.stdout_text: ["warning:", "claude-pc10-${run.id}"] }
       - id: listed
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: models } }
@@ -60,13 +60,13 @@ scenarios:
           present: ["$.entries[0].headers.anthropic-version[0]"]
       - id: show
         do: zest.run
-        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/pc10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "model.id = \"claude-pc01-${run.id}\"" }
+          contains: { $.stdout_text: "model.id = \"claude-pc10-${run.id}\"" }
       - id: print
         do: zest.run
-        with: { command: print-home, args: ["Start normally for pc01 ${run.id}"], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        with: { command: print-home, args: ["Start normally for pc10 ${run.id}"], env: { ZEST_HOME: "${state}/pc10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Hello from the Anthropic simulator.\n" }
       - id: started-without-list
@@ -76,11 +76,11 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
       - id: print-sent
         do: anthropic.received
-        with: { after: "${mark}", text_contains: "Start normally for pc01 ${run.id}" }
+        with: { after: "${mark}", text_contains: "Start normally for pc10 ${run.id}" }
         expect:
-          equal: { $.count: 1, "$.entries[0].route": messages, "$.entries[0].body.model": "claude-pc01-${run.id}" }
+          equal: { $.count: 1, "$.entries[0].route": messages, "$.entries[0].body.model": "claude-pc10-${run.id}" }
 
-  - id: pc-02-model-not-listed
+  - id: pc-11-model-not-listed
     name: zest config check warns about a model.id the provider's model list doesn't hold, naming it, and still exits 0 for a valid file
     steps:
       - id: state
@@ -90,12 +90,12 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/pc02-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-pc02-${run.id}\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/pc11-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-pc11-${run.id}\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
-        with: { root: state, path: "pc02-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "claude-pc02-${run.id}" } }
+        with: { root: state, path: "pc11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-pc11-${run.id}" } }
       - id: page
         do: anthropic.respond
         as: page
@@ -103,18 +103,18 @@ scenarios:
           route: models
           answers:
             - json:
-                data: [{ type: model, id: "claude-opus-5-5", display_name: Claude Opus 5.5, created_at: "2026-09-21T00:00:00Z" }, { type: model, id: "claude-pc02-${run.id}-old", display_name: Old, created_at: "2026-01-01T00:00:00Z" }]
+                data: [{ type: model, id: "claude-opus-5-5", display_name: Claude Opus 5.5, created_at: "2026-09-21T00:00:00Z" }, { type: model, id: "claude-pc11-${run.id}-old", display_name: Old, created_at: "2026-01-01T00:00:00Z" }]
                 has_more: false
                 first_id: claude-opus-5-5
-                last_id: "claude-pc02-${run.id}-old"
+                last_id: "claude-pc11-${run.id}-old"
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: check
         do: zest.run
-        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/pc02-${run.id}" } }
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/pc11-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["pc02-${run.id}/config.toml is valid", "warning: model.id \"claude-pc02-${run.id}\" isn't in the provider's model list"] }
+          contains: { $.stdout_text: ["pc11-${run.id}/config.toml is valid", "warning: model.id \"claude-pc11-${run.id}\" isn't in the provider's model list"] }
           excludes: { $.stdout_text: "wasn't checked" }
       - id: listed
         do: anthropic.received
@@ -155,7 +155,7 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
-  - id: pc-05-trim-after-compactions
+  - id: pc-13-trim-after-compactions
     name: after two automatic compactions in one session, each request starts at the newest compaction block and leaves out the messages before it, still with the edit, while the journal keeps every message
     steps:
       - id: state
@@ -172,7 +172,7 @@ scenarios:
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
-                data: {"type":"message_start","message":{"id":"msg_hand_pc05a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+                data: {"type":"message_start","message":{"id":"msg_hand_pc13a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
 
                 event: content_block_start
                 data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
@@ -201,7 +201,7 @@ scenarios:
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
-                data: {"type":"message_start","message":{"id":"msg_hand_pc05b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":60,"output_tokens":0}}}
+                data: {"type":"message_start","message":{"id":"msg_hand_pc13b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":60,"output_tokens":0}}}
 
                 event: content_block_start
                 data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
@@ -232,7 +232,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: first
         do: zest.run
-        with: { command: jsonl-home, args: ["First prompt for pc05 ${run.id}"], env: { ZEST_HOME: "${state}/pc05-${run.id}" } }
+        with: { command: jsonl-home, args: ["First prompt for pc13 ${run.id}"], env: { ZEST_HOME: "${state}/pc13-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
@@ -243,12 +243,12 @@ scenarios:
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: second
         do: zest.run
-        with: { command: print-home, args: [--continue, "Second prompt for pc05 ${run.id}"], env: { ZEST_HOME: "${state}/pc05-${run.id}" } }
+        with: { command: print-home, args: [--continue, "Second prompt for pc13 ${run.id}"], env: { ZEST_HOME: "${state}/pc13-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Second compacted answer for ${run.id}.\n" }
       - id: third
         do: zest.run
-        with: { command: print-home, args: [--continue, "Third prompt for pc05 ${run.id}"], env: { ZEST_HOME: "${state}/pc05-${run.id}" } }
+        with: { command: print-home, args: [--continue, "Third prompt for pc13 ${run.id}"], env: { ZEST_HOME: "${state}/pc13-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Answer after two compactions for ${run.id}.\n" }
       - id: requests
@@ -258,40 +258,40 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[0].body.messages[0].content[0].text": "First prompt for pc05 ${run.id}"
+            "$.entries[0].body.messages[0].content[0].text": "First prompt for pc13 ${run.id}"
             "$.entries[1].body.messages[0].role": assistant
             "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary A for ${run.id}." }
             "$.entries[1].body.messages[0].content[1]": { type: text, text: "First compacted answer for ${run.id}." }
             "$.entries[1].body.messages[1].role": user
-            "$.entries[1].body.messages[1].content[0].text": "Second prompt for pc05 ${run.id}"
+            "$.entries[1].body.messages[1].content[0].text": "Second prompt for pc13 ${run.id}"
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
             "$.entries[2].body.messages[0].role": assistant
             "$.entries[2].body.messages[0].content[0]": { type: compaction, content: "Summary B for ${run.id}." }
             "$.entries[2].body.messages[0].content[1]": { type: text, text: "Second compacted answer for ${run.id}." }
             "$.entries[2].body.messages[1].role": user
-            "$.entries[2].body.messages[1].content[0].text": "Third prompt for pc05 ${run.id}"
+            "$.entries[2].body.messages[1].content[0].text": "Third prompt for pc13 ${run.id}"
             "$.entries[2].body.context_management.edits[0].type": compact_20260112
           length: { "$.entries[1].body.messages": 2, "$.entries[2].body.messages": 2 }
           contains: { "$.entries[2].headers.anthropic-beta[0]": compact-2026-01-12 }
       - id: first-prompt-sent-once
         do: anthropic.received
-        with: { after: "${mark}", text_contains: "First prompt for pc05 ${run.id}" }
+        with: { after: "${mark}", text_contains: "First prompt for pc13 ${run.id}" }
         expect:
-          equal: { $.count: 1, "$.entries[0].route": messages, "$.entries[0].body.messages[0].content[0].text": "First prompt for pc05 ${run.id}" }
+          equal: { $.count: 1, "$.entries[0].route": messages, "$.entries[0].body.messages[0].content[0].text": "First prompt for pc13 ${run.id}" }
       - id: summary-a-sent-once
         do: anthropic.received
         with: { after: "${mark}", text_contains: "Summary A for ${run.id}." }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.messages[1].content[0].text": "Second prompt for pc05 ${run.id}" }
+          equal: { $.count: 1, "$.entries[0].body.messages[1].content[0].text": "Second prompt for pc13 ${run.id}" }
       - id: journal
         do: files.read
-        with: { root: state, path: "pc05-${run.id}/sessions/${sid}.jsonl" }
+        with: { root: state, path: "pc13-${run.id}/sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true, $.type: file }
-          contains: { $.text: ["First prompt for pc05 ${run.id}", "Summary A for ${run.id}.", "Second prompt for pc05 ${run.id}", "Summary B for ${run.id}.", "Third prompt for pc05 ${run.id}"] }
+          contains: { $.text: ["First prompt for pc13 ${run.id}", "Summary A for ${run.id}.", "Second prompt for pc13 ${run.id}", "Summary B for ${run.id}.", "Third prompt for pc13 ${run.id}"] }
 
 tables:
-  - id: pc-03-model-not-checked-on-failure
+  - id: pc-12-model-not-checked-on-failure
     name: when the model list request fails with an error status, an answer that isn't a model list, or no answer in time, zest config check warns that model.id wasn't checked and why, and still exits 0
     steps:
       - id: state
@@ -327,7 +327,7 @@ tables:
           equal: { $.count: 1, $.unmatched: 0 }
     columns: [case, home, answer, why]
     rows:
-      - [pc-03-server-error, pc03-500, { status: 500, json: { type: error, error: { type: api_error, message: Internal server error } } }, "the model list request failed with status 500"]
-      - [pc-03-unauthorized, pc03-401, { status: 401, json: { type: error, error: { type: authentication_error, message: invalid x-api-key } } }, "the model list request failed with status 401"]
-      - [pc-03-not-a-list, pc03-text, { text: "pwned: this is not a model list" }, "the model list answer isn't valid"]
-      - [pc-03-slow, pc03-slow, { json: { data: [], has_more: false, first_id: null, last_id: null }, delay: 12s }, "the model list request timed out"]
+      - [pc-12-server-error, pc12-500, { status: 500, json: { type: error, error: { type: api_error, message: Internal server error } } }, "the model list request failed with status 500"]
+      - [pc-12-unauthorized, pc12-401, { status: 401, json: { type: error, error: { type: authentication_error, message: invalid x-api-key } } }, "the model list request failed with status 401"]
+      - [pc-12-not-a-list, pc12-text, { text: "pwned: this is not a model list" }, "the model list answer isn't valid"]
+      - [pc-12-slow, pc12-slow, { json: { data: [], has_more: false, first_id: null, last_id: null }, delay: 12s }, "the model list request timed out"]

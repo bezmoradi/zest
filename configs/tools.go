@@ -8,6 +8,7 @@ import (
 
 var (
 	toolName      = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	webTools      = []string{"web_search", "web_fetch"}
 	reservedTools = []string{"bash", "edit", "read", "search", "explore", "shell_output", "shell_stop", "skill"}
 )
 
@@ -57,6 +58,8 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 	switch {
 	case slices.Contains(reservedTools, name):
 		return Tool{}, d.err("%s: name %q is one of Zest's own tools (%s); pick another name", where, name, plainList(reservedTools))
+	case slices.Contains(webTools, name) && (d.user.Web == nil || *d.user.Web):
+		return Tool{}, d.err("%s: name %q is the provider's web tool of that name, which the model gets while web.enabled is true; pick another name, or set web.enabled = false", where, name)
 	case strings.Contains(name, "__"):
 		return Tool{}, d.err("%s: name %q holds a double underscore (__), which Zest keeps for MCP tools, named <server>__<tool>", where, name)
 	case !toolName.MatchString(name):

@@ -18,11 +18,11 @@ func match(text, oldText, newText string) (string, string, int) {
 		forms = forms[:1]
 	}
 	for _, f := range forms {
-		if countMatches(text, f.old) == 1 {
+		if matchesUpToTwo(text, f.old) == 1 {
 			return f.old, f.replacement, 1
 		}
 	}
-	return oldText, newText, countMatches(text, forms[0].old)
+	return oldText, newText, matchesUpToTwo(text, forms[0].old)
 }
 
 func toCRLF(s string) string {
@@ -38,16 +38,15 @@ func toCRLF(s string) string {
 	return b.String()
 }
 
-func countMatches(text, sub string) int {
-	n := 0
-	for i := 0; ; {
-		j := strings.Index(text[i:], sub)
-		if j < 0 {
-			return n
-		}
-		n++
-		i += j + 1
+func matchesUpToTwo(text, sub string) int {
+	first := strings.Index(text, sub)
+	switch {
+	case first < 0:
+		return 0
+	case strings.Contains(text[first+1:], sub):
+		return 2
 	}
+	return 1
 }
 
 func replaceOnce(text, old, replacement string) string {

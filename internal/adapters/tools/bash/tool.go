@@ -29,11 +29,12 @@ const (
 		"it starts after the same approval, the call returns at once with the shell's ID, and the command goes on while you work. " +
 		"Read what it printed with shell_output and stop it with shell_stop; Zest stops it when the session ends. " +
 		"Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."
-	backgroundRefused = "background commands don't run under --isolate: run the command without background"
+	backgroundRefused = "background commands aren't available in this session: run the command without background"
 	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
 	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls, one call per file or line range."
 	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
+	noAskAdvice       = " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
 )
 
 type Config struct {
@@ -44,9 +45,7 @@ type Config struct {
 	Timeout        time.Duration
 	MaxOutputBytes int
 	ShellVersion   string
-	ReadTool       bool
 	EditTool       bool
-	SearchTool     bool
 	Background     executionports.BackgroundShells
 }
 
@@ -100,32 +99,15 @@ func (t *Tool) description() string {
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
 		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
-	if t.cfg.ReadTool {
-		text += readAdvice
-	}
+	text += readAdvice
 	if t.cfg.EditTool {
 		text += editAdvice
 	}
-	if t.cfg.SearchTool {
-		text += searchAdvice
-	}
-	text += noAskAdvice(t.cfg.ReadTool, t.cfg.SearchTool)
+	text += searchAdvice + noAskAdvice
 	if t.cfg.Background != nil {
 		text += backgroundAdvice
 	}
 	return text
-}
-
-func noAskAdvice(read, search bool) string {
-	switch {
-	case read && search:
-		return " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
-	case read:
-		return " Inside the project, read runs without asking, while a bash command asks unless the allowlist covers it."
-	case search:
-		return " Inside the project, search runs without asking, while a bash command asks unless the allowlist covers it."
-	}
-	return ""
 }
 
 func byteSize(n int) string {
@@ -254,6 +236,7 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.HasExitCode = true
 		fmt.Fprintf(&b, "exit code: %d\n", res.ExitCode)
 	} else {
+		out.Signal = res.Signal
 		fmt.Fprintf(&b, "exit code: none, ended by signal %s\n", res.Signal)
 	}
 	switch {
@@ -266,31 +249,30 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.IsError = true
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
 	}
-	c.writeStream(&b, "stdout", res.Stdout)
-	c.writeStream(&b, "stderr", res.Stderr)
+	out.Hidden = c.writeStream(&b, "stdout", res.Stdout) + c.writeStream(&b, "stderr", res.Stderr)
 	out.Content = strings.TrimSuffix(b.String(), "\n")
 	return out
 }
 
-func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) {
+func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) int {
 	if captured.Total == 0 {
 		fmt.Fprintf(b, "%s: empty\n", label)
-		return
+		return 0
 	}
 	if !captured.Truncated() {
 		fmt.Fprintf(b, "%s:\n", label)
-		writeLine(b, c.sanitize(lastFrames(append(append([]byte{}, captured.Head...), captured.Tail...))))
-		return
+		return c.writeSanitized(b, lastFrames(append(append([]byte{}, captured.Head...), captured.Tail...)))
 	}
 	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(captured.Head), len(captured.Tail), captured.Total)
-	writeLine(b, c.sanitize(lastFrames(captured.Head)))
+	hidden := c.writeSanitized(b, lastFrames(captured.Head))
 	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", captured.Total-int64(len(captured.Head)+len(captured.Tail)))
-	writeLine(b, c.sanitize(lastFrames(captured.Tail)))
+	return hidden + c.writeSanitized(b, lastFrames(captured.Tail))
 }
 
-func (c Config) sanitize(segment []byte) string {
+func (c Config) writeSanitized(b *strings.Builder, segment []byte) int {
 	stream := c.Sanitizer.NewStream()
-	return stream.Write(segment) + stream.Flush()
+	writeLine(b, stream.Write(segment)+stream.Flush())
+	return stream.Hidden()
 }
 
 func lastFrames(text []byte) []byte {

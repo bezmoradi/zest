@@ -12,12 +12,9 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, off evalOff) (agentports.Workspace, error) {
-	if !off.keeps(switchExplore) {
-		return ws, nil
-	}
+func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
 	inner := tools.NewRegistry()
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks, searchTool: true})
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
 	if err != nil {
 		return ws, err
 	}
@@ -31,7 +28,7 @@ func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanit
 	if err := inner.Register(searchTool); err != nil {
 		return ws, err
 	}
-	tool, err := explore.New(sanitizer, off.keeps(switchRead), off.keeps(switchSearch))
+	tool, err := explore.New(sanitizer)
 	if err != nil {
 		return ws, err
 	}
@@ -51,11 +48,13 @@ func withShells(ws agentports.Workspace, sh shell, sanitizer contracts.Sanitizer
 	if shells == nil {
 		return ws, nil
 	}
-	for _, tool := range []agentports.Tool{bash.NewShellOutput(shells, sanitizer.Sanitize), bash.NewShellStop(shells, sanitizer.Sanitize)} {
+	watcher := bash.NewWatcher(shells, sanitizer.Sanitize)
+	for _, tool := range []agentports.Tool{bash.NewShellOutput(shells, sanitizer.Sanitize), bash.NewShellStop(shells, sanitizer.Sanitize, watcher), bash.NewShellWatch(watcher)} {
 		if err := ws.Tools.Register(tool); err != nil {
 			return ws, err
 		}
 	}
+	ws.Watch = watcher
 	return ws, nil
 }
 

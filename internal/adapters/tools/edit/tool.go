@@ -208,7 +208,7 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	case n == 0:
 		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
 	case n > 1:
-		return execution.EditPlan{}, fmt.Sprintf("old_text matched %d times in %s; add nearby lines to old_text so it matches once", n, path)
+		return execution.EditPlan{}, fmt.Sprintf("old_text matched more than once in %s; add nearby lines to old_text so it matches once", path)
 	}
 	result := replaceOnce(text, oldText, newText)
 	if len(result) > maxFileBytes {
@@ -245,7 +245,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 			return domain.Outcome{}, fmt.Errorf("edit tool: %w", err)
 		}
 	}
-	notes, err := t.cfg.Files.Write(plan)
+	notes, err := t.cfg.Files.Write(plan, execution.TempTag(call.CallID))
 	if err != nil {
 		if errors.Is(err, execution.ErrFileChanged) {
 			return t.failure(change.Path + " changed after the edit was shown for approval"), nil

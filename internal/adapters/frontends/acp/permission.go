@@ -13,8 +13,10 @@ import (
 const (
 	optionAllowOnce   = "allow-once"
 	optionAllowAlways = "allow-always"
+	optionSession     = "allow-session"
 	optionReject      = "reject-once"
 	mcpAllowKey       = "permissions.allow_mcp_tools"
+	escapedWarning    = "Warning: this change holds characters shown above as escapes, such as hidden, control or look-alike characters; the diff your editor shows may show them as they are."
 )
 
 var _ permissionports.Prompter = (*sess)(nil)
@@ -70,6 +72,10 @@ func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
 		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow}
 		}
+	case optionSession:
+		if req.Action.Kind == permission.ActionCommand && req.Offer.AllowSession {
+			return permission.Answer{Choice: permission.ChoiceAllowSession}
+		}
 	}
 	return permission.Answer{Choice: permission.ChoiceDeny}
 }
@@ -79,9 +85,14 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 	reveal := s.a.cfg.Sanitizer.Reveal
 	switch {
 	case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
+		command := reveal(strings.Join(req.Shell.Words, " "))
 		opts = append(opts, permissionOption{
 			OptionID: optionAllowAlways,
-			Name:     fmt.Sprintf("Always allow %s (adds it to the allowlist in %s)", reveal(strings.Join(req.Shell.Words, " ")), reveal(req.Offer.AllowlistPath)),
+			Name:     fmt.Sprintf("Always allow %s (adds it to the allowlist in %s)", command, reveal(req.Offer.AllowlistPath)),
+			Kind:     "allow_always",
+		}, permissionOption{
+			OptionID: optionSession,
+			Name:     fmt.Sprintf("Allow %s for this session (kept in memory only)", command),
 			Kind:     "allow_always",
 		})
 	case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
@@ -143,6 +154,7 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		if a.Edit.Target != "" {
 			b.WriteString("\nIt is a symbolic link to " + fenced(reveal(a.Edit.Target)))
 		}
+		b.WriteString(s.editChange(a.Edit))
 	case permission.ActionRead:
 		r := a.Read
 		b.WriteString(fenced(reveal(r.Shown)))
@@ -165,6 +177,28 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 	}
 	if req.Notice != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))
+	}
+	if req.Reason != "" {
+		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Reason))
+	}
+	return b.String()
+}
+
+func (s *sess) editChange(e permission.EditChange) string {
+	reveal := s.a.cfg.Sanitizer.Reveal
+	parts := []string{e.Diff}
+	var b strings.Builder
+	if e.Diff != "" && e.Location != permission.LocationOutside {
+		b.WriteString("\nThe change:\n" + fenced(reveal(e.Diff)))
+	} else {
+		parts = []string{e.OldText, e.NewText}
+		b.WriteString("\nOld text:\n" + fenced(reveal(e.OldText)) + "\nNew text:\n" + fenced(reveal(e.NewText)))
+	}
+	for _, part := range parts {
+		if reveal(part) != part {
+			b.WriteString("\n" + escapedWarning)
+			break
+		}
 	}
 	return b.String()
 }

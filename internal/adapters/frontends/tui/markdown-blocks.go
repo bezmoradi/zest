@@ -130,11 +130,11 @@ type thematicBreakBlock struct{}
 
 func openThematicBreak(line string) (mdBlock, bool) {
 	indent := indentOf(line)
-	if indent > maxBlockIndent {
+	if indent > maxBlockIndent || indent == len(line) || !strings.ContainsRune("-*_", rune(line[indent])) {
 		return nil, false
 	}
 	marks := strings.ReplaceAll(strings.TrimRight(line[indent:], " "), " ", "")
-	if len(marks) < minBreakMarks || !strings.ContainsRune("-*_", rune(marks[0])) || strings.Trim(marks, marks[:1]) != "" {
+	if len(marks) < minBreakMarks || strings.Trim(marks, marks[:1]) != "" {
 		return nil, false
 	}
 	return thematicBreakBlock{}, true

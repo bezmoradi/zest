@@ -13,7 +13,7 @@ A real-API check uses the maintainer's own key, run by the maintainer, never by 
 
 ### HC-238: A table while it streams
 
-- Steps: in an interactive session, ask Claude for a Markdown table of at least ten rows, and watch it arrive.
+- Steps: in an interactive session, ask the model for a Markdown table of at least ten rows, and watch it arrive.
 - Expected: the table is drawn as columns from its first complete row; a row still arriving is never drawn half, and the columns may widen as rows arrive; the finished answer shows every row.
 
 ### HC-239: /review leaves out the oldest prompts past 32 KiB
@@ -22,6 +22,41 @@ Proctor keeps only the first 64 KiB of a request, and a reviewer's request alrea
 
 - Steps: with `--trace`, in an interactive session in a git repository with a change, paste three prompts of about 20,000, 20,000 and 10,000 characters, one at a time, then run `/review`.
 - Expected: in the trace, each reviewer's first message lists the second and third prompts and, before them, the line `[1 older prompt left out, to keep this brief short]`; the first prompt isn't there.
+
+### HC-240: The terminal UI's glyphs on WSL 2
+
+Whether a glyph is drawn or shown as a box depends on the terminal's font and its fallback, which Proctor's tmux doesn't have.
+
+- Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have the model run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
+- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⚑ ⚙ ✎ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
+
+### HC-245: A streamed reply past 64 MiB
+
+Proctor's simulator answers only what a specification spells out, and a specification can't hold a 64 MiB reply, so a stream that never ends is checked by hand against a server of your own.
+
+- Steps: start a throwaway local HTTP server outside the repository that answers `POST /v1/messages` with a valid Anthropic stream start (`message_start`, `content_block_start` for a text block) followed by text deltas of about 1 KiB each, about 200 MB in all, and `POST /v1/responses` with OpenAI `response.output_text.delta` events of the same size; with a fresh `ZEST_HOME`, a dummy key and `ANTHROPIC_BASE_URL` pointing at it, run `/usr/bin/time -l zest --print hi`, then the same with `provider.name = "openai"` and `OPENAI_BASE_URL` pointing at it
+- Expected: each run ends with exit code 1 and `run ended: response_interrupted: malformed response: the reply is larger than 64 MiB, more than any reply within the output limit`, after reading about 64 MiB, and its memory stays bounded (a few hundred MB at most); nothing runs
+
+### HC-246: The model finds MCP tools through the toolbox
+
+The toolbox's lookups and calls are specs, but whether a real model finds and calls the right tool through it, rather than giving up or guessing a name, only a real model shows. With 50 tools of the fake server, a request carries about 10.4 KB of tool definitions (about 2,600 tokens) with the toolbox, against 24.7 KB (about 6,200 tokens) when each MCP tool was sent; with 150 tools, 56 KB (about 14,000 tokens) before.
+
+- Steps: with the maintainer's own key and a fresh `ZEST_HOME`, configure one or two real MCP servers with at least 30 tools between them (for example a GitHub server), then run `zest --print` with five typical tasks that each need one MCP tool (find an open issue by words, read a file of a repository, list pull requests, create a draft issue in a test repository and deny it, search code)
+- Expected: in each run the model reaches the right tool through `search` or `list`, opens it and calls it with arguments its schema accepts, in at most four toolbox calls; each call asks with the real server, tool and arguments; record the runs where it didn't and what it did instead
+
+### HC-260: No data race when the terminal UI exits (CON-02)
+
+The terminal UI hands Ctrl+Z to Bubble Tea from a goroutine that runs until the UI ends; Proctor runs the release build, which has no race detector, so whether that goroutine and the exit path touch the same variable is checked by hand.
+
+- Steps: build with `go build -race -o /tmp/zest-race ./cmd/zest`; with a fresh `ZEST_HOME`, a dummy key and `ANTHROPIC_BASE_URL` pointing at Proctor's simulator, start `/tmp/zest-race` in a terminal, press Ctrl+Z and bring it back with `fg` three times, send one prompt, then quit with `/exit`; start it again and quit with Ctrl+D on an empty input, then again and quit with Ctrl+C twice
+- Expected: every run ends with its usual exit code and prints no `WARNING: DATA RACE` report
+
+### HC-261: Zest measures ambiguous-width symbols at start
+
+tmux draws every ambiguous-width symbol one cell wide, so `scr-046` sets `ZEST_SYMBOL_WIDTH` instead of letting the probe measure.
+
+- Steps: start `zest` against the simulator in a terminal set to draw ambiguous-width characters two cells wide (iTerm2 with "Ambiguous characters are double-width", or GNOME Terminal with Compatibility › Ambiguous-width characters set to Wide), then in the same terminal set back to narrow; then in a terminal that doesn't answer `ESC[6n`, such as `script -q /dev/null zest` under a program that doesn't reply
+- Expected: the wide terminal shows `>` as the input mark and `-` for the rules, the narrow one `›` and `─`; the start line shows no stray `§`; the one that doesn't answer starts after about 300 ms with the usual symbols
 
 ### HC-03: Process cleanup on WSL 2, and a project on `/mnt/c`
 
@@ -54,7 +89,7 @@ k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, 
 
 ### HC-08: Installing a release
 
-- Steps (after the first release is published): on macOS, Linux and WSL 2, run the release's `curl -fsSL https://github.com/bezmoradi/zest/releases/download/vX.Y.Z/install.sh | sh` as an ordinary user; then run the `gh attestation verify` command from the release notes on the downloaded archive; then change one byte of a downloaded archive and run the rendered `install.sh` against it from a local web server.
+- Steps (after the first release is published): on macOS, Linux and WSL 2, run the release's `curl -fsSL https://github.com/bezmoradi/zest/releases/download/vX.Y.Z/install.sh | sh` as an ordinary user; then run the `gh attestation verify` command from the release notes on the downloaded archive; then change one byte of a downloaded archive, copy the rendered `install.sh`, point its `base=` line at a local HTTPS server that serves the changed archive (the script has no override, and accepts only HTTPS), and run the copy.
 - Expected: `zest` is installed into `~/.local/bin` without sudo and `zest version` prints the release's version; the attestation check passes for `--signer-workflow bezmoradi/zest/.github/workflows/release.yml`; the changed archive is refused and nothing in `~/.local/bin` changes.
 
 ### HC-09: The release check against GitHub
@@ -115,23 +150,7 @@ Podman isn't installed where the specs run, so its paths were built from its doc
 ### HC-18: Recovery finds a container still running (ISO-05)
 
 - Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
-- Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. `zest --print --isolate --continue` doesn't look for the container until `cmd/zest/journal.go` passes the container-aware inspector.
-
-## Eval checks
-
-### HC-19: The eval pipeline against the fake model (Section 11.3)
-
-Proctor doesn't run Harbor, so the eval adapter and report are checked by their own self-test.
-
-- Steps: with Docker Desktop running and the eval virtual environment set up as `docs/evals.md` says, run `ZEST_EVAL_VENV="$HOME/.local/share/zest-evals/venv" make eval-selftest`.
-- Expected: it exits 0; the first pass solves `evals/selftest/tasks/hello` in both trials, reaches only the simulator's host, reports the simulator's token counts and one compaction per task; the second pass, with `--eval-off edit`, offers only `bash`, records the switch in the journal header and the report, and passes; the third pass stops at the third reply, the one that crosses 2,000,000 input tokens; the fourth pass flags its trial for the answer scan, the network filter and the git history, counts it as failed, ends it at the $0.015 spending limit, and flags the simulator's host as unexpected when judged against another API host; the fifth pass hits its 30-second agent timeout, counts the trial as failed, and the task's tests find no process of the run left and its file no longer growing.
-
-### HC-20: Counting the prompt with the real endpoint (SYS-03)
-
-The self-test's simulator answers `count_tokens` with fixed numbers, so it shows the probe's arithmetic and wiring, not that Anthropic's endpoint accepts the probe's requests (system blocks with `cache_control`, Zest's tool schemas) or that the counts are plausible. Only the maintainer runs it, with the eval key; `count_tokens` is free, but it needs a real key.
-
-- Steps: `make eval-build`; then, with `ZEST_EVAL_ANTHROPIC_API_KEY` set, run `PYTHONPATH=evals "$ZEST_EVAL_VENV/bin/python" -m zest_harbor.probe --zest evals/build/zest-host --model claude-opus-5-5 --out /tmp/probe-on.json --count-tokens`, and the same with `--eval-off edit --out /tmp/probe-off.json`.
-- Expected: both exit 0 and print a positive token count for the system prompt and for the tools; the system prompt's count is the same in both, the tools' count is smaller with `--eval-off edit`, and `tool_names` in `probe-off.json` is `["bash"]`. The first real `make eval` does the same, and its report shows the counts.
+- Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result. Repeat with `zest --print --isolate --continue` instead: it finds the container too, prints the command and its process group, runs nothing and exits 1, and the container is still there.
 
 ## Compaction checks
 
@@ -217,7 +236,7 @@ Two real processes rarely hit this window, because listing reads only the ends o
 
 ## Linux process cleanup checks
 
-On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner and isn't in Zest's own session. A zombie child in Zest's session that leads no group and isn't in Zest's own process group, such as an MCP server's orphaned worker, is reaped after a command finishes. A process whose state can't be read is skipped. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
+On Linux, Zest is a child subreaper (SHL-04, D-46): when a command's shell ends, Zest adopts what the command left behind, including a process that escaped with `setsid()`, and the local runner kills and reaps it. It treats as left behind every child of Zest that isn't a running command of any local runner, isn't in the session or process group of one, and isn't in Zest's own session; a child in a session no command started, which a `setsid()` made, is left alone while a background shell runs. `proctor-docker/specs/leftovers-linux.yaml` covers a live background shell's adopted child, a detached program while a background shell runs, and a left-behind and a detached program stopped when their command ends with no background shell running. A zombie child in Zest's session that leads no group and isn't in Zest's own process group, such as an MCP server's orphaned worker, is reaped after a command finishes. A process whose state can't be read is skipped. A process another part of Zest starts with `os/exec` stays in Zest's session, so it is left alone: the container runner's `docker kill` and `docker rm`, for example. No spec starts such a process while a command finishes, and the Proctor suite runs Zest on Linux only in its container job, so this is checked by hand.
 
 ### HC-33: Left-behind processes are cleaned up, Zest's other children are not (SHL-04)
 
@@ -236,7 +255,7 @@ When a helper Zest starts in its own session, such as an MCP stdio server, leave
 Proctor can't make the cleanup after a command fail: that needs a leftover process Zest may not signal, such as one that changed its user.
 
 - Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project, in a terminal, run `zest --print "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply, and answer `y` at the prompt (autopilot still asks before `sudo`).
-- Expected: the result Claude gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
+- Expected: the result the model gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
 
 ## Allowlist PATH lookup
 
@@ -260,6 +279,11 @@ Proctor can't make the cleanup after a command fail: that needs a leftover proce
 
 - Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
 - Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key: ...`. All three exit 0. Note how many pages the list took.
+
+### HC-263: Web search and page reading against the real APIs
+
+- Steps: with a real Anthropic key and the default config, ask `zest` "search the web for the Go 1.27 release notes, then read the page you find"; then ask a follow-up question in the same session, and once more after `zest --continue`. Ask `zest --print --output jsonl` a question that needs several searches. Repeat the first two with `provider.name = "openai"`. Then set `web.enabled = false` and ask the same.
+- Expected: each search shows one `⊙ web search <query> · $0.01` line and each page read one `⊙ web fetch <url>` line; no follow-up request is rejected (the encrypted results are sent back as they came); citations don't break the answer's text; a `pause_turn`, if one comes, continues without a message; the JSONL has one `web` record per search and the `usage` cost includes $0.01 per search; with OpenAI no fetch tool is offered and the follow-up isn't rejected for the `web_search_call` item sent back; with `web.enabled = false` the model says it can't search. Also ask Anthropic to fetch a URL that only a `bash` command printed: the line shows `failed: url_not_in_prior_context`.
 
 ## Session runner checks
 
@@ -336,7 +360,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 ### HC-60: Command tools and hooks under `--isolate`
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project, set a command tool `["sh", "-c", "uname -s; id -u", "show"]` without inputs, a `turn_end` hook `["sh", "-c", "cat > turn-end.json; exit 1"]` and a `before_tool` hook `["sh", "-c", "cat > before-tool.json"]`, then run `zest --isolate --print "call the show tool, then stop"`. Then replace both hooks with `["/nope"]` and run it again.
-- Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends Claude back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending Claude back.
+- Expected: the tool call runs without asking and its output shows `Linux` and your user ID; `turn-end.json` and `before-tool.json` hold the hooks' JSON input, so stdin reached the container; the `turn_end` hook sends the model back 3 times and the run then stops with exit code 1; `docker ps -a` lists no `zest-` container afterwards. In the second run the `before_tool` hook blocks the call with `couldn't run: its program didn't start`, and the `turn_end` hook gives a warning without sending the model back.
 
 ## Image checks
 
@@ -400,7 +424,7 @@ The main Proctor suite has no Docker, so how command tools and hooks run under `
 
 ### HC-69: A real stdio MCP server
 
-- Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask Claude to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
+- Steps: with Node.js installed, add `[mcp.servers.files]` with `command = "npx"` and `args = ["-y", "@modelcontextprotocol/server-filesystem", "<a scratch folder>"]` to the config file, run `zest mcp list`, then `zest` in a project and ask the model to list the scratch folder with the `files` tools. Answer `y` once, then `a` on another call, then quit with Ctrl+C during a later call's prompt.
 - Expected: `zest mcp list` shows `files: connected` and its tools as `files__<tool>` (a first `npx` download may need `start_timeout_seconds` raised); each call shows `Call this MCP tool?` with the server, the tool and the arguments; `a` adds `{ tool = "files__<tool>", fingerprint = "<64 hex digits>" }` to `permissions.allow_mcp_tools`; after quitting, `ps` shows no `server-filesystem` process left.
 
 ### HC-70: A real remote server with sign-in
@@ -437,8 +461,8 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-74: `/context` against the real API
 
-- Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes Claude load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
-- Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `AGENTS.md`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `AGENTS.md` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `AGENTS.md` and skills list estimates are unchanged.
+- Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes the model load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
+- Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `Instructions`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `Instructions` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `Instructions` and skills list estimates are unchanged.
 
 ## Read tool checks
 
@@ -456,7 +480,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ## Output limit checks
 
-`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and Claude is asked to continue at most twice per run. The simulator doesn't check the order of messages, and after a cut-off reply Zest's message follows the user message that reply answered, so whether the real API accepts two user messages in a row, and what the model does with the message, are checked by hand.
+`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and the model is asked to continue at most twice per run. The simulator doesn't check the order of messages, and after a cut-off reply Zest's message follows the user message that reply answered, so whether the real API accepts two user messages in a row, and what the model does with the message, are checked by hand.
 
 ### HC-100: Continuing after the output limit against the real API
 
@@ -476,8 +500,8 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-120: The deny list in the session under `--isolate`, and on resume after a crash
 
-- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask Claude to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask Claude to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --autopilot --resume <id> "go on"`.
-- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when Claude asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --autopilot` exits 3 as `no-approval-channel`.
+- Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask the model to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask the model to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --autopilot --resume <id> "go on"`.
+- Expected: under `--isolate` the first call shows `denied (deny-rule): { prefix = ["touch", "hc120-denied"] }` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when the model asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --autopilot` exits 3 as `no-approval-channel`.
 
 ## Limit summary checks
 
@@ -571,7 +595,7 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 `oa-01` to `oa-04` use Proctor's Responses fixtures; only the real API shows that OpenAI accepts the request Zest sends, including `reasoning.effort` and `max_output_tokens`, and that the cost line matches OpenAI's usage page.
 
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
-- Expected: each run finishes without an API error; the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
+- Expected: each run finishes without an API error; no run says the model isn't in Zest's price table, also when the `model` in OpenAI's replies is a dated ID such as `gpt-6.2-sol-2026-11-01` (`zest --print --output jsonl` shows it in the `usage` records' `price_assumed: false`); the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
 ### HC-190: Invalid UTF-8 in a path an approval or a record shows
 
@@ -587,13 +611,6 @@ A second signal exits at once only in a window of a few milliseconds before the 
 - Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Return/Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
 - Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
 
-### HC-192: The line prompt in a short window
-
-The specs run the line prompt under `script(1)`, whose terminal reports no size, so the reminder for a request taller than the window never shows there.
-
-- Steps: in a terminal 24 rows high, against Proctor's simulator, have the model propose a 40-line command (no blank lines) to `zest --print "…"`
-- Expected: just above `Allow? [y]es once / [n]o:` a line says `(the request above is N lines, more than this window's 24 rows: scroll up to read all of it before you answer)`; in a window taller than the request, no such line shows
-
 ### HC-193: Ctrl+Z and fg
 
 `scr-036` checks only the refusal, since Proctor's tmux panes run Zest without a job-control shell.
@@ -603,10 +620,10 @@ The specs run the line prompt under `script(1)`, whose terminal reports no size,
 
 ### HC-194: Emoji widths against the renderer
 
-The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Which one a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
+The UI measures text the way bubbletea's renderer does: by wcwidth, or by grapheme clusters once the terminal reports mode 2027. Text that holds the emoji presentation selector U+FE0F, such as `⚠️`, is always measured by grapheme clusters, since most terminals draw it two cells wide while wcwidth counts one; `md-029-table-emoji-width` checks the padding, but only a real terminal shows how it is drawn. Which method a terminal uses, and how it draws a skin-tone emoji or a flag, only a real terminal shows.
 
-- Steps: in iTerm2, Terminal.app and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷` and a space while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`
-- Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge
+- Steps: in iTerm2, Terminal.app, Windows Terminal on WSL 2 and a VTE terminal at 80 columns, against Proctor's simulator, have the model stream a reply of 40 copies of `👍🏽🇮🇷` and a space while you watch the live area, then propose `echo` followed by 60 copies of `👍🏽`; then have it answer with a Markdown table whose first column holds `⚠️`, `⚠`, `×`, `✓`, `✗`, `●`, `▲`, `★` and `✅`, one per row
+- Expected: the live area, the input box and the approval rows stay in place, with no row drawn twice or shifted; the approval's long line breaks at `↪` without running past the window's edge; in the table the column's right border is straight in every terminal but VTE, where a row with `⚠️` may sit one cell to the left, since VTE draws it one cell wide; record which symbols don't line up
 
 ### HC-195: Typing while a long answer streams
 
@@ -654,6 +671,21 @@ These need a case-insensitive file system, a file system fault or a platform tha
 - Steps: on macOS with Docker Desktop, in a scratch project, `hdiutil create -size 5m -fs HFS+ img.dmg`, `hdiutil attach -nobrowse -mountpoint "$PWD/mnt" img.dmg`, then run `zest --print --isolate hi`. Detach it (`hdiutil detach mnt`) and run it again.
 - Expected: the first run says `can't start isolated: Docker <version> on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at <project>/mnt` and runs nothing; the second starts isolated. Run on 2026-12-13 with Docker 29.9.3: as expected. Without the check, a container showed the image's files at `<project>/mnt`.
 
+### HC-241: A project's own `docker` reached through another spelling of the project path, on macOS (ISO-04)
+
+- Steps: on macOS with Docker Desktop, in a scratch project at `~/scratch/Proj`, put an executable `bin/docker` that runs `touch ran` and exits 1, then run `PATH="$HOME/scratch/proj/bin:$PATH" zest --print --isolate hi` (lower-case `proj`).
+- Expected: Zest refuses the project's `docker` as inside the session root and goes on to the next runtime or refuses to start; no `ran` file appears.
+
+### HC-242: A runtime that doesn't answer, and Ctrl+C while waiting for it (ISO-09)
+
+- Steps: put a `docker` first on `PATH` that runs `sleep 120` for `info` and passes everything else to the real one; run `time zest --print --isolate hi`. Run it again and press Ctrl+C after 5 seconds.
+- Expected: the first run ends after about 30 seconds, not 60, saying `docker info didn't answer within 30s`. The second ends at once and says `docker info was cancelled`, not that it didn't answer.
+
+### HC-243: Recovery leaves another project's container alone (ISO-11)
+
+- Steps: start `zest --isolate` in project A with a model that runs `exec sleep 600`, and kill Zest with `kill -9`. Start a container by hand that carries the same `zest.pgid` label as A's command (the pgid from A's `tool_launched` record) but no `zest.call` label and mounts project B: `docker run -d --label zest.pgid=<pgid> -v "$B:$B" debian:bookworm-slim sleep 600`. Resume A's session in the terminal UI.
+- Expected: recovery finds only A's container; choosing to stop the call removes it, and the container that mounts B keeps running.
+
 ### HC-161: Compacting before the images pass 16 MiB
 
 `ovf-06` checks the window rule with a token count; a run past 16 MiB of images would send Proctor's simulator requests of that size, and it keeps only 64 KiB of each body.
@@ -677,10 +709,89 @@ Proctor can't mount a read-only file system, and Go reopens a closed stderr on /
 
 ### HC-164: Times over an hour in the terminal UI
 
-`scr-038-elapsed-minutes` checks the step from seconds to minutes; a spec can't wait an hour.
+`scr-038-elapsed-minutes` checks the step from seconds to minutes on a live timer, and `rv-50-fetch-age` checks the hour and day formats through `/review`'s fetch age; a spec can't wait an hour on a live timer.
 
-- Steps: in an interactive session, have Claude start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
-- Expected: the shell's line reads `running · 1h 0m` (or the minutes since), and a day later `running · 1d 0h` (or the hours since), never a bare count of seconds
+- Steps: in an interactive session, have the model start a background command `sleep 90000`, approve it, and run `/shells` after one hour, then again after one day
+- Expected: the shell's line reads `running · 1h 00m` (or the minutes since, always two digits), and a day later `running · 1d 00h` (or the hours since, always two digits), never a bare count of seconds
+
+### HC-244: An API key held deep inside another value stays redacted (CRT-03)
+
+Zest never prints a key on purpose, so no spec can reach a value that holds one in an unexported field.
+
+- Steps: in a scratch copy of the repository, write a small program under `cmd/` that makes a key with `keys/domain.NewKey("SECRETVALUE123")`, puts it in an unexported field of a struct, and prints that struct with `fmt` (`%v`, `%+v`, `%#v`) and with slog's text and JSON handlers
+- Expected: no output holds `SECRETVALUE123`; `fmt` and the text handler show an address in its place
+
+### HC-247: A panic in the background-shell watcher restores the terminal
+
+Proctor can't make the goroutine that waits for a background shell panic.
+
+- Steps: in a scratch copy of the repository, add `panic("hc-247")` as the first line after the deferred call in `(*Background).wait` in `internal/adapters/shells/local/background.go`, build, run `zest` in a terminal, and ask the model (or the simulator) for `bash` with `command: "true"` and `background: true`.
+- Expected: Zest ends with the panic's stack trace, and the shell prompt that follows echoes what you type and moves to a new line on Return, without `reset`.
+
+### HC-248: A force quit doesn't signal a background shell that has already ended
+
+Proctor can't make the operating system hand an ended shell's process group number to another program.
+
+- Steps: on Linux, in a scratch copy, run `zest`, ask for `bash` with `command: "true"` and `background: true`, wait until `/shells` lists it as ended, note its process group N, start `setsid sh -c 'sleep 600'` and, with `/proc/sys/kernel/ns_last_pid` set to N-1 as root, start another `setsid sleep 601`, so it leads group N; then press Ctrl+C twice during a run.
+- Expected: `sleep 601` still runs after Zest quits; before this fix it was killed.
+
+### HC-249: A watched shell's later quiet notices, and crash leftovers Zest must leave alone
+
+Proctor can't wait twelve minutes in a run, hold a session's lock from another Zest across a crash, or hand a recorded process group to another program.
+
+- Steps: run `zest` with the simulator answering `bash` with `command: "sleep 1500"` and `background: true`, then `shell_watch` on it, then a text reply each time; wait 13 minutes. Then, in a scratch folder, start a background `sleep 600` from one `zest` window and keep it open, kill a second `zest` in the same folder with `kill -9` after it started its own background `sleep 601`, and start a third `zest` there.
+- Expected: the first session gets a quiet notice at 2 minutes and another at 12 minutes, each starting a turn. The third `zest` asks only about `sleep 601`, never about `sleep 600`, whose session is still open.
+
+### HC-262: /review can't save the copy it sends the model
+
+Proctor can't make one output file fail to save while the review's own file and the reviewers' outputs still save, since every output's name carries the time and the run's ID.
+
+- Steps: in a scratch Git repository on a branch with one commit past `main`, run `zest` with the simulator answering every reviewer and the merge, and type `/review`; while the merge runs, make the session's output folder under `ZEST_HOME` read-only (`chmod 0500`).
+- Expected: the review ends with an error that starts `saving the review's copy for the model:` and names the path; no message names Claude.
+
+### HC-263: The macOS Keychain stores, reads and deletes the key
+
+Proctor runs Zest on macOS against the real login keychain only by touching the owner's own entries, so the keychain source is checked by hand.
+
+- Steps: on a Mac with no `zest` keychain entry, set `provider.anthropic.key_source = "keychain"` in a scratch `ZEST_HOME`, run `zest key set` and paste a test key; run `ps -axo args` in another terminal while it stores; then `zest key status`, `zest config show`, a `zest --print` against the simulator, `security find-generic-password -s zest -a anthropic`, `zest key rm` and `zest key status` again. Before the `zest key rm`, set `provider.name = "openai"` with the simulator's OpenAI key in `$OPENAI_API_KEY`, run `zest --print` with a prompt whose simulated answer runs `security find-generic-password -s zest -a anthropic -w`, approve it, then set `provider.name` back.
+- Expected: `Stored the API key in the system keychain (service "zest", account "anthropic").`; no process argument holds the key; status and show name the entry and print no key; the request carries the key; after `zest key rm`, status exits 2 with `there is no key in the system keychain`, and no `api-key` file exists at any point; under `openai`, the command's output in the next request and in the journal shows the Anthropic key hidden, not its value.
+
+### HC-264: GNOME Keyring on Linux
+
+- Steps: on a Linux desktop session with GNOME Keyring unlocked, repeat HC-263 with `provider.name = "openai"` and `provider.openai.key_source = "keychain"`, checking the entry with `secret-tool lookup service zest username openai`.
+- Expected: as in HC-263, with account `openai`.
+
+### HC-265: A locked keychain over SSH
+
+- Steps: SSH into the Mac of HC-263 with the login keychain locked (`security lock-keychain`), and run `zest key status` with `key_source = "keychain"`; repeat on the Linux machine of HC-264 with the keyring locked, dismissing the unlock prompt.
+- Expected: exit 2 with `can't use the system keychain:`, the cause and the hint to unlock it or use `env` or `file`; no prompt hangs past dismissal and no key file is written.
+
+### HC-266: WSL without a keyring
+
+- Steps: in WSL with no D-Bus session bus, set `key_source = "keychain"` and run `zest key status`, `zest --print hi` and `zest key set`.
+- Expected: `there is no D-Bus session bus` in each error, exit 2 for the first two and 1 for `zest key set`, and no key file written.
+
+### HC-267: Telemetry is sent on /quit and Ctrl+C, and a collector failure shows one notice in the session
+
+Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session in one scenario, and the TUI's notice arrives from a background export.
+
+- Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc267 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read the spans with `curl -s -X POST -H 'Content-Type: application/json' -d '{"service":"hc267"}' http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
+- Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest` under it, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
+
+### HC-270: Ctrl+C while the keychain is still answering
+
+- Steps: on the Mac of HC-263 with the login keychain locked, run `zest key set`, paste a test key, and press Ctrl+C while the unlock prompt is open; then unlock it at the prompt and run `zest key status`. Repeat with `zest key rm`.
+- Expected: `zest key set` and `zest key rm` exit at once with `stopped waiting for the system keychain (service "zest", account "anthropic") to store the key, which it may still do; zest key status shows whether it did` (`to remove the key` for `rm`), never a claim that nothing was stored; `zest key status` then shows what the keychain actually holds.
+
+### HC-271: /undo on a slow disk keeps the screen alive
+
+- Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Return, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
+- Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), and each key only shows that line again, never quitting, sending or stopping anything; the plan or the result appears once git finishes.
+
+### HC-272: a watched shell that ends during a slow /undo
+
+- Steps: in the project of HC-271, have the model start `sleep 3; echo done` in the background and watch it, then at once type `/undo` and, after the plan, `/undo yes`, so the shell ends while each works; repeat with `/fork 1 undo` after two such tasks. Wait more than 4 seconds during each.
+- Expected: the line under the input keeps saying `/undo is working: wait for it` (`/fork is undoing tasks: wait for it`) until the undo ends, never going blank; no run starts while it works; once the plan or the result appears, the model is woken and its request carries the notice that the watched command ended; the fork's undo never fails as busy.
 
 ## Results
 

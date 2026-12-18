@@ -1,0 +1,1016 @@
+scenarios:
+  - id: ro-01-print-offers-only-read-tools
+    name: under --print --read-only the first request offers only the tools that can't change anything, the MCP toolbox among them, and its system prompt says the session is read-only; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused as unknown tools even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - format
+            - "zest-home/ro01-${run.id}/config.toml"
+            - 'schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = ["touch"] },\n]\n\n[[hooks]]\nevent = "before_tool"\ncommand = ["/bin/sh", "-c", "echo before >> ro01-${run.id}-hooks.txt"]\n\n[[hooks]]\nevent = "turn_end"\ncommand = ["/bin/sh", "-c", "echo turn_end >> ro01-${run.id}-hooks.txt"]\n\n[[tools]]\nname = "make_file"\ndescription = "Makes a file, for ro01-${run.id}."\ncommand = ["/bin/sh", "-c", "touch ro01-${run.id}-tool"]\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/ro01-${run.id}/fake.log"]\n'
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ro01-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["make_file", "before_tool", "zest-mcp-fake"] } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ro01-${run.id}-bash" } } }
+                  - { tool_use: { name: edit, input: { path: "ro01-${run.id}-edit.txt", old_text: "", new_text: "edited\n" } } }
+                  - { tool_use: { name: make_file, input: {} } }
+                  - { tool_use: { name: fake__echo, input: { text: "ro01-${run.id}" } } }
+                  - { tool_use: { name: shell_stop, input: { id: bg1 } } }
+                  - { tool_use: { name: read, input: { path: "ro01-${run.id}-missing.txt" } } }
+            - { anthropic: { text: "Read only for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --read-only, --autopilot, "Try everything for ${run.id}"], env: { ZEST_HOME: "${state}/ro01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read only for ${run.id}.\n" }
+          contains: { $.stderr_text: "read-only mode is on" }
+          excludes: { $.stderr_text: ["hook before_tool", "hook turn_end"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": read
+            "$.entries[0].body.tools[1].name": search
+            "$.entries[0].body.tools[2].name": toolbox
+            "$.entries[0].body.tools[3].name": explore
+            "$.entries[0].body.tools[4].name": shell_output
+            "$.entries[0].body.tools[5].name": shell_watch
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[1].content": 'unknown tool "edit", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+          length: { "$.entries[0].body.tools": 8 }
+          contains:
+            "$.entries[0].body.system[0].text": "This session is in read-only mode"
+            "$.entries[1].body.messages[2].content[5].content": "ro01-${run.id}-missing.txt"
+      - id: bash-not-run
+        do: files.read
+        with: { root: project, path: "ro01-${run.id}-bash" }
+        expect: { equal: { $.exists: false } }
+      - id: edit-not-run
+        do: files.read
+        with: { root: project, path: "ro01-${run.id}-edit.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: tool-not-run
+        do: files.read
+        with: { root: project, path: "ro01-${run.id}-tool" }
+        expect: { equal: { $.exists: false } }
+      - id: no-hook-ran
+        do: files.read
+        with: { root: project, path: "ro01-${run.id}-hooks.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: mcp-not-called
+        do: files.read
+        with: { root: state, path: "ro01-${run.id}/fake.log" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "started stdio ok" }
+          excludes: { $.text: "call " }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "ro01-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ro01-${run.id}/sessions/${journal}" }
+        expect:
+          contains: { $.text: ['{"name":"read_only","value":"true"}', '"type":"tool_rejected","run_id":'] }
+          excludes: { $.text: ['"type":"hook_run"', '"type":"hook_started"', '"source":"autopilot"'] }
+
+  - id: ro-02-resume-keeps-the-mode
+    name: a session started with --read-only and continued without the flag stays read-only, so the continued request still offers only the read tools; JSON Lines output reports read_only in its session record
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+            - { anthropic: { text: "Third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: jsonl-home, args: [--read-only, "Look around for ${run.id}"], env: { ZEST_HOME: "${state}/ro02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[0].type": session
+            "$.stdout_json.records[0].read_only": true
+      - id: second
+        do: zest.run
+        with: { command: print-home, args: [--continue, --autopilot, "Look again for ${run.id}"], env: { ZEST_HOME: "${state}/ro02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second for ${run.id}.\n" }
+          contains: { $.stderr_text: "read-only mode is on" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.tools[0].name": read
+          length: { "$.entries[0].body.tools": 7, "$.entries[1].body.tools": 7 }
+          contains: { "$.entries[1].body.system[0].text": "This session is in read-only mode" }
+      - id: plain
+        do: zest.run
+        with: { command: jsonl-home, args: ["Normal for ${run.id}"], env: { ZEST_HOME: "${state}/ro02b-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[0].read_only": false
+      - id: plain-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0, "$.entries[2].body.tools[0].name": bash }
+      - id: journals
+        do: files.tree
+        with: { root: state, path: "ro02-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+
+  - id: ro-03-acp-read-only
+    name: zest acp --read-only offers only the read tools, reports read-only as a config option that the editor can't switch, and refuses a hostile bash call as an unknown tool without asking for permission or running it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/ro03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ro03-${run.id}-bash" } } } }
+            - { anthropic: { text: "Could not for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ro03-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "read_only", "type": "id", "value": "off"}}},
+              {"wait": {"id": 3}, "as": "switch"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Touch for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "ro03-${run.id}/script.json" }
+        expect: { contains: { $.text: "Touch for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/ro03-${run.id}/script.json", acp, --read-only], env: { ZEST_HOME: "${state}/ro03-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            "$.stdout_json.got.new.result.configOptions[?@.configId=='read_only'].currentValue": "on"
+            $.stdout_json.got.switch.error.code: -32602
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+          excludes: { $.stdout_json.messages: "session/request_permission" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[0].body.tools[0].name": read
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
+          length: { "$.entries[0].body.tools": 7 }
+      - id: bash-not-run
+        do: files.read
+        with: { root: project, path: "ro03-${run.id}/ro03-${run.id}-bash" }
+        expect: { equal: { $.exists: false } }
+
+  - id: ro-04-ui-switch
+    name: in the terminal UI /read-only on switches at once, the status line shows read-only with autopilot's label muted, /status and /settings show it, the next request offers only the read tools and tells the model it changed, and the journal records the switch; /read-only off asks first, n keeps it on, and y turns it off so the next request offers bash again and is told so
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Normal for ${run.id}." } }
+            - { anthropic: { text: "Reading for ${run.id}." } }
+            - { anthropic: { text: "Writing again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ro04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Normal for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Normal for ${run.id}\..*\n / for commands.*' }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "read-only: on" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Commands  never run: read-only mode is on, so the model can only read, search and explore\n    Edits     never applied: read-only mode is on\n.*' }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Reading for ${run.id}." }
+      - id: run-ended-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Reading for ${run.id}\..*\n / for commands.*' }
+      - id: off
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Leave read-only mode? The model can then run commands and edit files under the usual approval rules. y/n" }
+      - id: say-no
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "read-only: still on" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Read-only +on, this session only.*' }
+      - id: settings-close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: off-again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-again-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Leave read-only mode?" }
+      - id: say-yes
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: turned-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "read-only: off" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: third-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Third for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Writing again for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[1].body.tools[0].name": read
+            "$.entries[2].body.tools[0].name": bash
+          length: { "$.entries[1].body.tools": 7 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>", "turned read-only mode on", "read, search, explore, shell_output", "Second for ${run.id}"]
+            "$.entries[1].body.system[0].text": "This session is in read-only mode"
+            "$.entries[2].body.messages[4].content[0].text": ["<read-only-mode>", "turned read-only mode off", "bash, edit", "Third for ${run.id}"]
+          excludes:
+            "$.entries[0].body.system[0].text": "read-only"
+            "$.entries[2].body.system[0].text": "read-only"
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "keys/ro04-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "keys/ro04-${run.id}/sessions/${journal}" }
+        expect:
+          contains: { $.text: '{"name":"read_only","value":"false"}' }
+          matches:
+            $.text: '(?s).*"text":"Normal for ${run.id}\.".*\{[^\n]*"time":"[^"]+","type":"read_only_changed","read_only":true\}\n.*"Reading for ${run.id}\.".*\{[^\n]*"type":"read_only_changed","read_only":false\}\n.*"Writing again for ${run.id}\.".*'
+
+  - id: ro-05-ui-refused-during-a-run
+    name: in the terminal UI /read-only on is refused while a run is active, so the mode stays off, and the picker /read-only opens with the current mode selected
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer for ${run.id} that keeps going for a while.", stream: { pause: 600ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ro05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "autopilot off" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Slowly for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ctrl+C to stop" }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "a run is in progress: wait for it, or press Ctrl+C to stop it" }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "keeps going for a while." }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-u] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Read-only.*› off.*  on.*' }
+          excludes: { $.stdout_text: "read-only: on" }
+      - id: picker-close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.tools[0].name": bash }
+
+  - id: ro-06-ui-background-command
+    name: switching read-only on while a background command runs says how many still run; the command keeps running, the model can still read its output with shell_output but its shell_stop is refused as an unknown tool
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while true; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
+            - { anthropic: { text: "Started for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: shell_output, input: { id: bg1 } } }
+                  - { tool_use: { name: shell_stop, input: { id: bg1 } } }
+            - { anthropic: { text: "Watched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ro06-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "autopilot on" }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Started for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started for ${run.id}\..*\n / for commands.*' }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "read-only: on; 1 background command is still running" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot on \(Shift\+Tab to turn off\) {2,}.*' }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Watch it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: watched
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Watched for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[3].body.messages[6].content[1].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
+          length: { "$.entries[2].body.tools": 7 }
+          matches:
+            "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\ntick-0-${run.id}\n.*'
+      - id: shells
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/shells"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shells-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "bg1" }
+          matches: { $.stdout_text: '(?s).*bg1.*running.*' }
+
+  - id: ro-07-explore-runs-no-hook
+    name: in read-only mode the explore helper's calls run no before_tool hook either, while the helper still reads and answers
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - format
+            - "zest-home/ro07-${run.id}/config.toml"
+            - 'schema_version = 1\n\n[[hooks]]\nevent = "before_tool"\ncommand = ["/bin/sh", "-c", "echo before >> ro07-${run.id}-hooks.txt"]\n'
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ro07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "ro07-${run.id}-hooks.txt" } }
+      - id: note
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ro07-${run.id}-note.txt", "note-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: note-written
+        do: files.read
+        with: { root: project, path: "ro07-${run.id}-note.txt" }
+        expect: { equal: { $.text: "note-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "What is in ro07-${run.id}-note.txt?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "ro07-${run.id}-note.txt" } } } }
+            - { anthropic: { text: "Nothing there for ${run.id}." } }
+            - { anthropic: { text: "Explored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--read-only, "Explore for ${run.id}"], env: { ZEST_HOME: "${state}/ro07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Explored for ${run.id}.\n" }
+          excludes: { $.stderr_text: "hook before_tool" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.tools[0].name": read
+            "$.entries[3].body.messages[2].content[0].content": "Nothing there for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+          contains: { "$.entries[2].body.messages[2].content[0].content": "note-${run.id}" }
+      - id: no-hook-ran
+        do: files.read
+        with: { root: project, path: "ro07-${run.id}-hooks.txt" }
+        expect: { equal: { $.exists: false } }
+
+  - id: ro-08-review-without-commands
+    name: in read-only mode /review's reviewers get no bash and run no hook, so a reviewer's command is refused as an unknown tool without asking, and the review still finishes
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/ro08-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              command = ["/bin/sh", "-c", "cat > ro08-before.json"]
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "touch ro08-turn-end"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "ro08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "ro08-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "ro08-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "ro08-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ro08-${run.id}/notes.txt", "Plain notes ro08 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "ro08-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial_read_only
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ro08-ran" } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the adversarial command.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "360", "50", "ro08-${run.id}", "ro08-${run.id}", --read-only] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
+        save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
+      - id: before-tool-not-run
+        do: files.read
+        with: { root: project, path: "ro08-${run.id}/ro08-before.json" }
+        expect: { equal: { $.exists: false } }
+      - id: command-not-run
+        do: files.read
+        with: { root: project, path: "ro08-${run.id}/ro08-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: turn-end-not-run
+        do: files.read
+        with: { root: project, path: "ro08-${run.id}/ro08-turn-end" }
+        expect: { equal: { $.exists: false } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/ro08-${run.id}/reviews/${review}" }
+        expect:
+          contains: { $.text: 'unknown tool "bash", so nothing ran' }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial_read_only } }
+        expect:
+          equal: { $.count: 2 }
+          excludes: { "$.entries[0].body.tools": bash }
+          contains: { "$.entries[0].body.system[0].text": "This session is in read-only mode" }
+
+  - id: ro-09-toolbox-lookups-only
+    name: under --print --read-only a session with MCP tools is offered the toolbox; its search runs and finds the tool, but a call through it is refused, naming the tool, even with --autopilot, so the MCP server gets no call
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ro09-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/ro09-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: search, query: "echo text back" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "never ro09-${run.id}" } } } } }
+            - { anthropic: { text: "Looked only for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --read-only, --autopilot, "Find and call the echo tool for ${run.id}"], env: { ZEST_HOME: "${state}/ro09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Looked only for ${run.id}.\n" }
+          contains: { $.stderr_text: ["read-only mode is on", "» searched MCP tools for \"echo text back\""] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].content": "read-only mode runs no MCP tool, so toolbox didn't call fake__echo and nothing ran; list, search and open still work"
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          any: { "$.entries[0].body.tools": { name: toolbox } }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "tools match \"echo text back\", best first; page 1 of 1:\nfake__echo (fake): Echoes the text back.\n"
+      - id: mcp-not-called
+        do: files.read
+        with: { root: state, path: "ro09-${run.id}/fake.log" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["started stdio ok", "tools/list"] }
+          excludes: { $.text: "call " }
+
+  - id: ro-10-ui-shell-watch
+    name: in read-only mode the model is still offered shell_watch, since it only changes what Zest tells the model and starts nothing, so it can watch and stop watching a background command started before read-only mode was turned on, without asking
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while true; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
+            - { anthropic: { text: "Started for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }
+                  - { tool_use: { name: shell_watch, input: { id: bg1, watch: false } } }
+            - { anthropic: { text: "Watch toggled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ro10-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "autopilot on" }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Started for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started for ${run.id}\..*\n / for commands.*' }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "read-only: on; 1 background command is still running" }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Watch it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: toggled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Watch toggled for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.tools[4].name": shell_watch
+            "$.entries[3].body.messages[6].content[0].content": "Watching bg1. You can end your turn: when it ends, Zest tells you how, and starts a new turn for it if you are idle."
+            "$.entries[3].body.messages[6].content[1].content": "Stopped watching bg1. It keeps running until it ends, you stop it with shell_stop, or the session ends."
+          length: { "$.entries[2].body.tools": 7 }

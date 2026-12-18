@@ -140,6 +140,12 @@ tables:
         - "| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 | 7 | 8 |"
         - 'A: 1\n  B: 2\n  C: 3\n  D: 4\n\n  A: 5\n  B: 6\n  C: 7\n  D: 8'
         - ["|---", "| 1"]
+      - - md-029-table-emoji-width
+        - table-emoji-width
+        - "100"
+        - "| Sev | Note |\n|---|---|\n| \u26A0\uFE0F | warn |\n| \u26A0 | bare |\n| \u00D7 | fail |\n| \u2714\uFE0F | done |"
+        - 'Sev │ Note\n  ────┼─────\n  ⚠\x{FE0F}  │ warn\n  ⚠   │ bare\n  ×   │ fail\n  ✔\x{FE0F}  │ done'
+        - ["|---", "| bare"]
 
 scenarios:
   - id: md-013-streamed
@@ -232,6 +238,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;[0-9;]*38;5;[0-9]+mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*\x1b\[38;5;[0-9]+mcode words.*link text(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\(https://example\.com/x\).*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["`code words`", "**strong", "](https"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*quoted words.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -279,6 +291,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*`code words`.*link text(?:\x1b\[[0-9;]*m| )*\(https://example\.com/x\).*•(?:\x1b\[[0-9;]*m| )*item words.*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["38;5;", "38;2;", "**strong", "- item"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*quoted words.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -326,6 +344,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mbold red words.*\x1b\[38;5;[0-9]+mcode words.*a link(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\(https://example\.com/x\).*' }
           excludes: { $.stdout_text: ["\e[31m", "\e[33m", "\e]0;", pwned, "\e[5m", "**bold"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*a link.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -390,6 +414,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[38;2;161;178;195mfunc\x1b\[m.*\x1b\[38;2;51;204;85mmain\x1b\[m.*\x1b\[38;2;46;139;87m"hi"\x1b\[m.*\x1b\[38;2;218;165;32m42\x1b\[m.*\x1b\[[0-9;]*38;2;106;107;108m// note\x1b\[m.*' }
           excludes: { $.stdout_text: ["```go"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*// note.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -454,6 +484,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[38;2;192;255;238mfunc main\(\) \{ s := "hi" \}\x1b\[m.*\x1b\[38;2;192;255;238mfunc other\(\) \{ n := 42 \}\x1b\[m.*' }
           excludes: { $.stdout_text: ["38;2;161;178;195mfunc", "38;2;46;139;87m", "```nosuchlang"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*func other.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -505,6 +541,12 @@ scenarios:
         on: zest
         expect:
           contains: { $.stdout_text: '    func main() { s := "hi" } // note' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*// note.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -569,6 +611,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[38;2;192;255;238mfunc big\(\) \{\}\x1b\[m.*' }
           excludes: { $.stdout_text: ["38;2;161;178;195mfunc", "38;2;46;139;87m"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*After the big block\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -611,6 +659,12 @@ scenarios:
           equal: { $.exited: false }
           contains: { $.stdout_text: After the slow block. }
           matches: { $.stdout_text: '(?s).*\x1b\[38;5;[0-9]+maaaaaaaaaaaaaaaaaaaa.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*After the slow block\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -691,6 +745,12 @@ scenarios:
         expect:
           contains: { $.stdout_text: finish }
           excludes: { $.stdout_text: ["**", "*slanted", "`"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*finish.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

@@ -13,6 +13,7 @@ type ToolSpec struct {
 	Description string
 	InputSchema []byte
 	Native      NativeHint
+	ReadOnly    bool
 }
 
 type Request struct {
@@ -22,6 +23,7 @@ type Request struct {
 	Messages        []Message
 	MaxOutputTokens int
 	NoToolUse       bool
+	Web             bool
 	Trace           TraceScope
 }
 
@@ -43,13 +45,16 @@ type Response struct {
 	Stop             StopReason
 	Usage            Usage
 	RequestID        string
+	Model            string
 	CompactAt        int64
 	CompactionFailed bool
+	Web              []WebCall
 }
 
 type TextDelta struct {
 	Text    string
 	Discard bool
+	Web     WebCall
 }
 
 type OnText func(TextDelta)

@@ -40,6 +40,8 @@ type searchRun struct {
 	base          string
 	start         string
 	inside        bool
+	listing       bool
+	listed        []string
 	shown         []string
 	bytes         int
 	results       int
@@ -51,6 +53,7 @@ type searchRun struct {
 	linked        int
 	failed        int
 	unread        int
+	ignored       int
 	stopped       bool
 	cut           bool
 	full          atomic.Bool
@@ -126,7 +129,7 @@ func (r *searchRun) walk(ctx context.Context) error {
 	merged := make(chan struct{})
 	go func() {
 		defer close(merged)
-		r.merge(ctx)
+		r.mergeGuarded(ctx)
 	}()
 	err := r.walkFrom(ctx)
 	close(r.jobs)
@@ -164,10 +167,31 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(err, sub.Close())
 	}
-	return r.walkEntries(ctx, r.openFolder(sub, true), r.start, entries)
+	return r.walkEntries(ctx, r.openFolder(sub, true), r.start, entries, r.startIgnores())
 }
 
-func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string) error {
+func (r *searchRun) startIgnores() *ignoreFrame {
+	frame := r.addIgnore(nil, r.root, ".", ignoreFile)
+	if r.start == "." {
+		return frame
+	}
+	dir := "."
+	for part := range strings.SplitSeq(r.start, "/") {
+		dir = path.Join(dir, part)
+		frame = r.addIgnore(frame, r.root, dir, path.Join(dir, ignoreFile))
+	}
+	return frame
+}
+
+func (r *searchRun) addIgnore(frame *ignoreFrame, root *os.Root, dir, name string) *ignoreFrame {
+	data, failed := readIgnore(root, filepath.FromSlash(name))
+	if failed {
+		r.failed++
+	}
+	return frame.with(dir, data)
+}
+
+func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string, ignores *ignoreFrame) error {
 	sub, err := parent.root.OpenRoot(name)
 	if err != nil {
 		r.failed++
@@ -190,10 +214,10 @@ func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel st
 		}
 		return nil
 	}
-	return r.walkEntries(ctx, r.openFolder(sub, true), rel, entries)
+	return r.walkEntries(ctx, r.openFolder(sub, true), rel, entries, r.addIgnore(ignores, sub, rel, ignoreFile))
 }
 
-func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, entries []fs.DirEntry) error {
+func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, entries []fs.DirEntry, ignores *ignoreFrame) error {
 	defer dir.release()
 	for _, entry := range entries {
 		if ctx.Err() != nil {
@@ -205,6 +229,10 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 			return errWalkStopped
 		}
 		p := path.Join(rel, entry.Name())
+		if ignores.ignored(p, entry.IsDir()) {
+			r.ignored++
+			continue
+		}
 		if !entry.IsDir() {
 			if err := r.visitFile(ctx, dir, entry.Name(), p, entry); err != nil {
 				return err
@@ -214,7 +242,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 		if permission.SameName(entry.Name(), ".git") || r.guarded(p) {
 			continue
 		}
-		if err := r.walkFolder(ctx, dir, entry.Name(), p); err != nil {
+		if err := r.walkFolder(ctx, dir, entry.Name(), p, ignores); err != nil {
 			return err
 		}
 	}
@@ -233,6 +261,16 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		if !matched {
 			return nil
 		}
+	}
+	if r.listing {
+		if permission.SecretName(p) {
+			return nil
+		}
+		if len(r.listed) == maxProjectFiles {
+			return errWalkStopped
+		}
+		r.listed = append(r.listed, p)
+		return nil
 	}
 	if r.re == nil {
 		r.add(shownLine{text: r.show(p)})
@@ -298,6 +336,18 @@ func (r *searchRun) merge(ctx context.Context) {
 		}
 		r.results += hit.matches - len(hit.lines)
 	}
+}
+
+func (r *searchRun) mergeGuarded(ctx context.Context) {
+	defer func() {
+		if p := recover(); p != nil {
+			crash := fmt.Errorf("collecting the search results crashed: %v", p)
+			r.crash.CompareAndSwap(nil, &crash)
+			for range r.pending {
+			}
+		}
+	}()
+	r.merge(ctx)
 }
 
 func (r *searchRun) grepGuarded(stop <-chan struct{}, hit *fileHit) {

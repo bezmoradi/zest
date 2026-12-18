@@ -26,14 +26,20 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `resend` | when a stream broke after it started and Zest sends the request once more | `error`, `wait_ms` |
 | `decision` | when the provider decides something about the next request, such as compacting before it | `decision`, and its reason, such as `context_tokens` and `trigger_tokens` |
 | `compaction` | when a compaction starts | `reason`, and `focus` for `/compact <focus>` |
-| `approval` | after each call's decision | `call_id`, `tool`, `allowed`, `source` and `detail` as the journal records them (such as the allowlist or deny entry that matched), `waited_ms` (how long the decision took, including waiting for your answer) |
-| `tool` | after each call ran | `call_id`, `tool`, `status`, `duration_ms` |
-| `hook` | after each [hook](hooks.md) ran | `call_id` for `before_tool`, `event`, `command`, `status`, `duration_ms` |
+| `approval` | after each call's decision | `call_id`, `tool`, `allowed`, `denied` (true when the call was refused, by you, the approval policy or a `permissions.deny` rule, rather than cancelled, left without anyone to approve it or failed to get a decision; such a call gets no `tool` record), `source` and `detail` as the journal records them (such as the allowlist or deny entry that matched), `waited_ms` (how long the decision took, including waiting for your answer) |
+| `tool_start` | just before each approved call runs | `call_id`, `tool` |
+| `tool` | after each call ran, or was refused or not run without running, except a `denied` one (status `rejected` or `not_run`, `duration_ms` 0) | `call_id`, `tool` (`(unknown)` for a tool Zest doesn't have; the name the model sent is in the `message` record of its reply, written when the next request sends that reply back), `status`, `duration_ms` |
+| `run_start` | when a run starts | `session_id`, `provider`, `model` |
+| `run_end` | when a run has ended | `reason` (as in `--output jsonl`'s `run_end`), `exit_code`, `duration_ms` |
+| `model_call` | after each model request, its retries included | `purpose` (`turn`, `summary`, `compaction` or `review_merge`), `provider`, `model`, `max_output_tokens`, `duration_ms`; after an answer `response_model`, `request_id`, `stop`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` and `cost_micro_usd`, counting a compaction's own tokens; after a failure `error_kind` and `error` |
+| `hook` | after each [hook](hooks.md) ran | `call_id` for `before_tool` and `after_tool`, `event`, `command`, `status`, `duration_ms` |
 | `repeat_stop` | when a run stops at a repeated call | `call_id`, `tool`, `reason` |
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
 | `mcp_stderr` | for each line a local MCP server writes to stderr, up to 1 MiB per server; then one line, `[Zest traces no more of this server's standard error: it wrote more than 1 MiB]` | `server`, `line` |
 | `mcp_error` | when reading from or writing to a server fails | `server`, `direction`, `error` |
 | `trace_error` | when a request body can't be split into messages, or a record can't be written | `error`; after a body that can't be split, the `request` record that follows keeps the whole body, messages included |
+
+The same records feed [telemetry](telemetry.md) when it is on, with or without `--trace`.
 
 Records written before the session's file opens, such as an MCP server starting, are kept and written just after the `session` record, up to 4 MiB of them; past that a `trace_dropped` record counts what was left out.
 

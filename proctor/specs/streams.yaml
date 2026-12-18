@@ -190,6 +190,56 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: prv20-no-usage-estimated
+    name: a complete reply that reports no token counts is counted as an estimate from the request and the answer, marked estimated, never as zero tokens at $0, so the spending limit still sees it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_prv20","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"An answer with no usage at all for ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Answer without usage for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[?@.type=='usage'].estimated": true
+          at_least:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 100
+            "$.stdout_json.records[?@.type=='usage'].output_tokens": 10
+            "$.stdout_json.records[?@.type=='usage'].cost_usd": 0.0001
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: prv11-silence
     name: a stream silent for 90 seconds is treated as a dropped connection and sent once more, whose answer finishes the run
     steps:

@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const glyphExplore = "◎"
@@ -16,7 +17,7 @@ type exploreStart struct {
 	cost int64
 }
 
-func (m *model) commitExploreCall(callID, question string) {
+func (m *model) commitExploreCall(callID string, a permission.Action) {
 	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD}
 	m.commit(func() string {
 		var lines []string
@@ -25,7 +26,11 @@ func (m *model) commitExploreCall(callID, question string) {
 				lines = append(lines, spans(append([]span{l.lead}, l.parts...)...))
 			}
 		}
-		add(span{glyphExplore + " ", m.th.command.Bold(true)}, "explore "+m.reveal(question), m.th.command)
+		text := a.HelperLabel()
+		if a.HelperOp != permission.HelperClose {
+			text += " " + m.reveal(a.Question)
+		}
+		add(span{glyphExplore + " ", m.th.command.Bold(true)}, text, m.th.command)
 		return strings.Join(lines, "\n")
 	})
 }
@@ -40,7 +45,7 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 	took := separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
-		m.commitWrapped(lead, "explore "+m.sanitize(o.Summary)+took, m.th.success)
+		m.commitWrapped(lead, m.sanitize(o.Summary)+took, m.th.success)
 	case o.Status == agentdomain.StatusNotRun:
 		m.commitResult(o)
 	default:

@@ -111,3 +111,15 @@ func splitSkillsBlock(message string) (block, rest string) {
 func IsSkillText(text string) bool {
 	return strings.HasPrefix(text, skillTextOpen) || strings.HasPrefix(text, skillFileOpen)
 }
+
+func trimPartialRune(b []byte) []byte {
+	for i := len(b) - 1; i >= 0 && i >= len(b)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) {
+				return b[:i]
+			}
+			break
+		}
+	}
+	return b
+}

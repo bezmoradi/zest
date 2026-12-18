@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -26,9 +27,14 @@ type Resumed struct {
 	NoUserMessageSinceCompaction bool
 	Typed                        map[int]string
 	FromZest                     map[int]ZestMessage
+	Web                          map[int][]conversation.WebCall
 	Context                      int64
 	ContextFrom                  int
 	PendingReview                string
+	PendingUndo                  string
+	Undoable                     []Undoable
+	Unfinished                   []string
+	Instructions                 []InstructionsSent
 }
 
 type ZestMessage struct {
@@ -114,6 +120,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
 	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
+	undo := newTaskLog()
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -133,6 +140,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			continue
 		}
+		undo.apply(e)
 		switch e.Type {
 		case RecordUserMessage:
 			if err := closeTurn(e); err != nil {
@@ -146,6 +154,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
 			r.PendingReview = ""
+			r.PendingUndo = ""
 			r.LastEnd = ""
 			r.NoUserMessageSinceCompaction = false
 		case RecordCompaction:
@@ -171,6 +180,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if !e.Assistant.Kept {
 				continue
 			}
+			if len(e.Assistant.Web) > 0 {
+				if r.Web == nil {
+					r.Web = map[int][]conversation.WebCall{}
+				}
+				r.Web[len(r.History)] = e.Assistant.Web
+			}
 			r.History = append(r.History, e.Assistant.Message)
 			if e.Assistant.Usage.Compactions > 0 {
 				r.NoUserMessageSinceCompaction = true
@@ -184,6 +199,11 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Text != "" {
 				r.PendingReview = e.Text
 			}
+		case RecordForked:
+			undo = newTaskLog()
+			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text
+		case RecordUndo:
+			r.PendingUndo = JoinNotices(r.PendingUndo, e.Text)
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
 				continue
@@ -196,6 +216,10 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			RecordToolRejected, RecordNotRun, RecordToolCompleted, RecordRecovery:
 			if err := applyCall(open, e, actions); err != nil {
 				return Resumed{}, err
+			}
+			undo.started(e, actions)
+			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
+				r.Instructions = append(r.Instructions, e.Result.Instructions)
 			}
 			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
 				if a, ok := actions[e.CallID]; ok {
@@ -212,6 +236,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 		}
 	}
 	r.Pending = append(r.Pending, nested.running()...)
+	r.Undoable, r.Unfinished = undo.result()
 	return r, nil
 }
 
@@ -229,8 +254,18 @@ func applyCall(open *turn, e Entry, actions map[string]Action) error {
 	if e.Type == RecordToolRequested {
 		actions[e.CallID] = e.Action
 	}
+	if err := p.accepts(e); err != nil {
+		return err
+	}
 	if result, done := p.apply(e); done {
 		open.results[e.CallID] = result
+	}
+	return nil
+}
+
+func (p *PendingCall) accepts(e Entry) error {
+	if e.Type == RecordEditWriting && (!p.HasAction || p.Action.Kind != ActionEdit) {
+		return fmt.Errorf("%w: record %d (%s) names call %s, whose action isn't an edit", ErrDamaged, e.Seq, e.Type, e.CallID)
 	}
 	return nil
 }
@@ -289,6 +324,9 @@ func (n *nestedCalls) apply(e Entry) error {
 		n.calls[key] = p
 		n.order = append(n.order, key)
 	}
+	if err := p.accepts(e); err != nil {
+		return err
+	}
 	if _, done := p.apply(e); done {
 		n.ended[key] = true
 	}
@@ -303,4 +341,94 @@ func (n *nestedCalls) running() []PendingCall {
 		}
 	}
 	return out
+}
+
+type taskLog struct {
+	tasks      []Undoable
+	open       map[string]bool
+	ran        map[string]bool
+	background map[string]string
+}
+
+func newTaskLog() taskLog {
+	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}}
+}
+
+func (u *taskLog) find(runID string) *Undoable {
+	for i := range u.tasks {
+		if u.tasks[i].ID == runID {
+			return &u.tasks[i]
+		}
+	}
+	return nil
+}
+
+func (u *taskLog) apply(e Entry) {
+	switch e.Type {
+	case RecordSnapshotBefore:
+		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot})
+		u.open[e.RunID] = true
+	case RecordSnapshotAfter:
+		if t := u.find(e.RunID); t != nil {
+			t.After, t.Failure = e.Snapshot, e.Text
+			delete(u.open, e.RunID)
+		}
+	case RecordHookStarted:
+		u.ran[e.RunID] = true
+	case RecordBackgroundEnded:
+		runID, ok := u.background[e.CallID]
+		t := u.find(runID)
+		if !ok || t == nil {
+			return
+		}
+		delete(u.background, e.CallID)
+		t.Waiting--
+		if !u.open[runID] {
+			t.After = e.Snapshot
+		}
+	case RecordUndo:
+		if e.Undo.Finished() {
+			u.tasks = slices.DeleteFunc(u.tasks, func(t Undoable) bool { return t.ID == e.Undo.ID })
+		}
+	}
+}
+
+func (u *taskLog) started(e Entry, actions map[string]Action) {
+	if e.Type != RecordToolStarted {
+		return
+	}
+	t := u.find(e.RunID)
+	if t == nil {
+		return
+	}
+	u.ran[e.RunID] = true
+	if a := actions[e.CallID]; a.Kind == ActionCommand && a.Background && t.Before != "" {
+		u.background[e.CallID] = e.RunID
+		t.Waiting++
+	}
+}
+
+func (u *taskLog) result() ([]Undoable, []string) {
+	var tasks []Undoable
+	var unfinished []string
+	for _, t := range u.tasks {
+		if t.Before == "" && !u.ran[t.ID] {
+			continue
+		}
+		tasks = append(tasks, t)
+		if u.open[t.ID] && t.Before != "" {
+			unfinished = append(unfinished, t.ID)
+		}
+	}
+	return tasks, unfinished
+}
+
+func JoinNotices(first, second string) string {
+	switch {
+	case first == "":
+		return second
+	case second == "":
+		return first
+	}
+	return first + "\n\n" + second
 }

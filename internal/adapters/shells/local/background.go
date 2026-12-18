@@ -27,11 +27,12 @@ const (
 )
 
 type Background struct {
-	runner *Runner
-	mu     sync.Mutex
-	next   int
-	shells map[string]*bgShell
-	order  []string
+	runner  *Runner
+	onPanic func()
+	mu      sync.Mutex
+	next    int
+	shells  map[string]*bgShell
+	order   []string
 }
 
 var _ ports.BackgroundShells = (*Background)(nil)
@@ -42,6 +43,7 @@ type bgShell struct {
 	pgid    int
 	started time.Time
 	termAt  atomic.Int64
+	ended   func()
 	done    chan struct{}
 
 	mu      sync.Mutex
@@ -49,13 +51,14 @@ type bgShell struct {
 	start   int
 	size    int
 	total   int64
+	lastOut time.Time
 	readAt  int64
 	end     string
 	stopped string
 }
 
-func NewBackground(runner *Runner) *Background {
-	return &Background{runner: runner, shells: map[string]*bgShell{}}
+func NewBackground(runner *Runner, onPanic func()) *Background {
+	return &Background{runner: runner, onPanic: onPanic, shells: map[string]*bgShell{}}
 }
 
 func (b *Background) Reserve(n int) {
@@ -88,7 +91,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err != nil {
 		return domain.BackgroundShell{}, fmt.Errorf("create launch gate pipe: %w", err)
 	}
-	s := &bgShell{command: opts.Command, done: make(chan struct{})}
+	s := &bgShell{command: opts.Command, ended: opts.Ended, done: make(chan struct{})}
 	cmd := exec.Command(info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
@@ -97,7 +100,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	cmd.ExtraFiles = []*os.File{gateRead}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.WaitDelay = defaultGrace
-	err = r.start(cmd)
+	err = r.start(cmd, true)
 	readErr := gateRead.Close()
 	if readErr != nil {
 		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)
@@ -123,6 +126,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 }
 
 func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
+	defer b.onPanic()
 	waitErr := cmd.Wait()
 	stopErr := b.runner.stopGroup(s.pgid, &s.termAt)
 	finishErr := b.runner.finished(s.pgid)
@@ -146,6 +150,9 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
 	s.end = end
 	s.dropReadOutput()
 	s.mu.Unlock()
+	if s.ended != nil {
+		s.ended()
+	}
 	close(s.done)
 }
 
@@ -153,6 +160,9 @@ func (s *bgShell) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.total += int64(len(p))
+	if len(p) > 0 {
+		s.lastOut = time.Now()
+	}
 	rest := p
 	if room := domain.BackgroundBufferBytes - len(s.ring); room > 0 {
 		n := min(room, len(rest))
@@ -160,10 +170,17 @@ func (s *bgShell) Write(p []byte) (int, error) {
 		s.size = len(s.ring)
 		rest = rest[n:]
 	}
-	for _, c := range rest {
-		s.ring[s.start] = c
-		s.start = (s.start + 1) % len(s.ring)
+	if len(rest) == 0 {
+		return len(p), nil
 	}
+	if len(rest) >= len(s.ring) {
+		copy(s.ring, rest[len(rest)-len(s.ring):])
+		s.start = 0
+		return len(p), nil
+	}
+	n := copy(s.ring[s.start:], rest)
+	copy(s.ring, rest[n:])
+	s.start = (s.start + len(rest)) % len(s.ring)
 	return len(p), nil
 }
 
@@ -185,7 +202,7 @@ func (s *bgShell) dropReadOutput() {
 func (s *bgShell) info() domain.BackgroundShell {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end}
+	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end, LastOutput: s.lastOut}
 }
 
 func (s *bgShell) read() domain.ShellOutput {
@@ -194,8 +211,10 @@ func (s *bgShell) read() domain.ShellOutput {
 	kept := min(unread, int64(s.size))
 	shown := min(kept, int64(domain.BackgroundReadBytes))
 	out := make([]byte, shown)
-	for i := range out {
-		out[i] = s.ring[(s.start+s.size-int(shown)+i)%len(s.ring)]
+	if shown > 0 {
+		from := (s.start + s.size - int(shown)) % len(s.ring)
+		n := copy(out, s.ring[from:])
+		copy(out[n:], s.ring)
 	}
 	s.readAt = s.total
 	s.dropReadOutput()
@@ -216,6 +235,14 @@ func (b *Background) lookup(id string) (*bgShell, error) {
 func (b *Background) Has(id string) bool {
 	_, err := b.lookup(id)
 	return err == nil
+}
+
+func (b *Background) Done(id string) (<-chan struct{}, error) {
+	s, err := b.lookup(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.done, nil
 }
 
 func (b *Background) Output(id string) (domain.ShellOutput, error) {
@@ -312,6 +339,12 @@ func (b *Background) KillAll() error {
 	defer b.mu.Unlock()
 	var errs []error
 	for _, s := range b.shells {
+		s.mu.Lock()
+		ended := s.end != ""
+		s.mu.Unlock()
+		if ended {
+			continue
+		}
 		if err := signalGroup(s.pgid, syscall.SIGKILL); err != nil {
 			errs = append(errs, fmt.Errorf("stopping background shell %s (process group %d): %w", s.id, s.pgid, err))
 		}

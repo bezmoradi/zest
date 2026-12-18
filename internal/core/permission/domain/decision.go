@@ -26,6 +26,7 @@ const (
 	SourceSavedOutput Source = "saved-output"
 	SourceOwnShell    Source = "own-shell"
 	SourceOwnNotes    Source = "own-notes"
+	SourceSession     Source = "session-grant"
 )
 
 type Decision struct {
@@ -33,10 +34,12 @@ type Decision struct {
 	Source    Source
 	Detail    string
 	HardenGit bool
+	Reason    string
 }
 
 type ApprovalRequest struct {
 	CallID               string
+	Reply                string
 	Action               Action
 	SessionRoot          string
 	SavedOutput          string
@@ -45,6 +48,7 @@ type ApprovalRequest struct {
 	Shell                Classification
 	Offer                Offer
 	Notice               string
+	Reason               string
 	Later                func() []ApprovalRequest
 	Batch                []ApprovalRequest
 	Asker                string
@@ -69,6 +73,7 @@ const (
 	ChoiceAlwaysAllow
 	ChoiceAllowBatch
 	ChoiceDenyBatch
+	ChoiceAllowSession
 )
 
 type Answer struct {

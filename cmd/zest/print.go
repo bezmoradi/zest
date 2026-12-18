@@ -7,10 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -82,7 +82,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	sanitizer := newSanitizer()
-	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -123,15 +123,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	off, err := settleEvalOff(opts.evalOff, resuming, opened.Loaded.Header)
-	if err != nil {
-		return agentdomain.ExitUsage, err
-	}
-	if len(off.names) > 0 {
-		if err := printNotice(stderr, "eval switches off for this session: "+strings.Join(off.names, ", ")); err != nil {
-			return agentdomain.ExitError, err
-		}
-	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -140,6 +131,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer tel.finish(ctx)
 	defer func() {
 		if terr := finishTrace(tw); terr != nil {
 			err = errors.Join(err, terr)
@@ -156,10 +152,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	if err := shell.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
+		shell.release()
+		return agentdomain.ExitError, err
+	}
 	shell = shell.withBackground(kills)
 	shell.reserveShellIDs(opened.Loaded.Entries)
 	saved := &savedOutputFolder{}
-	tools, err := newEvalTools(cfg, root, shell, sanitizer, off, saved)
+	tools, err := newTools(cfg, root, shell, sanitizer, saved)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -176,7 +176,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
-	if off.keeps(switchSkills) && !opts.clean {
+	if !opts.clean {
 		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -191,7 +191,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved, off); err != nil {
+	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved); err != nil {
 		return agentdomain.ExitError, err
 	}
 	if workspace, err = withShells(workspace, shell, sanitizer); err != nil {
@@ -212,19 +212,20 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
 		Workspaces:   fixedWorkspace(workspace),
-		Instructions: instructionsFor{sink: sink, rules: newInstructionRules(cfg.Paths)},
-		Provider:     provider,
+		Instructions: instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:         sink,
 		Outputs:      store,
-		Tracer:       tracerOf(tw),
+		Tracer:       tel.tracer(tracerOf(tw)),
 		Notes:        store,
+		Snapshots:    newSnapshots(cfg),
 	}, agentservices.SessionConfig{
 		ZestVersion:           VERSION,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
-	settings := sessionSettings(cfg, opts.auto, opts.isolateOptions, off)
+	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
+	settings.ShareBudget = true
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -236,8 +237,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		if carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr); err != nil || !carryOn {
+		carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr)
+		if err != nil {
 			return agentdomain.ExitError, err
+		}
+		if !carryOn {
+			if opts.output == "jsonl" {
+				return agentdomain.ExitError, emitBlocked(sink, opened, started.Recovery)
+			}
+			return agentdomain.ExitError, nil
 		}
 	} else {
 		started, err = sessions.Create(ctx, root, settings)
@@ -249,6 +257,17 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
+	if !opts.isolate {
+		leftovers, err := findLeftovers(ctx, store, started.Header.Root, logger)
+		if err != nil {
+			return agentdomain.ExitError, err
+		}
+		if len(leftovers) > 0 {
+			if err := printNotice(stderr, leftoverLine(leftovers, sanitizer)); err != nil {
+				return agentdomain.ExitError, err
+			}
+		}
+	}
 	folder, err := store.OutputFolder(started.Header.SessionID)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -256,6 +275,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	saved.set(folder, started.Header.SessionID)
 
 	info := started.Info
+	info.ReadOnly = opts.readOnly || started.LeftReadOnly
+	if info.ReadOnly {
+		if err := printNotice(stderr, readOnlyNotice); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	switchNote, switching := modelFlagSwitch(info, opts.model)
 	if resuming && switching {
 		if err := printNotice(stderr, sanitizer.Sanitize(switchNote)); err != nil {
@@ -265,6 +290,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
+	}
+	if err := emitRecovered(sink, started.Recovery); err != nil {
+		return agentdomain.ExitError, err
 	}
 	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
 		return agentdomain.ExitError, err
@@ -299,7 +327,27 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
 	end := runner.Run(ctx, run)
 	logRunEnd(ctx, logger, "run ended", info.ID, end)
+	for end.Reason == agentdomain.EndFinished && started.Watch() != nil && waitForWatch(ctx, started.Watch()) {
+		end = runner.Wake(ctx)
+		logRunEnd(ctx, logger, "woken run ended", info.ID, end)
+	}
 	return end.ExitCode, nil
+}
+
+func waitForWatch(ctx context.Context, watch agentports.ShellWatch) bool {
+	for {
+		if watch.Pending() {
+			return true
+		}
+		if !watch.Watching() {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-watch.Ready():
+		}
+	}
 }
 
 func sessionRoot() (string, error) {

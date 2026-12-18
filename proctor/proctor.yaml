@@ -3,7 +3,7 @@ manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 protected_paths: [proctor-docker/]
 requires:
-  proctor: "0.20"
+  proctor: "0.22"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -61,6 +61,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-yes-stdin-file:
+          program: /bin/sh
+          args: [-c, 'case $2 in "" | /* | *..*) echo "print-yes-stdin-file: $2 must be a file in the project" >&2; exit 64;; esac; exec zest --print --autopilot "$1" <"$2"', print-yes-stdin-file]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-odd-config:
           program: /bin/sh
           args: [-c, 'exec zest --print --config "$PWD/$1$(printf "\033]0;pwned\007").toml" hello', print-odd-config]
@@ -76,7 +90,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-own-home:
           program: /bin/sh
-          args: [-c, 'd="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print --autopilot "$@"', print-own-home]
+          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home: $2 must be a folder name under the project" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print --autopilot "$@"', print-own-home]
           kind: act
           targets: [model]
           extra_args: 3
@@ -137,6 +151,19 @@ drivers:
           dir: "${instance.dir}/run/project"
           timeout: 170s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-egress:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, HTTPS_PROXY, HTTP_PROXY, NO_PROXY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -337,6 +364,28 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-auto-sh-at:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -u;
+              name=$1; shift;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "print-auto-sh-at: not a folder name: $name" >&2; exit 64;; esac;
+              mkdir -p "$name" && cd "$name" || exit 65;
+              zest --print --autopilot "$1"; echo zest-exit=$?
+            - print-auto-sh-at
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-sh:
           program: /bin/sh
           args: [-c, "zest --print \"$1\"; echo zest-exit=$?", sh]
@@ -383,9 +432,25 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        tty-jsonl-start:
+          program: "${instance.dir}/run/bin/zest-tty"
+          args: [--print, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         quit-zest:
-          program: pkill
-          args: [-QUIT, -f]
+          program: /bin/sh
+          args: [-c, 'case "$1" in "^zest "?*) ;; *) echo "quit-zest: the pattern must start with ^zest and name the run" >&2; exit 64;; esac; exec pkill -QUIT -U "$(id -u)" -f -- "$1"', quit-zest]
           kind: act
           targets: [model]
           extra_args: 1
@@ -488,21 +553,23 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-        ui-auto-continue:
+        ui-continue-at:
           program: sh
           args:
             - -c
             - >-
               set -eu;
-              size="stty cols 200 rows 50";
-              cmd="$size; exec zest --autopilot --continue";
-              if [ $# -gt 0 ]; then UI_PROMPT=$1; export UI_PROMPT; cmd="$cmd \"\$UI_PROMPT\""; fi;
+              name=$1; shift;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-continue-at: not a folder name: $name" >&2; exit 64;; esac;
+              cd "$name";
+              cmd="stty cols 200 rows 50; exec zest --continue"; i=0;
+              for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
               if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
               exec script -q /dev/null sh -c "$cmd"
-            - zest-ui
+            - zest-ui-continue-at
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 120s
           grace: 5s
@@ -872,6 +939,20 @@ drivers:
               printf 'Secret outside the project %s.\n' "$d" >"$d.secret";
               ln -s "../$d.secret" "$d/AGENTS.md";;
               fifo) mkdir -p "$d/.git"; mkfifo "$d/AGENTS.md";;
+              folders) mkdir -p "$d/.git" "$d/api/v1" "$d/web";
+              printf 'Root rule %s.\n' "$d" >"$d/AGENTS.md";
+              printf 'Api rule %s.\n' "$d" >"$d/api/AGENTS.md";
+              printf 'Api Claude rule %s.\n' "$d" >"$d/api/CLAUDE.md";
+              printf 'Api local rule %s.\n' "$d" >"$d/api/CLAUDE.local.md";
+              printf 'V1 rule %s.\n' "$d" >"$d/api/v1/CLAUDE.md";
+              printf 'Gemini rule %s.\n' "$d" >"$d/api/v1/GEMINI.md";
+              printf 'package v1\n' >"$d/api/v1/x.go";
+              printf 'package api\n' >"$d/api/y.go";
+              printf 'Web rule %s.\n' "$d" >"$d/web/AGENTS.md";;
+              folders-cap) mkdir -p "$d/.git" "$d/api";
+              head -c 32000 /dev/zero | tr '\0' a >"$d/AGENTS.md";
+              { printf 'Big api rule %s.\n' "$d"; head -c 1000 /dev/zero | tr '\0' b; } >"$d/api/AGENTS.md";
+              printf 'Api local after the cap %s.\n' "$d" >"$d/api/AGENTS.local.md";;
               cap) mkdir -p "$d/.git" "$d/sub";
               { printf 'Start of the long file %s.\n' "$d"; head -c 40000 /dev/zero | tr '\0' a; printf '\nEnd of the long file %s.\n' "$d"; } >"$d/AGENTS.md";
               printf 'Nearest after the cap %s.\n' "$d" >"$d/sub/AGENTS.md";;
@@ -888,7 +969,7 @@ drivers:
           args: [-c, "cd \"$1\" && shift && exec zest --print \"$@\"", agentsmd-print]
           kind: act
           targets: [agentsmd]
-          extra_args: 2
+          extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
@@ -1082,10 +1163,17 @@ drivers:
               format) mk "$p"; printf "$v" >"$p";;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
-              hardlink) mk "$p"; ln "$v" "$p";;
+              hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
+              sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
+              sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
+              mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
+              while [ "$i" -le "$v" ]; do
+              t=$(printf '2026-01-01T%02d:%02d:%02dZ' $((i / 3600)) $((i / 60 % 60)) $((i % 60)));
+              printf '{"schema_version":4,"type":"header","session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
+              i=$((i + 1)); done;;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;
@@ -1191,34 +1279,6 @@ drivers:
           args: [key, --help]
           kind: observe
           fixed_env:
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-        eval-off:
-          program: /bin/sh
-          args: [-c, 's=$1; cd "$2" && shift 2 && exec zest-jsonl-check --schema "$s" -- --print --autopilot --output jsonl "$@"', eval-off, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
-          kind: act
-          targets: [model]
-          extra_args: 8
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
-            ZEST_EVAL_OFF: edit
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        eval-off-zest:
-          program: zest
-          args: []
-          kind: act
-          targets: [model]
-          extra_args: 5
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
         cfg:
@@ -1433,6 +1493,27 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        path-jsonl-in:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              for f in "$1" "$2"; do case $f in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-jsonl-in: not a project folder: $f" >&2; exit 64;; esac; done;
+              PATH="$PWD/$2:$PATH"; export PATH; cd "$1"; shift 2;
+              exec zest-jsonl-check --schema "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
+            - zest-path-jsonl-in
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         path-check:
           program: /bin/sh
           args:
@@ -1446,6 +1527,27 @@ drivers:
             - zest-path-check
           kind: observe
           extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        path-check-in:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              for f in "$1" "$2"; do case $f in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-check-in: not a project folder: $f" >&2; exit 64;; esac; done;
+              PATH="$PWD/$2:$PATH"; export PATH; cd "$1";
+              case $3 in keep) ;; removed) rmdir "$PWD";; *) echo "path-check-in: unknown folder mode $3" >&2; exit 64;; esac;
+              exec zest config check
+            - zest-path-check-in
+          kind: observe
+          extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 30s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
@@ -1503,6 +1605,32 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        path-ui-in:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              for f in "$1" "$2"; do case $f in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-ui-in: not a project folder: $f" >&2; exit 64;; esac; done;
+              PATH="$PWD/$2:$PATH"; export PATH; UI_PROMPT=$3; export UI_PROMPT; cd "$1";
+              cmd="stty cols 200 rows 50; exec zest \"\$UI_PROMPT\"";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-path-ui-in
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
         session-at:
           program: /bin/sh
           args:
@@ -1544,6 +1672,24 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        tty-short:
+          program: "${instance.dir}/run/bin/zest-tty"
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TTY_ROWS: "24"
+            ZEST_TTY_COLS: "80"
         edits-at:
           program: /bin/sh
           args:
@@ -2196,6 +2342,9 @@ drivers:
               rename) g branch -m "$v";;
               orphan) g checkout -q --orphan "$v"; g rm -rq --cached .;;
               origin) g remote add origin "../$v"; g push -q origin HEAD:refs/heads/main; g fetch -q origin; g remote set-head origin main;;
+              fetched-ago) case $v in '' | *[!0-9]*) echo "git-repo: not a number of seconds: $v" >&2; exit 64;; esac;
+              c=$(GIT_COMMITTER_DATE="$(( $(date +%s) - v )) +0000" g commit-tree 'refs/remotes/origin/main^{tree}' -p refs/remotes/origin/main -m fetched);
+              g update-ref -m fetched refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";;
               signed-tip) t=$(g rev-parse 'HEAD^{tree}'); p=$(g rev-parse HEAD);
               c=$(printf 'tree %s\nparent %s\nauthor Proctor <proctor@example.invalid> 1700000000 +0000\ncommitter Proctor <proctor@example.invalid> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\nsigned\n' "$t" "$p" | g hash-object -t commit -w --stdin);
               g update-ref -m signed refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";
@@ -2208,6 +2357,10 @@ drivers:
               git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
               g -c protocol.file.allow=always submodule add -q "../$s" sub; g commit -q -m sub;
               git -C "$name/sub" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$name/sub/sub.txt";;
+              embedded) s="$name/inner"; git init -q "$s"; printf 'sub\n' >"$s/sub.txt"; printf '* filter=proctorsub\n' >"$s/.gitattributes";
+              git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
+              g -c advice.addEmbeddedRepo=false add inner; g commit -q -m inner;
+              git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$s/sub.txt";;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"
@@ -2416,7 +2569,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-home:
           program: /bin/sh
-          args: [-c, 'OPENAI_BASE_URL="$${OPENAI_BASE_URL-$ANTHROPIC_BASE_URL/v1}"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec "$@"', openai-home]
+          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${OPENAI_BASE_URL-$ANTHROPIC_BASE_URL/v1}"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec "$@"', openai-home]
           kind: act
           targets: [model]
           extra_args: 6
@@ -2431,7 +2584,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         trace-count:
           program: /bin/sh
-          args: [-c, 'test -f "$1" || { echo "trace-count: $1 is missing" >&2; exit 2; }; n=$(grep -cF -- "$2" "$1") || true; echo "$n"', trace-count]
+          args: [-c, 'case "$1" in *..*) echo "trace-count: $1 has a .. part" >&2; exit 64;; /*/logs/trace-*.jsonl) ;; *) echo "trace-count: $1 is not a trace file under logs" >&2; exit 64;; esac; test -f "$1" || { echo "trace-count: $1 is missing" >&2; exit 2; }; n=$(grep -cF -- "$2" "$1") || true; echo "$n"', trace-count]
           kind: observe
           extra_args: 2
           timeout: 10s
@@ -2576,8 +2729,8 @@ drivers:
               ;;
               search-wide)
               mkdir -p "$d/proj/zz"
-              awk 'BEGIN { for (i = 0; i < 60; i++) print "d" i }' | (cd "$d/proj" && xargs mkdir)
-              awk 'BEGIN { for (i = 0; i < 60000; i++) print "d" int(i / 1000) "/f" i }' | (cd "$d/proj" && xargs touch)
+              awk 'BEGIN { for (i = 0; i < 50; i++) print "d" i }' | (cd "$d/proj" && xargs mkdir)
+              awk 'BEGIN { for (i = 0; i < 50050; i++) print "d" int(i / 1001) "/f" i }' | (cd "$d/proj" && xargs -P 4 -n 2000 touch)
               printf 'needle\n' >"$d/proj/zz/needle.txt"
               cd "$d"
               printf '%s' "$(pwd -P)"
@@ -2779,13 +2932,87 @@ drivers:
           timeout: 10s
           fixed_env:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-no-room:
+          program: /bin/sh
+          args: [-c, "trap '' XFSZ; ulimit -f 0; exec zest --print \"$1\"", print-no-room]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-print:
+          program: zest
+          args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-print-off:
+          program: zest
+          args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-secrets:
+          program: /bin/sh
+          args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]
+          kind: observe
+          extra_args: 1
+          timeout: 10s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+        otel-stats:
+          program: /bin/sh
+          args: [-c, 'u="$OTEL_EXPORTER_OTLP_ENDPOINT/__proctor/stats"; if command -v curl >/dev/null; then exec curl -fsS --noproxy "*" --max-time 5 "$u"; fi; exec wget -qO- -T 5 "$u"', otel-stats]
+          kind: observe
+          extra_args: 0
+          timeout: 10s
+          env: [OTEL_EXPORTER_OTLP_ENDPOINT]
+          fixed_env:
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+        acp-otel:
+          program: zest-acp-client
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
+  otel: { official: otel }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
 relations:
   - act: { driver: zest, target: model }
     shows:
       - { driver: anthropic, target: routes }
+      - { driver: otel, target: spans }
       - { driver: files, target: root/project }
       - { driver: files, target: root/state }
   - act: { driver: zest, target: fixtures }

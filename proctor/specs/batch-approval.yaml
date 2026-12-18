@@ -31,7 +31,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba01-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 3.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba01-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 3.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -75,6 +75,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Allowed together for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allowed together for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -116,7 +122,7 @@ scenarios:
         with: { root: state, path: "ba01-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0".*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 3"\}.*"type":"tool_completed","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0".*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1".*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 3"\}.*"type":"tool_completed","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1".*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2".*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 3"\}.*"type":"tool_completed","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2".*'
+            $.text: '(?s).*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0".*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 3","reason":"asks: [^"]+"\}.*"type":"tool_completed","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0".*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1".*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 3","reason":"asks: [^"]+"\}.*"type":"tool_completed","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1".*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2".*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 3","reason":"asks: [^"]+"\}.*"type":"tool_completed","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2".*'
 
   - id: ba-02-ui-deny-these-with-edit
     name: in the UI, b at a command's prompt shows the command and an edit's full diff together, n denies both, each is denied on its own with deny these 2, and nothing runs or is written
@@ -149,7 +155,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba02-${run.id}-cmd.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba02-${run.id}-cmd.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -183,6 +189,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba02-${run.id}/new.txt" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Denied together for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -224,7 +236,7 @@ scenarios:
         with: { root: state, path: "ba02-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user","detail":"deny these 2"\}.*"type":"not_run","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0".*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1",.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":false,"source":"user","detail":"deny these 2"\}.*"type":"not_run","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1".*'
+            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user","detail":"deny these 2","reason":"asks: [^"]+"\}.*"type":"not_run","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0".*"type":"tool_requested","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1",.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":false,"source":"user","detail":"deny these 2","reason":"asks: [^"]+"\}.*"type":"not_run","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1".*'
 
   - id: ba-03-ui-allowlisted-not-in-batch
     name: in the UI, an allowlisted command in a reply runs without asking and isn't part of the batch, the other two commands are offered as all 2, and y runs both
@@ -267,7 +279,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba03-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba03-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: listed-ran
         do: files.read
         with: { root: project, path: "ba03-${run.id}-listed" }
@@ -305,6 +317,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba03-${run.id}-two" }
         expect: { equal: { $.exists: true, $.type: file } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Mixed batch done for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -335,7 +353,7 @@ scenarios:
         with: { root: state, path: "ba03-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"allowlist",.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 2"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2"\}.*'
+            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"allowlist",.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: [^"]+"\}.*'
 
   - id: ba-04-ui-one-at-a-time
     name: in the UI, o in the batch view goes back to the first call's own prompt, n then denies only that call, and the next call asks on its own
@@ -368,7 +386,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba04-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba04-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -425,6 +443,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "ba04-${run.id}-two" }
         expect: { equal: { $.exists: true, $.type: file } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*One at a time for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -454,7 +478,7 @@ scenarios:
         with: { root: state, path: "ba04-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user"\}.*'
+            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","reason":"asks: [^"]+"\}.*'
 
   - id: ba-05-line-allow-these
     name: with --print on a terminal, the first prompt says b shows all 3, b lists each call in full with an edit's diff and asks Allow all 3, y runs and applies them all, and each approval is journaled on its own
@@ -488,7 +512,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -554,7 +578,7 @@ scenarios:
         with: { root: state, path: "ba05-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 3"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 3"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 3"\}.*"type":"edit_writing","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2".*'
+            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 3","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 3","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 3","reason":"asks: [^"]+"\}.*"type":"edit_writing","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2".*'
 
   - id: ba-06-line-deny-these
     name: with --print on a terminal, Enter alone at the batch question denies every call in it, each recorded on its own with deny these 2, nothing runs and the run ends normally
@@ -587,7 +611,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -646,7 +670,7 @@ scenarios:
         with: { root: state, path: "ba06-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user","detail":"deny these 2"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":false,"source":"user","detail":"deny these 2"\}.*'
+            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user","detail":"deny these 2","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":false,"source":"user","detail":"deny these 2","reason":"asks: [^"]+"\}.*'
 
   - id: ba-07-line-one-at-a-time
     name: with --print on a terminal, o at the batch question goes back to the first call's own question, y runs only that call, and the next call asks on its own
@@ -674,7 +698,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [a]lways allow / [n]o:"] }
+          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -696,7 +720,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*touch ba07-${run.id}-one.*Allow\? \[y\]es once / \[a\]lways allow / \[n\]o: .*' }
+          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*touch ba07-${run.id}-one.*Allow\? \[y\]es once / \[a\]lways allow / \[s\]ession / \[n\]o: .*' }
       - id: allow-one
         do: zest.stdin
         on: tty
@@ -712,7 +736,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*\[n\]o: .*touch ba07-${run.id}-two.*Allow\? \[y\]es once / \[a\]lways allow / \[n\]o: .*' }
+          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*\[n\]o: .*touch ba07-${run.id}-two.*Allow\? \[y\]es once / \[a\]lways allow / \[s\]ession / \[n\]o: .*' }
       - id: deny-two
         do: zest.stdin
         on: tty
@@ -832,7 +856,7 @@ scenarios:
         with: { root: state, path: "ba08-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 2"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2"\}.*'
+            $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: [^"]+"\}.*'
 
   - id: ba-09-line-changed-asks-again
     name: with --print on a terminal, an edit allowed in a batch whose change is different by its turn, because an earlier call changed the file, isn't applied on that answer but asks again on its own, saying why
@@ -963,7 +987,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+see all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
@@ -1022,6 +1046,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Tall batch done ${run.id}"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Tall batch done ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1040,3 +1070,402 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error"]
+
+  - id: ba-12-ui-grant-dropped-after-reply
+    name: in the UI, allow these 2 at a reply's first command grants the second only within that reply, so when Ctrl+C stops the first before the second is reached, a later reply that sends a call with the second's ID and command asks again instead of running it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ba12-${run.id}-started; sleep 30" } } }
+                  - { tool_use: { id: toolu_batch12_second, name: bash, input: { command: "touch ba12-${run.id}-stale" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { id: toolu_batch12_second, name: bash, input: { command: "touch ba12-${run.id}-stale" } } }
+            - { anthropic: { text: "Asked again for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Run two commands for ${run.id}"], env: { ZEST_HOME: "${state}/ba12-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*sleep 30.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "b" }
+        expect: { equal: { $.closed: false } }
+      - id: batch-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*touch ba12-${run.id}-stale.*' }
+      - id: allow
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: started
+        do: files.read
+        with: { root: project, path: "ba12-${run.id}-started" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: interrupt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch ba12-${run.id}-stale.*stopped.*/ for commands.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 2s
+        with: { text: "Try the second again for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked-again
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Try the second again.*Run this command\?.*touch ba12-${run.id}-stale.*' }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ba12-${run.id}-stale" }
+        expect: { equal: { $.exists: false } }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Asked again for ${run.id}.*' }
+      - id: still-not-run
+        do: files.read
+        with: { root: project, path: "ba12-${run.id}-stale" }
+        expect: { equal: { $.exists: false } }
+      - id: second-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Asked again for ${run.id}.*/ for commands.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[5].content[0].tool_use_id": toolu_batch12_second
+          contains: { "$.entries[2].body.messages[5].content[0].content": "Not run (denied)" }
+
+  - id: ba-13-line-wrapped-rows-warn
+    name: with --print on a terminal 24 rows by 80 columns, a one-line command that wraps onto more rows than the window has gets the scroll-up note at its own prompt, the view of all calls (b) gets it too, and n to all runs nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ba13-${run.id}-one # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ba13-${run.id}-two # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } } }
+            - { anthropic: { text: "Wrapped rows warned for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-short, args: ["Warn about wrapped rows for ${run.id}"], env: { ZEST_HOME: "${state}/ba13-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch ba13-${run.id}-one.*more than this window''s 24: scroll up to read all of it before you answer\).*Allow\? \[y\]es once.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: tty
+        with: { text: "b\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: batch-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Zest needs your approval for 2 calls in this reply.*touch ba13-${run.id}-two.*more than this window''s 24: scroll up to read all of it before you answer\)\s*Allow all 2\?.*' }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: ["Wrapped rows warned for ${run.id}.", "zest-exit=0"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ba13-${run.id}-one" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }
+
+  - id: ba-14-line-batch-shows-git-notice
+    name: with --print on a terminal, an allowlisted git command held for an unknown key in the repository's config that joins a batch shows its own notice, naming the key, in the view of all calls (b), and n to all runs nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "ba14-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-key
+        do: zest.run
+        with: { command: git-repo, args: [config, "ba14-${run.id}", "diff.external=ba14-differ"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-config
+        do: files.read
+        with: { root: project, path: "ba14-${run.id}/.git/config" }
+        expect: { contains: { $.text: "ba14-differ" } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/ba14-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ba14-${run.id}/config.toml" }
+        expect: { contains: { $.text: "--porcelain" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ba14-first" } } }
+                  - { tool_use: { name: bash, input: { command: "git status --porcelain" } } }
+            - { anthropic: { text: "Batch notice shown for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with:
+          command: git-at-tty
+          args: ["ba14-${run.id}", --print, "Show the batch notice for ${run.id}"]
+          env: { ZEST_HOME: "${state}/ba14-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["touch ba14-first", "answer b to see all 2"] }
+          matches: { $.stdout_text: '(?s).*answer b to see all 2.*Allow\? \[y\]es once.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: tty
+        with: { text: "b\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: batch-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Call 2 of 2: run a command.*git status --porcelain\s+why:     asks: the repository''s git config sets diff\.external, which Zest doesn''t know to be harmless.*Allow all 2\?.*' }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: ["Batch notice shown for ${run.id}.", "zest-exit=0"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ba14-${run.id}/ba14-first" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }
+
+  - id: ba-15-ui-batch-shows-git-notice
+    name: in the UI, an allowlisted git command held for an unknown key in the repository's config that joins a batch shows its own notice, naming the key, under its call in the view of all calls (b), and n denies both
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "ba15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-key
+        do: zest.run
+        with: { command: git-repo, args: [config, "ba15-${run.id}", "diff.external=ba15-differ"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-config
+        do: files.read
+        with: { root: project, path: "ba15-${run.id}/.git/config" }
+        expect: { contains: { $.text: "ba15-differ" } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/ba15-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ba15-${run.id}/config.toml" }
+        expect: { contains: { $.text: "--porcelain" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ba15-first" } } }
+                  - { tool_use: { name: bash, input: { command: "git status --porcelain" } } }
+            - { anthropic: { text: "UI batch notice shown for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: git-at-tty
+          args: ["ba15-${run.id}", "Show the UI batch notice for ${run.id}"]
+          env: { ZEST_HOME: "${state}/ba15-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba15-first.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "b" }
+        expect: { equal: { $.closed: false } }
+      - id: batch-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*call 2 of 2.*diff\.external.*git status --porcelain.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*UI batch notice shown for ${run.id}.*' }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ba15-${run.id}/ba15-first" }
+        expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*UI batch notice shown for ${run.id}.*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: "zest-exit=0" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }

@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
+	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
@@ -28,7 +29,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder (api-key, or openai-api-key when provider.name is\n\"openai\"), if that file exists, else from the provider's variable:\n$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\".\nkey_source in the config file makes it use only the source it names.\nzest key set and zest key rm work on the current provider's key file.\nAny program running as you can read the key file, and Zest's own environment,\nincluding a command you approve or one that autopilot runs.",
+		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder (api-key, or openai-api-key when provider.name is\n\"openai\"), if that file exists, else from the provider's variable:\n$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\".\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
 		Args:  exactArgs(0, "zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -36,7 +37,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set",
-		Short: "Store the API key in Zest's key file, read without echo",
+		Short: "Store the API key, read without echo",
 		Args:  exactArgs(0, "zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return setKey(cmd.Context(), stdout, exitCode, load)
@@ -52,7 +53,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "rm",
-		Short: "Delete Zest's key file",
+		Short: "Delete the stored API key",
 		Args:  exactArgs(0, "zest key rm takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return removeKey(cmd.Context(), stdout, exitCode, load)
@@ -70,6 +71,10 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 	writer, err := keyservices.Writer(sources.configured, sources.writers())
 	if err != nil {
 		return usageError{err.Error()}
+	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {

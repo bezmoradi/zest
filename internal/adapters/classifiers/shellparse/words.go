@@ -8,6 +8,9 @@ import (
 	"unicode"
 
 	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -19,17 +22,18 @@ const (
 )
 
 var (
-	nameAssigners  = []string{"read", "mapfile", "readarray", "getopts", "wait"}
-	numberSetters  = []string{"let"}
-	wholeScript    = []string{"source", ".", "eval"}
-	folderChanges  = []string{"cd", "pushd"}
-	optionSetters  = []string{"shopt", "setopt"}
-	referenceDecls = []string{"declare", "typeset", "local", "nameref"}
-	argsChangers   = []string{"shift"}
-	numberSpecial  = []string{"?", "#", "$", "!"}
-	numberShell    = []string{"RANDOM", "SRANDOM", "SECONDS", "LINENO", "PPID", "UID", "EUID", "BASHPID", "SHLVL", "OPTIND", "HISTCMD", "EPOCHSECONDS"}
-	shellNames     = []string{"OLDPWD", "OPTARG", "OPTERR", "HOSTNAME", "HOSTTYPE", "MACHTYPE", "OSTYPE", "DIRSTACK", "GROUPS", "IFS", "PS1", "PS2", "PS3", "PS4", "SHELLOPTS", "EPOCHREALTIME", "FUNCNAME", "PIPESTATUS", "REPLY", "MAPFILE", "HISTFILE", "COPROC", "GIT_NO_LAZY_FETCH"}
-	shellPrefixes  = []string{"BASH", "COMP_", "GIT_CONFIG_"}
+	nameAssigners   = []string{"read", "mapfile", "readarray", "getopts", "wait"}
+	numberSetters   = []string{"let"}
+	wholeScript     = []string{"source", ".", "eval"}
+	commandSwappers = []string{"alias", "hash", "enable"}
+	folderChanges   = []string{"cd", "pushd"}
+	optionSetters   = []string{"shopt", "setopt"}
+	referenceDecls  = []string{"declare", "typeset", "local", "nameref"}
+	argsChangers    = []string{"shift"}
+	numberSpecial   = []string{"?", "#", "$", "!"}
+	numberShell     = []string{"RANDOM", "SRANDOM", "SECONDS", "LINENO", "PPID", "UID", "EUID", "BASHPID", "SHLVL", "OPTIND", "HISTCMD", "EPOCHSECONDS"}
+	shellNames      = []string{"OLDPWD", "OPTARG", "OPTERR", "HOSTNAME", "HOSTTYPE", "MACHTYPE", "OSTYPE", "DIRSTACK", "GROUPS", "IFS", "PS1", "PS2", "PS3", "PS4", "SHELLOPTS", "EPOCHREALTIME", "FUNCNAME", "PIPESTATUS", "REPLY", "MAPFILE", "HISTFILE", "COPROC", "GIT_NO_LAZY_FETCH"}
+	shellPrefixes   = []string{"BASH", "COMP_", "GIT_CONFIG_"}
 )
 
 type expander struct {
@@ -44,6 +48,7 @@ type expander struct {
 	unclear    bool
 	splitting  bool
 	args       []string
+	catSwapped bool
 }
 
 func newExpander(file *syntax.File, root, home string, lookup func(string) (string, bool), args []string) *expander {
@@ -67,6 +72,7 @@ func (e *expander) collectNames(file *syntax.File) {
 			if n.Name != nil {
 				e.markAssigned(n.Name.Value)
 				e.splitting = e.splitting || n.Name.Value == "IFS"
+				e.catSwapped = e.catSwapped || n.Name.Value == "PATH"
 			}
 		case *syntax.DeclClause:
 			e.declNames(n)
@@ -84,6 +90,7 @@ func (e *expander) collectNames(file *syntax.File) {
 			e.callNames(n)
 		case *syntax.FuncDecl:
 			e.args = nil
+			e.catSwapped = e.catSwapped || n.Name == nil || domain.ProgramKey(n.Name.Value) == "cat"
 		}
 		return true
 	})
@@ -133,7 +140,8 @@ func (e *expander) callNames(call *syntax.CallExpr) {
 	if len(words) == 0 {
 		return
 	}
-	program := filepath.Base(words[0])
+	program := domain.ProgramKey(words[0])
+	e.catSwapped = e.catSwapped || slices.Contains(commandSwappers, program)
 	switch {
 	case slices.Contains(wholeScript, program):
 		e.anything = true
@@ -260,7 +268,7 @@ func (e *expander) collectBases(file *syntax.File) {
 			return true
 		}
 		program, ok := wordText(args[0])
-		if !ok || !slices.Contains(folderChanges, filepath.Base(program)) {
+		if !ok || !slices.Contains(folderChanges, domain.ProgramKey(program)) {
 			return true
 		}
 		targets := args[1:]
@@ -350,25 +358,10 @@ func globbed(pattern string) []string {
 
 func withReal(path string) []string {
 	path = filepath.Clean(path)
-	if real, ok := realPath(path); ok && real != path {
+	if real, ok := contain.RealPath(path); ok && real != path {
 		return []string{path, real}
 	}
 	return []string{path}
-}
-
-func realPath(path string) (string, bool) {
-	rest := ""
-	for current := path; ; {
-		if real, err := filepath.EvalSymlinks(current); err == nil {
-			return filepath.Join(real, rest), true
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", false
-		}
-		rest = filepath.Join(filepath.Base(current), rest)
-		current = parent
-	}
 }
 
 func (e *expander) word(w *syntax.Word, quoted, assignment bool) ([]string, bool) {
@@ -445,6 +438,12 @@ func (e *expander) quoted(parts []syntax.WordPart) ([]string, bool) {
 			alts = values
 		case *syntax.ArithmExp:
 			alts = []string{numberPattern}
+		case *syntax.CmdSubst:
+			text, ok := heredocText(p)
+			if !ok || e.catSwapped {
+				return nil, false
+			}
+			alts = []string{escapeGlob(text)}
 		default:
 			return nil, false
 		}
@@ -487,12 +486,17 @@ func (e *expander) literal(text string, first, quoted, assignment bool) ([]strin
 }
 
 func (e *expander) param(p *syntax.ParamExp, quoted bool) ([]string, bool) {
-	if p.Param == nil || p.Excl || p.Length || p.Width || p.Index != nil || p.Slice != nil || p.Repl != nil || p.Names != 0 || p.Exp != nil {
+	if p.Param == nil || p.Excl || p.Length || p.Width || p.Index != nil || p.Slice != nil || p.Repl != nil || p.Names != 0 {
 		return nil, false
 	}
 	values, ok := e.variable(p.Param.Value)
 	if !ok || !quoted && e.splitting {
 		return nil, false
+	}
+	if p.Exp != nil {
+		if values, ok = removeAffix(values, p.Exp); !ok {
+			return nil, false
+		}
 	}
 	out := make([]string, 0, len(values))
 	for _, v := range values {
@@ -506,6 +510,95 @@ func (e *expander) param(p *syntax.ParamExp, quoted bool) ([]string, bool) {
 		out = append(out, activateGlob(v))
 	}
 	return out, true
+}
+
+func removeAffix(values []string, exp *syntax.Expansion) ([]string, bool) {
+	pattern, ok := affixPattern(exp.Word)
+	if !ok {
+		return nil, false
+	}
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		raw := unescapeGlob(v)
+		if escapeGlob(raw) != v {
+			return nil, false
+		}
+		cut, ok := trimAffix(raw, pattern, exp.Op)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, escapeGlob(cut))
+	}
+	return out, true
+}
+
+func affixPattern(w *syntax.Word) (string, bool) {
+	if w == nil || len(w.Parts) == 0 {
+		return "", true
+	}
+	if len(w.Parts) != 1 {
+		return "", false
+	}
+	lit, ok := w.Parts[0].(*syntax.Lit)
+	if !ok || strings.ContainsAny(lit.Value, `[]\`) {
+		return "", false
+	}
+	return lit.Value, true
+}
+
+func trimAffix(value, pattern string, op syntax.ParExpOperator) (string, bool) {
+	cuts := make([]int, 0, len(value)+1)
+	for i := range value {
+		cuts = append(cuts, i)
+	}
+	cuts = append(cuts, len(value))
+	switch op {
+	case syntax.RemSmallPrefix, syntax.RemLargePrefix:
+		if op == syntax.RemLargePrefix {
+			slices.Reverse(cuts)
+		}
+		for _, i := range cuts {
+			if wildcardMatch(pattern, value[:i]) {
+				return value[i:], true
+			}
+		}
+	case syntax.RemSmallSuffix, syntax.RemLargeSuffix:
+		if op == syntax.RemSmallSuffix {
+			slices.Reverse(cuts)
+		}
+		for _, i := range cuts {
+			if wildcardMatch(pattern, value[i:]) {
+				return value[:i], true
+			}
+		}
+	default:
+		return "", false
+	}
+	return value, true
+}
+
+func wildcardMatch(pattern, text string) bool {
+	p, t := []rune(pattern), []rune(text)
+	pi, ti, star, mark := 0, 0, -1, 0
+	for ti < len(t) {
+		switch {
+		case pi < len(p) && (p[pi] == '?' || p[pi] == t[ti]):
+			pi++
+			ti++
+		case pi < len(p) && p[pi] == '*':
+			star, mark = pi, ti
+			pi++
+		case star >= 0:
+			pi, mark = star+1, mark+1
+			ti = mark
+		default:
+			return false
+		}
+	}
+	for pi < len(p) && p[pi] == '*' {
+		pi++
+	}
+	return pi == len(p)
 }
 
 func setsArgs(word string) bool {
@@ -750,4 +843,63 @@ func wholeSpread(w *syntax.Word) bool {
 		return len(q.Parts) == 1 && spreadParam(q.Parts[0])
 	}
 	return spreadParam(w.Parts[0])
+}
+
+func heredocText(c *syntax.CmdSubst) (string, bool) {
+	if c.Backquotes || c.TempFile || c.ReplyVar || len(c.Stmts) != 1 || len(c.Last) != 0 {
+		return "", false
+	}
+	s := c.Stmts[0]
+	if len(s.Comments) != 0 || s.Semicolon.IsValid() || s.Negated || s.Background || s.Coprocess || s.Disown || len(s.Redirs) != 1 {
+		return "", false
+	}
+	call, ok := s.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) != 0 || len(call.Args) != 1 {
+		return "", false
+	}
+	if name, ok := plainLiteral(call.Args[0]); !ok || name != "cat" {
+		return "", false
+	}
+	r := s.Redirs[0]
+	if r.Op != syntax.Hdoc || r.N != nil || !quotedDelimiter(r.Word) {
+		return "", false
+	}
+	var b strings.Builder
+	if r.Hdoc != nil {
+		for _, part := range r.Hdoc.Parts {
+			lit, ok := part.(*syntax.Lit)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(lit.Value)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n"), true
+}
+
+func quotedDelimiter(w *syntax.Word) bool {
+	if w == nil {
+		return false
+	}
+	quoted := false
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.SglQuoted:
+			if p.Dollar {
+				return false
+			}
+			quoted = true
+		case *syntax.DblQuoted:
+			for _, inner := range p.Parts {
+				if _, ok := inner.(*syntax.Lit); !ok {
+					return false
+				}
+			}
+			quoted = true
+		case *syntax.Lit:
+		default:
+			return false
+		}
+	}
+	return quoted
 }

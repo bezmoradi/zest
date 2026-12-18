@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"io/fs"
 	"os"
@@ -44,7 +45,6 @@ type Config struct {
 	SavedOutput func() string
 	InsideOnly  string
 	NeverAsks   string
-	SearchTool  bool
 	Images      conversation.ImageLimits
 }
 
@@ -73,6 +73,7 @@ func (t *Tool) Name() string {
 
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
+		ReadOnly:    true,
 		Name:        name,
 		Description: description,
 		InputSchema: []byte(inputSchema),
@@ -102,10 +103,10 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + t.cfg.searchHint("; search with name finds a file by name"))
+		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + "; search with name finds a file by name")
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
-	_, inside := within(realRoot, real)
+	_, inside := contain.Rel(realRoot, real)
 	if !inside && !saved && t.cfg.InsideOnly != "" {
 		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and " + t.cfg.InsideOnly)
 	}
@@ -120,6 +121,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 			}
 			inside = false
 		}
+		read.Dir = info.IsDir()
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if !saved && t.cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
@@ -203,7 +205,7 @@ func (t *Tool) open(read permission.FileRead) (*os.File, fs.FileInfo, string) {
 	if err != nil {
 		return nil, nil, fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err)
 	}
-	rel, inside := within(realRoot, real)
+	rel, inside := contain.Rel(realRoot, real)
 	if !inside {
 		return nil, nil, read.Shown + " changed after it was checked: it is no longer inside the project"
 	}
@@ -265,7 +267,7 @@ func closeAfter(f *os.File) string {
 }
 
 func statInside(realRoot, real string) (fs.FileInfo, string) {
-	rel, _ := within(realRoot, real)
+	rel, _ := contain.Rel(realRoot, real)
 	root, err := os.OpenRoot(realRoot)
 	if err != nil {
 		return nil, fmt.Sprintf(" can't be checked: the project folder can't be opened: %v", err)
@@ -298,12 +300,8 @@ func kindProblem(mode fs.FileMode) string {
 }
 
 func (t *Tool) guarded(paths ...string) bool {
-	for _, dir := range t.cfg.Guarded {
-		for _, p := range paths {
-			if withinFold(dir, p) {
-				return true
-			}
-		}
+	if t.guardedByName(paths...) {
+		return true
 	}
 	folders := t.guardedFolders()
 	for _, p := range paths {
@@ -313,6 +311,17 @@ func (t *Tool) guarded(paths ...string) bool {
 			}
 			if filepath.Dir(dir) == dir {
 				break
+			}
+		}
+	}
+	return false
+}
+
+func (t *Tool) guardedByName(paths ...string) bool {
+	for _, dir := range t.cfg.Guarded {
+		for _, p := range paths {
+			if contain.WithinFold(dir, p) {
+				return true
 			}
 		}
 	}
@@ -338,7 +347,7 @@ func (t *Tool) savedOutput(real string) bool {
 	if folder == "" {
 		return false
 	}
-	rel, ok := within(folder, real)
+	rel, ok := contain.Rel(folder, real)
 	return ok && rel != "."
 }
 
@@ -365,21 +374,8 @@ func resolve(path string) (string, bool, error) {
 	}
 }
 
-func within(dir, path string) (string, bool) {
-	rel, err := filepath.Rel(dir, path)
-	if err != nil || rel != "." && !filepath.IsLocal(rel) {
-		return "", false
-	}
-	return rel, true
-}
-
-func withinFold(dir, path string) bool {
-	_, ok := within(strings.ToLower(filepath.Clean(dir)), strings.ToLower(path))
-	return ok
-}
-
 func linked(root, realRoot, path, real string) bool {
-	if rel, ok := within(root, path); ok {
+	if rel, ok := contain.Rel(root, path); ok {
 		return filepath.Join(realRoot, rel) != real
 	}
 	return path != real
@@ -387,7 +383,7 @@ func linked(root, realRoot, path, real string) bool {
 
 func shownPath(root, realRoot, path string) string {
 	for _, base := range []string{root, realRoot} {
-		if rel, ok := within(base, path); ok {
+		if rel, ok := contain.Rel(base, path); ok {
 			return rel
 		}
 	}
@@ -399,13 +395,6 @@ func unwrapPath(err error) error {
 		return pathErr.Err
 	}
 	return err
-}
-
-func (c Config) searchHint(hint string) string {
-	if c.SearchTool {
-		return hint
-	}
-	return ""
 }
 
 func (t *Tool) refused(text string) error {

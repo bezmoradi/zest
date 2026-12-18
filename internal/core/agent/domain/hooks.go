@@ -2,6 +2,8 @@ package domain
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -13,14 +15,23 @@ type HookEvent string
 const (
 	HookTurnEnd    HookEvent = "turn_end"
 	HookBeforeTool HookEvent = "before_tool"
+	HookAfterTool  HookEvent = "after_tool"
 )
+
+var HookEvents = []HookEvent{HookTurnEnd, HookBeforeTool, HookAfterTool}
 
 const MaxHookSendBacks = 3
 
 type Hook struct {
-	Event   HookEvent
-	Command []string
-	Timeout time.Duration
+	Event    HookEvent
+	Command  []string
+	Timeout  time.Duration
+	Tools    []string
+	Parallel bool
+}
+
+func (h Hook) RunsFor(in HookInput) bool {
+	return h.Event == in.Event && (len(h.Tools) == 0 || slices.Contains(h.Tools, in.Tool))
 }
 
 func (h Hook) String() string {
@@ -89,17 +100,39 @@ func (r HookRun) Warning() string {
 	return fmt.Sprintf("warning: %s %s, so the model wasn't sent back to work; fix the hook or its config", r.Hook, r.Describe())
 }
 
-func (r HookRun) SendBack(try int) string {
-	return fmt.Sprintf("The %s hook %s failed, so Zest sent you back to work (%d of %d). Its result:\n%s",
-		r.Hook.Event, r.Hook.Line(), try, MaxHookSendBacks, r.Output)
-}
-
-func (r HookRun) Blocked() string {
-	return fmt.Sprintf("Not run (denied): %s blocked this call, so it never ran. The hook's result:\n%s", r.Hook, r.Output)
-}
-
 func (r HookRun) Detail() string {
 	return r.Hook.String() + " " + r.Describe()
+}
+
+func HookSendBack(failed []HookRun, try int) string {
+	return joinHookRuns(failed, "\n\n", func(r HookRun) string {
+		return fmt.Sprintf("The %s hook %s failed, so Zest sent you back to work (%d of %d). Its result:\n%s",
+			r.Hook.Event, r.Hook.Line(), try, MaxHookSendBacks, r.Output)
+	})
+}
+
+func HookBlocked(failed []HookRun) string {
+	return joinHookRuns(failed, "\n\n", func(r HookRun) string {
+		return fmt.Sprintf("Not run (denied): %s blocked this call, so it never ran. The hook's result:\n%s", r.Hook, r.Output)
+	})
+}
+
+func HookAfterFailed(failed []HookRun) string {
+	return joinHookRuns(failed, "\n\n", func(r HookRun) string {
+		return fmt.Sprintf("%s failed after this call ran; the call's result above stands. The hook's result:\n%s", r.Hook, r.Output)
+	})
+}
+
+func HookDetail(failed []HookRun) string {
+	return joinHookRuns(failed, "; ", HookRun.Detail)
+}
+
+func joinHookRuns(runs []HookRun, sep string, line func(HookRun) string) string {
+	parts := make([]string, len(runs))
+	for i, r := range runs {
+		parts[i] = line(r)
+	}
+	return strings.Join(parts, sep)
 }
 
 func HookLimitEnd(h Hook) RunEnd {

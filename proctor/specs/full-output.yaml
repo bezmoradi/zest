@@ -1,6 +1,6 @@
 scenarios:
   - id: fout-01-bash-saved
-    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result Claude gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --autopilot and no terminal
+    name: a bash result cut to shell.max_output_bytes leaves the whole output in a private file named after the call in the session's own output folder, and the result the model gets names its absolute path; an output under the cap saves nothing, and a later run of the same session reads the file with the read tool without asking, with no --autopilot and no terminal
     steps:
       - id: fixture
         do: zest.run
@@ -276,7 +276,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Start a session with retention ${run.id}" }
 
   - id: fout-04-mcp
-    name: an MCP result cut to shell.max_output_bytes is saved whole too, and the result Claude gets names the file
+    name: an MCP result cut to shell.max_output_bytes is saved whole too, and the result the model gets names the file
     steps:
       - id: state
         do: zest.run
@@ -295,8 +295,8 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: fake__echo, input: { text: "short fout04-${run.id}" } } }
-                  - { tool_use: { name: fake__huge, input: { bytes: 300000 } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "short fout04-${run.id}" } } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 300000 } } } }
             - { anthropic: { text: "MCP output saved for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -335,45 +335,8 @@ scenarios:
             $.size: 300000
             $.sha256: 1342b239f1a5c0f3d23fdcb1c2ba49a8146aeaaeca038c4164ab7a2715794210
 
-  - id: fout-05-eval-off-read
-    name: with --eval-off read the cut result still names the saved file, without telling Claude to use a read tool it doesn't have
-    steps:
-      - id: fixture
-        do: zest.run
-        with: { command: read-fixture, args: [files, "fout-${run.id}-e"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: fixture-check
-        do: files.read
-        with: { root: project, path: "fout-${run.id}-e/proj/src/main.txt" }
-        expect: { equal: { $.exists: true } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"fout off \" i }'" } } } }
-            - { anthropic: { text: "Saved without read for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: read-jsonl, args: ["fout-${run.id}-e", --autopilot, --eval-off, read, "Make a long output for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
-        save: { sid: "$.stdout_json.records[0].session_id" }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2 }
-          matches:
-            "$.entries[1].body.messages[2].content[0].content": '(?s).*bytes omitted.*\nThe full output is saved in /[^\n;]*/sessions/${sid}\.output/[A-Za-z0-9_-]+\.txt\.$'
-          excludes:
-            "$.entries[1].body.messages[2].content[0].content": [read tool]
-
   - id: fout-06-save-fails
-    name: when the full output can't be saved, the cut result still reaches Claude as before, without a path, and Zest shows one warning
+    name: when the full output can't be saved, the cut result still reaches the model as before, without a path, and Zest shows one warning
     steps:
       - id: fixture
         do: zest.run

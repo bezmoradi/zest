@@ -1,6 +1,12 @@
 package domain
 
-import "strconv"
+import (
+	"cmp"
+	"strconv"
+	"strings"
+)
+
+const microUSDPerUSD = 1_000_000
 
 type Usage struct {
 	InputTokens        int64
@@ -10,6 +16,7 @@ type Usage struct {
 	CacheWrite1hTokens int64
 	CostMicroUSD       int64
 	PriceAssumed       bool
+	UnpricedModel      string
 	Estimated          bool
 	Compactions        int64
 	ContextTokens      int64
@@ -29,6 +36,7 @@ func (u Usage) Add(o Usage) Usage {
 		CacheWrite1hTokens: u.CacheWrite1hTokens + o.CacheWrite1hTokens,
 		CostMicroUSD:       u.CostMicroUSD + o.CostMicroUSD,
 		PriceAssumed:       u.PriceAssumed || o.PriceAssumed,
+		UnpricedModel:      cmp.Or(u.UnpricedModel, o.UnpricedModel),
 		Estimated:          u.Estimated || o.Estimated,
 		Compactions:        u.Compactions + o.Compactions,
 
@@ -66,4 +74,20 @@ func GroupDigits(n int64) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return sign + s
+}
+
+func FormatPrice(microUSD int64) string {
+	sign := ""
+	if microUSD < 0 {
+		sign, microUSD = "-", -microUSD
+	}
+	whole, frac := microUSD/microUSDPerUSD, microUSD%microUSDPerUSD
+	if frac == 0 {
+		return sign + "$" + strconv.FormatInt(whole, 10)
+	}
+	digits := strings.TrimRight(strconv.FormatInt(microUSDPerUSD+frac, 10)[1:], "0")
+	for len(digits) < 2 {
+		digits += "0"
+	}
+	return sign + "$" + strconv.FormatInt(whole, 10) + "." + digits
 }

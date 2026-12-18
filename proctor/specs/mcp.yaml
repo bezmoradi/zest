@@ -1,6 +1,6 @@
 scenarios:
   - id: mcp-01-tools-listed
-    name: each tool of an MCP server in the user's config reaches Claude as <server>__<tool> with the server's description and input schema, after bash, edit and read; a tool whose name a tool name can't hold is left out with a notice, and stderr says the server connected
+    name: the tools of an MCP server in the user's config aren't sent one by one; the first request holds the core tools and one toolbox tool, through which the model searches them by what they do, as <server>__<tool> with a one-line description, and opens one to get the server's description and input schema; stderr shows each lookup in plain words, a tool whose name a tool name can't hold is left out with a notice, and stderr says the server connected
     steps:
       - id: state
         do: zest.run
@@ -17,6 +17,9 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: list } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: search, query: "echo text back" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: open, tool: fake__echo } } } }
             - { anthropic: { text: "Tools seen for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -25,26 +28,24 @@ scenarios:
         with: { command: mcp-print, args: [".", "List the tools for ${run.id}"], env: { ZEST_HOME: "${state}/mcp01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Tools seen for ${run.id}.\n" }
-          contains: { $.stderr_text: ["MCP server fake: connected, 5 tools", "dotted.name"] }
+          contains: { $.stderr_text: ["MCP server fake: connected, 5 tools", "dotted.name", "» searched MCP tools for \"echo text back\"", "» opened fake.echo"] }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 1
+            $.count: 4
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
-            "$.entries[0].body.tools[4].name": fake__echo
-            "$.entries[0].body.tools[5].name": fake__slow
-            "$.entries[0].body.tools[6].name": fake__fail
-            "$.entries[0].body.tools[7].name": fake__huge
-            "$.entries[0].body.tools[8].name": fake__invalid
-            "$.entries[0].body.tools[4].input_schema": { type: object, properties: { text: { type: string } }, required: [text], additionalProperties: false }
-          length: { "$.entries[0].body.tools": 13 }
+            "$.entries[0].body.tools[4].name": toolbox
+            "$.entries[0].body.tools[4].input_schema.required": [action]
+          length: { "$.entries[0].body.tools": 12 }
           contains:
-            "$.entries[0].body.tools[4].description": ["Echoes the text back.", "MCP server fake"]
-          excludes: { "$.entries[0].body.tools": dotted }
+            "$.entries[1].body.messages[2].content[0].content": ["5 tools; page 1 of 1:\n", "fake__echo (fake): Echoes the text back.\n", "fake__slow (fake): Waits the given number of seconds, then answers.\n", "fake__fail (fake): Always reports an error.\n", "fake__huge (fake): Answers with the given number of bytes of text.\n", "fake__invalid (fake): Answers with a reply that breaks the protocol.\n"]
+            "$.entries[2].body.messages[4].content[0].content": ["tools match \"echo text back\", best first; page 1 of 1:\nfake__echo (fake): Echoes the text back.\n"]
+            "$.entries[3].body.messages[6].content[0].content": ["fake__echo\n\nTool echo of the MCP server fake, which the user set up. Echoes the text back.\n\nInput schema:\n", '{"additionalProperties":false,"properties":{"text":{"type":"string"}},"required":["text"],"type":"object"}']
+          excludes: { "$.entries[0].body.tools": ["fake__", dotted] }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp01-${run.id}/fake.log" }
@@ -54,7 +55,7 @@ scenarios:
           excludes: { $.text: "call " }
 
   - id: mcp-02-approve-in-ui
-    name: in the terminal UI an MCP call asks first, showing the server, the tool and the arguments, nothing reaches the server before the answer, and y calls it and sends Claude the tool's text
+    name: in the terminal UI an MCP call asks first, showing the server, the tool and the arguments, nothing reaches the server before the answer, and y calls it and sends the model the tool's text
     steps:
       - id: state
         do: zest.run
@@ -71,7 +72,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "hello mcp02-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "hello mcp02-${run.id}" } } } } }
             - { anthropic: { text: "Echoed in the UI for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -119,6 +120,12 @@ scenarios:
         with: { root: state, path: "mcp02-${run.id}/fake.log" }
         expect:
           contains: { $.text: 'call echo {"text":"hello mcp02-${run.id}"}' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Echoed in the UI for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -133,7 +140,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: mcp-03-deny-on-the-line
-    name: with --print on a terminal the line prompt names the server, the tool and the arguments, n denies the call, the server never receives it, and Claude gets not run (denied)
+    name: with --print on a terminal the line prompt names the server, the tool and the arguments, n denies the call, the server never receives it, and the model gets not run (denied)
     steps:
       - id: state
         do: zest.run
@@ -150,7 +157,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "never mcp03-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "never mcp03-${run.id}" } } } } }
             - { anthropic: { text: "Denied on the line for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -210,12 +217,12 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "first mcp04-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "first mcp04-${run.id}" } } } } }
             - { anthropic: { text: "Always allowed for ${run.id}." } }
             - anthropic:
                 content:
-                  - { tool_use: { name: fake__echo, input: { text: "again mcp04-${run.id}" } } }
-                  - { tool_use: { name: fake__fail, input: {} } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "again mcp04-${run.id}" } } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: {} } } }
             - { anthropic: { text: "Remembered for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -243,6 +250,12 @@ scenarios:
         expect:
           contains: { $.stdout_text: "added fake__echo to permissions.allow_mcp_tools in" }
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Always allowed for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Always allowed for ${run.id}\..*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -286,7 +299,7 @@ scenarios:
           excludes: { $.text: "call fail" }
 
   - id: mcp-05-results
-    name: under --autopilot, JSON Lines records an MCP call as kind mcp with the server, the tool and the exact arguments, approved by autopilot; a tool error reaches Claude as an error, an invalid reply is a failed call, and a huge reply is cut to its head and tail within shell.max_output_bytes
+    name: under --autopilot, JSON Lines records an MCP call as kind mcp with the server, the tool and the exact arguments, approved by autopilot; a tool error reaches the model as an error, an invalid reply is a failed call, and a huge reply is cut to its head and tail within shell.max_output_bytes
     steps:
       - id: state
         do: zest.run
@@ -305,10 +318,10 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: fake__echo, input: { text: "yes mcp05-${run.id}" } } }
-                  - { tool_use: { name: fake__fail, input: {} } }
-                  - { tool_use: { name: fake__huge, input: { bytes: 300000 } } }
-                  - { tool_use: { name: fake__invalid, input: {} } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "yes mcp05-${run.id}" } } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: {} } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 300000 } } } }
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__invalid, arguments: {} } } }
             - { anthropic: { text: "Results seen for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -403,7 +416,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 13 }
+          length: { "$.entries[0].body.tools": 12 }
+          any: { "$.entries[0].body.tools": { name: toolbox } }
           excludes: { "$.entries[0].body.tools": ["broken__", "missing__", "garbage__"] }
       - id: config-kept
         do: files.read
@@ -442,7 +456,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 8 }
+          length: { "$.entries[0].body.tools": 11 }
       - id: stopped
         do: files.read
         with: { root: state, path: "mcp08-${run.id}/stuck.log" }
@@ -451,7 +465,7 @@ scenarios:
           contains: { $.text: "started stdio hang" }
 
   - id: mcp-09-call-timeout
-    name: a call still unanswered after the server's call_timeout_seconds ends as timed out, telling Claude the server may still act on it, and the run goes on
+    name: a call still unanswered after the server's call_timeout_seconds ends as timed out, telling the model the server may still act on it, and the run goes on
     steps:
       - id: state
         do: zest.run
@@ -468,7 +482,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__slow, input: { seconds: 30 } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__slow, arguments: { seconds: 30 } } } } }
             - { anthropic: { text: "Gave up on the slow call for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -522,7 +536,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { text: "No remote tools yet for ${run.id}." } }
-            - { anthropic: { tool_use: { name: remote__echo, input: { text: "remote mcp10-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: remote__echo, arguments: { text: "remote mcp10-${run.id}" } } } } }
             - { anthropic: { text: "Remote echoed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -631,8 +645,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.tools[4].name": fake__echo }
-          length: { "$.entries[0].body.tools": 13 }
+          equal: { $.count: 1, "$.entries[0].body.tools[4].name": toolbox }
+          length: { "$.entries[0].body.tools": 12 }
           excludes: { "$.entries[0].body.tools": evil }
       - id: never-started
         do: files.read
@@ -658,8 +672,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__slow, input: { seconds: 40 } } } }
-            - { anthropic: { tool_use: { name: fake__slow, input: { seconds: 40 } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__slow, arguments: { seconds: 40 } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__slow, arguments: { seconds: 40 } } } } }
             - { anthropic: { text: "Recovered the MCP call for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -713,7 +727,7 @@ scenarios:
             "$.entries[2].body.messages[5].content[0].content": "Not run (no-approval-channel)"
 
   - id: mcp-13-list
-    name: zest mcp list shows each server of the user's config, whether it connected, and its tools under the names Claude sees, and exits 1 when a server is off; with none configured it says where to add one
+    name: zest mcp list shows each server of the user's config, whether it connected, and its tools under the names the model sees, and exits 1 when a server is off; with none configured it says where to add one
     steps:
       - id: state
         do: zest.run
@@ -865,7 +879,7 @@ scenarios:
           excludes: { $.text: "registered fake-client" }
 
   - id: mcp-16-tools-list
-    name: a server's tools list offers Claude only the listed tools of that server, a listed name the server doesn't offer is a notice, a call to an unlisted tool is refused as an unknown tool and never reaches the server, zest config show shows the list, and an empty list is refused
+    name: a server's tools list offers the model only the listed tools of that server in the toolbox, a listed name the server doesn't offer is a notice, a call to an unlisted tool is refused as a tool the toolbox doesn't hold and never reaches the server, zest config show shows the list, and an empty list is refused
     steps:
       - id: state
         do: zest.run
@@ -882,7 +896,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__huge, input: { bytes: 10 } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: list } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 10 } } } } }
             - { anthropic: { text: "Only the listed tools for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -897,12 +912,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 2
-            "$.entries[0].body.tools[4].name": fake__echo
-            "$.entries[0].body.tools[5].name": fake__fail
-            "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 10 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "unknown tool" }
+            $.count: 3
+            "$.entries[0].body.tools[4].name": toolbox
+            "$.entries[1].body.messages[2].content[0].content": "2 tools; page 1 of 1:\nfake__echo (fake): Echoes the text back.\nfake__fail (fake): Always reports an error.\nOpen a tool to see its input schema before you call it."
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          length: { "$.entries[0].body.tools": 12 }
+          contains: { "$.entries[2].body.messages[4].content[0].content": 'no tool is named "fake__huge"' }
       - id: never-called
         do: files.read
         with: { root: state, path: "mcp16-${run.id}/fake.log" }
@@ -978,7 +993,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          any: { "$.entries[0].body.tools": { name: where__echo } }
+          any: { "$.entries[0].body.tools": { name: toolbox } }
       - id: cwd
         do: files.read
         with: { root: state, path: "mcp17-${run.id}/cwd.txt" }
@@ -1036,7 +1051,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          any: { "$.entries[0].body.tools": { name: work__echo } }
+          any: { "$.entries[0].body.tools": { name: toolbox } }
       - id: cwd
         do: files.read
         with: { root: state, path: "mcp18-${run.id}/cwd.txt" }
@@ -1272,8 +1287,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: fake__echo, input: { text: "crash mcp23-${run.id}" } } } }
-            - { anthropic: { tool_use: { name: fake__fail, input: {} } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "crash mcp23-${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: {} } } } }
             - { anthropic: { text: "Server gone for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1403,9 +1418,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: remote__slow, input: { seconds: 24 } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: remote__slow, arguments: { seconds: 24 } } } } }
             - { anthropic: { text: "Other Zest done for ${run.id}." } }
-            - { anthropic: { tool_use: { name: remote__echo, input: { text: "after renewal mcp26-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: remote__echo, arguments: { text: "after renewal mcp26-${run.id}" } } } } }
             - { anthropic: { text: "First Zest done for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1456,3 +1471,103 @@ scenarios:
         with: { root: state, path: "mcp26-${run.id}/mcp-tokens.json", format: json }
         expect:
           equal: { $.json.servers.remote.access_token: access-2, $.json.servers.remote.refresh_token: refresh-2 }
+
+  - id: mcp-27-renewal-refuses-redirect
+    name: renewing an expired sign-in refuses a token endpoint that answers with a redirect, so the refresh token is never sent on to another address; the server is off for the session saying its sign-in couldn't be renewed
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp27-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "15", --refresh-redirect] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp27-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to remote" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No renewal for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: session
+        do: zest.run
+        wait: 6s
+        with: { command: mcp-print, args: [".", "After the token expired for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No renewal for ${run.id}.\n" }
+          contains: { $.stderr_text: ["MCP server remote is off for this session: ", "its sign-in expired and couldn't be renewed", "redirect"] }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp27-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["token access-1 by authorization_code", "refresh redirected"] }
+          excludes: { $.text: "redirected refresh followed" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.messages[0].content[-1].text": "After the token expired for ${run.id}" }
+
+  - id: mcp-28-left-out-tools-summed-up
+    name: tools left out for one reason are summed up in one notice per reason, naming at most three, each name cut to 64 characters, instead of one notice per tool with its whole name
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp28-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp28-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.many]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--bulk\", \"510\", \"--bulk-bad\", \"12\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp28-${run.id}/config.toml" }
+        expect: { contains: { $.text: "--bulk-bad" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Many tools for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "List the tools for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Many tools for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "MCP server many: left out 13 tools: a tool name may hold only letters, digits, _ and -: \"dotted.name\", \"bad.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\", \"bad.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\" and 10 more\n"
+              - "MCP server many: left out 15 tools: Zest takes at most 500 tools from one server: \"bulk_496\", \"bulk_497\", \"bulk_498\" and 12 more\n"
+              - "MCP server many: connected, 500 tools\n"
+          excludes: { $.stderr_text: ["bulk_499", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }

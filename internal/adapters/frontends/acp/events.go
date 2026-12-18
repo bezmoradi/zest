@@ -54,6 +54,9 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.hookRun(ev.Hook)
 	case agentdomain.EventReview:
 		s.reviewProgress(ev.Review)
+	case agentdomain.EventWeb:
+		s.endMessage()
+		s.send(s.webUpdate(ev))
 	case agentdomain.EventOutputLimitContinue:
 		s.notice("warning", ev.Continue.Notice())
 	case agentdomain.EventSessionStarted, agentdomain.EventRunEnd:
@@ -132,7 +135,7 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	u := toolCallUpdate{ToolCallID: callID, Name: reveal(action.Tool)}
 	switch action.Kind {
 	case permission.ActionCommand:
-		u.Kind, u.Title = "execute", reveal(firstLine(action.Command))
+		u.Kind, u.Title = "execute", commandTitle(reveal(action.Command))
 		u.RawInput = map[string]any{"command": reveal(action.Command)}
 		if action.Background {
 			u.Title = "In the background: " + u.Title
@@ -158,12 +161,19 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "read", "Read "+reveal(r.Shown)+", "+r.Range()
 		u.Locations = []location{{Path: r.Path, Line: positive(r.Offset)}}
 		u.RawInput = readInput{Path: reveal(r.Path), Offset: positive(r.Offset), Limit: positive(r.Limit)}
+	case permission.ActionToolbox:
+		t := action.Toolbox
+		u.Kind, u.Title = "search", firstLine(reveal(t.Describe()))
+		u.RawInput = map[string]any{"operation": t.Operation, "query": reveal(t.Query), "server": reveal(t.Group), "tool": reveal(t.Tool), "page": t.Page}
 	case permission.ActionNotes:
 		u.Kind, u.Title = "think", "Update the session notes"
 		u.RawInput = map[string]string{"text": reveal(action.Notes)}
 	case permission.ActionExplore:
-		u.Kind, u.Title = "read", "Explore: "+firstLine(reveal(action.Question))
-		u.RawInput = map[string]string{"question": reveal(action.Question)}
+		u.Kind, u.Title = "read", "Explore, "+action.HelperLabel()
+		if action.HelperOp != permission.HelperClose {
+			u.Title += ": " + firstLine(reveal(action.Question))
+		}
+		u.RawInput = map[string]string{"helper": action.Helper, "question": reveal(action.Question)}
 	case permission.ActionSearch:
 		r := action.Read
 		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))
@@ -180,6 +190,14 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return line
+}
+
+func commandTitle(command string) string {
+	lines := strings.Count(strings.TrimSpace(command), "\n") + 1
+	if lines == 1 {
+		return firstLine(command)
+	}
+	return firstLine(command) + " (" + strconv.Itoa(lines) + " lines)"
 }
 
 func mcpArguments(raw string) any {

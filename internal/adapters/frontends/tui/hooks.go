@@ -9,10 +9,8 @@ import (
 const (
 	glyphHook  = "⚑"
 	hooksNone  = "No hooks set: add a [[hooks]] entry to the config file, then /reload, and the next session (/new) runs it."
-	hooksAbout = "turn_end runs when the model finishes a reply and before_tool before each tool call, each event's hooks in this order. A config file change applies from the next session (/new) after /reload."
+	hooksAbout = "turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event's hooks in this order, parallel ones next to each other at the same time. A config file change applies from the next session (/new) after /reload."
 )
-
-var hookEvents = []agentdomain.HookEvent{agentdomain.HookTurnEnd, agentdomain.HookBeforeTool}
 
 func (m *model) hooksCommand(args []string) {
 	if len(args) > 0 {
@@ -29,7 +27,7 @@ func (m *model) hooksCommand(args []string) {
 		return
 	}
 	var groups [][]reportRow
-	for _, event := range hookEvents {
+	for _, event := range agentdomain.HookEvents {
 		var group []reportRow
 		for _, h := range m.session.Hooks {
 			if h.Event == event {
@@ -42,13 +40,17 @@ func (m *model) hooksCommand(args []string) {
 }
 
 func (m *model) hookRow(h agentdomain.Hook) reportRow {
-	return reportRow{
-		cols: []span{{string(h.Event), m.th.accent}},
-		value: []span{
-			{m.reveal(h.Line()), m.th.plain},
-			{separator + "timeout " + agentdomain.FormatDuration(h.Timeout), m.th.muted},
-		},
+	value := []span{
+		{m.reveal(h.Line()), m.th.plain},
+		{separator + "timeout " + agentdomain.FormatDuration(h.Timeout), m.th.muted},
 	}
+	if len(h.Tools) > 0 {
+		value = append(value, span{separator + "tools " + m.reveal(strings.Join(h.Tools, ", ")), m.th.muted})
+	}
+	if h.Parallel {
+		value = append(value, span{separator + "parallel", m.th.muted})
+	}
+	return reportRow{cols: []span{{string(h.Event), m.th.accent}}, value: value}
 }
 
 func (m *model) commitHook(run agentdomain.HookRun) {

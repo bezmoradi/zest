@@ -1,20 +1,65 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
-	exploreListed    = 4
-	ExploreNeverAsks = "the explore helper never asks"
+	exploreListed       = 4
+	ExploreNeverAsks    = "the explore helper never asks"
+	ExploreHelperPrefix = "explore-"
 )
 
 type ExploreResult struct {
-	Answer string
-	Calls  []string
-	End    RunEnd
-	Limits Limits
+	Helper  string
+	Op      permission.HelperOp
+	Refused string
+	Answer  string
+	Calls   []string
+	End     RunEnd
+	Limits  Limits
+}
+
+func ExploreHelperNumber(id string) (int, bool) {
+	digits, ok := strings.CutPrefix(id, ExploreHelperPrefix)
+	if !ok || digits == "" || digits[0] == '0' {
+		return 0, false
+	}
+	n, err := strconv.Atoi(digits)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, true
+}
+
+func CompareExploreHelpers(a, b string) int {
+	na, _ := ExploreHelperNumber(a)
+	nb, _ := ExploreHelperNumber(b)
+	return cmp.Compare(na, nb)
+}
+
+func ExploreHelperClosed(id string) string {
+	return id + " is closed, so it takes no more questions; ask explore without helper to start a new helper"
+}
+
+func ExploreHelperUnknown(id string) string {
+	return "there is no explore helper " + id + "; ask explore without helper to start one"
+}
+
+func ExploreHelpersClosedNotice(ids []string) string {
+	if len(ids) == 1 {
+		return "closed the explore helper " + ids[0] + " as the run ended"
+	}
+	return "closed the explore helpers " + strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1] + " as the run ended"
+}
+
+func (r ExploreResult) Footer() string {
+	return fmt.Sprintf("[%s stays open: send it a follow-up with helper %q and a question, and close it with close %q once you have what you need]", r.Helper, r.Helper, r.Helper)
 }
 
 func ExploreSystemPrompt(root string) string {
@@ -41,9 +86,12 @@ func BeforeToolHooks(hooks []Hook) []Hook {
 }
 
 func (r ExploreResult) Summary() string {
-	what := "answered"
+	if r.Op == permission.HelperClose {
+		return r.Helper + " closed"
+	}
+	what := r.Helper + " answered"
 	if r.End.Reason == EndLimit {
-		what = "stopped at " + HelperLimitName(r.End.Limit, r.Limits)
+		what = r.Helper + " stopped at " + HelperLimitName(r.End.Limit, r.Limits)
 	}
 	if len(r.Calls) == 0 {
 		return what + " without reading anything"

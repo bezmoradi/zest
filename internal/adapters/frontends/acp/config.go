@@ -11,12 +11,13 @@ import (
 )
 
 const (
-	configModel  = "model"
-	configEffort = "effort"
-	configMode   = "mode"
-	effortNone   = "default"
-	modeAsk      = "ask"
-	modeAuto     = "autopilot"
+	configModel    = "model"
+	configEffort   = "effort"
+	configMode     = "mode"
+	effortNone     = "default"
+	modeAsk        = "ask"
+	modeAuto       = "autopilot"
+	configReadOnly = "read_only"
 )
 
 func effortValue(choice string) string {
@@ -40,7 +41,7 @@ func (s *sess) configOptions() []configOption {
 	if s.host.Autopilot.Autopilot() {
 		mode = modeAuto
 	}
-	return []configOption{s.modelOption(model), s.effortOption(effort), modeOption(mode)}
+	return []configOption{s.modelOption(model), s.effortOption(effort), modeOption(mode), readOnlyOption(s.host.Info.ReadOnly)}
 }
 
 func (s *sess) modelOption(current string) configOption {
@@ -95,8 +96,24 @@ func modeOption(current string) configOption {
 		Description:  "Whether commands and edits ask first.",
 		Options: []configChoice{
 			{Value: modeAsk, Name: "Ask", Description: "Every command and edit asks for permission."},
-			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, except the few autopilot still asks for; they can't be undone, so commit first."},
+			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, except the few autopilot still asks for; only their file changes in the project can be undone, with /undo in a terminal session, so commit first."},
 		},
+	}
+}
+
+func readOnlyOption(on bool) configOption {
+	current, about := "off", "Zest offers the model every tool, under the usual approval rules."
+	if on {
+		current, about = "on", "Zest offers the model only the tools that can't change anything: no command, edit, command tool, MCP tool or hook runs."
+	}
+	return configOption{
+		ConfigID:     configReadOnly,
+		Name:         "Read-only",
+		Category:     "_read_only",
+		Type:         "select",
+		CurrentValue: current,
+		Description:  "Chosen when zest acp starts, with --read-only; the editor can't switch it.",
+		Options:      []configChoice{{Value: current, Name: current, Description: about}},
 	}
 }
 
@@ -128,12 +145,14 @@ func (s *sess) setConfig(ctx context.Context, id, value string) error {
 	current := s.configOptions()
 	idx := slices.IndexFunc(current, func(o configOption) bool { return o.ConfigID == id })
 	if idx < 0 {
-		return invalidParams("Invalid params: there is no config option %q; the options are model, effort and mode", id)
+		return invalidParams("Invalid params: there is no config option %q; the options are model, effort, mode and read_only", id)
 	}
 	if !slices.ContainsFunc(current[idx].Options, func(c configChoice) bool { return c.Value == value }) {
 		return invalidParams("Invalid params: %q isn't one of the values of %q", value, id)
 	}
 	switch id {
+	case configReadOnly:
+		return nil
 	case configModel:
 		return s.switchModel(ctx, value)
 	case configEffort:

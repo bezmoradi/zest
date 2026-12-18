@@ -23,6 +23,7 @@ func (rn *run) lookahead(later []conversation.ToolCall, autopilot bool) []permis
 		}
 		out = append(out, permission.ApprovalRequest{
 			CallID:               call.ID,
+			Reply:                rn.reply,
 			Action:               prepared.Action,
 			SessionRoot:          rn.cfg.SessionRoot,
 			OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),

@@ -7,11 +7,13 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	"golang.org/x/sys/unix"
@@ -114,8 +116,8 @@ func (p *protector) add(path string) {
 
 func (p *protector) place(path, what string) (string, bool, error) {
 	path = filepath.Clean(path)
-	if !within(p.root, path) {
-		if rel, ok := relByIdentity(p.root, path); ok {
+	if !contain.Within(p.root, path) {
+		if rel, ok := contain.RelByIdentity(p.root, path); ok {
 			path = filepath.Join(p.root, rel)
 		}
 	}
@@ -124,7 +126,7 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	if err != nil && !missing {
 		return "", false, fmt.Errorf("%s names %s, which Zest can't resolve: %w", what, path, err)
 	}
-	if within(p.root, path) {
+	if contain.Within(p.root, path) {
 		switch {
 		case path == p.root:
 			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
@@ -139,30 +141,13 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	if missing {
 		return "", false, nil
 	}
-	if within(p.root, real) {
+	if contain.Within(p.root, real) {
 		if real == p.root {
 			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
 		}
 		p.add(real)
 	}
 	return real, true, nil
-}
-
-func relByIdentity(root, path string) (string, bool) {
-	rootInfo, err := os.Stat(root)
-	if err != nil {
-		return "", false
-	}
-	rest := ""
-	for dir := path; ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
-			return rest, rest != "" && filepath.IsLocal(rest)
-		}
-		if filepath.Dir(dir) == dir {
-			return "", false
-		}
-		rest = filepath.Join(filepath.Base(dir), rest)
-	}
 }
 
 func (p *protector) gitdirOf(file string) (string, bool, error) {
@@ -275,14 +260,24 @@ func expandGitPath(v, base string) (string, bool, error) {
 	switch {
 	case v == "":
 		return "", false, nil
-	case strings.HasPrefix(v, "~/"):
+	case v == "~", strings.HasPrefix(v, "~/"):
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", false, fmt.Errorf("finding the home folder %s starts from: %w", v, err)
 		}
-		return filepath.Join(home, v[2:]), true, nil
-	case strings.HasPrefix(v, "~"), strings.HasPrefix(v, "%(prefix)/"):
-		return "", false, nil
+		return filepath.Join(home, strings.TrimPrefix(v[1:], "/")), true, nil
+	case strings.HasPrefix(v, "~"):
+		name, rest, _ := strings.Cut(v[1:], "/")
+		u, err := user.Lookup(name)
+		if err != nil {
+			return "", false, fmt.Errorf("can't tell where %s points, since the home folder of user %q can't be found (%w); change the setting before you start", v, name, err)
+		}
+		if u.HomeDir == "" {
+			return "", false, fmt.Errorf("can't tell where %s points, since user %q has no home folder; change the setting before you start", v, name)
+		}
+		return filepath.Join(u.HomeDir, rest), true, nil
+	case strings.HasPrefix(v, "%(prefix)/"):
+		return "", false, fmt.Errorf("can't tell where %s points, since Zest doesn't know git's install prefix; change the setting before you start", v)
 	case filepath.IsAbs(v):
 		return filepath.Clean(v), true, nil
 	}
@@ -446,7 +441,7 @@ func configValue(raw string) string {
 func mountParents(root string, protected []string) []string {
 	seen := map[string]bool{}
 	for _, p := range protected {
-		for dir := filepath.Dir(p); dir != root && within(root, dir); dir = filepath.Dir(dir) {
+		for dir := filepath.Dir(p); dir != root && contain.Within(root, dir); dir = filepath.Dir(dir) {
 			if !insideAny(dir, protected) {
 				seen[dir] = true
 			}
@@ -456,7 +451,7 @@ func mountParents(root string, protected []string) []string {
 }
 
 func insideAny(dir string, protected []string) bool {
-	return slices.ContainsFunc(protected, func(p string) bool { return within(p, dir) })
+	return slices.ContainsFunc(protected, func(p string) bool { return contain.Within(p, dir) })
 }
 
 func byDepth(paths []string) []string {
@@ -470,33 +465,18 @@ func byDepth(paths []string) []string {
 }
 
 func (r *Runner) recheck(callID string) error {
+	r.recheckMu.Lock()
+	defer r.recheckMu.Unlock()
 	now, err := scanGit(r.root)
 	if err != nil {
 		return err
 	}
-	var changes []string
-	for _, path := range byDepth(slices.Collect(maps.Keys(now.entries))) {
-		mode := now.entries[path]
-		if old, ok := r.gits[path]; ok {
-			if old.Type() != mode.Type() {
-				changes = append(changes, fmt.Sprintf("%s, found at startup, changed type", path))
-			}
-			continue
-		}
-		dest, err := quarantine(path, callID)
-		if err != nil {
-			changes = append(changes, fmt.Sprintf("%s appeared after this command, and Zest couldn't move it aside: %v", path, err))
-			continue
-		}
-		changes = append(changes, fmt.Sprintf("%s appeared after this command, so Zest moved it to %s", path, dest))
-	}
-	for _, path := range byDepth(slices.Collect(maps.Keys(r.gits))) {
-		if _, ok := now.entries[path]; !ok && !slices.ContainsFunc(now.blocked, func(b string) bool { return within(b, path) }) {
-			changes = append(changes, fmt.Sprintf("%s, found at startup, is gone", path))
-		}
-	}
-	for _, dir := range now.blocked {
-		changes = append(changes, fmt.Sprintf("Zest can't list %s, so it can't tell whether a command made a .git in it", dir))
+	kept, changes := compareGit(r.gits, now, callID, "after this command")
+	r.liveMu.Lock()
+	open := len(r.live) > 0 || r.unwatched
+	r.liveMu.Unlock()
+	if err := saveBaseline(r.baseline, kept, open); err != nil {
+		changes = append(changes, err.Error())
 	}
 	if len(changes) == 0 {
 		return nil
@@ -507,11 +487,7 @@ func (r *Runner) recheck(callID string) error {
 func quarantine(path, callID string) (string, error) {
 	dest := filepath.Join(filepath.Dir(path), quarantinePrefix+safeID(callID))
 	if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
-		suffix, err := randomHex()
-		if err != nil {
-			return "", err
-		}
-		dest += "-" + suffix
+		dest += "-" + randomHex()
 	}
 	if err := os.Rename(path, dest); err != nil {
 		return "", err

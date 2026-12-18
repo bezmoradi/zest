@@ -19,6 +19,7 @@ func (c Config) Settings() []Setting {
 	settings := []Setting{
 		{Key: "model.id", Value: Quote(c.Model)},
 		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
+		exploreModelSetting(c),
 		{Key: "provider.name", Value: Quote(c.Provider)},
 		{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)},
 		keySourceSetting(provider, c),
@@ -41,17 +42,28 @@ func (c Config) Settings() []Setting {
 		{Key: allowMCPKey, Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
+		{Key: "web.enabled", Value: strconv.FormatBool(c.Web)},
 		{Key: "ui.theme", Value: Quote(c.Theme)},
 		{Key: toolsKey, Value: toolsValue(c)},
 		{Key: hooksKey, Value: hooksValue(c)},
 		{Key: "ui.notify", Value: Quote(c.Notify)},
+		{Key: "ui.settings_scope", Value: Quote(c.SettingsScope)},
+		{Key: "ui.verbosity", Value: Quote(c.Verbosity)},
 	}
+	settings = append(settings, telemetrySettings(c)...)
 	for _, server := range c.MCPServers {
 		if len(server.Tools) > 0 {
 			settings = append(settings, Setting{Key: "mcp.servers." + server.Name + ".tools", Value: quotedArray(server.Tools)})
 		}
 	}
 	return settings
+}
+
+func exploreModelSetting(c Config) Setting {
+	if c.ExploreModel == "" {
+		return Setting{Key: "explore.model", Note: "unset: the session's model"}
+	}
+	return Setting{Key: "explore.model", Value: Quote(c.ExploreModel)}
 }
 
 func keySourceSetting(provider string, c Config) Setting {

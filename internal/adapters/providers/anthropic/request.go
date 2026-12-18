@@ -82,7 +82,7 @@ type apiRequest struct {
 	Stream            bool               `json:"stream"`
 	CacheControl      cacheControl       `json:"cache_control"`
 	System            []systemBlock      `json:"system,omitzero"`
-	Tools             []apiTool          `json:"tools,omitzero"`
+	Tools             []any              `json:"tools,omitzero"`
 	ToolChoice        *toolChoice        `json:"tool_choice,omitzero"`
 	Thinking          thinkingConfig     `json:"thinking"`
 	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
@@ -172,6 +172,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			Instructions: summaryInstructions(""),
 		}}}
 	}
+	if len(req.Tools) > 0 {
+		body.Tools = make([]any, 0, len(req.Tools)+2)
+	}
 	for _, spec := range req.Tools {
 		schema := jsontext.Value(spec.InputSchema)
 		if !schema.IsValid() || schema.Kind() != '{' {
@@ -179,10 +182,15 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
 	}
+	if req.Web && !opts.summarize && len(body.Tools) > 0 {
+		body.Tools = append(body.Tools, webTools()...)
+	}
 	if req.NoToolUse && len(body.Tools) > 0 {
 		body.ToolChoice = &toolChoice{Type: "none"}
 	}
-	for i, m := range view(req.Messages) {
+	messages := view(req.Messages)
+	body.Messages = make([]apiMessage, 0, len(messages))
+	for i, m := range messages {
 		msg, err := wireMessage(m)
 		if err != nil {
 			return nil, fmt.Errorf("message %d: %w", i, err)
@@ -206,6 +214,7 @@ func wireMessage(m domain.Message) (apiMessage, error) {
 	default:
 		return msg, fmt.Errorf("unknown role %d", int(m.Role))
 	}
+	msg.Content = make([]jsontext.Value, 0, len(m.Blocks))
 	for i, b := range m.Blocks {
 		v, err := wireBlock(b)
 		if err != nil {

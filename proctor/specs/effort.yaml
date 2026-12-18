@@ -135,7 +135,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: changed
         do: zest.run
@@ -234,7 +234,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: changed
         do: zest.run

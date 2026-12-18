@@ -1,0 +1,467 @@
+package gitdir
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
+	"github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+var (
+	_ ports.SnapshotStore = (*Store)(nil)
+	_ ports.Snapshots     = (*Repo)(nil)
+)
+
+var ErrPlanChanged = errors.New("the files changed since /undo showed its plan; run /undo again")
+
+type Store struct {
+	dir     string
+	env     []string
+	findGit func(root string) (string, error)
+}
+
+func NewStore(dir string, env []string, findGit func(root string) (string, error)) *Store {
+	return &Store{dir: dir, env: env, findGit: findGit}
+}
+
+func (s *Store) For(sessionID, root string) ports.Snapshots {
+	return &Repo{store: s.dir, env: s.env, id: sessionID, root: root, findGit: s.findGit}
+}
+
+func (s *Store) Remove(sessionID string) error {
+	if err := checkSessionID(sessionID); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(s.dir, sessionID)); err != nil {
+		return fmt.Errorf("delete the snapshots of session %s: %w", sessionID, err)
+	}
+	return nil
+}
+
+func checkSessionID(id string) error {
+	if id == "" || filepath.Base(id) != id || strings.HasPrefix(id, ".") {
+		return fmt.Errorf("session ID %q can't name a snapshot folder", id)
+	}
+	return nil
+}
+
+type Repo struct {
+	store   string
+	env     []string
+	id      string
+	root    string
+	findGit func(root string) (string, error)
+
+	mu     sync.Mutex
+	off    error
+	stored map[string]bool
+}
+
+func (r *Repo) open(ctx context.Context) (*git, error) {
+	if err := checkSessionID(r.id); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(r.store, 0o700); err != nil {
+		return nil, fmt.Errorf("creating the snapshots folder: %w", err)
+	}
+	path, err := r.findGit(r.root)
+	if err != nil {
+		r.off = err
+		return nil, err
+	}
+	gitDir := filepath.Join(r.store, r.id)
+	g := newGit(path, gitDir, r.root, r.env)
+	if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
+		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("creating the snapshot folder: %w", err)
+		}
+		if _, err := g.run(ctx, nil, "init", "-q"); err != nil {
+			return nil, err
+		}
+		r.stored = nil
+	} else if err != nil {
+		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
+	}
+	return g, nil
+}
+
+func (r *Repo) Take(ctx context.Context) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.off != nil {
+		return "", r.off
+	}
+	g, err := r.open(ctx)
+	if err != nil {
+		return "", err
+	}
+	index := filepath.Join(g.gitDir, "index")
+	if _, err := os.Stat(index); errors.Is(err, fs.ErrNotExist) {
+		return r.first(ctx, g)
+	} else if err != nil {
+		return "", fmt.Errorf("reading the snapshot index: %w", err)
+	} else if idx, err := readIndex(index); err != nil {
+		return "", err
+	} else if err := r.checkIndexed(idx); err != nil {
+		return "", err
+	}
+	limited, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer cancel()
+	id, idx, err := r.take(limited, g)
+	if err != nil {
+		return "", r.stopOnTimeout(ctx, limited, g, err)
+	}
+	if err := r.checkIndexed(idx); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (r *Repo) first(ctx context.Context, g *git) (string, error) {
+	if err := r.checkSize(ctx, g); err != nil {
+		return "", err
+	}
+	id, idx, err := r.take(ctx, g)
+	if err != nil {
+		return "", err
+	}
+	if err := r.checkIndexed(idx); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (r *Repo) checkIndexed(idx snapshotIndex) error {
+	if idx.size > sizeLimit {
+		r.off = tooBig()
+		return r.off
+	}
+	return nil
+}
+
+func tooBig() error {
+	return fmt.Errorf("the project's files that git doesn't ignore are over %d MB, so Zest takes no snapshots in this session", sizeLimit>>20)
+}
+
+func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) error {
+	if ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
+		if sizeErr := r.checkSize(ctx, g); sizeErr != nil {
+			return sizeErr
+		}
+		r.off = fmt.Errorf("a snapshot took longer than %s, so Zest takes no more snapshots in this session", takeTimeout)
+		return r.off
+	}
+	return err
+}
+
+func (r *Repo) checkSize(ctx context.Context, g *git) (err error) {
+	out, err := g.run(ctx, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(r.root)
+	if err != nil {
+		return fmt.Errorf("opening the project folder: %w", err)
+	}
+	defer func() {
+		if cerr := root.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the project folder: %w", cerr))
+		}
+	}()
+	var total int64
+	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+		if len(name) == 0 {
+			continue
+		}
+		info, err := root.Lstat(filepath.FromSlash(string(name)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("measuring the project's files: %w", err)
+		}
+		if total += info.Size(); total > sizeLimit {
+			r.off = tooBig()
+			return r.off
+		}
+	}
+	return nil
+}
+
+func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, err error) {
+	defer func() {
+		if err == nil || ctx.Err() == nil {
+			return
+		}
+		if rmErr := os.Remove(filepath.Join(g.gitDir, "index.lock")); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("removing the lock git left when it was stopped: %w", rmErr))
+		}
+	}()
+	index := filepath.Join(g.gitDir, "index")
+	if err := addAll(ctx, g); err != nil {
+		return "", snapshotIndex{}, err
+	}
+	idx, err = readIndex(index)
+	if errors.Is(err, fs.ErrNotExist) {
+		idx, err = snapshotIndex{}, nil
+	}
+	if err != nil {
+		return "", snapshotIndex{}, err
+	}
+	if r.stored == nil {
+		r.stored = map[string]bool{}
+	}
+	w := treeWriter{objects: filepath.Join(g.gitDir, "objects"), stored: r.stored}
+	id, err = w.write(idx.entries)
+	if err != nil {
+		return "", snapshotIndex{}, err
+	}
+	return id, idx, nil
+}
+
+func addAll(ctx context.Context, g *git) error {
+	return ignoreUnreadable(g.run(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--", "."))
+}
+
+func ignoreUnreadable(_ []byte, err error) error {
+	if ge, ok := errors.AsType[*gitError](err); ok && ge.onlyUnreadable() {
+		return nil
+	}
+	return err
+}
+
+type change struct {
+	oldMode string
+	newMode string
+}
+
+func diff(ctx context.Context, g *git, from, to string) (map[string]change, error) {
+	out, err := g.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--raw", from, to)
+	if err != nil {
+		return nil, err
+	}
+	fields := bytes.Split(out, []byte{0})
+	changes := map[string]change{}
+	for i := 0; i+1 < len(fields); i += 2 {
+		meta := strings.Fields(strings.TrimPrefix(string(fields[i]), ":"))
+		if len(meta) < 5 {
+			return nil, fmt.Errorf("git diff-tree printed a line Zest can't read: %q", fields[i])
+		}
+		changes[string(fields[i+1])] = change{oldMode: meta[0], newMode: meta[1]}
+	}
+	return changes, nil
+}
+
+const absent = "000000"
+
+const (
+	packEveryFile       = "core.bigFileThreshold=1"
+	sizeLimit     int64 = 200 << 20
+)
+
+func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 3*takeTimeout)
+	defer cancel()
+	g, err := r.open(ctx)
+	if err != nil {
+		return domain.UndoPlan{}, err
+	}
+	p, _, err := r.plan(ctx, g, target)
+	return p, err
+}
+
+func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer cancel()
+	g, err := r.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	changes, err := diff(ctx, g, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(changes)), nil
+}
+
+func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain.UndoPlan, map[string]domain.PathChange, error) {
+	now, _, err := r.take(ctx, g)
+	if err != nil {
+		return domain.UndoPlan{}, nil, err
+	}
+	changed, err := diff(ctx, g, target.Before, target.After)
+	if err != nil {
+		return domain.UndoPlan{}, nil, err
+	}
+	drifted, err := diff(ctx, g, target.After, now)
+	if err != nil {
+		return domain.UndoPlan{}, nil, err
+	}
+	paths := make(map[string]domain.PathChange, len(changed))
+	for name, c := range changed {
+		paths[name] = domain.PathChange{WasAbsent: c.oldMode == absent, NowAbsent: c.newMode == absent}
+	}
+	since := make(map[string]bool, len(drifted))
+	for name := range drifted {
+		since[name] = true
+	}
+	return domain.PlanUndo(target, paths, since), paths, nil
+}
+
+func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) (domain.UndoRecord, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 4*takeTimeout)
+	defer cancel()
+	g, err := r.open(ctx)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	p, changed, err := r.plan(ctx, g, shown.Target)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	if !p.Same(shown) {
+		return domain.UndoRecord{}, ErrPlanChanged
+	}
+	restore, remove, left := p.Steps(overwrite, changed)
+	removed, applyErr := r.remove(ctx, g, p.Target.Before, remove)
+	if len(restore) > 0 {
+		list := []byte(strings.Join(restore, "\x00") + "\x00")
+		if _, err := g.run(ctx, list, "restore", "--source="+p.Target.Before, "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			applyErr = errors.Join(applyErr, err)
+		}
+	}
+	notBack, checkErr := r.notBack(ctx, g, p.Target.Before)
+	rec := domain.UndoRecord{ID: p.Target.ID, Left: left}
+	for _, name := range restore {
+		switch {
+		case checkErr != nil:
+			rec.Unchecked = append(rec.Unchecked, name)
+		case notBack[name]:
+			rec.Failed = append(rec.Failed, name)
+		case slices.Contains(p.BringBack, name):
+			rec.BroughtBack = append(rec.BroughtBack, name)
+		default:
+			rec.Restored = append(rec.Restored, name)
+		}
+	}
+	for _, name := range remove {
+		switch {
+		case checkErr != nil && removed[name]:
+			rec.Unchecked = append(rec.Unchecked, name)
+		case checkErr != nil || notBack[name]:
+			rec.Failed = append(rec.Failed, name)
+		default:
+			rec.Removed = append(rec.Removed, name)
+		}
+	}
+	slices.Sort(rec.Restored)
+	slices.Sort(rec.Removed)
+	slices.Sort(rec.BroughtBack)
+	slices.Sort(rec.Failed)
+	slices.Sort(rec.Unchecked)
+	if checkErr != nil {
+		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
+	}
+	return rec, errors.Join(applyErr, checkErr)
+}
+
+func (r *Repo) notBack(ctx context.Context, g *git, before string) (map[string]bool, error) {
+	final, _, err := r.take(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	still, err := diff(ctx, g, before, final)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(still))
+	for name := range still {
+		out[name] = true
+	}
+	return out, nil
+}
+
+func (r *Repo) remove(ctx context.Context, g *git, before string, names []string) (removed map[string]bool, err error) {
+	removed = map[string]bool{}
+	if len(names) == 0 {
+		return removed, nil
+	}
+	root, err := os.OpenRoot(r.root)
+	if err != nil {
+		return removed, fmt.Errorf("opening the project folder: %w", err)
+	}
+	defer func() {
+		if cerr := root.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the project folder: %w", cerr))
+		}
+	}()
+	var errs []error
+	dirs := map[string]bool{}
+	for _, name := range names {
+		if err := root.Remove(filepath.FromSlash(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("removing %s: %w", name, err))
+			continue
+		}
+		removed[name] = true
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			dirs[dir] = true
+		}
+	}
+	if len(dirs) == 0 {
+		return removed, errors.Join(errs...)
+	}
+	kept, err := folders(ctx, g, before)
+	if err != nil {
+		return removed, errors.Join(append(errs, fmt.Errorf("listing the folders before the task, so no empty folder was removed: %w", err))...)
+	}
+	ordered := slices.Sorted(maps.Keys(dirs))
+	slices.Reverse(ordered)
+	for _, dir := range ordered {
+		if kept[dir] {
+			continue
+		}
+		entries, err := fs.ReadDir(root.FS(), dir)
+		if errors.Is(err, fs.ErrNotExist) || len(entries) > 0 {
+			continue
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, err))
+			continue
+		}
+		if err := root.Remove(filepath.FromSlash(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, err))
+		}
+	}
+	return removed, errors.Join(errs...)
+}
+
+func folders(ctx context.Context, g *git, tree string) (map[string]bool, error) {
+	out, err := g.run(ctx, nil, "ls-tree", "-r", "-d", "-z", "--name-only", tree)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+		if len(name) > 0 {
+			names[string(name)] = true
+		}
+	}
+	return names, nil
+}

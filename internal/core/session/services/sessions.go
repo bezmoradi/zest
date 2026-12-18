@@ -15,6 +15,7 @@ type SessionsConfig struct {
 	Store         ports.JournalStore
 	Inspector     func(root string) executionports.ProcessInspector
 	Files         executionports.FileEditor
+	Snapshots     ports.SnapshotStore
 	RetentionDays int
 	CreateLazily  bool
 }
@@ -81,11 +82,17 @@ func (s *Sessions) Recover(ctx context.Context, opened ports.Opened, chooser por
 	if s.cfg.Inspector != nil {
 		inspector = s.cfg.Inspector(opened.Loaded.Header.Root)
 	}
+	var snapshots ports.Snapshots
+	if s.cfg.Snapshots != nil {
+		h := opened.Loaded.Header
+		snapshots = s.cfg.Snapshots.For(h.SessionID, h.Root)
+	}
 	return Recover(ctx, RecoveryConfig{
 		Journal:   opened.Journal,
 		Inspector: inspector,
 		Files:     s.cfg.Files,
 		Chooser:   chooser,
+		Snapshots: snapshots,
 	}, opened.Loaded.Entries)
 }
 

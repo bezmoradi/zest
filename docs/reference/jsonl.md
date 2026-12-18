@@ -16,14 +16,14 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 
 ## Reading the stream
 
-- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code.
-- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
+- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code. A resumed session's `recovery` records, if any, come right after `session`.
+- Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. When a run stops before some of a reply's calls start (Ctrl+C at an approval, a limit, a journal error), each of those calls still gets `action_requested` with its action, then, with no `decision`, an `action_result` with status `not_run` and its `not_run_reason`, such as `cancelled`; one whose input is invalid gets only the `action_result`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
 - Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked the model to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks the model for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
 
 Every string is sanitized before it's written, so no record carries a terminal escape sequence:
 
-- In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed. A string sequence (OSC, DCS, SOS, PM or APC) that reaches the end of a line, or 4096 bytes, without its terminator is cut there and shown as `\u001b` followed by its text.
+- In `text`, `output`, `detail` and `message`, escape sequences such as colors or OSC 52 are removed. A string sequence (OSC, DCS, SOS, PM or APC) that reaches the end of a line, or 4096 bytes, without its terminator is cut there and shown as `\u001b` followed by its text. Any other sequence, such as `ESC [` followed by endless digits, that reaches 4096 bytes without ending is cut there the same way, so a sequence that never ends can't hold up the output or fill memory.
 - In every string, other control characters (except tab and newline), DEL, C1 controls, every Unicode format character (category Cf: bidirectional controls such as U+202E, zero-width characters such as U+200B, the soft hyphen U+00AD and the tag characters U+E0000 to U+E007F), the line and paragraph separators U+2028 and U+2029, the braille blank U+2800, variation selectors (U+FE00 to U+FE0F, U+E0100 to U+E01EF, U+180B to U+180D and U+180F) and the other characters Unicode marks as default-ignorable, such as the combining grapheme joiner U+034F and the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, appear as visible text: a backslash, `u` and four lowercase hex digits, for example `\u202e`, or above U+FFFF a backslash, `U` and eight lowercase hex digits, for example `\U000e0041`. In JSON that backslash is itself escaped, so the line contains `\\u202e`. A carriage return in `text`, `output`, `detail` or `message` is dropped from `\r\n` and shown as `\u000d` elsewhere.
 - In `command`, `path`, `old_text`, `new_text`, `diff` and IDs nothing is removed: the escape character itself is shown as `\u001b` and every carriage return as `\u000d`, so the command you read is the command that ran. These fields, which are what approval prompts show, also escape the characters that look like others: every space but the ASCII space (such as U+00A0 and U+3000), the third and later of combining marks stacked on one character, and, in a word that holds an ASCII letter, every Cyrillic, Greek, Armenian, Cherokee or other look-alike letter, such as the `о` in `githubuserc\u043entent`. A word written all in one such script, such as `привет`, is kept as written. Invalid UTF-8 is shown as `\x` and two lowercase hex digits per byte, such as `\xff`.
 - Elsewhere, invalid UTF-8 is replaced with U+FFFD.
@@ -43,9 +43,26 @@ The session this run belongs to.
 | `zest_version` | string | the version of Zest that wrote the stream |
 | `shell_path` | string, optional | the absolute path of the shell commands run in |
 | `shell_version` | string, optional | that shell's version |
+| `read_only` | boolean | whether the run is in [read-only mode](commands.md#read-only-mode) |
 
 ```json
-{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release"}
+{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release","read_only":false}
+```
+
+### `recovery`
+
+A call that a resumed or continued session (`--resume` or `--continue`) found unfinished, because Zest stopped while it was being decided or run ([Reading and recovery](journal.md#reading-and-recovery)). Each such call gets one, right after `session` and before anything is sent. When a command may still be running, the run ends there: its record has status `still_running`, `run_end` follows with reason `error` and exit code 1, and nothing is sent or run.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | the call, as the earlier run's `action_id` named it |
+| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to |
+| `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
+| `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
+| `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
+
+```json
+{"schema_version":1,"type":"recovery","action_id":"toolu_07","status":"outcome_unknown"}
 ```
 
 ### `user_message`
@@ -72,15 +89,18 @@ The model asked for an action.
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
 | `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool ([MCP servers](mcp.md)) |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), or `toolbox` for a toolbox lookup |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (inside, but a path that always asks: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
 | `action.pattern`, `action.name` | string, optional | for `search`, the regular expression and the file name pattern the model gave; at least one is there |
 | `action.background` | boolean, optional | for `command`, `true` when the command runs in the background ([Background shells](background-shells.md)) |
-| `action.operation`, `action.id` | string | for `shell`, `output` or `stop`, and the shell's ID, such as `bg1` |
+| `action.operation`, `action.id` | string | for `shell`, `output`, `stop`, `watch` or `unwatch`, and the shell's ID, such as `bg1` |
 | `action.wait_seconds` | integer, optional | for a `shell` `output`, the seconds the model asked `shell_output` to wait, 1 to 60; absent when it didn't ask to wait and the read returns at once |
-| `action.question` | string | for `explore`, the question the model asked; the helper's own calls get no records, and its answer is the `action_result` output |
+| `action.helper` | string | for `explore`, the helper's ID, such as `explore-2` |
+| `action.operation` | string | for `explore`, `follow_up` for a further question to an open helper or `close` for closing one; left out for a question that starts a new helper |
+| `action.question` | string | for `explore`, the question the model asked, left out for `close`; the helper's own calls get no records, and its answer is the `action_result` output |
+| `action.operation`, `action.query`, `action.server`, `action.name`, `action.page` | string, integer, optional | for `toolbox`, the lookup, `list`, `search` or `open`, and when given, the search's words, the server it is narrowed to, the tool opened and the page past the first |
 | `action.text` | string | for `notes`, the whole new text of the session's notes |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
@@ -135,13 +155,13 @@ A command that exits nonzero still has status `completed`; check `exit_code`.
 
 ### `hook_run`
 
-A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes between its call's `action_requested` and `decision`; a `turn_end` hook's after the reply's `assistant_text`.
+A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes between its call's `action_requested` and `decision`; an `after_tool` hook's before its call's `action_result`; a `turn_end` hook's after the reply's `assistant_text`.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `event` | string | `turn_end` or `before_tool` |
-| `action_id` | string, optional | with `before_tool`, the action the hook ran for |
-| `command` | array of strings | the hook's program and arguments, from the config |
+| `event` | string | `turn_end`, `before_tool` or `after_tool` |
+| `action_id` | string, optional | with `before_tool` and `after_tool`, the action the hook ran for |
+| `command` | array of strings | the hook's program and arguments, from the config; `["sh", "-c", <line>]` for a command given as one string |
 | `status` | string | how it ended (values below) |
 | `exit_code` | integer, optional | its exit code, when it has one |
 | `truncated` | boolean | `true` if its output was cut to the output cap |
@@ -162,6 +182,22 @@ A reply hit the output token limit, so Zest discarded it (none of its actions ra
 
 ```json
 {"schema_version":1,"type":"output_limit_continue","try":1,"max_tries":2}
+```
+
+### `web`
+
+A web search or page read the provider ran while it wrote a reply ([Web search and page reading](web.md)), written as it happens, before that reply's `usage`. It needs no approval, so it has no `action_id`, `decision` or `action_result`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | `search` or `fetch` |
+| `query` | string, optional | for a search, the query, shown as `command` is |
+| `url` | string, optional | for a fetch, the URL, shown as `command` is |
+| `error` | string, optional | the provider's error code when it failed, such as `max_uses_exceeded` or `url_not_accessible` |
+| `cost_usd` | number | what the provider charges for it beyond tokens: 0.01 for a search that ran, 0 otherwise; the reply's `usage` includes it |
+
+```json
+{"schema_version":1,"type":"web","kind":"search","query":"go 1.27 release notes","cost_usd":0.01}
 ```
 
 ### `usage`
@@ -212,6 +248,7 @@ These are the values version 1 writes. Expect new ones.
 |---|---|
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers; `detail` names the entry or the tool |
+| `session-grant` | the user allowed this exact command for the session with `s` at an earlier prompt ([commands.md](commands.md#allowing-a-command-for-this-session)); `detail` names the entry |
 | `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for |
 | `no-approval-channel` | nobody could be asked (no terminal, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
@@ -219,10 +256,12 @@ These are the values version 1 writes. Expect new ones.
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |
 | `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
-| `own-shell` | a `shell_output` or `shell_stop` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
+| `own-shell` | a `shell_output`, `shell_stop` or `shell_watch` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
 | `own-notes` | a `notes` call, which only replaces this session's own notes in Zest's state folder and never asks |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
+
+A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push always asks`.
 
 `action_result.status`:
 

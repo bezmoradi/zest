@@ -11,13 +11,14 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-func newJournalStore(paths configs.Paths, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(paths.Sessions(), paths.Reviews())
+func newJournalStore(cfg configs.Config, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
+	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), newSnapshots(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
@@ -33,7 +34,7 @@ func resumeNotes(opened sessionports.Opened, sanitizer contracts.Sanitizer) []st
 	var notes []string
 	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	if opened.Loaded.DroppedBytes > 0 {
-		notes = append(notes, fmt.Sprintf("session %s: dropped an incomplete last line (%d bytes), which a crash cut off while it was being written",
+		notes = append(notes, fmt.Sprintf("session %s: drops an incomplete last line (%d bytes) before its next record; a crash or a failed write, such as on a full disk, cut it off",
 			id, opened.Loaded.DroppedBytes))
 	}
 	if hook, ok := opened.Loaded.InterruptedHook(); ok {
@@ -57,7 +58,7 @@ func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer c
 		if e.Recovery.Pending {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf("session %s: %s: %s", id, callLabel(e.CallID, e.ParentCallID, sanitizer), recoveredStatus(e.Recovery.Result)))
+		notes = append(notes, fmt.Sprintf("session %s: %s: %s%s", id, callLabel(e.CallID, e.ParentCallID, sanitizer), recoveredStatus(e.Recovery.Result), recoveredChanges(e, sanitizer)))
 	}
 	return notes
 }
@@ -88,6 +89,67 @@ func printRecovery(h session.Header, report session.RecoveryReport, sanitizer co
 	return false, nil
 }
 
+func emitRecovered(sink agentports.EventSink, report session.RecoveryReport) error {
+	for _, e := range report.Recovered {
+		if e.Recovery.Pending {
+			continue
+		}
+		call := agentdomain.RecoveredCall{CallID: e.CallID, ParentCallID: e.ParentCallID}
+		switch r := e.Recovery.Result; r.Status {
+		case session.ResultCompleted:
+			call.Status = agentdomain.RecoveryCompleted
+		case session.ResultNotRun:
+			call.Status, call.NotRun = agentdomain.RecoveryNotRun, r.NotRun
+		case session.ResultOutcomeUnknown:
+			call.Status = agentdomain.RecoveryOutcomeUnknown
+		default:
+			return fmt.Errorf("call %s was recovered with the unexpected status %q", e.CallID, r.Status)
+		}
+		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventRecovery, Recovery: call}); err != nil {
+			return fmt.Errorf("writing output: %w", err)
+		}
+	}
+	return nil
+}
+
+func emitBlocked(sink agentports.EventSink, opened sessionports.Opened, report session.RecoveryReport) error {
+	h := opened.Loaded.Header
+	info := agentdomain.SessionInfo{ID: h.SessionID, Model: opened.Loaded.Model(), Provider: h.Provider, Root: h.Root, ZestVersion: VERSION}
+	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
+		return fmt.Errorf("writing output: %w", err)
+	}
+	if err := emitRecovered(sink, report); err != nil {
+		return err
+	}
+	b := report.Blocked
+	running := agentdomain.RecoveredCall{CallID: b.CallID, ParentCallID: b.ParentCallID, Status: agentdomain.RecoveryStillRunning, PGID: b.Launch.PGID}
+	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventRecovery, Recovery: running}); err != nil {
+		return fmt.Errorf("writing output: %w", err)
+	}
+	end := agentdomain.RunEnd{
+		Reason:   agentdomain.EndError,
+		ExitCode: agentdomain.ExitError,
+		Message:  fmt.Sprintf("the command of call %s may still be running in process group %d; Zest ran nothing", b.CallID, b.Launch.PGID),
+	}
+	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventRunEnd, End: end}); err != nil {
+		return fmt.Errorf("writing output: %w", err)
+	}
+	return nil
+}
+
+func recoveredChanges(e session.Entry, sanitizer contracts.Sanitizer) string {
+	r := e.Recovery
+	switch {
+	case r.ChangedUnknown != "":
+		return "; Zest couldn't snapshot the project to see what it changed: " + sanitizer.Reveal(r.ChangedUnknown)
+	case e.Snapshot == "":
+		return ""
+	case len(r.Changed) == 0:
+		return "; no file in the project changed since its task started"
+	}
+	return "; files changed since its task started: " + sanitizer.Reveal(strings.Join(r.Changed, ", "))
+}
+
 func recoveredStatus(r session.Result) string {
 	if r.Status == session.ResultOutcomeUnknown {
 		return "outcome unknown; it may have run"
@@ -98,7 +160,7 @@ func recoveredStatus(r session.Result) string {
 	return string(r.Status)
 }
 
-func snapshotSettings(cfg configs.Config, autopilot bool) []session.Setting {
+func snapshotSettings(cfg configs.Config, autopilot, readOnly bool) []session.Setting {
 	return []session.Setting{
 		{Name: "model", Value: cfg.Model},
 		{Name: "provider", Value: cfg.Provider},
@@ -114,6 +176,7 @@ func snapshotSettings(cfg configs.Config, autopilot bool) []session.Setting {
 		{Name: "compaction", Value: cfg.Compaction},
 		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
 		{Name: "effort", Value: cfg.Effort},
+		{Name: session.ReadOnlySetting, Value: strconv.FormatBool(readOnly)},
 		{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
 	}
 }

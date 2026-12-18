@@ -47,7 +47,7 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 		m.commitWarning(text)
 	case permission.EffectAllowlistHad:
 		m.commitInfo([]span{{text, m.th.muted}})
-	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated:
+	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated, permission.EffectSessionGranted:
 		m.commitDone([]span{{text, m.th.plain}})
 	}
 	return nil

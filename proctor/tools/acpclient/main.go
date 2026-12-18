@@ -47,6 +47,7 @@ type step struct {
 	SleepMS  int               `json:"sleep_ms,omitzero"`
 	Close    bool              `json:"close,omitzero"`
 	Signal   string            `json:"signal,omitzero"`
+	Stop     bool              `json:"stop_reading,omitzero"`
 }
 
 type report struct {
@@ -77,6 +78,7 @@ type client struct {
 	readErr  error
 	done     bool
 	marks    map[string]int
+	paused   chan struct{}
 }
 
 type tail struct {
@@ -184,6 +186,12 @@ func (c *client) read(stdout io.Reader) {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxLineBytes)
 	for scanner.Scan() {
+		c.mu.Lock()
+		paused := c.paused
+		c.mu.Unlock()
+		if paused != nil {
+			<-paused
+		}
 		line := scanner.Text()
 		var msg any
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
@@ -278,6 +286,11 @@ func (c *client) play(s step, rep *report) error {
 		return c.closeStdin()
 	case s.Signal != "":
 		return c.signal(s.Signal)
+	case s.Stop:
+		c.mu.Lock()
+		c.paused = make(chan struct{})
+		c.mu.Unlock()
+		return nil
 	}
 	return errors.New("the step does nothing")
 }
@@ -438,11 +451,11 @@ func (c *client) answer(req map[string]any, choose string) error {
 	}
 	for _, o := range list {
 		option, ok := o.(map[string]any)
-		if ok && option["kind"] == choose {
+		if ok && (option["kind"] == choose || option["optionId"] == choose) {
 			return c.write(map[string]any{"jsonrpc": jsonrpcVersion, "id": req["id"], "result": map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": option["optionId"]}}})
 		}
 	}
-	return fmt.Errorf("answer: the request offers no option of kind %s", choose)
+	return fmt.Errorf("answer: the request offers no option of kind or ID %s", choose)
 }
 
 func (c *client) write(msg any) error {
@@ -494,6 +507,12 @@ func (c *client) finish() int {
 	if err := c.closeStdin(); err != nil {
 		c.stderr.notef("zest-acp-client: closing zest's stdin: %v\n", err)
 	}
+	c.mu.Lock()
+	paused := c.paused
+	c.mu.Unlock()
+	if paused != nil {
+		return c.finishPaused(paused)
+	}
 	if c.readDone(exitWithin) {
 		return exitCode(c.cmd.Wait())
 	}
@@ -504,6 +523,34 @@ func (c *client) finish() int {
 	if err := c.cmd.Wait(); err != nil {
 		c.stderr.notef("zest-acp-client: zest was killed after %s: %v\n", exitWithin, err)
 	}
+	return -1
+}
+
+func (c *client) finishPaused(paused chan struct{}) int {
+	exited := make(chan int, 1)
+	go func() {
+		state, err := c.cmd.Process.Wait()
+		if err != nil {
+			c.stderr.notef("zest-acp-client: waiting for zest: %v\n", err)
+			exited <- -1
+			return
+		}
+		exited <- state.ExitCode()
+	}()
+	timer := time.NewTimer(exitWithin)
+	defer timer.Stop()
+	select {
+	case code := <-exited:
+		close(paused)
+		return code
+	case <-timer.C:
+	}
+	if err := c.cmd.Process.Kill(); err != nil {
+		c.stderr.notef("zest-acp-client: killing zest: %v\n", err)
+	}
+	<-exited
+	close(paused)
+	c.stderr.notef("zest-acp-client: zest didn't exit within %s of its stdin closing while its stdout went unread, so it was killed\n", exitWithin)
 	return -1
 }
 

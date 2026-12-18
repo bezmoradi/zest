@@ -1,0 +1,46 @@
+# Web search and page reading
+
+The model can search the web and, with Anthropic, read a web page. Both are the provider's own tools: the provider runs them on its side while it writes the reply, so Zest neither makes the request nor sees the page itself, and there is no approval prompt before each one. They are on unless you turn them off.
+
+## What the model gets
+
+| Provider | Search | Page reading |
+|---|---|---|
+| Anthropic | `web_search` (`web_search_20250305`) | `web_fetch` (`web_fetch_20250910`) |
+| OpenAI | the Responses API's `web_search` | none |
+
+Zest offers the basic versions of Anthropic's tools, not the later ones whose dynamic filtering runs code on Anthropic's side. Anthropic's fetch tool reads only a URL that already appeared in the conversation: in your messages or in an earlier search or fetch result. Zest also tells it not to take URLs from the results of Zest's own tools (`bash`, `read` and the others), so a command that prints a URL the model wrote, with data in it, can't make that URL readable. Anthropic refuses private addresses and URLs that look like they carry a credential.
+
+Only the session's own conversation gets them, read-only mode included: not an [explore](explore.md) helper or a [`/review`](review.md) reviewer, which keep their fixed tools, and not the summary request at a run limit or a compaction.
+
+## Turning them off
+
+While web is on, a [command tool](command-tools.md) can't be named `web_search` or `web_fetch`: Zest refuses the config file, naming the clash and `web.enabled = false` as the way out. MCP tools can't clash, since the model reaches them through the toolbox as `<server>__<tool>`.
+
+```toml
+[web]
+enabled = false
+```
+
+`web.enabled = false` turns search and page reading off together, from the next start. `zest config set web.enabled false` writes it. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
+
+## What you see
+
+Each search and page read is one line, with its query or URL and, for a search, its cost, or the provider's error code when it failed:
+
+```text
+⊙ web search go 1.27 release notes · $0.01
+⊙ web fetch https://go.dev/doc/go1.27 · failed: url_not_accessible
+```
+
+A resumed session's transcript shows them again before the answer they belong to. `--print` writes the same line to stderr, starting with `»`; an ACP editor gets a `tool_call_update` of kind `search` or `fetch` ([ACP](acp.md)); `--output jsonl` writes a [`web` record](jsonl.md#web); the session journal keeps them on the reply's `assistant_message` ([journal.md](journal.md#record-types)). The query and URL come from the model and web pages, so they are shown with escape sequences and look-alike characters made visible, as commands are.
+
+The provider's result blocks, encrypted search results included, are kept in the journal and sent back unchanged with later requests, as the API requires. A long search turn can stop with Anthropic's `pause_turn`; Zest keeps that reply and sends the next request at once, so the model finishes the turn. That next request counts toward `agent.max_turns` and the spending limit.
+
+## Cost
+
+A search costs $10 per 1,000 ($0.01 each) on both providers, plus the result text as input tokens, now and in every later request. A failed search costs nothing. Anthropic charges nothing for a page read beyond its tokens: a 10 kB page is about 2,500 input tokens, a large PDF can be over 100,000. Zest adds each search's cost to the reply's cost, the run's cost and the session's, and so to `agent.max_run_cost_usd`; the limit is checked between requests, so the searches of one reply can take a run slightly past it.
+
+## What leaves your machine
+
+The search queries and URLs go to the provider, which runs the search or fetches the page; the site sees a request from the provider, not from you. See [Security](../security.md).

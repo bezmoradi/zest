@@ -6,7 +6,7 @@ import (
 )
 
 func (rn *run) repeatStop(call conversation.ToolCall) *halt {
-	if rn.repeats == nil || !rn.repeats.Stops(call.Name, call.Input) {
+	if !rn.repeats.Stops(call.Name, call.Input) {
 		return nil
 	}
 	end := domain.RunEnd{Reason: domain.EndLimit, Limit: domain.LimitRepeats, Message: domain.DescribeRepeat(call.Name)}
@@ -15,7 +15,5 @@ func (rn *run) repeatStop(call conversation.ToolCall) *halt {
 }
 
 func (rn *run) noteRepeat(call conversation.ToolCall, out domain.Outcome) {
-	if rn.repeats != nil {
-		rn.repeats.Record(call.Name, call.Input, out)
-	}
+	rn.repeats.Record(call.Name, call.Input, out)
 }

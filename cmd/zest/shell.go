@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
 	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
@@ -22,12 +23,22 @@ import (
 )
 
 type shell struct {
-	runner     executionports.ShellRunner
-	info       execution.ShellInfo
-	isolated   bool
-	host       *local.Runner
-	background *local.Background
-	forget     []func()
+	runner        executionports.ShellRunner
+	info          execution.ShellInfo
+	isolated      bool
+	host          *local.Runner
+	container     *container.Runner
+	containerHost *local.Runner
+	background    backgroundManager
+	forget        []func()
+}
+
+type backgroundManager interface {
+	executionports.BackgroundShells
+	StopWith(id, why string) (execution.ShellOutput, error)
+	StopAll() error
+	KillAll() error
+	Reserve(n int)
 }
 
 func (s shell) withBackground(kills *killSwitch) shell {
@@ -44,8 +55,11 @@ func (s shell) registerBackground(kills *killSwitch) func() {
 }
 
 func (s shell) freshBackground() shell {
-	if s.host != nil {
-		s.background = local.NewBackground(s.host)
+	switch {
+	case s.container != nil:
+		s.background = container.NewBackground(s.container, local.NewBackground(s.containerHost, restoreTerminalOnPanic))
+	case s.host != nil:
+		s.background = local.NewBackground(s.host, restoreTerminalOnPanic)
 	}
 	return s
 }
@@ -72,6 +86,22 @@ func (s shell) reserveShellIDs(entries []session.Entry) {
 		}
 	}
 	s.background.Reserve(highest)
+}
+
+func (s shell) checkLeftovers(ctx context.Context, entries []session.Entry) error {
+	if s.container == nil {
+		return nil
+	}
+	var calls []string
+	for _, e := range entries {
+		if e.CallID != "" {
+			calls = append(calls, e.CallID)
+		}
+	}
+	if err := s.container.CheckLeftovers(ctx, calls); err != nil {
+		return fmt.Errorf(isolateRefusal, err)
+	}
+	return nil
 }
 
 func (s shell) release() {
@@ -109,40 +139,28 @@ func newShell(ctx context.Context, cfg configs.Config, root string, kills *killS
 }
 
 func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
-	return newEvalTools(cfg, root, sh, sanitizer, evalOff{}, saved)
-}
-
-func newEvalTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, off evalOff, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
-	bashCfg.ReadTool = off.keeps(switchRead)
-	bashCfg.EditTool = off.keeps(switchEdit)
-	bashCfg.SearchTool = off.keeps(switchSearch)
+	bashCfg.EditTool = true
 	if err := registry.Register(bash.New(bashCfg)); err != nil {
 		return nil, err
 	}
-	if off.keeps(switchEdit) {
-		if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
-			return nil, err
-		}
+	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
+		return nil, err
 	}
-	if off.keeps(switchRead) {
-		tool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated), searchTool: off.keeps(switchSearch)})
-		if err != nil {
-			return nil, err
-		}
-		if err := registry.Register(tool); err != nil {
-			return nil, err
-		}
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	if err != nil {
+		return nil, err
 	}
-	if off.keeps(switchSearch) {
-		tool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
-		if err != nil {
-			return nil, err
-		}
-		if err := registry.Register(tool); err != nil {
-			return nil, err
-		}
+	if err := registry.Register(readTool); err != nil {
+		return nil, err
+	}
+	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
+	if err != nil {
+		return nil, err
+	}
+	if err := registry.Register(searchTool); err != nil {
+		return nil, err
 	}
 	if err := addCommandTools(registry, cfg, root, sh, sanitizer); err != nil {
 		return nil, err

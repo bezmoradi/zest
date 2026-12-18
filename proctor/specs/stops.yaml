@@ -42,6 +42,7 @@ tables:
       - [s09-refusal, refusal, refusal, refused, 5]
       - [s09-context-limit, context, model_context_window_exceeded, context_limit, 5]
       - [s09-pause-turn, pause, pause_turn, unexpected_stop, 1]
+      - [s09-end-turn-with-call, endturn, end_turn, unexpected_stop, 1]
 
 scenarios:
   - id: s09-unknown-stop-reason

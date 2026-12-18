@@ -91,7 +91,7 @@ const (
 	hooksKey = "hooks"
 )
 
-var listKeys = []string{allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey}
+var listKeys = []string{allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey, telemetryHeadersKey}
 
 func toolsValue(c Config) string {
 	names := make([]string, len(c.User.Tools))
@@ -104,11 +104,26 @@ func toolsValue(c Config) string {
 func hooksValue(c Config) string {
 	hooks := make([]string, len(c.User.Hooks))
 	for i, h := range c.User.Hooks {
-		args := make([]string, len(h.Command))
-		for j, a := range h.Command {
-			args[j] = Quote(a)
+		command := Quote(h.ShellLine)
+		if h.ShellLine == "" {
+			command = tomlArray(h.Command)
 		}
-		hooks[i] = fmt.Sprintf("{ event = %s, command = [%s], timeout_seconds = %d }", Quote(h.Event), strings.Join(args, ", "), int64(h.Timeout.Seconds()))
+		extra := ""
+		if len(h.Tools) > 0 {
+			extra += ", tools = " + tomlArray(h.Tools)
+		}
+		if h.Parallel {
+			extra += ", parallel = true"
+		}
+		hooks[i] = fmt.Sprintf("{ event = %s, command = %s, timeout_seconds = %d%s }", Quote(h.Event), command, int64(h.Timeout.Seconds()), extra)
 	}
 	return "[" + strings.Join(hooks, ", ") + "]"
+}
+
+func tomlArray(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = Quote(s)
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
 }

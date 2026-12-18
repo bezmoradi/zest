@@ -54,6 +54,34 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 529 }
 
+  - id: s11-retry-after-huge
+    name: a 529 whose retry-after is too large for a duration, such as 1e30 seconds, ends the run at once with exit 1 and a message saying the API asks to wait a day or more, not a wrapped-around time, and nothing is sent again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 529
+              headers: { retry-after: "1e30" }
+              json: { type: error, error: { type: overloaded_error, message: Overloaded } }
+            - { anthropic: { text: "Never needed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Wait too long for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "asks to wait 24h0m0s or more before trying again" }
+          at_most: { $.duration_ms: 20000 }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 529 }
+
   - id: s11-rate-limit-then-success
     name: a 429 before the stream starts is retried after its retry-after, and the second request's answer finishes the run
     steps:

@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
-	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	"github.com/bezmoradi/zest/internal/adapters/loggers/otel"
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
@@ -147,8 +148,13 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 	return cfg, nil
 }
 
-func effortSwitch(provider conversationports.Provider) tui.EffortSwitch {
-	if s, ok := provider.(tui.EffortSwitch); ok {
+var (
+	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
+	_ agentports.EffortSwitch = (*openai.Adapter)(nil)
+)
+
+func effortSwitch(provider conversationports.Provider) agentports.EffortSwitch {
+	if s, ok := provider.(agentports.EffortSwitch); ok {
 		return s
 	}
 	return nil
@@ -167,7 +173,7 @@ func keyVariables(cfg configs.Config) []string {
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}
-	return vars
+	return append(vars, otel.HeaderVariables...)
 }
 
 func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
@@ -187,6 +193,9 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
+	}
+	if err := checkExploreModel(cfg, wiring); err != nil {
+		return nil, err
 	}
 	adapter, err := wiring.build(cfg, keys, logger, tracer, personPauses)
 	if err != nil {
@@ -242,4 +251,18 @@ func providerLabel(name string) string {
 		return w.label
 	}
 	return name
+}
+
+func checkExploreModel(cfg configs.Config, wiring providerWiring) error {
+	if cfg.ExploreModel == "" {
+		return nil
+	}
+	var ids []string
+	for _, c := range wiring.models() {
+		if c.id == cfg.ExploreModel {
+			return nil
+		}
+		ids = append(ids, c.id)
+	}
+	return fmt.Errorf("explore.model %q isn't a model of the %s provider; its models are %s", cfg.ExploreModel, cfg.Provider, strings.Join(ids, ", "))
 }

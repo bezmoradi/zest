@@ -1,8 +1,8 @@
 # Images
 
-You can show Claude an image along with a prompt. Zest sends each image as an image block in the user message, before the prompt's text, and keeps it in the session journal, so a resumed session sends it again.
+You can show the model an image along with a prompt. Zest sends each image as an image block in the user message, before the prompt's text, and keeps it in the session journal, so a resumed session sends it again.
 
-Claude can also open an image file itself with the [`read` tool](read.md): the image comes back inside the tool's result, through the same size checks and scaling as below, and the journal keeps it the same way.
+The model can also open an image file itself with the [`read` tool](read.md): the image comes back inside the tool's result, through the same size checks and scaling as below, and the journal keeps it the same way.
 
 ## Ways to attach an image
 
@@ -14,9 +14,9 @@ Claude can also open an image file itself with the [`read` tool](read.md): the i
 | Session and `--print` | **A path written in the prompt**, such as `./shot.png` or `/tmp/before.jpg`: a word holding a `/`, or starting with `~/` or `file://`, attaches the file it names. A bare name such as `logo.png` is plain text; write `./logo.png` or `@logo.png` to attach it. |
 | `--print` | **`--image <file>`**, repeatable. It works only with `--print`. |
 
-An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt Claude reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
 
-Images go to Claude in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
+Images go to the model in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
 
 ## What counts as an image
 
@@ -32,7 +32,7 @@ Zest keeps every image inside what the Anthropic Messages API takes, whatever el
 
 | Limit | Value | Why |
 |---|---|---|
-| Pixels on the longest side | 2000 | The API takes up to 8000, but only 2000 once a request holds more than 20 images, and a conversation resends its earlier images with every request. Claude scales a larger image down before reading it anyway. |
+| Pixels on the longest side | 2000 | The API takes up to 8000, but only 2000 once a request holds more than 20 images, and a conversation resends its earlier images with every request. The model scales a larger image down before reading it anyway. |
 | Bytes per image | 3.75 MiB | The API takes 5 MB per image after base64 encoding. |
 | Images per prompt | 20 | |
 | Bytes per prompt | 15 MiB | Keeps a prompt well inside the API's 32 MB request limit. |
@@ -63,6 +63,6 @@ When the tool isn't on `PATH`, or the clipboard holds no image, the session says
 
 ## In the journal and in `/export`
 
-A `user_message` record holds each image's name, media type and bytes (base64), as sent, after any scaling ([journal format](journal.md)). The journal keeps the bytes rather than the file's path, so resuming sends exactly the image Claude saw even after the file changed, moved or was deleted, and a clipboard image, which has no file, can be resumed too. The journal file grows by the size of each image.
+A `user_message` record holds each image's name, media type and bytes (base64), as sent, after any scaling ([journal format](journal.md)). The journal keeps the bytes rather than the file's path, so resuming sends exactly the image the model saw even after the file changed, moved or was deleted, and a clipboard image, which has no file, can be resumed too. The journal file grows by the size of each image.
 
 `/export` writes a line such as `*Attached image shot.png (image/png, 84.2 KB).*` under the prompt, never the image's bytes. The log records how many images a run started with, never their bytes or names.

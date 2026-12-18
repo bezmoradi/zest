@@ -252,7 +252,7 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, erro
 func (c *Client) listTools(ctx context.Context, server Server, session *sdk.ClientSession) ([]*Tool, []string, error) {
 	l := &link{session: session}
 	var tools []*Tool
-	var skipped []string
+	var left leftOut
 	seen := map[string]bool{}
 	offered := map[string]bool{}
 	cursor := ""
@@ -277,18 +277,63 @@ func (c *Client) listTools(ctx context.Context, server Server, session *sdk.Clie
 				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
 			}
 			if problem != "" {
-				skipped = append(skipped, fmt.Sprintf("left out its tool %s: %s", c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", t.Name)), problem))
+				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(t.Name))), problem)
 				continue
 			}
 			seen[tool.name] = true
 			tools = append(tools, tool)
 		}
 		if page.NextCursor == "" {
-			return tools, append(skipped, unoffered(server.Tools, offered)...), nil
+			return tools, append(left.notices(), unoffered(server.Tools, offered)...), nil
 		}
 		cursor = page.NextCursor
 	}
-	return tools, append(skipped, fmt.Sprintf("left out the tools after the first %d pages of its list", maxToolPages)), nil
+	return tools, append(left.notices(), fmt.Sprintf("left out the tools after the first %d pages of its list", maxToolPages)), nil
+}
+
+const (
+	shownToolName     = 64
+	shownLeftOutNames = 3
+)
+
+type leftOut struct {
+	problems []string
+	names    map[string][]string
+}
+
+func (l *leftOut) add(quoted, problem string) {
+	if l.names == nil {
+		l.names = map[string][]string{}
+	}
+	if _, ok := l.names[problem]; !ok {
+		l.problems = append(l.problems, problem)
+	}
+	l.names[problem] = append(l.names[problem], quoted)
+}
+
+func (l *leftOut) notices() []string {
+	var out []string
+	for _, problem := range l.problems {
+		names := l.names[problem]
+		if len(names) == 1 {
+			out = append(out, fmt.Sprintf("left out its tool %s: %s", names[0], problem))
+			continue
+		}
+		shown := strings.Join(names[:min(len(names), shownLeftOutNames)], ", ")
+		if more := len(names) - shownLeftOutNames; more > 0 {
+			shown += fmt.Sprintf(" and %d more", more)
+		}
+		out = append(out, fmt.Sprintf("left out %d tools: %s: %s", len(names), problem, shown))
+	}
+	return out
+}
+
+func shortName(name string) string {
+	runes := []rune(name)
+	if len(runes) <= shownToolName {
+		return name
+	}
+	return string(runes[:shownToolName]) + "…"
 }
 
 func unoffered(listed []string, offered map[string]bool) []string {

@@ -316,7 +316,7 @@ func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead
 		footer = fmt.Sprintf("%d of %d entries, sorted among the first %d read; %d more not shown; folders end with /", maxListed, total, maxScanned, total-maxListed)
 	}
 	if total > maxListed {
-		footer += t.cfg.searchHint("; search with name and path finds the rest")
+		footer += "; search with name and path finds the rest"
 	}
 	if read.Offset > 0 || read.Limit > 0 {
 		footer += rangeNote

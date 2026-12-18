@@ -28,8 +28,8 @@ func (rn *run) warnOverhead() error {
 	}
 	rn.overheadChecked = true
 	trigger := rn.deps.Provider.CompactionTrigger(rn.cfg.Model)
-	texts := []string{rn.cfg.System, rn.cfg.Instructions, rn.cfg.Skills}
-	for _, t := range rn.tools {
+	texts := []string{domain.SystemFor(rn.cfg.System, rn.readOnlyRun), rn.instructionsText(), rn.cfg.Skills}
+	for _, t := range rn.offered {
 		texts = append(texts, t.Name, t.Description, string(t.InputSchema))
 	}
 	overhead := domain.EstimateTextTokens(texts...)
@@ -61,15 +61,16 @@ func (r *Runner) Context() (domain.ContextSnapshot, error) {
 		return domain.ContextSnapshot{}, ErrBusy
 	}
 	snap := domain.ContextSnapshot{
-		ContextFill: r.fill(),
-		Model:       r.cfg.Model,
-		System:      r.cfg.System,
-		Tools:       slices.Clone(r.tools),
-		Messages:    slices.Clone(r.messages),
-		Compacted:   r.compacted,
+		ContextFill:      r.fill(),
+		Model:            r.cfg.Model,
+		System:           domain.SystemFor(r.cfg.System, r.readOnly),
+		Tools:            r.offeredTools(slices.Clone(r.tools), r.readOnly),
+		Messages:         slices.Clone(r.messages),
+		Compacted:        r.compacted,
+		InstructionFiles: r.instructionFiles(),
 	}
 	if len(r.messages) == 0 || r.resendBlocks {
-		snap.Instructions, snap.Skills = r.cfg.Instructions, r.cfg.Skills
+		snap.Instructions, snap.Skills = r.instructionsText(), r.cfg.Skills
 	}
 	return snap, nil
 }

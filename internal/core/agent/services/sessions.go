@@ -21,7 +21,6 @@ type SessionDeps struct {
 	Sessions     sessionports.Sessions
 	Workspaces   ports.Workspaces
 	Instructions ports.ProjectInstructions
-	Provider     conversationports.Provider
 	Sink         ports.EventSink
 	Outputs      sessionports.OutputStore
 	Tracer       contracts.Tracer
@@ -32,6 +31,7 @@ type SessionDeps struct {
 	MergeTool     ports.MergeTool
 	Notes         ports.SessionNotes
 	TypedText     func(message string) string
+	Snapshots     sessionports.SnapshotStore
 }
 
 type SessionConfig struct {
@@ -42,19 +42,18 @@ type SessionConfig struct {
 }
 
 type SessionSettings struct {
-	Model               string
-	Provider            string
-	MaxOutputTokens     int
-	Limits              domain.Limits
-	Runner              string
-	EvalOff             []string
-	Snapshot            []session.Setting
-	ReadInstructions    bool
-	StopRepeats         bool
-	ContinueOutputLimit bool
-	SummarizeAtLimit    bool
-	ReadTool            bool
-	ExploreApprover     permissionports.Approver
+	Model           string
+	ExploreModel    string
+	Provider        string
+	Client          conversationports.Provider
+	MaxOutputTokens int
+	Limits          domain.Limits
+	ShareBudget     bool
+	Runner          string
+	Snapshot        []session.Setting
+	ReadOnly        bool
+	Web             bool
+	ExploreApprover permissionports.Approver
 }
 
 type Session struct {
@@ -66,7 +65,12 @@ type Session struct {
 	Journal       sessionports.Journal
 	State         session.Resumed
 	Recovery      session.RecoveryReport
+	LeftReadOnly  bool
 	workspace     ports.Workspace
+}
+
+func (s Session) Watch() ports.ShellWatch {
+	return s.workspace.Watch
 }
 
 type Sessions struct {
@@ -84,10 +88,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		return Session{}, err
 	}
 	started := time.Now()
-	id, err := newSessionID(started)
-	if err != nil {
-		return Session{}, err
-	}
+	id := NewSessionID(started)
 	header := session.Header{
 		SchemaVersion: session.SchemaVersion,
 		SessionID:     id,
@@ -99,7 +100,6 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 		ShellVersion:  ws.ShellVersion,
 		ShellRunner:   settings.Runner,
 		ZestVersion:   s.cfg.ZestVersion,
-		EvalOff:       settings.EvalOff,
 		System: domain.SystemPrompt(domain.PromptFacts{
 			OS:           ws.OS,
 			ShellPath:    ws.ShellPath,
@@ -113,7 +113,9 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 	if err != nil {
 		return Session{}, err
 	}
-	return s.session(header, header.Model, ws, journal, session.Resumed{}), nil
+	created := s.session(header, header.Model, ws, journal, session.Resumed{})
+	created.LeftReadOnly = settings.ReadOnly
+	return created, nil
 }
 
 func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, chooser sessionports.RecoveryChooser) (Session, error) {
@@ -131,29 +133,31 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
 	return resumed, nil
 }
 
 func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
-	instructions := ""
-	if settings.ReadInstructions {
-		var err error
-		if instructions, err = s.deps.Instructions.Load(ctx, sess.Header.Root); err != nil {
-			return nil, err
+	instructions := s.deps.Instructions.Load(ctx, sess.Header.Root)
+	for _, notice := range instructions.Notices {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
 	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
 	if err != nil {
 		return nil, err
 	}
-	return NewRunner(Deps{
-		Provider: s.deps.Provider,
+	runner := NewRunner(Deps{
+		Provider: settings.Client,
 		Tools:    sess.workspace.Tools,
 		Approver: approver,
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,
 		Outputs:  s.deps.Outputs,
+
+		Instructions: s.deps.Instructions,
 
 		ExploreTools:    sess.workspace.ExploreTools,
 		ExploreApprover: settings.ExploreApprover,
@@ -165,35 +169,50 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		MergeTool:     s.deps.MergeTool,
 		Reviews:       s.deps.Reviews,
 		Notes:         s.deps.Notes,
+		Watch:         sess.workspace.Watch,
+		Snapshots:     s.snapshots(sess.Header),
 	}, Config{
 		Model:                 sess.Info.Model,
+		ExploreModel:          settings.ExploreModel,
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
+		ShareBudget:           settings.ShareBudget,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		SavedOutput:           outputFolder,
-		ReadTool:              settings.ReadTool,
+		Web:                   settings.Web,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
-		ContinueOutputLimit:   settings.ContinueOutputLimit,
-		SummarizeAtLimit:      settings.SummarizeAtLimit,
 		Tools:                 sess.Header.Tools,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
+		SentInstructions:      sentInstructions(sess.State.Instructions),
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
 		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
 		Autopilot:             s.cfg.Autopilot,
+		ReadOnly:              settings.ReadOnly,
+		LeftReadOnly:          sess.LeftReadOnly,
 		LastEnd:               sess.State.LastEnd,
-		StopRepeats:           settings.StopRepeats,
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
 		PendingReview:         pendingReview(sess.State.PendingReview),
+		PendingUndo:           sess.State.PendingUndo,
+		Undoable:              sess.State.Undoable,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
-	}), nil
+	})
+	runner.warmSnapshots(ctx)
+	return runner, nil
+}
+
+func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {
+	if s.deps.Snapshots == nil {
+		return nil
+	}
+	return s.deps.Snapshots.For(h.SessionID, h.Root)
 }
 
 func typedPrompts(state session.Resumed, typedText func(string) string) []string {
@@ -250,10 +269,20 @@ func pendingReview(report string) string {
 	return domain.ReviewAttachment(report, "")
 }
 
-func newSessionID(now time.Time) (string, error) {
+func NewSessionID(now time.Time) string {
 	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("making a session ID: %w", err)
+	_, _ = rand.Read(b[:])
+	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
+}
+
+func sentInstructions(recorded []session.InstructionsSent) []domain.InstructionsSent {
+	sent := make([]domain.InstructionsSent, 0, len(recorded))
+	for _, r := range recorded {
+		s := domain.InstructionsSent{Folders: r.Folders, Block: r.Block}
+		for _, f := range r.Files {
+			s.Files = append(s.Files, domain.InstructionFile{Path: f.Path, Bytes: f.Bytes})
+		}
+		sent = append(sent, s)
 	}
-	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:]), nil
+	return sent
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/changes/gitrepo"
@@ -18,11 +19,10 @@ func withReview(ws agentports.Workspace, cfg configs.Config, root string, sh she
 	inner := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.Background = nil
-	bashCfg.ReadTool, bashCfg.SearchTool = true, true
 	if err := inner.Register(bash.New(bashCfg)); err != nil {
 		return ws, err
 	}
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated), searchTool: true})
+	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
 	if err != nil {
 		return ws, err
 	}
@@ -53,7 +53,18 @@ var typedText = instructions.TypedText
 
 func newReviewChanges(cfg configs.Config) gitrepo.Finder {
 	own := ownFolders(zestFolders(cfg.Paths))
-	return gitrepo.Finder{Env: commandEnv(cfg), Own: own.holds}
+	return gitrepo.Finder{Env: commandEnv(cfg), Own: own.holds, Git: reviewGit}
+}
+
+func reviewGit(root string) (string, error) {
+	path, trap, err := trustedGit(root)
+	if trap != "" {
+		return "", &agentdomain.ReviewRefusal{Text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. " + trap + "."}
+	}
+	if err != nil {
+		return "", fmt.Errorf("find git: %w", err)
+	}
+	return path, nil
 }
 
 type loggedReviewer struct {

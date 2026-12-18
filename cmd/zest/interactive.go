@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
+	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	"io"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 
@@ -20,11 +22,11 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
-	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
@@ -48,6 +50,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
+	}
+	symbolWidth, err := symbolWidthSetting(os.Getenv)
+	if err != nil {
+		return agentdomain.ExitUsage, err
 	}
 	prompts, err := reviewPrompts()
 	if err != nil {
@@ -102,7 +108,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	sanitizer := newSanitizer()
 	var notes bytes.Buffer
-	store, err := newJournalStore(cfg.Paths, sanitizer, &notes)
+	store, err := newJournalStore(cfg, sanitizer, &notes)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -111,6 +117,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
+	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer tel.finish(ctx)
 	defer func() {
 		if terr := finishTrace(tw); terr != nil {
 			err = errors.Join(err, terr)
@@ -119,7 +130,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			}
 		}
 	}()
-	sessions := &uiSessions{ctx: ctx, auto: opts.auto, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
+	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
@@ -137,7 +148,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			return code, err
 		}
 		h := old.Loaded.Header
-		if err := errors.Join(providerRefused(h, cfg.Provider, sanitizer), evalSessionRefused(h, sanitizer)); err != nil {
+		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, errors.Join(err, old.Journal.Close())
 		}
 		sessions.first = &old
@@ -161,6 +172,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
 	if _, _, err := sessions.shellFor(root); err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -213,33 +225,44 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
 	ui := tui.New(tui.Config{
-		In:           in,
-		Out:          out,
-		Sanitizer:    sanitizer,
-		Version:      VERSION,
-		Model:        cfg.Model,
-		Root:         root,
-		Clean:        opts.clean,
-		ConfigFile:   cfg.Paths.UserConfig(),
-		ExportFolder: filepath.Join(cfg.Paths.State, "exports"),
-		Notices:      notices,
-		Prompt:       prompt,
-		Kill:         kills.fire,
-		JobControl:   underJobControl,
-		Allowlist:    allowlist,
-		Theme:        theme,
-		Themes:       themes,
-		Reload:       reload.reload,
-		SaveModel:    reload.saveModel,
-		Models:       uiModels(cfg),
-		Settings:     uiSettings{src: configSources(cfg.Paths.File), provider: cfg.Provider},
-		EffortLevels: providerWirings[cfg.Provider].efforts,
-		Effort:       effortSwitch(provider),
-		Update:       func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
-		Attach:       attach,
-		Notify:       notifier(cfg.Notify),
-		Notifier:     notifier,
-		Shells:       uiShellsFor(sessions, opts.isolate),
+		In:            in,
+		Out:           out,
+		Sanitizer:     sanitizer,
+		Version:       VERSION,
+		Model:         cfg.Model,
+		Root:          root,
+		Clean:         opts.clean,
+		ConfigFile:    cfg.Paths.UserConfig(),
+		ExportFolder:  filepath.Join(cfg.Paths.State, "exports"),
+		Notices:       notices,
+		Prompt:        prompt,
+		Kill:          kills.fire,
+		JobControl:    underJobControl,
+		Allowlist:     allowlist,
+		Theme:         theme,
+		Themes:        themes,
+		Reload:        reload.reload,
+		SaveModel:     reload.saveModel,
+		Models:        uiModels(cfg),
+		Settings:      sessions.settings(cfg.Provider),
+		EffortLevels:  providerWirings[cfg.Provider].efforts,
+		Effort:        effortSwitch(provider),
+		Update:        func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
+		Attach:        attach,
+		Notify:        notifier(cfg.Notify),
+		Notifier:      notifier,
+		Shells:        uiShellsFor(sessions),
+		Leftovers:     leftoverFinder(store, root, logger, opts.isolate),
+		StopLeftovers: stopLeftovers,
+		Scope:         cfg.SettingsScope,
+		Provider:      cfg.Provider,
+		Providers:     uiProviders(),
+		Permissions:   permissionsView(allowlist, sessions, opts.isolate),
+		SymbolWidth:   symbolWidth,
+		Verbosity:     cfg.Verbosity,
+		ProjectFiles: func(ctx context.Context) ([]string, error) {
+			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
+		},
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
@@ -249,22 +272,24 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:      lifecycle,
 		Workspaces:    sessions,
-		Instructions:  instructionsFor{sink: ui.Sink(), rules: newInstructionRules(cfg.Paths)},
-		Provider:      provider,
+		Instructions:  instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:          ui.Sink(),
 		Outputs:       store,
-		Tracer:        tracerOf(tw),
+		Tracer:        tel.tracer(tracerOf(tw)),
 		Changes:       newReviewChanges(cfg),
 		Reviews:       store,
 		ReviewPrompts: prompts,
 		MergeTool:     mergedfindings.Tool{},
 		Notes:         store,
+		Snapshots:     newSnapshots(cfg),
 		TypedText:     typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion: VERSION,
 		Autopilot:   opts.auto,
 		HiddenKeys:  hiddenKeys(ctx, cfg),
 	})
+	hideTelemetryNotices := tel.showIn(ui.Sink())
+	defer hideTelemetryNotices()
 	withRelease := release.showIn(sessions, ui.Sink(), logger)
 	defer withRelease.finish()
 	err = withTerminalModes(func() error {
@@ -298,31 +323,36 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 }
 
 type uiSessions struct {
-	ctx       context.Context
-	cfg       configs.Config
-	auto      bool
-	clean     bool
-	cwd       string
-	store     *jsonl.Store
-	lifecycle sessionports.Sessions
-	core      *agentservices.Sessions
-	kills     *killSwitch
-	sanitizer contracts.Sanitizer
-	chooser   sessionports.RecoveryChooser
-	allowlist *userConfig
-	prompter  permissionports.Prompter
-	sink      agentports.EventSink
-	logger    contracts.Logger
-	modelFlag string
-	mcp       *uiMCP
+	ctx        context.Context
+	cfg        configs.Config
+	auto       bool
+	readOnly   bool
+	clean      bool
+	cwd        string
+	store      *jsonl.Store
+	lifecycle  sessionports.Sessions
+	core       *agentservices.Sessions
+	kills      *killSwitch
+	sanitizer  contracts.Sanitizer
+	chooser    sessionports.RecoveryChooser
+	allowlist  *userConfig
+	prompter   permissionports.Prompter
+	sink       agentports.EventSink
+	logger     contracts.Logger
+	modelFlag  string
+	mcp        *uiMCP
+	provider   conversationports.Provider
+	configFile string
+	configPath string
 
-	mu          sync.Mutex
-	first       *sessionports.Opened
-	policy      *services.Policy
-	shells      map[string]shell
-	retired     []shell
-	savedOutput savedOutputFolder
-	trace       *trace.Writer
+	mu           sync.Mutex
+	first        *sessionports.Opened
+	policy       *services.Policy
+	shells       map[string]shell
+	retired      []shell
+	savedOutput  savedOutputFolder
+	trace        *trace.Writer
+	nextProvider string
 	isolateOptions
 }
 
@@ -374,7 +404,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := s.mcp.register(ctx, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
-	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput, evalOff{}); err != nil {
+	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withReview(ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
@@ -402,17 +432,42 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 }
 
 func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error) {
+	change, err := s.pendingProvider(ctx)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	s.mu.Lock()
 	cfg := s.cfg
+	s.mu.Unlock()
 	cfg.Model = model
-	settings := sessionSettings(cfg, s.auto, s.isolateOptions, evalOff{})
+	if change != nil {
+		cfg = change.cfg
+	}
+	client := s.currentProvider()
+	if change != nil {
+		client = change.provider
+	}
+	settings := sessionSettings(cfg, client, s.auto, s.readOnly, s.isolateOptions)
+	sh, _, err := s.shellFor(s.cwd)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	if err := sh.checkLeftovers(ctx, nil); err != nil {
+		return tui.Session{}, err
+	}
 	started, err := s.core.Create(ctx, s.cwd, settings)
 	if err != nil {
 		return tui.Session{}, err
 	}
-	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "model", model)
+	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "provider", cfg.Provider, "model", cfg.Model)
 	sess, err := s.session(started, settings, false, nil)
 	if err != nil {
 		return tui.Session{}, withJournalClosed(started.Journal, err)
+	}
+	if change != nil {
+		s.adoptProvider(change)
+		sess.Provider = change.view
+		sess.Notices = append(change.notices, sess.Notices...)
 	}
 	return sess, nil
 }
@@ -445,6 +500,33 @@ func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error)
 	return s.resume(ctx, opened)
 }
 
+func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice string) (tui.Session, error) {
+	loaded, err := s.store.Read(from)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	id := agentservices.NewSessionID(time.Now())
+	h := loaded.Header
+	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, time.Now(), from, at
+	journal, err := s.store.Create(h)
+	if err != nil {
+		return tui.Session{}, fmt.Errorf("creating the forked session's journal: %w", err)
+	}
+	for _, e := range session.ForkEntries(loaded.Entries, at) {
+		if err := journal.Append(e); err != nil {
+			return tui.Session{}, withJournalClosed(journal, fmt.Errorf("copying the conversation into the forked session: %w", err))
+		}
+	}
+	if err := journal.AppendSync(session.Entry{Type: session.RecordForked, Text: notice}); err != nil {
+		return tui.Session{}, withJournalClosed(journal, fmt.Errorf("recording the fork: %w", err))
+	}
+	if err := journal.Close(); err != nil {
+		return tui.Session{}, fmt.Errorf("closing the forked session's journal: %w", err)
+	}
+	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
+	return s.Resume(ctx, id)
+}
+
 func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
@@ -475,15 +557,19 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	if err := providerRefused(h, s.cfg.Provider, s.sanitizer); err != nil {
 		return tui.Session{}, err
 	}
-	if err := evalSessionRefused(h, s.sanitizer); err != nil {
-		return tui.Session{}, err
-	}
 	var notices []string
 	if h.Root != s.cwd {
 		notices = append(notices, fmt.Sprintf("session %s belongs to %s, so its commands run there, not in %s",
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
 	notices = append(notices, resumeNotes(opened, s.sanitizer)...)
+	own, _, err := s.shellFor(h.Root)
+	if err != nil {
+		return tui.Session{}, err
+	}
+	if err := own.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
+		return tui.Session{}, err
+	}
 	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err
@@ -498,7 +584,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.auto, s.isolateOptions, evalOff{}), true, notices)
+	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, notices)
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
@@ -531,20 +617,25 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.mu.Unlock()
 	return tui.Session{
 		Info:          started.Info,
+		ExploreModel:  settings.ExploreModel,
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
 		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
 		Autopilot:     policy,
+		ReadOnly:      runner,
 		Limits:        runner,
 		Model:         runner,
 		Context:       runner,
+		Undoer:        runner,
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
+		Watch:         started.Watch(),
 		Resumed:       resumed,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
 		FromZest:      started.State.FromZest,
+		Web:           started.State.Web,
 		Usage:         started.State.Usage,
 		Notices:       notices,
 		Close:         started.Journal.Close,
@@ -567,6 +658,11 @@ func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {
 	return r.ended(ctx, "retry ended", r.runner.Retry(ctx))
 }
 
+func (r loggedRunner) Wake(ctx context.Context) agentdomain.RunEnd {
+	r.logger.Info(ctx, "woken by a watched background shell", "session", r.session)
+	return r.ended(ctx, "woken run ended", r.runner.Wake(ctx))
+}
+
 func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.RunEnd {
 	r.logger.Info(ctx, "compaction started", "session", r.session)
 	return r.ended(ctx, "compaction ended", r.runner.Compact(ctx, focus))
@@ -578,6 +674,10 @@ func (r loggedRunner) CanRetry() error {
 
 func (r loggedRunner) CanCompact() error {
 	return r.runner.CanCompact()
+}
+
+func (r loggedRunner) Steer(text string) bool {
+	return r.runner.Steer(text)
 }
 
 func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
@@ -611,10 +711,10 @@ type uiShells struct {
 
 var _ tui.BackgroundShells = uiShells{}
 
-func (u uiShells) managers() []*local.Background {
+func (u uiShells) managers() []backgroundManager {
 	u.s.mu.Lock()
 	defer u.s.mu.Unlock()
-	var out []*local.Background
+	var out []backgroundManager
 	for _, sh := range slices.AppendSeq(slices.Clone(u.s.retired), maps.Values(u.s.shells)) {
 		if sh.background != nil {
 			out = append(out, sh.background)
@@ -650,10 +750,7 @@ func (u uiShells) Stop(id string) (string, error) {
 	return "", fmt.Errorf("no background shell %s; /shells lists them", id)
 }
 
-func uiShellsFor(s *uiSessions, isolated bool) tui.BackgroundShells {
-	if isolated {
-		return nil
-	}
+func uiShellsFor(s *uiSessions) tui.BackgroundShells {
 	return uiShells{s: s}
 }
 
@@ -680,4 +777,19 @@ func firstSet(getenv func(string) string, names ...string) string {
 		}
 	}
 	return ""
+}
+
+const symbolWidthVariable = "ZEST_SYMBOL_WIDTH"
+
+func symbolWidthSetting(getenv func(string) string) (int, error) {
+	switch value := getenv(symbolWidthVariable); value {
+	case "":
+		return tui.SymbolWidthProbe, nil
+	case "1":
+		return tui.SymbolWidthOne, nil
+	case "2":
+		return tui.SymbolWidthTwo, nil
+	default:
+		return 0, usageError{fmt.Sprintf("%s must be 1 or 2, got %q", symbolWidthVariable, value)}
+	}
 }

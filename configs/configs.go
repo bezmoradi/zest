@@ -25,6 +25,12 @@ const (
 	NotifyAuto             = "auto"
 	NotifyBell             = "bell"
 	NotifyOff              = "off"
+	VerbosityMinimal       = "minimal"
+	VerbosityNormal        = "normal"
+	VerbosityVerbose       = "verbose"
+	ScopeAsk               = "ask"
+	ScopeSession           = "session"
+	ScopeDefault           = "default"
 	MinCompactAtTokens     = 50_000
 	RunnerLocal            = "local"
 	RunnerContainer        = "container"
@@ -35,10 +41,12 @@ const (
 
 type Config struct {
 	Model              string
+	ExploreModel       string
 	Provider           string
 	APIKeyEnv          string
 	OtherKeyEnvs       []string
 	KeySource          string
+	ProviderKeySources map[string]string
 	BaseURL            string
 	BaseURLFrom        string
 	Effort             string
@@ -55,9 +63,13 @@ type Config struct {
 	CompactAtTokens    int
 	IsolateImage       string
 	UpdatesCheck       bool
+	Web                bool
 	Theme              string
 	Notify             string
+	SettingsScope      string
+	Verbosity          string
 	MCPServers         []MCPServer
+	Telemetry          Telemetry
 	Paths              Paths
 	User               User
 }
@@ -76,6 +88,8 @@ func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
 func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
 
 func (p Paths) Reviews() string { return filepath.Join(p.State, "reviews") }
+
+func (p Paths) Snapshots() string { return filepath.Join(p.State, "snapshots") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
@@ -154,14 +168,18 @@ func Defaults(paths Paths) Config {
 		CompactAtTokens: DefaultCompactAtTokens,
 		IsolateImage:    DefaultIsolateImage,
 		UpdatesCheck:    true,
+		Web:             true,
 		Theme:           DefaultTheme,
 		Notify:          NotifyAuto,
+		SettingsScope:   ScopeAsk,
+		Verbosity:       VerbosityMinimal,
 		Paths:           paths,
 	}
 }
 
 func (c *Config) apply(u User) {
 	setString(&c.Model, u.Model)
+	setString(&c.ExploreModel, u.ExploreModel)
 	setInt(&c.MaxOutputTokens, u.MaxOutputTokens)
 	setString(&c.Provider, u.Provider)
 	setInt(&c.MaxTurns, u.MaxTurns)
@@ -182,9 +200,15 @@ func (c *Config) apply(u User) {
 	if u.UpdatesCheck != nil {
 		c.UpdatesCheck = *u.UpdatesCheck
 	}
+	if u.Web != nil {
+		c.Web = *u.Web
+	}
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)
+	setString(&c.SettingsScope, u.SettingsScope)
+	setString(&c.Verbosity, u.Verbosity)
 	c.MCPServers = u.MCPServers
+	c.Telemetry = u.Telemetry
 }
 
 func (c *Config) applyProvider(path string, u User, src Sources) error {
@@ -202,6 +226,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	if !ok {
 		return userError(path, "provider.name %q is not a provider this Zest has%s", c.Provider, knownList(c.Provider, names))
 	}
+	c.ProviderKeySources = make(map[string]string, len(u.Providers)+1)
 	for _, name := range sortedKeys(u.Providers) {
 		if name == c.Provider {
 			continue
@@ -210,22 +235,34 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if err != nil {
 			return userError(path, "%v", err)
 		}
+		if err := checkKeySource(path, name, other, src); err != nil {
+			return err
+		}
 		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
+		c.ProviderKeySources[name] = other.KeySource
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
 		return userError(path, "%v", err)
 	}
-	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
-		return userError(path, "provider.%s.key_source must be one of %s, got %q", c.Provider, quotedList(src.KeySources), facts.KeySource)
+	if err := checkKeySource(path, c.Provider, facts, src); err != nil {
+		return err
 	}
 	c.APIKeyEnv = facts.APIKeyEnv
 	c.KeySource = facts.KeySource
+	c.ProviderKeySources[c.Provider] = facts.KeySource
 	c.BaseURL = facts.BaseURL
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
 	if u.Model == "" && facts.Model != "" {
 		c.Model = facts.Model
+	}
+	return nil
+}
+
+func checkKeySource(path, provider string, facts ProviderFacts, src Sources) error {
+	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), facts.KeySource)
 	}
 	return nil
 }

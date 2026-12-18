@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -23,7 +23,7 @@ func zestHomeNotice(paths configs.Paths, root string) (string, bool) {
 type ownFolders []string
 
 func (o ownFolders) holds(path string) bool {
-	if slices.ContainsFunc(o, func(dir string) bool { return withinFold(dir, path) }) {
+	if slices.ContainsFunc(o, func(dir string) bool { return contain.WithinFold(dir, path) }) {
 		return true
 	}
 	var folders []os.FileInfo
@@ -32,19 +32,7 @@ func (o ownFolders) holds(path string) bool {
 			folders = append(folders, info)
 		}
 	}
-	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil && slices.ContainsFunc(folders, func(f os.FileInfo) bool { return os.SameFile(info, f) }) {
-			return true
-		}
-		if filepath.Dir(dir) == dir {
-			return false
-		}
-	}
-}
-
-func withinFold(dir, path string) bool {
-	rel, err := filepath.Rel(strings.ToLower(filepath.Clean(dir)), strings.ToLower(filepath.Clean(path)))
-	return err == nil && (rel == "." || filepath.IsLocal(rel))
+	return slices.ContainsFunc(folders, func(f os.FileInfo) bool { return contain.UnderByIdentity(filepath.Clean(path), f) })
 }
 
 type instructionRules struct {

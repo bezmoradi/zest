@@ -20,7 +20,7 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.20"
+  PROCTOR_SERIES: "0.22"
   OWNER: bezmoradi
   TEST_IMAGE: zest-proctor:tested
 
@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -195,6 +195,7 @@ jobs:
       VM_PORT_BASE: "18443"
       SIM_BASE_PINNED: gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
       SIM_BASE_IMAGE: zest-proctor-sim-base:pinned
+      ISOLATE_PINNED: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
       ISOLATE_IMAGE: debian:bookworm-slim
     steps:
       - name: Check that the runner can run Docker's VM
@@ -215,7 +216,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Open /dev/kvm to the runner user and install QEMU
@@ -238,7 +239,8 @@ jobs:
           echo "$VM_DOCKER_SHA256  $vm/docker.tgz" | sha256sum --check --strict
           docker pull --quiet "$SIM_BASE_PINNED"
           docker tag "$SIM_BASE_PINNED" "$SIM_BASE_IMAGE"
-          docker pull --quiet "$ISOLATE_IMAGE"
+          docker pull --quiet "$ISOLATE_PINNED"
+          docker tag "$ISOLATE_PINNED" "$ISOLATE_IMAGE"
           docker save -o "$vm/images.tar" "$SIM_BASE_IMAGE" "$ISOLATE_IMAGE"
           docker image inspect --format '{{.Id}}' "$SIM_BASE_IMAGE" > "$vm/sim-base.id"
           docker image inspect --format '{{.Id}}' "$ISOLATE_IMAGE" > "$vm/isolate.id"
@@ -272,7 +274,7 @@ jobs:
             echo '#cloud-config'
             echo 'ssh_pwauth: false'
             echo 'ssh_deletekeys: true'
-            echo 'ssh_genkeytypes: []'
+            echo 'ssh_genkeytypes: [ed25519]'
             echo 'ssh_keys:'
             echo '  ed25519_private: |'
             sed 's/^/    /' host-key
@@ -301,7 +303,13 @@ jobs:
             fi
             sleep 3
           done
-          ssh -F "$vm/ssh_config" vm 'cloud-init status --wait' || true
+          status=0
+          ssh -F "$vm/ssh_config" vm 'cloud-init status --wait' || status=$?
+          if [ "$status" -ne 0 ]; then
+            ssh -F "$vm/ssh_config" vm 'cloud-init status --long' || true
+            echo "::error::cloud-init in the VM ended with status $status, not 0."
+            exit 1
+          fi
           echo "the VM answered SSH after $(( $(date +%s) - start )) s: $(ssh -F "$vm/ssh_config" vm 'uname -sr')"
       - name: Mount the shared folder and start Docker in the VM, forward its socket, and load the public images
         run: |
@@ -436,7 +444,7 @@ jobs:
           path: ${{ runner.temp }}/report
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
       - name: Every job succeeded and the report is a passing authoritative run of this commit
@@ -455,7 +463,7 @@ jobs:
 
   macos:
     name: Proctor on macOS (loopback, not authoritative)
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 20
     permissions:
       contents: read
@@ -468,7 +476,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Set up Proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Install tmux for the screen specs

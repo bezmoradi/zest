@@ -56,11 +56,6 @@ type Pair struct {
 	Value string
 }
 
-type EffortSwitch interface {
-	Effort() string
-	SetEffort(level string) error
-}
-
 type Session struct {
 	Info          agentdomain.SessionInfo
 	Skills        agentdomain.Skills
@@ -69,7 +64,7 @@ type Session struct {
 	Reviewer      agentports.Reviewer
 	Autopilot     permissionports.AutopilotSwitch
 	Model         agentports.ModelSwitch
-	Effort        EffortSwitch
+	Effort        agentports.EffortSwitch
 	Entries       []session.Entry
 	Usage         conversation.Usage
 	Notices       []string
@@ -237,6 +232,8 @@ func (a *Agent) handle(r readResult) {
 		a.notification(*env.Method, env.Params)
 	case env.ID != nil && (env.Result != nil || env.Error != nil):
 		a.conn.answered(env)
+	case env.ID != nil:
+		a.cfg.Logger.Warn(a.ctx, "ignored a response with neither a result nor an error", "id", string(env.ID))
 	default:
 		a.conn.fail(env.ID, newError(codeInvalidRequest, "Invalid request: the message is neither a request, a notification nor a response"))
 	}
@@ -275,7 +272,11 @@ func (a *Agent) request(env envelope) {
 		return
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
-	a.conn.track(env.ID, cancel)
+	if !a.conn.track(env.ID, cancel) {
+		cancel()
+		a.conn.fail(env.ID, duplicateID(env.ID))
+		return
+	}
 	go func() {
 		defer cancel()
 		result, err := h(ctx, env.Params)

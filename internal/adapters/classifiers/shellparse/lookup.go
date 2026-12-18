@@ -1,12 +1,16 @@
 package shellparse
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 )
 
 const executeAccess = 1
@@ -16,6 +20,14 @@ func pathTrap(name, pathList, root string) string {
 		return ""
 	}
 	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
+	}
+	top, err := RepositoryTop(root)
+	if err != nil {
+		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
+	}
+	topInfo, err := os.Stat(top)
 	if err != nil {
 		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
 	}
@@ -36,6 +48,9 @@ func pathTrap(name, pathList, root string) string {
 		if under(candidate, rootInfo) {
 			return fmt.Sprintf("PATH finds %s at %s, inside the project, so the project supplies it", name, candidate)
 		}
+		if under(candidate, topInfo) {
+			return fmt.Sprintf("PATH finds %s at %s, inside the git repository that holds the project, so the project supplies it", name, candidate)
+		}
 		return ""
 	}
 	return ""
@@ -47,19 +62,26 @@ func executable(path string) bool {
 }
 
 func under(path string, root fs.FileInfo) bool {
-	paths := []string{path}
+	candidates := []string{path}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
-		paths = append(paths, real)
+		candidates = append(candidates, real)
 	}
-	for _, p := range paths {
-		for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {
-			if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
-				return true
-			}
-			if filepath.Dir(dir) == dir {
-				break
-			}
+	return slices.ContainsFunc(candidates, func(p string) bool { return contain.UnderByIdentity(filepath.Dir(p), root) })
+}
+
+func RepositoryTop(root string) (string, error) {
+	for dir := root; ; {
+		_, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
+			return dir, nil
 		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("looking for the git repository that holds %s: %w", root, err)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return root, nil
+		}
+		dir = parent
 	}
-	return false
 }

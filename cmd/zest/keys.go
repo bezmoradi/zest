@@ -11,6 +11,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
+	"github.com/bezmoradi/zest/internal/adapters/keys/keychain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
@@ -20,24 +21,31 @@ type keySources struct {
 	configured string
 	file       *file.Store
 	env        *env.Store
+	keychain   *keychain.Store
 }
 
 const envKeyStamp = "env-key-notice-shown"
+
+const keychainSource = keychain.SourceName
 
 func newKeySources(cfg configs.Config) keySources {
 	return keySources{
 		configured: cfg.KeySource,
 		file:       file.New(cfg.Paths.Config, providerWirings[cfg.Provider].keyFile),
 		env:        env.New(cfg.APIKeyEnv),
+		keychain:   keychain.New(cfg.Provider, cfg.APIKeyEnv),
 	}
 }
 
 func (k keySources) stores() []keyports.KeyStore {
+	if k.configured == k.keychain.Source() {
+		return []keyports.KeyStore{k.keychain}
+	}
 	return []keyports.KeyStore{k.file, k.env}
 }
 
 func (k keySources) writers() []keyports.KeyWriter {
-	return []keyports.KeyWriter{k.file}
+	return []keyports.KeyWriter{k.file, k.keychain}
 }
 
 func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keyports.KeyStore, error) {
@@ -86,6 +94,11 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
 	}
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		stores = append(stores, file.New(cfg.Paths.Config, providerWirings[name].keyFile))
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.ProviderKeySources)) {
+		if cfg.ProviderKeySources[name] == keychainSource {
+			stores = append(stores, keychain.New(name, ""))
+		}
 	}
 	var keys []string
 	for _, store := range stores {

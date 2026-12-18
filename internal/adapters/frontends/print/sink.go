@@ -50,6 +50,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
 	case domain.EventOutputLimitContinue:
 		return s.progress("zest: " + ev.Continue.Notice())
+	case domain.EventWeb:
+		return s.progress(s.web(ev))
 	case domain.EventRunEnd:
 		return s.end(ev.End)
 	}
@@ -69,9 +71,11 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionShell:
 		return "» " + a.Tool + " " + s.exact(a.Shell.ID)
 	case permission.ActionExplore:
-		return "» explore " + strings.ReplaceAll(s.exact(a.Question), "\n", " ")
+		return strings.TrimSpace("» " + a.HelperLabel() + " " + strings.ReplaceAll(s.exact(a.Question), "\n", " "))
 	case permission.ActionNotes:
 		return "» notes"
+	case permission.ActionToolbox:
+		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:
 		return "» search " + s.exact(a.Search.Describe(a.Read.Shown))
 	}
@@ -103,7 +107,12 @@ func (s *Sink) end(end domain.RunEnd) error {
 	if s.final == "" {
 		return nil
 	}
-	answer := s.cfg.Sanitizer.Prose(s.final)
+	answer, hidden := s.cfg.Sanitizer.ProseCounted(s.final)
+	if hidden > 0 {
+		if err := s.progress(fmt.Sprintf("zest: the answer had %d hidden %s, removed or shown escaped", hidden, pluralWord(hidden, "character", "characters"))); err != nil {
+			return err
+		}
+	}
 	if !strings.HasSuffix(answer, "\n") {
 		answer += "\n"
 	}
@@ -125,9 +134,12 @@ func (s *Sink) result(o domain.Outcome) string {
 	switch o.Status {
 	case domain.StatusCompleted:
 		line := "completed"
-		if o.HasExitCode {
+		switch {
+		case o.HasExitCode:
 			line = fmt.Sprintf("exit code %d", o.ExitCode)
-		} else if o.IsError {
+		case o.Signal != "":
+			line = "ended by signal " + s.cfg.Sanitizer.Sanitize(o.Signal)
+		case o.IsError:
 			line = "the tool reported an error: " + s.firstLine(o.Content)
 		}
 		if o.Truncated {
@@ -156,6 +168,14 @@ func (s *Sink) firstLine(text string) string {
 	return line
 }
 
+func (s *Sink) web(ev domain.Event) string {
+	line := "» " + domain.WebLabel(ev.Web) + " " + strings.ReplaceAll(s.exact(ev.Web.Target), "\n", " ")
+	if outcome := domain.WebOutcome(ev.Web); outcome != "" {
+		line += " · " + s.cfg.Sanitizer.Sanitize(outcome)
+	}
+	return line
+}
+
 func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
 }
@@ -165,4 +185,11 @@ func (s *Sink) progress(line string) error {
 		return fmt.Errorf("write progress to stderr: %w", err)
 	}
 	return nil
+}
+
+func pluralWord(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

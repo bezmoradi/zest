@@ -2,31 +2,137 @@ package services
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-func (rn *run) explore(ctx context.Context, callID, question string) domain.ExploreResult {
+var errHelpersOverBudget = errors.New("the run reached its spending limit while explore helpers worked")
+
+type exploreHelpers struct {
+	mu     sync.Mutex
+	issued int
+	open   map[string]*exploreHelper
+}
+
+type exploreHelper struct {
+	mu     sync.Mutex
+	id     string
+	runner *Runner
+	sink   *exploreSink
+}
+
+func (hs *exploreHelpers) newID() string {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	hs.issued++
+	return fmt.Sprintf("%s%d", domain.ExploreHelperPrefix, hs.issued)
+}
+
+func (hs *exploreHelpers) add(h *exploreHelper) {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	if hs.open == nil {
+		hs.open = map[string]*exploreHelper{}
+	}
+	hs.open[h.id] = h
+}
+
+func (hs *exploreHelpers) find(id string) (*exploreHelper, string) {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	if h, ok := hs.open[id]; ok {
+		return h, ""
+	}
+	return nil, hs.missing(id)
+}
+
+func (hs *exploreHelpers) close(id string) string {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	if _, ok := hs.open[id]; !ok {
+		return hs.missing(id)
+	}
+	delete(hs.open, id)
+	return ""
+}
+
+func (hs *exploreHelpers) missing(id string) string {
+	if n, ok := domain.ExploreHelperNumber(id); ok && n <= hs.issued {
+		return domain.ExploreHelperClosed(id)
+	}
+	return domain.ExploreHelperUnknown(id)
+}
+
+func (hs *exploreHelpers) closeAll() []string {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	ids := make([]string, 0, len(hs.open))
+	for id := range hs.open {
+		ids = append(ids, id)
+	}
+	clear(hs.open)
+	slices.SortFunc(ids, domain.CompareExploreHelpers)
+	return ids
+}
+
+func (r *Runner) closeHelpers() error {
+	ids := r.helpers.closeAll()
+	if len(ids) == 0 {
+		return nil
+	}
+	return r.emit(domain.Event{Kind: domain.EventNotice, Text: domain.ExploreHelpersClosedNotice(ids)})
+}
+
+func (rn *run) explore(ctx context.Context, callID string, a permission.Action) domain.ExploreResult {
+	switch a.HelperOp {
+	case permission.HelperClose:
+		return domain.ExploreResult{Helper: a.Helper, Op: a.HelperOp, Refused: rn.helpers.close(a.Helper)}
+	case permission.HelperFollowUp:
+		h, refused := rn.helpers.find(a.Helper)
+		if refused != "" {
+			return domain.ExploreResult{Helper: a.Helper, Op: a.HelperOp, Refused: refused}
+		}
+		return rn.ask(ctx, h, a)
+	}
 	sink := &exploreSink{outer: rn}
-	limits := rn.budget.HelperLimits()
-	inner := rn.helper(helperRun{
+	h := &exploreHelper{id: a.Helper, sink: sink}
+	h.runner = rn.helper(helperRun{
+		model:        rn.cfg.ExploreModel,
 		tools:        rn.deps.ExploreTools,
 		approver:     rn.deps.ExploreApprover,
 		sink:         sink,
 		system:       domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
-		limits:       limits,
 		parentCallID: callID,
 		neverAsks:    domain.ExploreNeverAsks,
 	})
-	end := inner.Run(ctx, domain.Prompt{Text: question})
+	rn.helpers.add(h)
+	return rn.ask(ctx, h, a)
+}
+
+func (rn *run) ask(ctx context.Context, h *exploreHelper, a permission.Action) domain.ExploreResult {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	rn.usageMu.Lock()
+	limits := rn.budget.HelperLimits()
+	rn.usageMu.Unlock()
+	h.runner.SetLimits(rn.maxOutputTokens, limits)
+	h.sink.start()
+	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
+	sink := h.sink
 	switch {
 	case sink.journalErr != nil:
 		end = journalEnd(sink.journalErr)
+	case end.Reason == domain.EndCancelled && errors.Is(context.Cause(ctx), errHelpersOverBudget):
+		end = domain.RunEnd{Reason: domain.EndLimit, Limit: domain.LimitCost}
 	case sink.err != nil && end.Reason != domain.EndCancelled:
 		end = outputError(sink.err)
 	}
-	return domain.ExploreResult{Answer: sink.answer, Calls: sink.calls, End: end, Limits: limits}
+	return domain.ExploreResult{Helper: h.id, Op: a.HelperOp, Answer: sink.answer, Calls: sink.calls, End: end, Limits: limits}
 }
 
 type exploreSink struct {
@@ -37,21 +143,36 @@ type exploreSink struct {
 	journalErr error
 }
 
+func (s *exploreSink) start() {
+	s.answer, s.calls, s.err, s.journalErr = "", nil, nil, nil
+}
+
 func (s *exploreSink) Emit(ev domain.Event) error {
 	switch ev.Kind {
 	case domain.EventUsage:
-		if err := s.outer.recordUsage(ev.Usage); err != nil {
-			s.journalErr = err
-			return err
-		}
-		if err := s.outer.countUsage(ev.Usage); err != nil {
-			s.err = err
-			return err
-		}
+		return s.count(ev)
 	case domain.EventActionRequested:
 		s.calls = append(s.calls, exploreCall(ev.Action))
 	case domain.EventAssistantText:
 		s.answer = ev.Text
+	}
+	return nil
+}
+
+func (s *exploreSink) count(ev domain.Event) error {
+	rn := s.outer
+	rn.usageMu.Lock()
+	defer rn.usageMu.Unlock()
+	if err := rn.recordUsage(ev.Usage); err != nil {
+		s.journalErr = err
+		return err
+	}
+	if err := rn.countUsage(ev.Usage); err != nil {
+		s.err = err
+		return err
+	}
+	if rn.stopHelpers != nil && rn.budget.OverCost() {
+		rn.stopHelpers(errHelpersOverBudget)
 	}
 	return nil
 }

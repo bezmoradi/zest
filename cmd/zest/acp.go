@@ -19,6 +19,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -32,8 +33,9 @@ import (
 
 type acpOptions struct {
 	isolateOptions
-	model  string
-	effort string
+	model    string
+	effort   string
+	readOnly bool
 }
 
 func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, sources func() configs.Sources) *cobra.Command {
@@ -58,6 +60,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.model, "model", "", "model for new sessions (default: the config's model.id)")
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
+	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	cmd.AddCommand(newSetupCommand(exitCode, load, sources))
 	return cmd
 }
@@ -74,8 +77,26 @@ func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
 		closeErr := unix.Close(fd)
 		return nil, nil, errors.Join(fmt.Errorf("pointing stdout at stderr: %w", err), closeErr)
 	}
+	if err := pollable(fd); err != nil {
+		closeErr := unix.Close(fd)
+		return nil, nil, errors.Join(err, closeErr)
+	}
 	out := os.NewFile(uintptr(fd), "acp-protocol")
 	return out, out.Close, nil
+}
+
+func pollable(fd int) error {
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return fmt.Errorf("checking what stdout is: %w", err)
+	}
+	if kind := st.Mode & unix.S_IFMT; kind != unix.S_IFIFO && kind != unix.S_IFSOCK {
+		return nil
+	}
+	if err := unix.SetNonblock(fd, true); err != nil {
+		return fmt.Errorf("making the protocol output non-blocking: %w", err)
+	}
+	return nil
 }
 
 func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
@@ -118,7 +139,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		}
 	}()
 	sanitizer := newSanitizer()
-	store, err := newJournalStore(cfg.Paths, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -135,11 +156,17 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		start = append(start, text)
 	}
+	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	defer tel.finish(ctx)
 	host := &acpHost{
 		ctx:          ctx,
 		cfg:          cfg,
 		iso:          opts.isolateOptions,
 		flagModel:    opts.model,
+		readOnly:     opts.readOnly,
 		store:        store,
 		lifecycle:    lifecycle,
 		sanitizer:    sanitizer,
@@ -148,6 +175,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		allowlist:    newUserConfig(cfg),
 		startNotices: start,
 		shells:       map[string]shell{},
+		tracer:       tel.tracer(nil),
 	}
 	var models []acp.Model
 	for _, m := range wiring.models() {
@@ -191,10 +219,12 @@ func (i acpImages) Check(images []conversation.Image) error {
 }
 
 type acpHost struct {
+	tracer       contracts.Tracer
 	ctx          context.Context
 	cfg          configs.Config
 	iso          isolateOptions
 	flagModel    string
+	readOnly     bool
 	store        *jsonl.Store
 	lifecycle    *sessionservices.Sessions
 	sanitizer    contracts.Sanitizer
@@ -246,6 +276,15 @@ func (h *acpHost) shellFor(root string) (shell, error) {
 		return shell{}, err
 	}
 	h.shells[root] = sh
+	if !h.iso.isolate {
+		leftovers, err := findLeftovers(h.ctx, h.store, root, h.logger)
+		if err != nil {
+			return shell{}, err
+		}
+		if len(leftovers) > 0 {
+			h.logger.Warn(h.ctx, leftoverLine(leftovers, h.sanitizer))
+		}
+	}
 	return sh, nil
 }
 
@@ -294,7 +333,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 			return acpWorkspace{}, err
 		}
 	}
-	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved, evalOff{}); err != nil {
+	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -318,16 +357,17 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:      h.lifecycle,
 		Workspaces:    fixedWorkspace(ws),
-		Instructions:  instructionsFor{sink: setup.Sink, rules: newInstructionRules(cfg.Paths)},
-		Provider:      provider,
+		Instructions:  instructionsFor{rules: newInstructionRules(cfg.Paths)},
 		Sink:          setup.Sink,
 		Outputs:       h.store,
 		Changes:       newReviewChanges(cfg),
 		Reviews:       h.store,
 		Notes:         h.store,
+		Snapshots:     newSnapshots(cfg),
 		ReviewPrompts: prompts,
 		MergeTool:     mergedfindings.Tool{},
 		TypedText:     typedText,
+		Tracer:        h.tracer,
 	}, agentservices.SessionConfig{ZestVersion: VERSION, HiddenKeys: hiddenKeys(ctx, cfg)})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh}, nil
 }
@@ -372,7 +412,11 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 	if err != nil {
 		return acp.Session{}, err
 	}
-	settings := sessionSettings(h.cfg, false, h.iso, evalOff{})
+	if err := w.shell.checkLeftovers(ctx, nil); err != nil {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, err
+	}
+	settings := sessionSettings(h.cfg, w.provider, false, h.readOnly, h.iso)
 	started, err := w.core.Create(ctx, setup.Root, settings)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
@@ -411,13 +455,14 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if err := providerRefused(hdr, h.cfg.Provider, h.sanitizer); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
-	if err := evalSessionRefused(hdr, h.sanitizer); err != nil {
-		return acp.Session{}, &acp.InvalidError{Err: err}
-	}
 	cfg := h.cfg
 	cfg.Model = opened.Loaded.Model()
 	w, err := h.build(ctx, cfg, hdr.Root, setup, &savedOutputFolder{})
 	if err != nil {
+		return acp.Session{}, err
+	}
+	if err := w.shell.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
+		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
 	w.shell.reserveShellIDs(opened.Loaded.Entries)
@@ -433,7 +478,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
-	settings := sessionSettings(cfg, false, h.iso, evalOff{})
+	settings := sessionSettings(cfg, w.provider, false, h.readOnly, h.iso)
 	w.Session = started
 	return h.finish(ctx, w, settings, setup, true)
 }
@@ -461,6 +506,10 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		}
 	}
 	info := w.Info
+	info.ReadOnly = runner.ReadOnly()
+	if info.ReadOnly {
+		w.notices = append(w.notices, readOnlyNotice)
+	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
 			closeMCP(ctx, w.client, h.logger)
@@ -469,7 +518,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		info.Model = h.flagModel
 		w.notices = append(w.notices, note)
 	}
-	effort, ok := w.provider.(acp.EffortSwitch)
+	effort, ok := w.provider.(agentports.EffortSwitch)
 	if !ok {
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, fmt.Errorf("the provider %s can't change its effort level", h.cfg.Provider)

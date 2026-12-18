@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ const (
 	openFirst openPurpose = iota
 	openNew
 	openResume
+	openFork
 )
 
 type openingSession struct {
@@ -38,6 +40,8 @@ type openingSession struct {
 	started  time.Time
 	stopping bool
 	waiting  string
+	fork     *forkOpening
+	then     string
 }
 
 func (m *model) openSession(purpose openPurpose, target string, open func(context.Context) (Session, error)) tea.Cmd {
@@ -96,6 +100,7 @@ func (m *model) resumeCommand(args []string) tea.Cmd {
 }
 
 func (m *model) onSession(msg sessionMsg) tea.Cmd {
+	m.resume = ""
 	if msg.open != m.opening {
 		if msg.err == nil {
 			if err := closeSession(msg.session); err != nil {
@@ -110,7 +115,8 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.frameGen++
 	m.closeApproval()
 	if msg.err != nil {
-		return m.openFailed(o, msg.err)
+		failed := m.openFailed(o, msg.err)
+		return tea.Batch(failed, m.wakeIfDue())
 	}
 	old := m.session
 	m.session = msg.session
@@ -118,36 +124,69 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.edits = map[string]permission.EditChange{}
 	m.skillReads = map[string]permission.SkillRead{}
 	m.notesCalls = map[string]int{}
+	m.toolboxCalls = map[string]permission.ToolboxLookup{}
 	m.mcpCalls = nil
 	m.fileReads = map[string]permission.FileRead{}
 	m.searches = map[string]permission.Action{}
 	m.explores = map[string]exploreStart{}
 	m.shellCalls = map[string]permission.Action{}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
+	m.leaving = false
+	if o.purpose == openNew || o.purpose == openFork {
+		m.carryReadOnly(m.readOnly)
+	} else {
+		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
+	}
 	if o.purpose != openFirst {
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
 		}
 	}
 	switch {
+	case o.purpose == openFork:
+		m.forkOpened(msg.session, o.fork)
 	case o.purpose == openNew:
 		m.next = ""
-		m.chosen = false
+		m.switchProvider(msg.session.Provider)
+		m.keepSessionOnly()
 		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
 			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
+		m.keepSessionOnly()
 		m.commitResumed(msg.session)
 	}
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
+	listen := m.listenWatch()
+	if o.purpose == openFirst {
+		listen = tea.Batch(listen, m.scanLeftovers())
+	}
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
 		att, ok := m.collect(m.cfg.Prompt)
 		if !ok {
 			m.setInput(m.cfg.Prompt)
-			return nil
+			return listen
 		}
-		return m.startRun(m.cfg.Prompt, m.cfg.Prompt, att)
+		listen = tea.Batch(listen, m.startRun(m.cfg.Prompt, m.cfg.Prompt, att))
+	}
+	return tea.Batch(listen, m.keyAfterOpen(o.then))
+}
+
+func (m *model) keyAfterOpen(stroke string) tea.Cmd {
+	if stroke == "" {
+		return nil
+	}
+	m.clearHint()
+	switch stroke {
+	case "enter":
+		return m.submit(false)
+	case "alt+enter":
+		return m.submit(true)
+	case "ctrl+d":
+		if m.run == nil && m.input.Value() == "" {
+			return m.quit(agentdomain.ExitSuccess)
+		}
 	}
 	return nil
 }
@@ -165,6 +204,12 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		return m.quit(agentdomain.ExitError)
 	case openNew:
 		m.commitError("couldn't start a new session: " + text)
+	case openFork:
+		if stopped {
+			m.commitWarning("stopped forking; still in session " + m.reveal(m.session.Info.ID))
+			return nil
+		}
+		m.commitError("couldn't fork the session: " + text)
 	default:
 		if stopped {
 			m.commitWarning("stopped resuming " + m.reveal(o.target) + "; still in session " + m.reveal(m.session.Info.ID))
@@ -282,8 +327,8 @@ func (m *model) sessionsCommand(args []string) {
 	for _, s := range mine {
 		cols := m.sessionCols(s)
 		row := reportRow{
-			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}, {cols[2], m.th.muted}},
-			value: []span{{cols[3], m.th.plain}},
+			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}},
+			value: []span{{strings.Join(slices.DeleteFunc(cols[2:], func(c string) bool { return c == "" }), "  "), m.th.muted}},
 		}
 		if s.ID == m.session.Info.ID {
 			row.mark = span{"→ ", m.th.accent}
@@ -312,11 +357,13 @@ func (m *model) sessionCols(s session.Summary) []string {
 	if !s.LastActivity.IsZero() {
 		when = s.LastActivity.Local().Format("2006-01-02 15:04")
 	}
-	prompt := m.sanitize(s.FirstPrompt)
+	cols := []string{m.reveal(s.ID), when, m.friendlyModel(s.Model)}
 	if s.Unreadable != "" {
-		prompt = "(" + m.sanitize(s.Unreadable) + ")"
+		cols = append(cols, "("+m.sanitize(s.Unreadable)+")")
+	} else if s.ForkedFrom != "" {
+		cols = append(cols, "(fork of "+m.reveal(s.ForkedFrom)+")")
 	}
-	return []string{m.reveal(s.ID), when, m.friendlyModel(s.Model), prompt}
+	return cols
 }
 
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
@@ -334,15 +381,17 @@ const (
 	pastAssistant
 	pastNotice
 	pastHook
+	pastWeb
 )
 
 type pastText struct {
 	kind pastKind
 	text string
 	hook agentdomain.HookRun
+	web  conversation.WebCall
 }
 
-func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage) ([]pastText, int) {
+func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage, web map[int][]conversation.WebCall) ([]pastText, int) {
 	var all []pastText
 	for i, msg := range history {
 		if z, ok := fromZest[i]; ok {
@@ -350,6 +399,9 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 				all = append(all, past)
 			}
 			continue
+		}
+		for _, call := range web[i] {
+			all = append(all, pastText{kind: pastWeb, web: call})
 		}
 		user := msg.Role == conversation.RoleUser
 		text := msg.Text()
@@ -390,7 +442,7 @@ func zestText(z session.ZestMessage) (pastText, bool) {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.reveal(s.Info.Model)
-	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest)
+	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.Web)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))
@@ -411,6 +463,9 @@ func (m *model) commitResumed(s Session) {
 func (m *model) pastLines(t pastText) func() []string {
 	if t.kind == pastHook {
 		return m.hookLines(t.hook)
+	}
+	if t.kind == pastWeb {
+		return m.webLines(t.web)
 	}
 	if t.kind == pastNotice {
 		text := m.sanitize(t.text)

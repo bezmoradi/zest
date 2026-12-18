@@ -1,13 +1,14 @@
 # The API key
 
-Zest needs an API key for the provider in use: Anthropic's by default, or OpenAI's when `provider.name` is `"openai"` ([OpenAI](openai.md)). Each provider has its own key, and Zest reads it from one of two places:
+Zest needs an API key for the provider in use: Anthropic's by default, or OpenAI's when `provider.name` is `"openai"` ([OpenAI](openai.md)). Each provider has its own key, and Zest reads it from one of three places:
 
 | Source | Anthropic | OpenAI | Notes |
 |---|---|---|---|
 | `file` | `api-key` in Zest's config folder | `openai-api-key` in Zest's config folder | Plain text, one line. `zest key set` and the welcome screen write the current provider's file. With `ZEST_HOME` set, the config folder is `$ZEST_HOME`. |
 | `env` | The `ANTHROPIC_API_KEY` environment variable | The `OPENAI_API_KEY` environment variable | Zest says once per state folder that it is using the variable. |
+| `keychain` | The system keychain entry with service `zest` and account `anthropic` | The entry with service `zest` and account `openai` | The macOS Keychain, or on Linux a Secret Service such as GNOME Keyring or KWallet. Used only when `key_source = "keychain"`. |
 
-A provider reads only its own key file and its own variable, so an Anthropic key is never sent to OpenAI, or the other way round. When no source is configured, Zest uses the provider's key file if it exists, else the variable. A key file that exists but can't be used stops Zest with an error; Zest never falls back to the variable past a key file it refused, so a broken or public key file is always noticed.
+A provider reads only its own key file and its own variable, so an Anthropic key is never sent to OpenAI, or the other way round. When no source is configured, Zest never looks in the keychain: it uses the provider's key file if it exists, else the variable. A key file that exists but can't be used stops Zest with an error; Zest never falls back to the variable past a key file it refused, so a broken or public key file is always noticed.
 
 When there is no key, `zest --print`, `zest key status` and the other commands that need one stop with `no API key found`, the reason, and how to add one: run plain `zest`, which opens the [welcome screen](commands.md#the-welcome-screen), or `zest key set`, or set the variable. With `key_source = "env"` it names only the variable.
 
@@ -21,14 +22,26 @@ key_source = "file"
 api_key_env = "ANTHROPIC_API_KEY"
 ```
 
-- `key_source` is `"file"` or `"env"`. When it is set, Zest uses only that source: with `"file"` and no key file, Zest stops with exit code 2 even if the variable is set, and with `"env"` it ignores the key file. Unset (the default), Zest uses the key file if it exists, else the variable, as above.
+- `key_source` is `"file"`, `"env"` or `"keychain"`. When it is set, Zest uses only that source: with `"file"` and no key file, Zest stops with exit code 2 even if the variable is set, with `"env"` it ignores the key file, and with `"keychain"` it reads only the keychain entry (see [The system keychain](#the-system-keychain)). Unset (the default), Zest uses the key file if it exists, else the variable, as above.
 - `api_key_env` names the variable the `env` source reads. Default: `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` in `[provider.openai]`. It must be a variable name: letters, digits and underscores, not starting with a digit.
-- `zest key set`, the welcome screen and `zest key rm` work only on the current provider's key file, so with `key_source = "env"` they say the source can't store a key, and plain `zest` never opens the welcome screen.
+- `zest key set`, the welcome screen and `zest key rm` work on the current provider's key file, or on its keychain entry with `key_source = "keychain"`, so with `key_source = "env"` they say the source can't store a key, and plain `zest` never opens the welcome screen.
 - `zest key status` and `zest config show` say which source is in use; neither prints the key.
 
 ## The key file is plain text
 
-**Any program running as you can read the key file**: an editor plugin, a script, and every command Zest runs on your machine, whether you approved it, autopilot let it through, or the allowlist did. Zest keeps the key out of the environment of the commands it runs, but it can't hide a file in your own home folder from them. A key in an environment variable is no safer from them: Zest's own process still holds the variable, and a command running as you can read a process's environment, such as through `/proc/<pid>/environ` on Linux. `--isolate` doesn't mount your home folder, and refuses to start in a folder that is or holds your home folder or Zest's config folder, so a command it isolates can't read the file. Storage in the system keychain is planned for a later version.
+**Any program running as you can read the key file**: an editor plugin, a script, and every command Zest runs on your machine, whether you approved it, autopilot let it through, or the allowlist did. Zest keeps the key out of the environment of the commands it runs, but it can't hide a file in your own home folder from them. A key in an environment variable is no safer from them: Zest's own process still holds the variable, and a command running as you can read a process's environment, such as through `/proc/<pid>/environ` on Linux. `--isolate` doesn't mount your home folder, and refuses to start in a folder that is or holds your home folder or Zest's config folder, so a command it isolates can't read the file.
+
+## The system keychain
+
+With `key_source = "keychain"`, the key lives in the system keychain instead of a file: on macOS the login keychain, on Linux the Secret Service on the D-Bus session bus (GNOME Keyring, KWallet or another). `zest key set` and the welcome screen store it there (`Stored the API key in the system keychain (service "zest", account "anthropic").`), `zest key rm` deletes the entry, and `zest key status` and `zest config show` name the entry, never the key. On macOS Zest hands the key to `/usr/bin/security` on its standard input, never as an argument, so it stays out of the process list.
+
+When there is no entry, Zest stops with `no API key found: there is no key in the system keychain (…)` and how to add one. When the keychain can't be used, such as with no D-Bus session bus (a headless machine, a container, WSL without a keyring), no Secret Service on it, or a locked keychain whose unlock prompt was dismissed or can't be shown, as over SSH, Zest stops with `can't use the system keychain:`, the cause, and the two other sources; a run and `zest key status` exit 2, `zest key set` and `zest key rm` exit 1. Zest never falls back to the key file or the variable past a keychain it can't use, and `zest key set` never writes the key file instead. Ctrl+C while the keychain is still answering, such as while its unlock prompt is open, stops Zest at once, but the keychain may still finish the write: `zest key set` and `zest key rm` then say `stopped waiting for the system keychain (…) to store the key, which it may still do; zest key status shows whether it did` (`to remove the key` for `rm`) and exit 1.
+
+What the keychain does and doesn't protect:
+
+- The key isn't in a file another program can copy from your home folder or a backup, and a locked keychain keeps it from anyone without your login password.
+- It doesn't hide the key from programs running as you while the keychain is unlocked. On macOS the entry is made by `security`, so any program running as you can read it with `security find-generic-password -s zest -a anthropic -w`, without a prompt, including a command Zest runs. On Linux any program in your session can ask the Secret Service for it, and the key crosses D-Bus unencrypted inside your session.
+- Zest reads the entry again for each request, so a key changed with `zest key set` reaches a running session at its next request.
 
 Zest refuses the key file, with a message naming the problem, when:
 
@@ -53,5 +66,5 @@ zest key rm       delete the provider's key file
 
 - Commands Zest runs never get a provider's key variable in their environment: not `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from.
 - The key never appears in Zest's logs, journals, errors or output.
-- When a tool reads a file or runs a command whose output holds a key Zest knows (the key in its key file for either provider, or the value of a key variable `api_key_env` names), Zest replaces each copy with `[Zest's API key, hidden]` before the model, the screen or the session journal gets the result. A key that appears in some other form, such as split across lines or encoded, isn't found.
+- When a tool reads a file or runs a command whose output holds a key Zest knows (the key in its key file for either provider, the key in the system keychain for each provider whose `key_source` is `"keychain"`, or the value of a key variable `api_key_env` names), Zest replaces each copy with `[Zest's API key, hidden]` before the model, the screen or the session journal gets the result. A key that appears in some other form, such as split across lines or encoded, isn't found.
 - Zest sends the key only to the current provider's endpoint: with every model request, with the model-list request `zest config check` makes to check `model.id` (see [config.md](config.md)), and with the model-list request the welcome screen makes to check a key you paste.

@@ -111,3 +111,13 @@ func skillFolders(skills agentdomain.Skills, home string) *strings.Replacer {
 	}
 	return strings.NewReplacer(pairs...)
 }
+
+func (m *model) commitToolboxResult(o agentdomain.Outcome, lookup permission.ToolboxLookup) {
+	what := m.sanitize(lookup.Describe())
+	if o.Status == agentdomain.StatusCompleted && !o.IsError {
+		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {what, m.th.muted}})
+		return
+	}
+	reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+	m.commitWrapped(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "couldn't look in the toolbox: "+reason, m.th.danger)
+}

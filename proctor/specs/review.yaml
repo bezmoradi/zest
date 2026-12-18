@@ -262,6 +262,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Model reply rv04 that reviewers never see ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Model reply rv04 that reviewers never see ${run.id}.*\n / for commands.*' }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -560,6 +567,8 @@ scenarios:
               - "Main is the local branch main at "
               - "python (no Python code in the change)"
               - "terraform (no Terraform in the change)"
+              - "cursor-row=› Ask Zest to do something\n"
+          matches: { $.stdout_text: '(?s).*\n  Saved to /[^\n]*/reviews/[0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md\n.*' }
           excludes: { $.stdout_text: "code-health" }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: all
@@ -612,8 +621,8 @@ scenarios:
           excludes:
             $.text: ["model: opus", "tools: Read, Grep", "omitClaudeMd", "code-health"]
 
-  - id: rv-46-six-at-once
-    name: /review runs at most six reviewers at once, so with seven picked the seventh shows waiting its turn until one of the six finishes, then runs, and the review finishes with all seven
+  - id: rv-46-all-at-once
+    name: /review runs every reviewer it picks at once, with no cap, so with seven picked the seventh is asked and shows thinking while the other six still work, and the review finishes with all seven
     steps:
       - id: init
         do: zest.run
@@ -697,7 +706,7 @@ scenarios:
         with:
           route: reviewer_go
           answers:
-            - { anthropic: { text: "Report of the go reviewer rv46.\n\n## Findings table\n\nNo findings.\n" } }
+            - { delay: 6s, anthropic: { text: "Report of the go reviewer rv46.\n\n## Findings table\n\nNo findings.\n" } }
         expect: { equal: { $.active: true } }
       - id: mark
         do: anthropic.received
@@ -728,17 +737,19 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: waiting
+      - id: all-thinking
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  • docker +\$0\.00 +[0-9]+s  thinking\n  • go +\$0\.00 +0s  waiting its turn\n.*' }
-      - id: go-not-asked-yet
+          matches: { $.stdout_text: '(?s).*\n  • docker +\$0\.00 +[0-9]+s  thinking\n  • go +\$0\.00 +[0-9]+s  thinking\n.*' }
+          excludes: { $.stdout_text: "waiting its turn" }
+      - id: go-asked-at-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_go } }
-        expect: { equal: { $.count: 0 } }
+        eventually: { within: 4s, every: 200ms }
+        expect: { equal: { $.count: 1 } }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -827,6 +838,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n / for commands.*' }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1139,6 +1157,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Model reply rv49 that reviewers never see ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Model reply rv49 that reviewers never see ${run.id}.*\n / for commands.*' }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2429,6 +2454,13 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           contains: { $.text: ['"type":"review"', '"outcome":"finished"', '"text":"# Review report', '"typed":"Fix what the review found rv10 ${run.id}"'] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*› Fix what the review found rv10 ${run.id}.*\n / for commands.*' }
       - id: older
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review older focus rv10 ${run.id}"] }
@@ -2595,7 +2627,7 @@ scenarios:
         eventually: { within: 8s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[▰▱]{3} /review of the change against main \(base main at [0-9a-f]{7,}\) [0-9]+s · Tab to stop one · Ctrl\+C to stop all\n  • adversarial +\$(?:[1-9][0-9]*\.[0-9]{2}|0\.[1-9][0-9]|0\.0[1-9]) +[0-9]+s  thinking\n  • security +\$0\.00 +[0-9]+s  writing\n─{200}\n› [^\n]*\n─{200}\n [^\n]*autopilot off[^\n]*\n.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the change against main \(base main at [0-9a-f]{7,}\) [0-9]+s · Tab to stop one · Ctrl\+C to stop all\n  • adversarial +\$(?:[1-9][0-9]*\.[0-9]{2}|0\.[1-9][0-9]|0\.0[1-9]) +[0-9]+s  thinking\n  • security +\$0\.00 +[0-9]+s  writing\n─{200}\n› [^\n]*\n─{200}\n [^\n]*autopilot off[^\n]*\n.*' }
           excludes: { $.stdout_text: ["reviewing"] }
       - id: finished
         do: zest.run
@@ -3333,8 +3365,8 @@ scenarios:
           equal: { $.count: 1 }
       - id: not-merged
         do: anthropic.received
-        wait: 2s
         with: { after: "${mark}", where: { $.route: review_merge } }
+        consistently: { for: 2s, every: 200ms }
         expect:
           equal: { $.count: 0 }
       - id: nothing-to-the-model
@@ -3349,8 +3381,8 @@ scenarios:
           contains: { $.text: ["# Review stopped by you\n\nWhen it stopped:\n\n- adversarial: 1 finding\n- security: stopped by you\n", "## adversarial\n\nReport of the adversarial reviewer rv17 ${run.id}, finished before the stop."] }
           excludes: { $.text: ["never arrives", "## security"] }
 
-  - id: rv-18-esc-stops-all-none-finished
-    name: Esc in the input stops a running /review as it stops a run, and when no reviewer had finished the line says nothing was saved and names no file
+  - id: rv-18-ctrl-c-stops-all-none-finished
+    name: Ctrl+C in the input stops a running /review, and when no reviewer had finished the line says nothing was saved and names no file
     steps:
       - id: init
         do: zest.run
@@ -3429,7 +3461,7 @@ scenarios:
       - id: stop-all
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
         do: zest.run
@@ -3562,7 +3594,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[▰▱]{3} /review of [^\n]*\n  ✓ 2 done\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  … and 2 more running\n─{200}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 2 done\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  … and 2 more running\n─{200}\n.*' }
           excludes: { $.stdout_text: ["adversarial ·", "security ·"] }
       - id: stop-all
         do: zest.run
@@ -5592,6 +5624,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n / for commands.*' }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review first focus rv33 ${run.id}"] }
@@ -5699,3 +5738,279 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[2].content[0].text": ["<review-report>", "You asked the reviewers to start with: first focus rv33 ${run.id}", "</review-report>\n\nAfter the resume rv33 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[2].content[0].text": "second focus rv33" }
+
+  - id: rv-51-project-git-on-path
+    name: when PATH finds git inside the project, such as an activated virtual environment's bin folder, /review refuses, says how to fix it, and never runs that git
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv51-${run.id}/bin/git", "#!/bin/sh\ntouch rv51-${run.id}-git-ran\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/rv51-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "rv51-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rv51-${run.id}-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Ready for the review of rv51 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui, args: ["rv51-${run.id}/bin", "Get ready for rv51 ${run.id}"], env: { ZEST_HOME: "${state}/rv51-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Ready for the review of rv51 ${run.id}." }
+      - id: review
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/review\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at" }
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "rv51-${run.id}-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: rv-52-project-git-above-root
+    name: when PATH finds git inside the repository but outside the session root, such as the bin folder of a virtual environment at the repository's top while Zest runs in a subfolder, /review refuses before it runs that git, and says how to fix it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv52-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv52-${run.id}/app/main.txt", "main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv52-${run.id}/bin/git", "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/../rv52-git-ran\"\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/rv52-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "rv52-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rv52-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Ready for the review of rv52 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui-in, args: ["rv52-${run.id}/app", "rv52-${run.id}/bin", "Get ready for rv52 ${run.id}"], env: { ZEST_HOME: "${state}/rv52-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Ready for the review of rv52 ${run.id}." }
+      - id: review
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/review\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. PATH finds git at" }
+      - id: review-git-not-ran
+        do: files.read
+        with: { root: project, path: "rv52-${run.id}/rv52-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: rv-53-long-refusal-wraps
+    name: a /review refusal longer than the terminal is wide wraps over as many rows as it needs, so the end of the PATH explanation is on screen rather than cut off with an ellipsis
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv53-${run.id}/bin/git", "#!/bin/sh\ntouch rv53-${run.id}-git-ran\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/rv53-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "rv53-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rv53-${run.id}-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Ready for the review of rv53 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui, args: ["rv53-${run.id}/bin", "Get ready for rv53 ${run.id}"], env: { ZEST_HOME: "${state}/rv53-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Ready for the review of rv53 ${run.id}." }
+      - id: review
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/review\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "/review won't run a git the project can supply." }
+          matches: { $.stdout_text: '(?s).*inside the project,[\s\S]{0,40}?so[\s\S]{0,40}?the[\s\S]{0,40}?project[\s\S]{0,40}?supplies[\s\S]{0,40}?it\..*' }
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "rv53-${run.id}-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+tables:
+  - id: rv-50-fetch-age
+    name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
+    steps:
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "rv50r-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv50-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv50-${run.id}-${row.key}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "rv50-${run.id}-${row.key}", "rv50r-${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv50-${run.id}-${row.key}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-branch
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv50-${run.id}-${row.key}", "branch-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fetched
+        do: zest.run
+        with: { command: git-repo, args: [fetched-ago, "rv50-${run.id}-${row.key}", "${row.age}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv50-${run.id}-${row.key}/branch-${run.id}.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: no-fetch-head
+        do: files.read
+        with: { root: project, path: "rv50-${run.id}-${row.key}/.git/FETCH_HEAD" }
+        expect: { equal: { $.exists: false } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}-${row.key}", "200", "50", "rv50-${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}-${row.key}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}-${row.key}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*Main is origin/main at [0-9a-f]+, as fetched ${row.shown} ago \(Zest doesn.t fetch; run git fetch for a newer one\)\..*' }
+    columns: [case, key, age, shown]
+    rows:
+      - [rv-50-under-hour, under-hour, "3541", "59m [0-5][0-9]s"]
+      - [rv-50-hour, hour, "3600", "1h 00m"]
+      - [rv-50-hour-minute, hour-minute, "3660", "1h 01m"]
+      - [rv-50-day, day, "86400", "1d 00h"]
+      - [rv-50-day-hour, day-hour, "90000", "1d 01h"]

@@ -2,7 +2,7 @@ project: zest-docker
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.20"
+  proctor: "0.22"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -54,6 +54,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        print-local:
+          program: /bin/sh
+          args: [-c, 'exec "$ZEST_BIN" --print --autopilot "$@"', print-local]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
             ZEST_BIN: "${instance.dir}/bin/zest"
         print-isolate-start:
           program: /bin/sh
@@ -139,7 +153,7 @@ drivers:
           program: /bin/sh
           args:
             - -c
-            - exec docker ps --all --format "{{.Names}}" --filter "$1"
+            - docker ps --all --format "{{.Names}}" --filter "$1" && echo listed
             - zest-containers
           kind: observe
           extra_args: 1
@@ -175,10 +189,15 @@ drivers:
               below-home) HOME=$base;;
               zest-home) ZEST_HOME=$here/.zest;;
               config) f=$here/isolate.toml;;
+              tmpdir) TMPDIR=$here;;
+              runtime) XDG_RUNTIME_DIR=$here;;
+              in-zest-home) ZEST_HOME=$base;;
+              in-git) mkdir -p .git; cd .git; here=$PWD;;
+              bare) mkdir -p objects refs; printf 'ref: refs/heads/main\n' >HEAD;;
               case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
               *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
               esac;
-              export HOME ZEST_HOME PWD;
+              export HOME ZEST_HOME PWD TMPDIR XDG_RUNTIME_DIR;
               printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f";
               exec "$ZEST_BIN" --config "$f" --print --isolate "$prompt"
             - zest-isolate-at

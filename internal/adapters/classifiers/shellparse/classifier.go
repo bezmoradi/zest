@@ -8,6 +8,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
@@ -42,7 +43,7 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	}
 	out := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
 	e := newExpander(file, sessionRoot, os.Getenv("HOME"), c.lookup, positional(script))
-	out.Paths, out.DeletesOutside, out.UnclearWord = paths(file, e, sessionRoot)
+	out.Paths, out.DeletesOutside, out.Unclear, out.UnclearWord = paths(command, file, e, sessionRoot)
 	if words, ok := simpleWords(command, file); ok {
 		out.Simple = true
 		out.Words = words
@@ -219,7 +220,7 @@ var (
 )
 
 func unwrapped(words []string) []string {
-	for len(words) > 0 && slices.Contains(wrappers, filepath.Base(words[0])) {
+	for len(words) > 0 && slices.Contains(wrappers, domain.ProgramKey(words[0])) {
 		words = words[1:]
 		for len(words) > 0 && (strings.HasPrefix(words[0], "-") || strings.Contains(words[0], "=")) {
 			words = words[1:]
@@ -233,7 +234,7 @@ func callHints(words []string, root string) []domain.Hint {
 	if len(words) == 0 || words[0] == "" {
 		return nil
 	}
-	first := filepath.Base(words[0])
+	first := domain.ProgramKey(words[0])
 	second := ""
 	if len(words) > 1 {
 		second = words[1]
@@ -259,11 +260,12 @@ func callHints(words []string, root string) []domain.Hint {
 	return out
 }
 
-func paths(file *syntax.File, e *expander, root string) (out []string, deletesOutside, unclear bool) {
+func paths(command string, file *syntax.File, e *expander, root string) (out []string, deletesOutside bool, word string, unclear bool) {
 	add := func(w *syntax.Word) ([]string, bool) {
 		found, ok := e.paths(w)
-		if !ok {
+		if !ok && !unclear {
 			unclear = true
+			word = sourceText(command, w)
 		}
 		out = append(out, found...)
 		return found, ok
@@ -273,7 +275,7 @@ func paths(file *syntax.File, e *expander, root string) (out []string, deletesOu
 		case *syntax.CallExpr:
 			args := unwrappedWords(n.Args)
 			texts := wordTexts(args)
-			removes := len(texts) > 0 && deletes(filepath.Base(texts[0]), texts)
+			removes := len(texts) > 0 && deletes(domain.ProgramKey(texts[0]), texts)
 			for i, w := range n.Args {
 				found, ok := add(w)
 				if removes && i > len(n.Args)-len(args) && (!ok || anyOutside(found, root)) {
@@ -287,11 +289,19 @@ func paths(file *syntax.File, e *expander, root string) (out []string, deletesOu
 		}
 		return true
 	})
-	return out, deletesOutside, unclear || e.unclear
+	return out, deletesOutside, word, unclear || e.unclear
+}
+
+func sourceText(command string, node syntax.Node) string {
+	start, end := int(node.Pos().Offset()), int(node.End().Offset())
+	if start < 0 || end > len(command) || start >= end {
+		return ""
+	}
+	return command[start:end]
 }
 
 func anyOutside(paths []string, root string) bool {
-	realRoot, _ := realPath(filepath.Clean(root))
+	realRoot, _ := contain.RealPath(filepath.Clean(root))
 	return slices.ContainsFunc(paths, func(p string) bool {
 		return outside(p, root) && (realRoot == "" || outside(p, realRoot))
 	})
@@ -331,18 +341,10 @@ func outside(target, root string) bool {
 		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
 			return false
 		}
-		return root == "" || !within(clean, root)
+		return root == "" || !contain.Within(root, clean)
 	}
 	if root == "" {
 		return strings.HasPrefix(filepath.Clean(target), "..")
 	}
-	return !within(filepath.Join(root, target), root)
-}
-
-func within(path, root string) bool {
-	rel, err := filepath.Rel(filepath.Clean(root), path)
-	if err != nil {
-		return false
-	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	return !contain.Within(root, filepath.Join(root, target))
 }

@@ -16,19 +16,19 @@ import (
 )
 
 type options struct {
-	config string
-	print  bool
-	auto   bool
-	output string
-	model  string
-	resume string
-	cont   bool
-	clean  bool
-	effort string
-	images []string
-	trace  bool
+	config   string
+	print    bool
+	auto     bool
+	readOnly bool
+	output   string
+	model    string
+	resume   string
+	cont     bool
+	clean    bool
+	effort   string
+	images   []string
+	trace    bool
 	isolateOptions
-	evalOff evalOff
 }
 
 type usageError struct{ msg string }
@@ -74,10 +74,6 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 					*exitCode = agentdomain.ExitUsage
 					return usageError{"--output works only with --print"}
 				}
-				if cmd.Flags().Changed("eval-off") {
-					*exitCode = agentdomain.ExitUsage
-					return usageError{"--eval-off works only with --print"}
-				}
 				if cmd.Flags().Changed("image") {
 					*exitCode = agentdomain.ExitUsage
 					return usageError{"--image works only with --print; in the session, write @path or drop the file in"}
@@ -116,8 +112,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	load := func() (configs.Config, error) { return loadConfig(opts.config) }
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
+	flags.SetInterspersed(false)
 	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
 	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
+	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
 	flags.StringVar(&opts.model, "model", "", "model to use (default: the config's model.id)")
 	flags.StringVar(&opts.resume, "resume", "", "resume the session with this ID")
@@ -127,9 +125,6 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
-	if err := addEvalOffFlag(flags, &opts.evalOff); err != nil {
-		return nil, err
-	}
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))

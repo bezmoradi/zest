@@ -1,0 +1,85 @@
+# Telemetry
+
+Zest can send OpenTelemetry traces and metrics of what it does to a collector you run, such as the OpenTelemetry Collector, Jaeger, Grafana Tempo or Honeycomb. Each run, model request and tool call becomes a span named and described by the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), version 1.41.0, so tools that read those conventions show Zest's work without set-up of their own. Each session also gets a span of Zest's own, which the conventions have no operation for.
+
+Telemetry is **off** until you name an endpoint. Zest sends OTLP over HTTP with protobuf, the only protocol it speaks.
+
+## Turning it on
+
+Either set the standard OpenTelemetry variables:
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.com:4318
+export OTEL_EXPORTER_OTLP_HEADERS="x-api-key=…"
+zest
+```
+
+or the `[telemetry]` table of the [config file](config.md):
+
+```toml
+[telemetry]
+endpoint = "https://collector.example.com:4318"
+include_content = false
+
+[telemetry.headers]
+x-api-key = "…"
+```
+
+`endpoint` is the base URL: Zest sends traces to `/v1/traces` and metrics to `/v1/metrics` under it. The scheme decides TLS: `https` checks the collector's certificate against the system's roots, or `OTEL_EXPORTER_OTLP_CERTIFICATE` when set; `http` sends in the clear, so use it only for a collector on this machine or your own network. `zest config set telemetry.endpoint <url>` and `zest config set telemetry.include_content true` set those two keys; the headers you write by hand, so no value lands in your shell history.
+
+What Zest reads, and which wins:
+
+| Setting | From | Notes |
+|---|---|---|
+| Endpoint | `telemetry.endpoint`, else `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` (each used as written), else `OTEL_EXPORTER_OTLP_ENDPOINT` (with `/v1/traces` and `/v1/metrics` added) | Traces go out only when an endpoint for traces is known, and metrics only when one for metrics is: setting only the traces variable sends no metrics. |
+| Headers | `telemetry.headers`, else `OTEL_EXPORTER_OTLP_HEADERS` and its per-signal forms | The config's headers replace the variables' headers. |
+| Service | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `service.name` is `zest` unless you set it; `service.version` is Zest's version; `service.instance.id` is a random UUID made each time Zest starts, unless `OTEL_RESOURCE_ATTRIBUTES` sets it. Zest adds no host or process attributes. |
+| Sampling | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Every span is kept unless you set them. |
+| Batching | `OTEL_BSP_*`, `OTEL_METRIC_EXPORT_INTERVAL` | Spans go out in batches, every 5 seconds by default; metrics every 60 seconds; both once more when Zest exits. |
+| Off | `OTEL_SDK_DISABLED=true`, or `OTEL_TRACES_EXPORTER=none` / `OTEL_METRICS_EXPORTER=none` for one signal | `OTEL_SDK_DISABLED` wins over the config file too. |
+
+Zest stops at startup with a clear message for a setting it can't honor: `OTEL_EXPORTER_OTLP_PROTOCOL` (or a per-signal form) other than `http/protobuf`, an `OTEL_*_EXPORTER` other than `otlp` or `none`, and a `[telemetry]` value the [config rules](config.md) refuse, such as an endpoint with a user name or password: put credentials in `telemetry.headers`. The same goes for `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holding a user name or password, even one Zest wouldn't use: every command Zest runs gets these variables, so put credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them.
+
+## What is sent
+
+Spans, each but `zest session` with `gen_ai.operation.name`, and the attributes below:
+
+| Span | Parent | Attributes |
+|---|---|---|
+| `zest session`, one per session (span kind internal), the root of a trace of its own | none | `gen_ai.agent.name`, `gen_ai.conversation.id` (the session's ID). It starts with the session's first run and ends when Zest exits, so it arrives only then, and not at all after a force-quit; a session left with `/new` or `/resume` stays open until then too. Each run's span links to it. |
+| `invoke_agent zest`, one per run (a prompt and everything Zest did for it) | none: each run is the root of its own trace, with a link to the session's span, so a run's trace is complete when the run ends and sampling keeps or drops runs, not whole sessions; for an [explore](explore.md) helper's run, the `execute_tool explore` span that started it, in that run's trace. To see a session's runs together, group by `gen_ai.conversation.id` | `gen_ai.agent.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.conversation.id` (the session's ID), `zest.run.id`, `zest.run.end_reason`, `zest.run.exit_code`; status error when the run didn't finish |
+| `chat <model>`, one per model request, its retries included (span kind client) | the run | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.request.max_tokens`, `gen_ai.response.model`, `gen_ai.usage.input_tokens` (cached tokens included), `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.response.finish_reasons` (the provider's stop reason), `zest.request.purpose` (`turn`, `summary`, `compaction` or `review_merge`), `zest.request.cost_usd`; on failure `error.type` (the failure's kind, such as `rate limit` or `overloaded`) and status error |
+| `execute_tool <tool>`, one per tool call, including calls refused before they ran | the run | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `zest.approval.source` (such as `user`, `allowlist` or `autopilot`; empty when no decision was made), `zest.tool.outcome` (`completed`, `failed`, `timed_out`, `cancelled`, `rejected`, `not_run` or `denied`); `error.type` and status error for any outcome but `completed`. `denied` is a call you, the approval policy or a `permissions.deny` rule refused, and its span covers the wait for the decision; a call whose prompt was cancelled, such as with Ctrl+C, or that no one could approve, or whose decision failed, is `not_run`, as the journal records it, with the approval source `cancelled` or `no-approval-channel` when there was one. A call refused before a decision (`rejected`, such as invalid input, or `not_run`, such as past a limit or after an earlier call stopped the run) gets a span of no length. A call to a tool Zest doesn't have is named `(unknown)`, not by the name the model made up, so metric series stay few. |
+
+Metrics:
+
+| Metric | Kind, unit | Attributes |
+|---|---|---|
+| `gen_ai.client.token.usage` | histogram, `{token}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.token.type` (`input` or `output`), `gen_ai.request.model`, `gen_ai.response.model` |
+| `gen_ai.client.operation.duration` | histogram, `s` | as above without the token type, and `error.type` for a failed request |
+| `zest.model.cost` | counter, `{USD}` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/cost` shows |
+| `zest.tool.calls` | counter, `{call}` | `gen_ai.tool.name`, `zest.approval.source`, `zest.tool.outcome` |
+
+Metric attributes hold no session, run or call ID. Each Zest process is its own metric source, though: its random `service.instance.id` starts a new set of series every time Zest starts, which a Prometheus-style backend turns into an `instance` label. Where active series cost money, have the collector drop or aggregate away `service.instance.id`.
+
+## What is never sent
+
+- **The API key**, in any form, and no request header Zest sends to the model.
+- **The collector's headers**: they go only to the collector as headers, and `zest config show`, the logs, the journal, the trace file and error messages never show their values. Zest keeps `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_HEADERS` out of the environment of every command it runs, as it does the API key.
+- **Content**, unless `telemetry.include_content = true`: no prompt, reply, system prompt, command, path, file content or output. Error spans carry the error's kind, never its message, since a message can hold a path.
+
+With `include_content = true`, the chat spans also carry `gen_ai.system_instructions`, `gen_ai.input.messages` and `gen_ai.output.messages`, and the tool spans `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, in the conventions' JSON message format. A tool result has the API key removed, as the model gets it. Images are sent as their media type only. Turn it on only for a collector you trust with your code.
+
+## When the collector fails
+
+Telemetry never stops or slows a session. Spans wait in a queue of 2048 (`OTEL_BSP_MAX_QUEUE_SIZE`); when it is full, new ones are dropped. Each export gives up after 5 seconds and isn't retried. The first failure prints one notice, in the session or on stderr with `--print` and `zest acp`, such as:
+
+```text
+zest: telemetry: sending telemetry to http://127.0.0.1:4318/v1/traces failed, so some of it is lost; the session goes on: …
+```
+
+naming the URL of the signal that failed, traces or metrics, and later failures are only written to Zest's log. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, traces and metrics side by side, waiting at most 3 seconds for each, so a collector that hangs on one doesn't cost the other; a failure then says `failed as Zest exited` instead of that the session goes on. A second Ctrl+C, which force-quits, doesn't wait.
+
+## The trace file
+
+Telemetry and [`--trace`](trace.md) are fed by the same records: the trace file is the local, complete record for debugging Zest, and telemetry the summary for your observability tools. Either works without the other.

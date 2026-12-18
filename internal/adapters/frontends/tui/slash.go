@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -9,6 +10,8 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
+
+var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/status"}
 
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
@@ -18,9 +21,11 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return clearScreen()
 	}
 	m.commitUser(line)
+	if len(args) > 0 && slices.Contains(noArgumentCommands, name) {
+		m.commitUsage("usage: " + name + ", with no arguments")
+		return nil
+	}
 	switch name {
-	case "/clear":
-		m.commitUsage("usage: /clear, with no arguments")
 	case "/help":
 		m.commitHelp()
 	case "/exit":
@@ -43,16 +48,24 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.shellsCommand(args)
 	case "/hooks":
 		m.hooksCommand(args)
+	case permissionsCommandName:
+		m.permissionsCommand(args)
 	case "/model":
 		m.modelCommand(args)
 	case "/compact":
 		return m.compactCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/retry":
 		return m.retryCommand(args)
+	case "/undo":
+		return m.undoCommand(args)
+	case "/fork":
+		return m.forkCommand(args)
 	case "/review":
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/autopilot":
 		m.autopilotCommand(args)
+	case "/read-only":
+		m.readOnlyCommand(args)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
 	case "/theme":
@@ -61,6 +74,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.reloadCommand(args)
 	case "/effort":
 		m.effortCommand(args)
+	case "/verbosity":
+		m.verbosityCommand(args)
 	case "/settings":
 		m.settingsCommand(args)
 	case "/export":
@@ -104,15 +119,20 @@ var slashCommands = []slashCommand{
 	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
 	{"/skills", "The skills this session found, and any problem with them", "/skills"},
 	{"/hooks", "The hooks your config file sets", "/hooks"},
+	{"/permissions", "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", "/permissions"},
 	{"/shells", "The background shells the model started, and stop one", "/shells"},
-	{"/notes", "The notes Claude keeps for this session, sent again after each compaction", "/notes"},
+	{"/notes", "The notes the model keeps for this session, resent after each compaction", "/notes"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
-	{"/export [<file>]", "Save the conversation as Markdown, by default in zest-<session>.md", "/export"},
+	{"/undo", "Show what undoing the last task does; /undo yes undoes it", "/undo"},
+	{"/fork [<n>]", "Start a new session from an earlier prompt of this one", "/fork"},
+	{"/export [<file>]", "Save the conversation as Markdown, by default in Zest's exports/ folder", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
+	{"/read-only [on|off]", "Offer only the tools that can't change anything, or all again", "/read-only"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
+	{"/verbosity [<name>]", "How much of each tool call the conversation shows", "/verbosity"},
 	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
 	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "Read config.toml and the theme again", "/reload"},
@@ -133,13 +153,17 @@ func (m *model) keyRows() [][2]string {
 		newLine = "Shift+Return/Enter or Ctrl+J"
 	}
 	return [][2]string{
-		{"Return/Enter", "Send; during a run, queue the prompt until the run ends"},
+		{"Return/Enter", "Send; during a run, steer it: the model reads it at its next step"},
+		{"Alt+Return", "During a run, queue the prompt until the run ends"},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
-		{"Esc", "Stop the run, or close the command list"},
+		{"Esc", "Close a list or panel; never stops a run"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
+		{"Ctrl+V", "Attach the clipboard's image"},
+		{"Ctrl+O", "Show the last tool output in full; Esc closes it"},
+		{"Tab", "On an empty input, take the suggested prompt"},
 		{"Ctrl+Z", "Suspend; fg in your shell brings Zest back"},
 		{"Shift+Tab", "Turn autopilot on or off"},
 	}
@@ -175,6 +199,7 @@ func (m *model) commitStatus() {
 		row("Session", plain(m.reveal(info.ID))),
 		row("Folder", plain(shortPath(m.reveal(info.Root), m.home))),
 		row("Model", plain(m.modelAndEffort(info.Model))),
+		row("Explore", plain(m.exploreModel())),
 	}
 	closing := ""
 	if m.next != "" {
@@ -183,6 +208,9 @@ func (m *model) commitStatus() {
 	}
 	if fill, ok := m.contextFill(); ok {
 		session = append(session, row("Context", plain(fill)))
+	}
+	if n := m.instructionFiles(); n > 0 {
+		session = append(session, row("Instructions", plain(instructionCount(n))))
 	}
 	tokens := strings.Join([]string{
 		conversation.GroupDigits(u.InputTokens) + " in",
@@ -198,8 +226,18 @@ func (m *model) commitStatus() {
 	if m.autopilotOn {
 		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking inside the project, except protected paths", m.th.warning}
 	}
+	if m.readOnly {
+		commands, edits = span{readOnlyCommands, m.th.accent}, span{readOnlyEdits, m.th.accent}
+	}
 	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
 	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})
+}
+
+func (m *model) exploreModel() string {
+	if m.session.ExploreModel == "" {
+		return "the session's model"
+	}
+	return m.friendlyModel(m.session.ExploreModel)
 }
 
 func (m *model) modelAndEffort(id string) string {
@@ -245,7 +283,7 @@ func (m *model) modelCommand(args []string) {
 		if !m.listed(choices, args[0], "model") {
 			return
 		}
-		if err := m.applyModel(args[0]); err != nil {
+		if err := m.chooseSetting(settingModel, args[0]); err != nil {
 			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
 		}
 	default:
@@ -265,10 +303,24 @@ func (m *model) effortCommand(args []string) {
 		if !m.listed(m.effortChoices(), args[0], "effort") {
 			return
 		}
-		if err := m.applyEffort(args[0]); err != nil {
+		if err := m.chooseSetting(settingEffort, args[0]); err != nil {
 			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
 		}
 	default:
 		m.commitUsage("usage: /effort [<level>], with at most one effort level")
 	}
+}
+
+func (m *model) instructionFiles() int {
+	if m.session.Context == nil {
+		return 0
+	}
+	return len(m.session.Context.InstructionFiles())
+}
+
+func instructionCount(n int) string {
+	if n == 1 {
+		return "1 file sent, listed by /context"
+	}
+	return strconv.Itoa(n) + " files sent, listed by /context"
 }

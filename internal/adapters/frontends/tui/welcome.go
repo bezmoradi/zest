@@ -367,7 +367,7 @@ func (w *welcome) lines() []string {
 		lines = append(lines, "")
 	}
 	if w.problem != "" && w.step != stepDone {
-		lines = append(lines, spans(span{glyphError + " ", th.danger.Bold(true)}, span{fit(w.problem, w.width-2), th.danger}))
+		lines = append(lines, problemRows(th, w.problem, w.width)...)
 	}
 	return lines
 }

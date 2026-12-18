@@ -1,0 +1,130 @@
+package gitdir
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const (
+	takeTimeout = 5 * time.Second
+	emptyTree   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	outputLimit = 4096
+)
+
+var ErrNoGit = errors.New("git isn't installed")
+
+var fixedSettings = []string{
+	"core.hooksPath=/dev/null",
+	"core.fsmonitor=false",
+	"core.autocrlf=false",
+	"core.safecrlf=false",
+	"core.symlinks=true",
+	"core.filemode=true",
+	"core.attributesFile=/dev/null",
+	"core.excludesFile=/dev/null",
+	"core.quotePath=false",
+	"gc.auto=0",
+	"advice.addEmbeddedRepo=false",
+	"init.defaultBranch=snapshots",
+}
+
+type git struct {
+	path    string
+	gitDir  string
+	root    string
+	environ []string
+}
+
+func newGit(path, gitDir, root string, inherited []string) *git {
+	return &git{path: path, gitDir: gitDir, root: root, environ: environ(inherited, gitDir, root)}
+}
+
+func environ(inherited []string, gitDir, root string) []string {
+	out := make([]string, 0, len(inherited)+8)
+	for _, kv := range inherited {
+		if !strings.HasPrefix(kv, "GIT_") {
+			out = append(out, kv)
+		}
+	}
+	return append(out,
+		"GIT_DIR="+gitDir,
+		"GIT_WORK_TREE="+root,
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_COUNT=0",
+		"GIT_ATTR_NOSYSTEM=1",
+		"GIT_ATTR_SOURCE="+emptyTree,
+		"GIT_LITERAL_PATHSPECS=1",
+		"GIT_TERMINAL_PROMPT=0",
+		"LC_ALL=C",
+		"LANGUAGE=",
+	)
+}
+
+func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	full := make([]string, 0, 2*len(fixedSettings)+len(args))
+	for _, s := range fixedSettings {
+		full = append(full, "-c", s)
+	}
+	full = append(full, args...)
+	cmd := exec.CommandContext(ctx, g.path, full...)
+	cmd.Dir = g.root
+	cmd.Env = g.environ
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("git %s stopped: %w", subcommand(args), ctx.Err())
+		}
+		return nil, &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
+	}
+	return stdout.Bytes(), nil
+}
+
+func subcommand(args []string) string {
+	for len(args) > 1 && args[0] == "-c" {
+		args = args[2:]
+	}
+	return args[0]
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	line, _, _ := strings.Cut(s, "\n")
+	if len(line) > outputLimit {
+		line = line[:outputLimit]
+	}
+	return line
+}
+
+type gitError struct {
+	command string
+	err     error
+	stderr  string
+}
+
+func (e *gitError) Error() string {
+	return fmt.Sprintf("git %s: %v: %s", e.command, e.err, firstLine(e.stderr))
+}
+
+func (e *gitError) Unwrap() error {
+	return e.err
+}
+
+func (e *gitError) onlyUnreadable() bool {
+	lines := strings.Split(strings.TrimSpace(e.stderr), "\n")
+	for _, line := range lines {
+		if !strings.HasSuffix(line, ": Permission denied") && !strings.HasPrefix(line, "error: unable to index file ") {
+			return false
+		}
+	}
+	return len(lines) > 0 && lines[0] != ""
+}

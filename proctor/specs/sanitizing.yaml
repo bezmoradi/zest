@@ -180,3 +180,93 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s18-long-sequence-dropped
+    name: a command whose output opens an escape sequence that never ends, such as ESC [ followed by thousands of digits, has that sequence cut at 4096 bytes and shown as visible text, as an unterminated string is, instead of Zest holding it all in memory and hiding it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: "printf 'start-%s \\033[' ${run.id}; head -c 6000 /dev/zero | tr '\\0' 1; printf 'm end-%s\\n' ${run.id}" }
+            - { anthropic: { text: "Long sequence ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Print a long sequence for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Long sequence ${run.id}.\n" }
+      - id: model-saw-the-drop
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)^exit code: 0\nstdout:\nstart-${run.id} \\u001b\[1{100}.*1m end-${run.id}\n.*' }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "\e" }
+
+  - id: s18-hidden-count
+    name: when the model's answer or a shown command output had escape sequences or hidden characters, a muted line under it says how many were removed or shown escaped, in the terminal UI, and on stderr with --print
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Count-${run.id} \e[31mred\e[0m ‮ end." } }
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''fail-%s \033[31mRED\n'' ${run.id}; exit 3' }
+            - { anthropic: { text: "Plain-${run.id} \u202e after." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Count hidden for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: "Count-${run.id} red \\u202e end."
+            $.stderr_text: "zest: the answer had 3 hidden characters, removed or shown escaped\n"
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "30", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Fail hidden ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["    fail-${run.id} RED\n    1 hidden character removed or shown escaped\n", "Plain-${run.id} \\u202e after.\n  1 hidden character removed or shown escaped\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3 } }

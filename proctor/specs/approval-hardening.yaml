@@ -344,6 +344,106 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*UI note seen for ${run.id}.*/ for commands.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: ah-26-repo-bin
+    name: when Zest starts in a subfolder of a git repository and PATH finds an allowlisted ls in another folder of that repository, the command asks, the prompt says ls is inside the repository that holds the project, and n leaves that ls unrun
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26r-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a26r-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "a26r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a26r-${run.id}/sub/main.txt", "main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a26r-${run.id}/bin/ls", "#!/bin/sh\ntouch \"$(dirname \"$0\")/../a26r-ran\"\necho project-ls-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a26r-${run.id}/bin/ls", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a26r-${run.id}/bin/ls" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a26r-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "ls" } } } }
+            - { anthropic: { text: "Repository ls answered for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui-in, args: ["a26r-${run.id}/sub", "a26r-${run.id}/bin", "Ask about the repository ls for ${run.id}"], env: { ZEST_HOME: "${state}/a26r-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*a26r-${run.id}/bin/ls,[\s\S]{0,40}?inside[\s\S]{0,40}?the[\s\S]{0,40}?git[\s\S]{0,40}?r[\s\S]{0,80}?e[\s\S]{0,80}?p[\s\S]{0,80}?o[\s\S]{0,80}?s[\s\S]{0,80}?i[\s\S]{0,80}?t[\s\S]{0,80}?o[\s\S]{0,80}?r[\s\S]{0,80}?y[\s\S]{0,80}?t[\s\S]{0,80}?h[\s\S]{0,80}?a[\s\S]{0,80}?t[\s\S]{0,80}?h[\s\S]{0,80}?o[\s\S]{0,80}?l[\s\S]{0,80}?d[\s\S]{0,80}?s[\s\S]{0,80}?t[\s\S]{0,80}?h[\s\S]{0,80}?e[\s\S]{0,80}?p[\s\S]{0,80}?r[\s\S]{0,80}?o[\s\S]{0,80}?j[\s\S]{0,80}?e[\s\S]{0,80}?c[\s\S]{0,80}?t.*asks: PATH could run a program from the project.*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Repository ls answered for ${run.id}" }
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: "a26r-${run.id}/a26r-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
       - id: exit
         do: zest.stdin
         on: zest
@@ -395,6 +495,72 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["a26c-${run.id}/config.toml is valid", "warning: PATH lists \"a26c-${run.id}/bin\"", "relative"] }
+
+  - id: ah-26-config-check-repo
+    name: zest config check run in a subfolder of a git repository warns about a PATH folder inside that repository but outside the current folder, since the allowlist asks for a program found there, and exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26g-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "a26g-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26g-${run.id}/sub", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bin
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26g-${run.id}/bin", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bin-read
+        do: files.read
+        with: { root: project, path: "a26g-${run.id}/bin" }
+        expect: { equal: { $.type: folder } }
+      - id: check
+        do: zest.run
+        with: { command: path-check-in, args: ["a26g-${run.id}/sub", "a26g-${run.id}/bin", keep], env: { ZEST_HOME: "${state}/a26g-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a26g-${run.id}/config.toml is valid", "warning: PATH lists", "a26g-${run.id}/bin\", inside the git repository ", "a26g-${run.id} that holds the current folder, so a program there can stand in for an allowlisted command"] }
+
+  - id: ah-26-config-check-no-folder
+    name: zest config check run in a folder that has been removed can't tell which PATH folders are inside it, so it says so in a warning with the reason instead of leaving the check out, and exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26n-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26n-${run.id}/gone", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: path-check-in, args: ["a26n-${run.id}/gone", "a26n-${run.id}/bin", removed], env: { ZEST_HOME: "${state}/a26n-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a26n-${run.id}/config.toml is valid", "warning: Zest can't check which PATH folders are inside the current folder or the git repository that holds it: "] }
+      - id: removed
+        do: files.read
+        with: { root: project, path: "a26n-${run.id}/gone" }
+        expect: { equal: { $.exists: false } }
 
   - id: ah-19-command-wrap
     name: in an 80-column terminal, a command whose space falls at the wrap column shows the continuation marker and the space as a visible mark, so it can't look like a command without that space
@@ -451,6 +617,12 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Wrapped command declined for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -523,6 +695,12 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Wrapped diff declined for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -612,6 +790,12 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Linked edit done for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -792,3 +976,75 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-31-git-config-read-above-root
+    name: when PATH finds git inside the repository but outside the session root, an allowlisted git command named by its path, such as /usr/bin/git status, doesn't run the git PATH finds to read the repository's git config, but asks, says why, and without a terminal is denied
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a31-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"/usr/bin/git\", \"status\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "a31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a31-${run.id}/app/main.txt", "main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a31-${run.id}/bin/git", "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/../a31-git-ran\"\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a31-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a31-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a31-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "/usr/bin/git status" } } }
+            - { anthropic: { text: "Status checked for a31 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl-in, args: ["a31-${run.id}/app", "a31-${run.id}/bin", "Check the status for ${run.id}"], env: { ZEST_HOME: "${state}/a31-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 3
+          contains:
+            "$.stdout_json.records[?@.type=='decision'].detail": "Zest couldn't read the repository's git config, so this allowlisted git command asks first"
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "a31-${run.id}/a31-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true

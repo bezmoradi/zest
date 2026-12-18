@@ -19,20 +19,22 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [The API key](reference/keys.md): the key file and the variable, `key_source`, and `zest key`.
 - [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
 - [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.
-- [Hooks](reference/hooks.md): commands from your config that run when Claude finishes a reply or before a tool call, what they get on stdin, and how they send Claude back or block a call.
+- [Hooks](reference/hooks.md): commands from your config that run when the model finishes a reply or before a tool call, what they get on stdin, and how they send the model back or block a call.
 - [The read tool](reference/read.md): how the model reads files and folders, the line and size limits, images, and which reads ask, which don't and which are refused.
 - [The search tool](reference/search.md): how the model finds files by name and text in files, what it skips, its result limits, and which searches ask.
-- [Background shells](reference/background-shells.md): commands Claude leaves running, such as a dev server, and how their output is read, capped and stopped.
-- [OpenAI](reference/openai.md): using OpenAI's models instead of Claude, their prices, and how compaction and effort work with them.
-- [The explore tool](reference/explore.md): the read-only helper Claude can ask one question about the project, what it can and can't do, its limits, and where it shows.
+- [Background shells](reference/background-shells.md): commands the model leaves running, such as a dev server, and how their output is read, capped and stopped.
+- [OpenAI](reference/openai.md): using OpenAI's models instead of Anthropic's, their prices, and how compaction and effort work with them.
+- [The explore tool](reference/explore.md): the read-only helper the model can ask one question about the project, what it can and can't do, its limits, and where it shows.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.
 - [Editors over ACP](reference/acp.md): `zest acp`, the Agent Client Protocol agent an editor such as Zed runs: sign-in, sessions, prompts, approvals, options and what isn't supported.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
+- [Web search and page reading](reference/web.md): the providers' search and fetch tools, what you see, what they cost and how to turn them off.
 - [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
+- [Telemetry](reference/telemetry.md): OpenTelemetry traces and metrics of each run, model request and tool call, sent to a collector you name.
 - [The trace file](reference/trace.md): what `--trace` writes for debugging Zest: the exact requests, timings, retries, decisions and MCP messages.
 
 ## For contributors
@@ -40,7 +42,6 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Development](development.md): build Zest, check a change, run the Proctor specifications, and release.
 - [Core contracts](reference/contracts.md): what each value in the core types and ports means.
 - [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
-- [Evals](evals.md): the model-in-the-loop eval suite.
 - [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
 
 The rules for changing the code, for people and coding agents alike, are in [CLAUDE.md](../CLAUDE.md) and the rule files it links in [`.claude/rules/`](../.claude/rules/).

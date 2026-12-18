@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -21,7 +21,6 @@ const (
 	shellOutputName   = "shell_output"
 	shellStopName     = "shell_stop"
 	maxWaitSeconds    = 60
-	waitPoll          = 100 * time.Millisecond
 	shellStopSchema   = `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`
 	shellOutputSchema = `{"type":"object","properties":{"id":{"type":"string"},"wait_seconds":{"type":"integer","minimum":1,"maximum":60}},"required":["id"],"additionalProperties":false}`
 	shellInputBytes   = 4 << 10
@@ -58,7 +57,7 @@ func (c Config) startBackground(ctx context.Context, call domain.PreparedCall, h
 		}
 		env = hardened
 	}
-	opts := execution.RunOptions{CallID: call.CallID, Command: call.Action.Command, Dir: c.SessionRoot, Env: env}
+	opts := execution.RunOptions{CallID: call.CallID, Command: call.Action.Command, Dir: c.SessionRoot, Env: env, Ended: hooks.Ended}
 	var hookErr error
 	launched := func(l execution.Launch) error {
 		if hooks.Launched != nil {
@@ -84,6 +83,7 @@ type ShellTool struct {
 	name      string
 	shells    executionports.BackgroundShells
 	sanitizer func(string) string
+	watcher   *Watcher
 }
 
 var _ ports.Tool = (*ShellTool)(nil)
@@ -92,8 +92,8 @@ func NewShellOutput(shells executionports.BackgroundShells, sanitize func(string
 	return &ShellTool{name: shellOutputName, shells: shells, sanitizer: sanitize}
 }
 
-func NewShellStop(shells executionports.BackgroundShells, sanitize func(string) string) *ShellTool {
-	return &ShellTool{name: shellStopName, shells: shells, sanitizer: sanitize}
+func NewShellStop(shells executionports.BackgroundShells, sanitize func(string) string, watcher *Watcher) *ShellTool {
+	return &ShellTool{name: shellStopName, shells: shells, sanitizer: sanitize, watcher: watcher}
 }
 
 func (t *ShellTool) Name() string {
@@ -104,7 +104,7 @@ func (t *ShellTool) Spec() conversation.ToolSpec {
 	if t.name == shellStopName {
 		return conversation.ToolSpec{Name: t.name, Description: shellStopAbout, InputSchema: []byte(shellStopSchema)}
 	}
-	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema)}
+	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema), ReadOnly: true}
 }
 
 func (t *ShellTool) operation() string {
@@ -156,6 +156,7 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 	var err error
 	var head string
 	if a.Shell.Operation == permission.ShellStop {
+		t.watcher.unwatch(a.Shell.ID)
 		out, err = t.shells.Stop(a.Shell.ID)
 		head = "Stopped " + a.Shell.ID + "."
 		if err == nil && out.Shell.End != "" && !strings.HasPrefix(out.Shell.End, "stopped") {
@@ -190,26 +191,21 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 }
 
 func (t *ShellTool) output(ctx context.Context, op permission.ShellOp) (execution.ShellOutput, error) {
-	deadline := time.Now().Add(op.Wait)
-	for t.running(op.ID) && time.Now().Before(deadline) {
-		timer := time.NewTimer(min(waitPoll, time.Until(deadline)))
+	if op.Wait > 0 {
+		done, err := t.shells.Done(op.ID)
+		if err != nil {
+			return execution.ShellOutput{}, err
+		}
+		timer := time.NewTimer(op.Wait)
+		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			timer.Stop()
 			return execution.ShellOutput{}, nil
+		case <-done:
 		case <-timer.C:
 		}
 	}
 	return t.shells.Output(op.ID)
-}
-
-func (t *ShellTool) running(id string) bool {
-	for _, shell := range t.shells.List() {
-		if shell.ID == id {
-			return shell.Running
-		}
-	}
-	return false
 }
 
 func (t *ShellTool) summary(out execution.ShellOutput) string {

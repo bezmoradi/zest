@@ -94,7 +94,7 @@ scenarios:
           absent: ["$.entries[0].body.context_management"]
 
   - id: cfg-03-max-turns
-    name: agent.max_turns from the config stops the run at that many model replies, then gets Claude's summary from one request that allows no tool, names max_turns in run_end and exits 4
+    name: agent.max_turns from the config stops the run at that many model replies, then gets the model's summary from one request that allows no tool, names max_turns in run_end and exits 4
     steps:
       - id: state
         do: zest.run
@@ -139,7 +139,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-04-max-tool-calls
-    name: agent.max_tool_calls from the config gives every call past it one not-run (limit) result, then gets Claude's summary from one request that allows no tool, names max_tool_calls in run_end and exits 4
+    name: agent.max_tool_calls from the config gives every call past it one not-run (limit) result, then gets the model's summary from one request that allows no tool, names max_tool_calls in run_end and exits 4
     steps:
       - id: state
         do: zest.run
@@ -188,7 +188,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
 
   - id: cfg-05-cost-budget
-    name: agent.max_run_cost_usd from the config is the run's budget, so a reply costing more than it runs no call, Claude's summary comes from one request that allows no tool, and the run ends at max_run_cost_usd with exit 4
+    name: agent.max_run_cost_usd from the config is the run's budget, so a reply costing more than it runs no call, the model's summary comes from one request that allows no tool, and the run ends at max_run_cost_usd with exit 4
     steps:
       - id: state
         do: zest.run
@@ -755,6 +755,10 @@ tables:
       - [cfg-11-cost-negative, cost-negative, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = -1.0\n"]
       - [cfg-11-cost-string, cost-string, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = \"20\"\n"]
       - [cfg-11-cost-nan, cost-nan, 'agent\.max_run_cost_usd', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = nan\n"]
+      - [cfg-11-cost-rounds-to-nothing, cost-rounds-to-nothing, 'agent\.max_run_cost_usd must be 0 \(no limit\) or at least 0\.000001, got 0\.0000004\n', "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0.0000004\n"]
+      - [cfg-11-schema-float, schema-float, 'schema_version must be the whole number 1, got 1\.0\n', "schema_version = 1.0\n"]
+      - [cfg-11-no-keys, no-keys, 'schema_version is missing; set schema_version = 1\n', "# schema_version = 1 left out on purpose\n"]
+      - [cfg-11-key-source-choices, key-source-choices, 'provider\.anthropic\.key_source must be \"file\", \"env\" or \"keychain\", got \"vault\"', "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"vault\"\n"]
       - [cfg-11-tokens-zero, tokens-zero, 'model\.max_output_tokens', "schema_version = 1\n\n[model]\nmax_output_tokens = 0\n"]
       - [cfg-11-tokens-over-api, tokens-over-api, 'model\.max_output_tokens', "schema_version = 1\n\n[model]\nmax_output_tokens = 128001\n"]
       - [cfg-11-model-empty, model-empty, 'model\.id', "schema_version = 1\n\n[model]\nid = \"\"\n"]
@@ -772,7 +776,8 @@ tables:
       - [cfg-11-provider-table-unknown, provider-table-unknown, 'provider\.other', "schema_version = 1\n\n[provider.other]\nbase_url = \"https://example.com\"\n"]
       - [cfg-11-provider-key-unknown, provider-key-unknown, 'api_key', "schema_version = 1\n\n[provider.anthropic]\napi_key = \"sk-not-a-real-key\"\n"]
       - [cfg-11-provider-key-case, provider-key-case, 'Base_URL', "schema_version = 1\n\n[provider.anthropic]\nBase_URL = \"https://example.com\"\n"]
-      - [cfg-11-key-source-unknown, key-source-unknown, 'key_source', "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"keychain\"\n"]
+      - [cfg-11-key-source-unknown, key-source-unknown, 'key_source', "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"vault\"\n"]
+      - [cfg-11-other-key-source-unknown, other-key-source-unknown, 'provider\.openai\.key_source must be \"file\", \"env\" or \"keychain\", got \"vault\"', "schema_version = 1\n\n[provider.openai]\nkey_source = \"vault\"\n"]
       - [cfg-11-key-env-bad, key-env-bad, 'api_key_env', "schema_version = 1\n\n[provider.anthropic]\napi_key_env = \"1 KEY\"\n"]
       - [cfg-11-base-url-http, base-url-http, 'base_url', "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"http://example.com\"\n"]
       - [cfg-11-base-url-user, base-url-user, 'base_url', "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"https://user:pass@example.com\"\n"]

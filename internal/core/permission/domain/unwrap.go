@@ -109,6 +109,13 @@ type unwrapper struct {
 	seen     map[span]bool
 	out      Unwrapped
 	appended bool
+	open     bool
+}
+
+func LeavesCommandOpen(words []string) bool {
+	u := unwrapper{words: words, seen: map[span]bool{}}
+	u.command(0, len(words))
+	return u.open
 }
 
 func (u *unwrapper) first(s span) bool {
@@ -124,13 +131,16 @@ func (u *unwrapper) command(start, end int) {
 		return
 	}
 	u.out.Commands = append(u.out.Commands, u.words[start:end])
-	name := programName(u.words[start])
+	name := ProgramKey(u.words[start])
 	switch {
 	case name == "eval":
+		u.open = true
 		u.script(Script{Text: strings.Join(u.words[start+1:end], " "), ArgsUnknown: true})
 	case name == "find":
+		u.open = true
 		u.find(start+1, end)
 	case slices.Contains(shells, name):
+		u.open = true
 		u.shell(start+1, end)
 	default:
 		if w, ok := commandWrappers[name]; ok {
@@ -170,6 +180,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, i, end int) {
 		case optLookup:
 			return
 		case optSplit:
+			u.open = true
 			u.script(Script{Text: strings.Join(append([]string{name, value}, u.words[min(i+width, end):end]...), " "), ArgsUnknown: true})
 			return
 		case optUnknown:
@@ -179,6 +190,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, i, end int) {
 	}
 	for w.assigns && i < end && strings.IndexByte(u.words[i], '=') > 0 {
 		i++
+	}
+	if i+w.operands >= end {
+		u.open = true
 	}
 	if name == "xargs" {
 		u.appending(i+w.operands, end)

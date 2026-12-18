@@ -72,6 +72,12 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n.*Project rule for cc-${run.id}-ui\..*</project-instructions>\n\n<skills>\n.*User write-docs for cc-${run.id}-ui\..*</skills>\n\nFirst question cc01 for ${run.id}'
         save:
           blocks: { from: "$.entries[0].body.messages[0].content[0].text", capture: '(?s)^(.*</skills>)\n\nFirst question cc01' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc01 for ${run.id}.*/ for commands.*' }
       - id: compact
         do: zest.stdin
         on: zest
@@ -129,6 +135,12 @@ scenarios:
         eventually: { within: 30s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer cc01 arriving word by word for ${run.id}.*' }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer cc01 arriving word by word for ${run.id}.*\x07.*' }
       - id: clear-input
         do: zest.stdin
         on: zest
@@ -167,6 +179,12 @@ scenarios:
             "$.entries[3].body.messages": 4
             "$.entries[3].body.messages[3].content": 1
           absent: ["$.entries[2].body.compaction", "$.entries[3].body.compaction"]
+      - id: run-ended-3
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer cc01 for ${run.id}.*/ for commands.*' }
       - id: export
         do: zest.stdin
         on: zest
@@ -528,6 +546,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "First answer cc04 for ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*First answer cc04 for ${run.id}.*\n / for commands.*' }
       - id: long-lead
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact "] }
@@ -545,6 +570,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
       - id: long-enter
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: long-refused
@@ -576,6 +602,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
       - id: cap-enter
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: cap-compacted
@@ -609,6 +636,7 @@ scenarios:
           contains: { $.stdout_text: "[pasted text, 5 lines]" }
       - id: paste-enter
         do: zest.run
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: paste-compacted
@@ -637,7 +665,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
 
-  - id: cc-03-blocks-after-on-demand-compaction-in-a-run
+  - id: cc-05-blocks-after-on-demand-compaction-in-a-run
     name: when Zest compacts on demand in the middle of a run, after a tool call, the request right after the new block carries the AGENTS.md block, the skills list and the run's own prompt, word for word, in a user message of its own
     steps:
       - id: fixture
@@ -686,6 +714,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc03 for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc03 for ${run.id}.*/ for commands.*' }
       - id: compact
         do: zest.stdin
         on: zest

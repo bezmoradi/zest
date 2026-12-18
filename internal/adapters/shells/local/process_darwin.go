@@ -38,6 +38,6 @@ func groupAlive(pgid int) (bool, error) {
 	return false, fmt.Errorf("checking process group %d: %w", pgid, err)
 }
 
-func killAdopted(map[int]struct{}, bool) error {
+func killAdopted(bool, bool) error {
 	return nil
 }

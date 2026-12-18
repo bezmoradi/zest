@@ -335,7 +335,7 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.type=='action_result'].status": completed
-            "$.stdout_json.records[?@.type=='action_result'].output": "Helper answer nl04 for ${run.id}."
+            "$.stdout_json.records[?@.type=='action_result'].output": "Helper answer nl04 for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
             "$.stdout_json.records[-1].reason": finished
       - id: requests
         do: anthropic.received

@@ -34,14 +34,20 @@ var localCommands = []availableCommand{
 }
 
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
+	ctx, cancel := context.WithCancel(a.ctx)
+	if !a.conn.track(id, cancel) {
+		cancel()
+		a.conn.fail(id, duplicateID(id))
+		return
+	}
 	j, s, err := a.promptJob(params)
 	if err != nil {
+		a.conn.untrack(id)
+		cancel()
 		a.conn.fail(id, err)
 		return
 	}
 	wait := s.enqueue(j)
-	ctx, cancel := context.WithCancel(a.ctx)
-	a.conn.track(id, cancel)
 	go func() {
 		defer cancel()
 		var out outcome

@@ -29,6 +29,7 @@ scenarios:
         with: { command: version }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\n' }
         save: { line: $.stdout_text }
       - id: flag
         do: zest.run
@@ -77,7 +78,7 @@ scenarios:
               - "  key "
               - "  sessions "
               - "  version "
-          excludes: { $.stdout_text: [undo, eval-off, through two tools] }
+          excludes: { $.stdout_text: [undo, through two tools] }
       - id: no-model-call
         do: anthropic.received
         with: { after: "${mark}" }
@@ -124,3 +125,21 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "Second run for ${run.id}" }
         expect: { equal: { $.count: 1 } }
+  - id: smk-006-eval-off-removed
+    name: the hidden --eval-off flag is gone with the evals, so --print refuses it as an unknown flag with exit 2 and sends nothing
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: print-home, args: [--eval-off, edit, "Hello smk006 ${run.id}"], env: { ZEST_HOME: "/nonexistent-smk006" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "unknown flag: --eval-off" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

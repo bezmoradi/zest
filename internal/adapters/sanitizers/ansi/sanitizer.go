@@ -7,6 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -25,9 +27,15 @@ func (Sanitizer) Sanitize(text string) string {
 	return s.Write([]byte(text)) + s.Flush()
 }
 
-func (Sanitizer) Prose(text string) string {
+func (z Sanitizer) Prose(text string) string {
+	out, _ := z.ProseCounted(text)
+	return out
+}
+
+func (Sanitizer) ProseCounted(text string) (string, int) {
 	s := newStream(true)
-	return s.Write([]byte(text)) + s.Flush()
+	out := s.Write([]byte(text)) + s.Flush()
+	return out, s.hidden
 }
 
 func (Sanitizer) Reveal(text string) string {
@@ -57,6 +65,10 @@ func (Sanitizer) Reveal(text string) string {
 		}
 	}
 	return b.String()
+}
+
+func (Sanitizer) Width(text string) int {
+	return ansi.StringWidth(text)
 }
 
 func (Sanitizer) NewStream() contracts.SanitizerStream {

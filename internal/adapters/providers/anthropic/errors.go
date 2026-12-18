@@ -3,10 +3,10 @@ package anthropic
 import (
 	"encoding/json/v2"
 	"fmt"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"io"
 	"math/rand/v2"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -115,7 +115,7 @@ func statusFailure(res *http.Response, requestID string) attemptResult {
 		pe.Kind = domain.ErrorSpendLimit
 		retry = false
 	}
-	return attemptResult{err: pe, errorCode: body.Error.Details.ErrorCode, retry: retry, wait: retryAfter(res.Header)}
+	return attemptResult{err: pe, errorCode: body.Error.Details.ErrorCode, retry: retry, wait: wire.RetryAfter(res.Header)}
 }
 
 func isSpendLimit(body apiErrorBody) bool {
@@ -129,23 +129,6 @@ func isSpendLimit(body apiErrorBody) bool {
 		}
 	}
 	return false
-}
-
-func retryAfter(h http.Header) time.Duration {
-	if ms, err := strconv.ParseFloat(h.Get("retry-after-ms"), 64); err == nil && ms > 0 {
-		return time.Duration(ms * float64(time.Millisecond))
-	}
-	v := h.Get("retry-after")
-	if v == "" {
-		return 0
-	}
-	if secs, err := strconv.ParseFloat(v, 64); err == nil && secs > 0 {
-		return time.Duration(secs * float64(time.Second))
-	}
-	if t, err := http.ParseTime(v); err == nil {
-		return max(time.Until(t), 0)
-	}
-	return 0
 }
 
 func backoff(attempt int, hint time.Duration) time.Duration {

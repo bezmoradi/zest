@@ -9,11 +9,12 @@ type ContextFill struct {
 
 type ContextSnapshot struct {
 	ContextFill
-	Model        string
-	System       string
-	Tools        []conversation.ToolSpec
-	Instructions string
-	Skills       string
-	Messages     []conversation.Message
-	Compacted    bool
+	Model            string
+	System           string
+	Tools            []conversation.ToolSpec
+	Instructions     string
+	InstructionFiles []InstructionFile
+	Skills           string
+	Messages         []conversation.Message
+	Compacted        bool
 }

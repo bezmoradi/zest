@@ -9,12 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 	"golang.org/x/sys/unix"
@@ -48,8 +48,10 @@ var (
 	setupOnce sync.Once
 	setupErr  error
 
-	procMu sync.Mutex
-	shells = map[int]struct{}{}
+	procMu     sync.Mutex
+	shells     = map[int]struct{}{}
+	background = map[int]struct{}{}
+	started    = map[int]struct{}{}
 )
 
 func New(cfg Config) *Runner {
@@ -65,17 +67,22 @@ func (r *Runner) KillActive() error {
 			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
 		}
 	}
-	return errors.Join(append(errs, killAdopted(shells, false))...)
+	return errors.Join(append(errs, killAdopted(false, true))...)
 }
 
-func (r *Runner) start(cmd *exec.Cmd) error {
+func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 	procMu.Lock()
 	defer procMu.Unlock()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	r.live[cmd.Process.Pid] = struct{}{}
-	shells[cmd.Process.Pid] = struct{}{}
+	pid := cmd.Process.Pid
+	r.live[pid] = struct{}{}
+	shells[pid] = struct{}{}
+	started[pid] = struct{}{}
+	if inBackground {
+		background[pid] = struct{}{}
+	}
 	return nil
 }
 
@@ -84,7 +91,8 @@ func (r *Runner) finished(pid int) error {
 	defer procMu.Unlock()
 	delete(r.live, pid)
 	delete(shells, pid)
-	return killAdopted(shells, true)
+	delete(background, pid)
+	return killAdopted(true, false)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
@@ -110,7 +118,7 @@ func (r *Runner) resolve() (string, error) {
 	if r.cfg.SessionRoot == "" {
 		return "", errors.New("resolve shell: session root not set")
 	}
-	root, err := canonical(r.cfg.SessionRoot)
+	root, err := contain.Canonical(r.cfg.SessionRoot)
 	if err != nil {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
@@ -131,41 +139,11 @@ func (r *Runner) resolve() (string, error) {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
 	for _, p := range []string{abs, path} {
-		if within(root, p) || insideByIdentity(rootInfo, p) {
+		if contain.Within(root, p) || contain.UnderByIdentity(p, rootInfo) {
 			return "", fmt.Errorf("refusing shell %s: it is inside the session root %s", p, root)
 		}
 	}
 	return path, nil
-}
-
-func insideByIdentity(root os.FileInfo, path string) bool {
-	dir := filepath.Dir(path)
-	for {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		dir = parent
-	}
-}
-
-func canonical(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
-}
-
-func within(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {
@@ -177,7 +155,7 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 	cmd.Stdout = &out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.WaitDelay = time.Second
-	if err := r.start(cmd); err != nil {
+	if err := r.start(cmd, false); err != nil {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
 	err := cmd.Wait()
@@ -254,7 +232,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		return signalGroup(cmd.Process.Pid, syscall.SIGTERM)
 	}
 
-	err = r.start(cmd)
+	err = r.start(cmd, false)
 	readErr := gateRead.Close()
 	if readErr != nil {
 		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)

@@ -135,6 +135,12 @@ scenarios:
               - '38;5;215'
               - '38;5;245'
               - '38;5;238'
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -310,6 +316,12 @@ scenarios:
         wait: 300ms
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
+      - id: switch-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
@@ -333,6 +345,12 @@ scenarios:
         on: zest
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*/ for commands.*' }
       - id: broken-switch
         do: zest.stdin
         on: zest
@@ -414,6 +432,12 @@ scenarios:
         on: zest
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*' }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -542,6 +566,12 @@ scenarios:
         on: zest
         expect:
           excludes: { $.stdout_text: '38;5;' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -616,6 +646,12 @@ scenarios:
         on: zest
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*/ for commands.*' }
       - id: list
         do: zest.stdin
         on: zest
@@ -646,6 +682,12 @@ scenarios:
         wait: 500ms
         with: { text: "/theme calm\r" }
         expect: { equal: { $.closed: false } }
+      - id: calm-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "d" }
+        expect: { equal: { $.closed: false } }
       - id: calm-set
         do: zest.output
         on: zest
@@ -670,6 +712,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*' }
           excludes: { $.stdout_text: "38;2;1;2;3m" }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest

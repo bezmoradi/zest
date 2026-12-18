@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 )
@@ -30,6 +31,7 @@ type Inspector struct {
 	mu   sync.Mutex
 	done bool
 	rt   Runtime
+	root string
 	err  error
 }
 
@@ -45,7 +47,7 @@ func (i *Inspector) runtime(ctx context.Context) (Runtime, error) {
 	if i.done {
 		return i.rt, i.err
 	}
-	root, err := canonical(i.cfg.SessionRoot)
+	root, err := contain.Canonical(i.cfg.SessionRoot)
 	if err != nil {
 		return Runtime{}, fmt.Errorf("resolve the session root: %w", err)
 	}
@@ -53,7 +55,7 @@ func (i *Inspector) runtime(ctx context.Context) (Runtime, error) {
 	if err != nil && ctx.Err() != nil {
 		return Runtime{}, err
 	}
-	i.rt, i.err, i.done = rt, err, true
+	i.rt, i.root, i.err, i.done = rt, root, err, true
 	return rt, err
 }
 
@@ -93,12 +95,12 @@ func (i *Inspector) containers(ctx context.Context, l domain.Launch) (Runtime, [
 	if err != nil {
 		return Runtime{}, nil, fmt.Errorf("can't look for the command's container: %w", err)
 	}
-	out, err := rt.output(ctx, infoTimeout, "ps", "--filter", "label="+LabelGroup+"="+strconv.Itoa(l.PGID), "--format", "{{.Names}}")
+	found, err := rt.projectContainers(ctx, i.root, l.CallID, strconv.Itoa(l.PGID))
 	if err != nil {
 		return Runtime{}, nil, fmt.Errorf("can't look for the command's container: %w", err)
 	}
 	var names []string
-	for name := range strings.FieldsSeq(out) {
+	for _, name := range found {
 		created, err := rt.output(ctx, infoTimeout, "inspect", "--format", "{{.Created}}", name)
 		if err != nil {
 			exists, lerr := rt.listed(name, true)

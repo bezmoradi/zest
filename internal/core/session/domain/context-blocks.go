@@ -17,6 +17,10 @@ const (
 
 var contextFrames = [][2]string{{notesOpen, notesClose}, {requestOpen, requestClose}, {noticeOpen, noticeClose}}
 
+func NoticeBlock(texts []string) string {
+	return noticeOpen + strings.Join(texts, "\n\n") + "\n" + noticeClose
+}
+
 func NotesBlock(text string) string {
 	if strings.TrimSpace(text) == "" {
 		return ""

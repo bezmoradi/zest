@@ -12,3 +12,4 @@ paths:
 - **Plain names**: `Provider`, `ShellRunner`, not `ProviderInterface` or `IProvider`.
 - **No fixed list of implementations in the core.** Providers and tools register through a registry in their adapter category that rejects a nil value, an empty name and a duplicate name. The core never has an enum or switch over vendor names.
 - Adding an implementation of an existing port means a new adapter folder plus one wiring line in `cmd/zest`. If that would need a change to the core, another adapter or `.go-arch-lint.yml`, the port is wrong: fix the port first.
+- **A provider only reads a request.** During `Stream` and `Compact` it reads the request's `Messages` and `Tools` and never changes them or keeps them past the call, so the runner hands over its own slices without copying (about 136 µs and 32 KiB per request at 1,000 messages). A provider that needs to change one builds its own copy.

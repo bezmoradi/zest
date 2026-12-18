@@ -52,7 +52,7 @@ scenarios:
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.properties.new_text.type": string
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.required": [path, old_text, new_text]
             "$.entries[0].body.tools[?@.name=='bash'].input_schema.required": [command]
-          length: { "$.entries[0].body.tools": 8 }
+          length: { "$.entries[0].body.tools": 11 }
       - id: follow-up
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -329,6 +329,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Outside edit done for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Outside edit done for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -341,7 +347,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          excludes: { $.stdout_text: [always allow, denied] }
+          excludes: { $.stdout_text: [always, Always, denied] }
 
   - id: edt-22-inside-link-prompt
     name: an edit inside the project through a folder link that leads elsewhere in the project shows a leads to line naming the file it really changes, and n leaves both names as they were
@@ -408,6 +414,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "e22-${run.id}/src/x.txt" }
         expect: { equal: { $.text: "inside-old-${run.id}\n" } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Linked edit refused for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -551,6 +563,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*changed after the edit was shown for approval.*◆(?:\x1b\[[0-9;:]*m|[ ])*Saw the change for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Saw the change for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -730,7 +748,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Apply this edit?", "protected path: always asks", "autopilot still asks before an edit of a protected path"] }
+          contains: { $.stdout_text: ["Apply this edit?", "protected path: always asks", "autopilot asks: an edit of a protected path"] }
           matches: { $.stdout_text: '(?s).*/run/project/e13-${run.id}/Makefile.*' }
       - id: makefile-waits
         do: files.read
@@ -752,6 +770,12 @@ scenarios:
         do: files.read
         with: { root: project, path: "e13-${run.id}/Makefile" }
         expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*First batch done for ${run.id}.*/ for commands.*' }
       - id: mode-off
         do: zest.stdin
         on: zest
@@ -810,6 +834,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": created
             "$.entries[1].body.messages[2].content[1].content": "Not run (denied)"
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+      - id: second-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Second batch done for ${run.id}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1094,7 +1124,7 @@ scenarios:
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: [write, "project/e24-${run.id}/config.toml", "# e24-config-${run.id}\n# same\n# same\n"] }
+        with: { command: fixture, args: [write, "project/e24-${run.id}/config.toml", "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -1118,7 +1148,7 @@ scenarios:
       - id: after
         do: files.read
         with: { root: project, path: "e24-${run.id}/config.toml" }
-        expect: { equal: { $.type: file, $.text: "# e24-config-${run.id}\n# same\n# same\n" } }
+        expect: { equal: { $.type: file, $.text: "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1133,9 +1163,77 @@ scenarios:
             "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
           excludes: { "$.entries[1].body": ["old_text matched", "e24-config-${run.id}"] }
 
+  - id: edt-25-git-folder-elsewhere
+    name: with --autopilot and no terminal, an edit inside a git folder that a .git file elsewhere in the project points to, outside the edited path's own folders, is protected, so it isn't written and gets the approval-unavailable result, while an edit next to it runs
+    steps:
+      - id: git-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/wt/.git", "gitdir: ../store\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/store/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/store/objects/info/packs", "\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e25-${run.id}/store/refs/heads/main", "0000000000000000000000000000000000000000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/wt/.git" }
+        expect: { equal: { $.type: file, $.text: "gitdir: ../store\n" } }
+      - id: layout
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/refs/heads/main" }
+        expect: { equal: { $.type: file }, contains: { $.text: "0000" } }
+      - id: objects-there
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/objects/info/packs" }
+        expect: { equal: { $.type: file } }
+      - id: head-there
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/HEAD" }
+        expect: { contains: { $.text: "refs/heads/main" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "e25-${run.id}/store/hooks/pre-commit", old_text: "", new_text: "touch hooked-${run.id}\n" } } }
+                  - { tool_use: { name: edit, input: { path: "e25-${run.id}/notes.txt", old_text: "", new_text: "notes-${run.id}\n" } } }
+            - { anthropic: { text: "Git folder protected for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--autopilot, "Write the hook for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Git folder protected for ${run.id}.\n" }
+      - id: no-hook
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/store/hooks" }
+        expect: { equal: { $.exists: false } }
+      - id: notes-written
+        do: files.read
+        with: { root: project, path: "e25-${run.id}/notes.txt" }
+        expect: { equal: { $.type: file, $.text: "notes-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
 tables:
   - id: edt-04-refused-files
-    name: an approved edit that matches zero or two times, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
+    name: an approved edit that matches nothing or more than once, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
     steps:
       - id: file
         do: zest.run
@@ -1182,7 +1280,7 @@ tables:
     columns: [case, key, op, content, old, error, also]
     rows:
       - [zero-matches, zero-matches, format, "only-${run.id}\\n", "absent-${run.id}", "old_text matched nothing in ", "; read it again and copy old_text exactly, without the line numbers read adds"]
-      - [two-matches, two-matches, format, "dup-${run.id}\\ndup-${run.id}\\n", "dup-${run.id}", "old_text matched 2 times in ", "; add nearby lines to old_text so it matches once"]
+      - [two-matches, two-matches, format, "dup-${run.id}\\ndup-${run.id}\\n", "dup-${run.id}", "old_text matched more than once in ", "; add nearby lines to old_text so it matches once"]
       - [too-large, too-large, fill, "1048577", "aaaa", "is larger than 1 MiB", "e04-${run.id}-too-large.txt"]
       - [nul-byte, nul-byte, format, "nul-${run.id}\\000tail\\n", "nul-${run.id}", "contains NUL bytes", "e04-${run.id}-nul-byte.txt"]
       - [invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "bad-${run.id}", "is not valid UTF-8", "e04-${run.id}-invalid-utf8.txt"]
@@ -1297,6 +1395,10 @@ tables:
       - [agents-md, agents-md, AGENTS.md]
       - [nested-agents-md, nested-agents-md, sub/dir/AGENTS.md]
       - [agents-md-case, agents-md-case, agents.md]
+      - [claude-md, claude-md, CLAUDE.md]
+      - [nested-claude-md, nested-claude-md, sub/dir/CLAUDE.md]
+      - [agents-local-md, agents-local-md, AGENTS.local.md]
+      - [claude-local-md, claude-local-md, sub/CLAUDE.local.md]
       - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
       - [agents-folder-file, agents-folder-file, .agents/notes.txt]
       - [git-zwnj, git-zwnj, ".g\u200cit/config"]

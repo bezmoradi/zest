@@ -478,6 +478,45 @@ scenarios:
         expect:
           equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
 
+  - id: upd-11-leading-zeros-refused
+    name: a release tagged with a leading zero (v00.999.0) isn't a version, so zest update refuses it, downloads nothing and leaves the zest it runs as unchanged
+    steps:
+      - id: zeros
+        do: github.respond
+        as: zeros
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v00.999.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u11-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u11-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u11-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "zest: the latest release's tag isn't a version vMAJOR.MINOR.PATCH" }
+      - id: asked-only
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u11-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
+
 tables:
   - id: upd-08-refused-in-ci
     name: with CI or GITHUB_ACTIONS set, zest update refuses with exit code 2, asks nothing and changes nothing

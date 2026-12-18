@@ -66,7 +66,7 @@ var projectCodeWords = map[string]string{
 	"docker":   "runs containers and builds that the project's Dockerfile and compose files define",
 }
 
-func Lint(cfg Config) []string {
+func Lint(cfg Config, repositoryTop func(string) (string, error)) []string {
 	var warnings []string
 	for i, entry := range cfg.User.Allow {
 		if len(entry.Words) == 0 {
@@ -80,34 +80,52 @@ func Lint(cfg Config) []string {
 		warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: %s %s, so this entry can run code the project or the model controls without asking", i+1, entry.String(), first, reason))
 	}
 	if len(cfg.User.Allow) > 0 {
-		warnings = append(warnings, pathWarnings(os.Getenv("PATH"))...)
+		warnings = append(warnings, pathWarnings(os.Getenv("PATH"), repositoryTop)...)
 	}
 	return warnings
 }
 
 const pathStandIn = "so a program there can stand in for an allowlisted command; Zest asks instead of using the allowlist for a command PATH looks for there first"
 
-func pathWarnings(pathList string) []string {
+func pathWarnings(pathList string, repositoryTop func(string) (string, error)) []string {
 	if pathList == "" {
 		return []string{"PATH is empty, so bash may look for commands in the folder they run in; Zest asks instead of using the allowlist"}
 	}
-	here, err := os.Getwd()
-	var hereInfo fs.FileInfo
-	if err == nil {
-		hereInfo, err = os.Stat(here)
-	}
+	here, hereInfo, top, topInfo, err := checkedFolders(repositoryTop)
 	var warnings []string
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("Zest can't check which PATH folders are inside the current folder or the git repository that holds it: %v", err))
+	}
 	for _, dir := range filepath.SplitList(pathList) {
 		switch {
 		case dir == "":
 			warnings = append(warnings, "PATH has an empty entry, which means the folder a command runs in, "+pathStandIn)
 		case !filepath.IsAbs(dir):
 			warnings = append(warnings, fmt.Sprintf("PATH lists %q, a relative folder, %s", dir, pathStandIn))
-		case err == nil && within(dir, hereInfo):
+		case err != nil:
+		case within(dir, hereInfo):
 			warnings = append(warnings, fmt.Sprintf("PATH lists %q, inside the current folder %s, %s", dir, here, pathStandIn))
+		case within(dir, topInfo):
+			warnings = append(warnings, fmt.Sprintf("PATH lists %q, inside the git repository %s that holds the current folder, %s", dir, top, pathStandIn))
 		}
 	}
 	return warnings
+}
+
+func checkedFolders(repositoryTop func(string) (string, error)) (here string, hereInfo fs.FileInfo, top string, topInfo fs.FileInfo, err error) {
+	if here, err = os.Getwd(); err != nil {
+		return "", nil, "", nil, err
+	}
+	if hereInfo, err = os.Stat(here); err != nil {
+		return "", nil, "", nil, err
+	}
+	if top, err = repositoryTop(here); err != nil {
+		return "", nil, "", nil, err
+	}
+	if topInfo, err = os.Stat(top); err != nil {
+		return "", nil, "", nil, err
+	}
+	return here, hereInfo, top, topInfo, nil
 }
 
 func within(dir string, root fs.FileInfo) bool {

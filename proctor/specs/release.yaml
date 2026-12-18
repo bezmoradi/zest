@@ -47,12 +47,7 @@ scenarios:
             $.entries[0].path: /repos/bezmoradi/zest/releases/latest
             $.entries[0].body_bytes: 0
             $.entries[0].query: {}
-            "$.entries[0].headers.user-agent": [zest]
-            "$.entries[0].headers.accept": [application/vnd.github+json]
-          absent:
-            - "$.entries[0].headers.authorization"
-            - "$.entries[0].headers.cookie"
-            - "$.entries[0].headers.x-api-key"
+            "$.entries[0].headers": { user-agent: [zest], accept: [application/vnd.github+json], x-github-api-version: ["2022-11-28"], accept-encoding: [gzip] }
       - id: no-stamp
         do: files.read
         with: { root: state, path: "release/r01-${run.id}/release-check" }

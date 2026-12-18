@@ -1,0 +1,248 @@
+package bash
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	shellWatchName   = "shell_watch"
+	shellWatchSchema = `{"type":"object","properties":{"id":{"type":"string"},"watch":{"type":"boolean"}},"required":["id","watch"],"additionalProperties":false}`
+	firstQuietNudge  = 2 * time.Minute
+	laterQuietNudge  = 10 * time.Minute
+)
+
+var shellWatchAbout = fmt.Sprintf("Watches a background shell, started with bash and background true, so you can end your turn while it runs instead of waiting on it with shell_output: when it ends, Zest sends you how it ended, and starts a new turn for it if you were idle. "+
+	"While it prints nothing, Zest tells you once after %s and again after each further %s; then check it with shell_output, stop it with shell_stop, or stop watching it here with watch false, which leaves it running. "+
+	"Watch a command whose end you need, such as a build, a test run or a CI check; don't watch one that runs until it is stopped, such as a dev server. It runs without asking.",
+	domain.FormatElapsed(firstQuietNudge), domain.FormatElapsed(laterQuietNudge))
+
+type Watcher struct {
+	shells   executionports.BackgroundShells
+	sanitize func(string) string
+	ready    chan struct{}
+
+	mu      sync.Mutex
+	watched map[string]chan struct{}
+	pending []string
+}
+
+var _ ports.ShellWatch = (*Watcher)(nil)
+
+func NewWatcher(shells executionports.BackgroundShells, sanitize func(string) string) *Watcher {
+	return &Watcher{shells: shells, sanitize: sanitize, ready: make(chan struct{}, 1), watched: map[string]chan struct{}{}}
+}
+
+func (w *Watcher) Ready() <-chan struct{} {
+	return w.ready
+}
+
+func (w *Watcher) Take() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	taken := w.pending
+	w.pending = nil
+	return taken
+}
+
+func (w *Watcher) Pending() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.pending) > 0
+}
+
+func (w *Watcher) Watching() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.watched) > 0
+}
+
+func (w *Watcher) watch(id string) (bool, error) {
+	done, err := w.shells.Done(id)
+	if err != nil {
+		return false, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, ok := w.watched[id]; ok {
+		return false, nil
+	}
+	stop := make(chan struct{})
+	w.watched[id] = stop
+	go w.follow(id, done, stop)
+	return true, nil
+}
+
+func (w *Watcher) unwatch(id string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	stop, ok := w.watched[id]
+	if ok {
+		close(stop)
+		delete(w.watched, id)
+	}
+	return ok
+}
+
+func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
+	defer w.drop(id, stop)
+	shell, found := w.shell(id)
+	quietSince := lastActivity(shell)
+	nudges := 0
+	for found {
+		due := quietSince.Add(firstQuietNudge + time.Duration(nudges)*laterQuietNudge)
+		timer := time.NewTimer(time.Until(due))
+		select {
+		case <-stop:
+			timer.Stop()
+			return
+		case <-done:
+			timer.Stop()
+			w.ended(id)
+			return
+		case <-timer.C:
+		}
+		shell, found = w.shell(id)
+		if last := lastActivity(shell); last.After(quietSince) {
+			quietSince, nudges = last, 0
+			continue
+		}
+		if found && shell.Running {
+			w.add(id, w.quietNotice(shell, time.Since(quietSince)))
+			nudges++
+		}
+	}
+}
+
+func (w *Watcher) ended(id string) {
+	shell, found := w.shell(id)
+	if !found {
+		return
+	}
+	w.add(id, w.sanitize(fmt.Sprintf("Background shell %s that you watch ended: %s. Its command: %s. Read what it printed with shell_output.", id, shell.End, shell.Command)))
+}
+
+func (w *Watcher) drop(id string, stop chan struct{}) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.watched[id] == stop {
+		delete(w.watched, id)
+	}
+}
+
+func (w *Watcher) quietNotice(shell execution.BackgroundShell, quiet time.Duration) string {
+	return w.sanitize(fmt.Sprintf("Background shell %s that you watch still runs and has printed nothing for %s. Its command: %s. Check it with shell_output, stop it with shell_stop, or stop watching it with shell_watch and watch false, which leaves it running.", shell.ID, domain.FormatElapsed(quiet), shell.Command))
+}
+
+func (w *Watcher) add(id, text string) {
+	w.mu.Lock()
+	if _, ok := w.watched[id]; ok {
+		w.pending = append(w.pending, text)
+	}
+	w.mu.Unlock()
+	select {
+	case w.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (w *Watcher) shell(id string) (execution.BackgroundShell, bool) {
+	for _, shell := range w.shells.List() {
+		if shell.ID == id {
+			return shell, true
+		}
+	}
+	return execution.BackgroundShell{}, false
+}
+
+func lastActivity(shell execution.BackgroundShell) time.Time {
+	if shell.LastOutput.After(shell.Started) {
+		return shell.LastOutput
+	}
+	return shell.Started
+}
+
+type WatchTool struct {
+	watcher *Watcher
+}
+
+var _ ports.Tool = (*WatchTool)(nil)
+
+func NewShellWatch(watcher *Watcher) *WatchTool {
+	return &WatchTool{watcher: watcher}
+}
+
+func (t *WatchTool) Name() string {
+	return shellWatchName
+}
+
+func (t *WatchTool) Spec() conversation.ToolSpec {
+	return conversation.ToolSpec{Name: shellWatchName, Description: shellWatchAbout, InputSchema: []byte(shellWatchSchema), ReadOnly: true}
+}
+
+type watchInput struct {
+	ID    *string `json:"id"`
+	Watch *bool   `json:"watch"`
+}
+
+func (t *WatchTool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
+	if len(raw) > shellInputBytes {
+		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), shellInputBytes)
+	}
+	var in watchInput
+	if err := toolinput.Decode(raw, &in); err != nil {
+		return domain.PreparedCall{}, err
+	}
+	if in.ID == nil {
+		return domain.PreparedCall{}, errors.New(`"id" is missing or null`)
+	}
+	if in.Watch == nil {
+		return domain.PreparedCall{}, errors.New(`"watch" is missing or null`)
+	}
+	id := *in.ID
+	if !shellID.MatchString(id) || !t.watcher.shells.Has(id) {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.watcher.sanitize(fmt.Sprintf("%s refused: no background shell %s in this session; bash with background true starts one and gives its ID", shellWatchName, id))}
+	}
+	op := permission.ShellUnwatch
+	if *in.Watch {
+		op = permission.ShellWatch
+	}
+	return domain.PreparedCall{
+		CallID: callID,
+		Tool:   shellWatchName,
+		Action: permission.Action{Kind: permission.ActionShell, Tool: shellWatchName, Shell: permission.ShellOp{Operation: op, ID: id}},
+	}, nil
+}
+
+func (t *WatchTool) Execute(_ context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+	a := call.Action
+	if a.Kind != permission.ActionShell || a.Tool != shellWatchName {
+		return domain.Outcome{}, fmt.Errorf("%s: call %s is not a %s call", shellWatchName, call.CallID, shellWatchName)
+	}
+	id := a.Shell.ID
+	if a.Shell.Operation == permission.ShellUnwatch {
+		if !t.watcher.unwatch(id) {
+			return domain.Outcome{Status: domain.StatusCompleted, Content: id + " wasn't watched; it is left as it is.", Summary: id + ", not watched"}, nil
+		}
+		return domain.Outcome{Status: domain.StatusCompleted, Content: "Stopped watching " + id + ". It keeps running until it ends, you stop it with shell_stop, or the session ends.", Summary: id + ", no longer watched"}, nil
+	}
+	started, err := t.watcher.watch(id)
+	if err != nil {
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.watcher.sanitize(shellWatchName + " failed: " + err.Error()), IsError: true}, nil
+	}
+	if !started {
+		return domain.Outcome{Status: domain.StatusCompleted, Content: id + " is already watched.", Summary: id + ", already watched"}, nil
+	}
+	return domain.Outcome{Status: domain.StatusCompleted, Content: fmt.Sprintf("Watching %s. You can end your turn: when it ends, Zest tells you how, and starts a new turn for it if you are idle.", id), Summary: id + ", watched"}, nil
+}

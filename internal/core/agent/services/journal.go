@@ -22,12 +22,10 @@ var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
 	domain.StatusNotRun:    session.ResultNotRun,
 }
 
-func newRunID() (string, error) {
+func newRunID() string {
 	var b [8]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("making a run ID: %w", err)
-	}
-	return hex.EncodeToString(b[:]), nil
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func (rn *run) record(e session.Entry) error {
@@ -90,7 +88,6 @@ func (rn *run) recordResult(callID string, out domain.Outcome) error {
 		e.Type = session.RecordNotRun
 	default:
 		e.Type = session.RecordToolCompleted
-		return rn.recordSync(e)
 	}
 	return rn.record(e)
 }
@@ -117,15 +114,24 @@ func (rn *run) recordWriting(callID string) func(domain.EditHashes) error {
 
 func resultRecord(o domain.Outcome) session.Result {
 	return session.Result{
-		Status:      resultStatuses[o.Status],
-		NotRun:      string(o.NotRun),
-		ExitCode:    o.ExitCode,
-		HasExitCode: o.HasExitCode,
-		Truncated:   o.Truncated,
-		Content:     o.Content,
-		IsError:     o.IsError,
-		Images:      o.Images,
+		Status:       resultStatuses[o.Status],
+		NotRun:       string(o.NotRun),
+		ExitCode:     o.ExitCode,
+		HasExitCode:  o.HasExitCode,
+		Truncated:    o.Truncated,
+		Content:      o.Content,
+		IsError:      o.IsError,
+		Images:       o.Images,
+		Instructions: session.InstructionsSent{Folders: o.Instructions.Folders, Files: recordedFiles(o.Instructions.Files), Block: o.Instructions.Block},
 	}
+}
+
+func recordedFiles(files []domain.InstructionFile) []session.InstructionFile {
+	var recorded []session.InstructionFile
+	for _, f := range files {
+		recorded = append(recorded, session.InstructionFile{Path: f.Path, Bytes: f.Bytes})
+	}
+	return recorded
 }
 
 var locationNames = map[permission.Location]string{
@@ -158,13 +164,21 @@ func actionRecord(a permission.Action) session.Action {
 		r := a.Read
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
 	case permission.ActionExplore:
-		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question}
+		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question, Helper: a.Helper, Operation: helperOps[a.HelperOp]}
 	case permission.ActionNotes:
 		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
+	case permission.ActionToolbox:
+		t := a.Toolbox
+		return session.Action{Kind: session.ActionToolbox, Tool: a.Tool, Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}
 	case permission.ActionSearch:
 		return session.Action{Kind: session.ActionSearch, Tool: a.Tool, Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}
 	}
 	return session.Action{Tool: a.Tool, Command: a.Command}
+}
+
+var helperOps = map[permission.HelperOp]string{
+	permission.HelperFollowUp: session.HelperFollowUp,
+	permission.HelperClose:    session.HelperClose,
 }
 
 func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
@@ -176,6 +190,7 @@ func assistantRecord(resp conversation.Response, reason session.DiscardReason) s
 			Usage:   resp.Usage,
 			Kept:    reason == "",
 			Discard: reason,
+			Web:     resp.Web,
 		},
 	}
 }

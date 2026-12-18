@@ -16,6 +16,10 @@ func NewBudget(limits Limits) *Budget {
 	return &Budget{limits: limits}
 }
 
+func (b *Budget) UseLimits(limits Limits) {
+	b.limits = limits
+}
+
 func (b *Budget) BeforeRequest() LimitKind {
 	if b.limits.MaxTurns > 0 && b.turns >= b.limits.MaxTurns {
 		return LimitTurns
@@ -28,6 +32,10 @@ func (b *Budget) BeforeToolCall() LimitKind {
 		return LimitToolCalls
 	}
 	return b.costHit()
+}
+
+func (b *Budget) OverCost() bool {
+	return b.costHit() != LimitNone
 }
 
 func (b *Budget) costHit() LimitKind {

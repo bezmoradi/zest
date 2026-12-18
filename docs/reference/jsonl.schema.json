@@ -33,6 +33,9 @@
         },
         "shell_version": {
           "type": "string"
+        },
+        "read_only": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -42,7 +45,8 @@
         "model",
         "provider",
         "root",
-        "zest_version"
+        "zest_version",
+        "read_only"
       ]
     },
     {
@@ -143,6 +147,9 @@
             "question": {
               "type": "string"
             },
+            "helper": {
+              "type": "string"
+            },
             "background": {
               "type": "boolean"
             },
@@ -198,6 +205,9 @@
           "type": "string"
         },
         "detail": {
+          "type": "string"
+        },
+        "reason": {
           "type": "string"
         }
       },
@@ -383,6 +393,71 @@
           "const": 1
         },
         "type": {
+          "const": "recovery"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "parent_action_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "not_run_reason": {
+          "type": "string"
+        },
+        "process_group": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "status"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "web"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "kind",
+        "cost_usd"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
@@ -424,6 +499,8 @@
               "usage",
               "hook_run",
               "output_limit_continue",
+              "recovery",
+              "web",
               "run_end"
             ]
           }

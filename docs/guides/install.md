@@ -30,7 +30,7 @@ Set `ZEST_INSTALL_DIR` to the folder to install into:
 curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | ZEST_INSTALL_DIR="$HOME/bin" sh
 ```
 
-A relative `ZEST_INSTALL_DIR` is taken from the folder you run the script in. Without `HOME`, the script needs `ZEST_INSTALL_DIR`. It stops, changing nothing, when `zest` in that folder is a folder or a link to one. It unpacks and runs the download in a temporary folder under `TMPDIR` (or `/tmp`); if that folder doesn't allow running programs, set `TMPDIR` to one that does.
+A relative `ZEST_INSTALL_DIR` is taken from the folder you run the script in. Without `HOME`, the script needs `ZEST_INSTALL_DIR`. It stops, changing nothing, when `zest` in that folder is a folder or a link to one. When it is a link to a file, the script replaces that file and keeps the link, as `zest update` does. The script downloads from `https://github.com/bezmoradi/zest/releases/download/v<version>/`; it has no setting to download from anywhere else. It unpacks and runs the download in a temporary folder under `TMPDIR` (or `/tmp`); if that folder doesn't allow running programs, set `TMPDIR` to one that does.
 
 ## Check a release first
 
@@ -102,7 +102,7 @@ When a newer release exists, the [release check](#update)'s line follows as soon
 
 ## Update
 
-Run `zest update`, or type `/update` in the session. It downloads the newest release for your machine from GitHub, checks it against the release's `SHA256SUMS` as the install script does, and replaces the `zest` you ran in place; the new version runs from the next start. When Zest can't write in the folder that holds it, it prints the install command to run instead; running the install command again always works too. [`zest update`](../reference/release.md#zest-update) has the details.
+Run `zest update`, or type `/update` in the session. It downloads the newest release for your machine from GitHub, checks it against the release's `SHA256SUMS` as the install script does, which catches a damaged download but not a replaced release, and replaces the `zest` you ran in place; the new version runs from the next start. When Zest can't write in the folder that holds it, it prints the install command to run instead; running the install command again always works too. [`zest update`](../reference/release.md#zest-update) has the details.
 
 Each time the interactive UI starts, Zest checks in the background whether a newer release exists, and when one does, shows one line inside the UI as soon as the answer arrives:
 

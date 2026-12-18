@@ -31,9 +31,9 @@ func (m *model) notesCommand(args []string) {
 		return
 	}
 	if strings.TrimSpace(text) == "" {
-		m.commitInfo([]span{{"no notes yet: Claude writes them with the notes tool as the work goes on", m.th.muted}})
+		m.commitInfo([]span{{"no notes yet: the model writes them with the notes tool as the work goes on", m.th.muted}})
 		return
 	}
-	m.commitInfo([]span{{"the session notes Claude keeps, sent again after each compaction:", m.th.muted}})
+	m.commitInfo([]span{{"the session notes the model keeps, sent again after each compaction:", m.th.muted}})
 	m.commitAssistant(m.prose(text), "", 0)
 }

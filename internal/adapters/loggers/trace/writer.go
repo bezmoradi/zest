@@ -175,7 +175,7 @@ func encode(r record, session string) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := jsontext.NewEncoder(&buf, jsontext.AllowInvalidUTF8(true))
 	tokens := []jsontext.Token{jsontext.BeginObject, jsontext.String("time"), jsontext.String(r.at.Format(time.RFC3339Nano)), jsontext.String("kind"), jsontext.String(r.kind)}
-	if session != "" {
+	if session != "" && fieldValue(r.fields, fieldSession) == "" {
 		tokens = append(tokens, jsontext.String(fieldSession), jsontext.String(session))
 	}
 	for _, t := range tokens {
@@ -190,6 +190,9 @@ func encode(r record, session string) ([]byte, error) {
 		key, ok := r.fields[i].(string)
 		if !ok {
 			return nil, fmt.Errorf("field %d's key is %T, not a string", i/2, r.fields[i])
+		}
+		if _, content := r.fields[i+1].(contracts.Content); content {
+			continue
 		}
 		if err := enc.WriteToken(jsontext.String(key)); err != nil {
 			return nil, err

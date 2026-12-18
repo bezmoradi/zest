@@ -1,6 +1,6 @@
 # MCP servers
 
-Zest can give Claude more tools through [Model Context Protocol](https://modelcontextprotocol.io) servers: programs Zest starts on this machine (over stdio) or remote servers it reaches over HTTP. It is built on the official Go SDK, `github.com/modelcontextprotocol/go-sdk`.
+Zest can give the model more tools through [Model Context Protocol](https://modelcontextprotocol.io) servers: programs Zest starts on this machine (over stdio) or remote servers it reaches over HTTP. It is built on the official Go SDK, `github.com/modelcontextprotocol/go-sdk`.
 
 ## Setting up a server
 
@@ -28,7 +28,7 @@ start_timeout_seconds = 60
 | `cwd` | unset: your home folder | The folder a program server starts in: an absolute path of at most 4096 bytes. Give it only for a server that should work on one folder, and never point it at a project you don't trust: launchers such as `npx` and `uvx` take their settings and packages from the folder they start in. |
 | `url` | none | A remote server's streamable HTTP address, 1 to 2048 printable ASCII characters: `https`, or `http` only on this machine (`127.0.0.1`, `[::1]` or `localhost`), with no user name, password or fragment. |
 | `client_id` | unset: dynamic client registration | For a remote server whose sign-in has no dynamic client registration, such as GitHub's or Slack's: the client ID of the OAuth app you registered with it, 1 to 512 printable ASCII characters. `zest mcp login` then asks for the client secret. |
-| `tools` | unset: every tool of the server | The tools Claude is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks, unless autopilot is on. |
+| `tools` | unset: every tool of the server | The tools the model is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks, unless autopilot is on. |
 | `start_timeout_seconds` | `30` | How long the server may take to start and list its tools, 1 to 600. A server still not ready is off for the session. |
 | `call_timeout_seconds` | `120` | How long one tool call may take, 1 to 86400. |
 
@@ -40,30 +40,39 @@ Under `--isolate` (or `shell.runner = "container"`), MCP is off: an MCP server w
 
 ## Tools
 
-Each tool of a server, or each one its `tools` list names, reaches Claude as `<server>__<tool>`, such as `github__search_issues`, with the server's description (after a line saying which server it comes from and that you set it up) and its input schema. A tool is left out, with a notice, when:
+MCP tools aren't sent to the model one by one: a request with at least one MCP tool carries one more built-in tool, `toolbox`, and none of the MCP tools' schemas, so fifty tools cost about the same few hundred tokens per request as one. A session without MCP tools gets no toolbox. Zest's own tools (`bash`, `edit`, `read`, `search`, `explore`, `skill`, `shell_output`, `shell_stop`) are always sent directly. Through the toolbox the model can:
 
-- its name holds anything but letters, digits, `_` and `-`, or `<server>__<tool>` is longer than 64 characters (the API's limit for a tool name; Zest doesn't shorten or rename it, so a name Claude sees always names one tool);
+- `list` the tools, one line each: its name, `<server>__<tool>` such as `github__search_issues`, its server and the first line of its description, 25 a page;
+- `search` them by what they do: a tool matches when its name or description holds the words of the query, best matches first, paged like `list`; `server` narrows `list` and `search` to one server;
+- `open` one, which gives the server's description (after a line saying which server it comes from and that you set it up) and its input schema;
+- `call` one with its arguments.
+
+A call through the toolbox is an MCP call in every way that matters for safety: the approval shows the real server, tool and arguments, *always allow* and its [fingerprint](#fingerprints) work as for any call, the output cap and the strict input checks apply, the session journal records it as an `mcp` action with its server and tool, so recovery treats an interrupted call as possibly carried out, and the trace and the `before_tool` hook name the real tool and its arguments. `list`, `search` and `open` only read the list Zest already has, so they run without asking; the transcript shows them in plain words, such as `searched MCP tools for "issues"` and `opened github.create_issue`. Whether the model finds the right tool this way is a hand check (HC-246).
+
+A tool is left out, with a notice, when:
+
+- its name holds anything but letters, digits, `_` and `-`, or `<server>__<tool>` is longer than 64 characters (the API's limit for a tool name; Zest doesn't shorten or rename it, so a name the model sees always names one tool);
 - the server lists two tools of that name;
 - its input schema isn't an object schema or is larger than 64 KiB;
 - the server lists more than 500 tools, or more than 50 pages of them.
 
 Server names can't hold `_` and are unique, so tools of two servers never share a name, and none can be named `bash`, `edit`, `read` or `skill`. A description over 8 KiB is cut.
 
-A tool the `tools` list leaves out isn't offered at all: a call to it is rejected as an unknown tool and never reaches the server. A session keeps the tools it started with: a resumed session sends the same tool list, and a call to a tool whose server is now off is rejected as an unknown tool.
+A tool the `tools` list leaves out isn't offered at all: the toolbox doesn't hold it, so a call to it is rejected and never reaches the server. A session keeps the tools it started with: a resumed session sends the same tool list, and a call to a tool whose server is now off is rejected as an unknown tool.
 
 ## Approval
 
-Every MCP call asks first, outside `--isolate`, unless autopilot is on (below). The prompt shows the server, the tool and the arguments exactly as Claude sent them; nothing reaches the server before you answer.
+Every MCP call asks first, outside `--isolate`, unless autopilot is on (below). The prompt shows the server, the tool and the arguments exactly as the model sent them; nothing reaches the server before you answer.
 
 | Answer | Effect |
 |---|---|
 | `y` | Call it once. |
 | `a` | Always allow this tool: Zest saves `<server>__<tool>` with the tool's [fingerprint](#fingerprints) in `permissions.allow_mcp_tools` in your config file and calls it. Later calls of that tool, in this session and later ones, run without asking while the server offers the tool unchanged. Other tools of the server still ask. |
-| `n` | Don't call it; Claude gets *not run (denied)*. |
+| `n` | Don't call it; the model gets *not run (denied)*. |
 
 Autopilot runs MCP calls without asking, changed tools included. With no terminal and no `--autopilot`, a call that isn't always allowed is denied as `no-approval-channel`. MCP calls are never part of an *allow these N* answer: each asks on its own. The rule lives in Zest's core approval policy, so every front end follows it.
 
-Always-allowed tools are a list in your config file, each a tool name as Claude sees it with its fingerprint:
+Always-allowed tools are a list in your config file, each a tool name as the model sees it with its fingerprint:
 
 ```toml
 [permissions]
@@ -77,7 +86,7 @@ An item that is a bare name, such as `"github__search_issues"`, is refused when 
 
 ### Fingerprints
 
-A server can change a tool after you allowed it: a new description tells Claude something else, and a new schema takes other arguments. So *always allow* holds only for the tool as it was when you allowed it. Its fingerprint is the SHA-256, in 64 lowercase hex digits, of a canonical JSON encoding ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) of the tool's name on its server, title, description, input schema, output schema and annotations, as the server lists them when it starts. Key order and whitespace in the server's reply don't change it; any change in those six does. The server's name doesn't take part, since the item's `<server>__<tool>` already names it.
+A server can change a tool after you allowed it: a new description tells the model something else, and a new schema takes other arguments. So *always allow* holds only for the tool as it was when you allowed it. Its fingerprint is the SHA-256, in 64 lowercase hex digits, of a canonical JSON encoding ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) of the tool's name on its server, title, description, input schema, output schema and annotations, as the server lists them when it starts. Key order and whitespace in the server's reply don't change it; any change in those six does. The server's name doesn't take part, since the item's `<server>__<tool>` already names it.
 
 When the fingerprint of an always-allowed tool differs from the one saved, the call asks again, with a note before the prompt: *`<server>__<tool>` changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, so it asks again*. Zest keeps only the fingerprint, not the old description or schema, so the note can't say which of them changed; `zest mcp list` shows the tool's description now. `a` saves the new fingerprint in place of the old one, `y` calls it once and leaves the old one, and without a terminal the call is denied, with the note in the decision's detail.
 
@@ -85,7 +94,7 @@ When the fingerprint of an always-allowed tool differs from the one saved, the c
 
 ## Results
 
-Claude gets the tool's text, an image or audio as a short placeholder (Zest doesn't send media on), a resource link or an embedded resource as its address and text, and, when there is no other content, the structured content as JSON. A result the server marks as an error reaches Claude as an error. A result over `shell.max_output_bytes` keeps its head and tail with `[... N bytes omitted ...]` between, and Zest saves the whole text to a file the result names ([Saved full output](read.md#saved-full-output)). Every result is sanitized like command output. A reply that isn't valid MCP is a failed call. When the connection breaks during a call, because the server stopped or sent a reply over 16 MiB, the call fails and Claude is told the server may have carried it out; the server is then off for the rest of the session, and a later call to it fails without being sent. Input from the model over 1 MiB is refused before Zest asks. A call past `call_timeout_seconds` times out and tells Claude the server may still carry it out.
+The model gets the tool's text, an image or audio as a short placeholder (Zest doesn't send media on), a resource link or an embedded resource as its address and text, and, when there is no other content, the structured content as JSON. A result the server marks as an error reaches the model as an error. A result over `shell.max_output_bytes` keeps its head and tail with `[... N bytes omitted ...]` between, and Zest saves the whole text to a file the result names ([Saved full output](read.md#saved-full-output)). Every result is sanitized like command output. A reply that isn't valid MCP is a failed call. When the connection breaks during a call, because the server stopped or sent a reply over 16 MiB, the call fails and the model is told the server may have carried it out; the server is then off for the rest of the session, and a later call to it fails without being sent. Input from the model over 1 MiB is refused before Zest asks. A call past `call_timeout_seconds` times out and tells the model the server may still carry it out.
 
 ## Remote servers and sign-in
 
@@ -97,14 +106,14 @@ signs in to a remote server with OAuth: Zest prints the sign-in address and open
 
 With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo, or reads it from stdin when stdin isn't a terminal; press Return/Enter for a client without one. The secret goes into the token file, never into the config file.
 
-The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, readable or writable by others, larger than 1 MiB, written with a `schema_version` this Zest doesn't read, or damaged; for a damaged one, the message says to delete it and sign in again with `zest mcp login <server>`. An unfinished copy (`.mcp-tokens.json.tmp-*`) that a killed Zest left beside it is removed the next time Zest changes the file. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest reads the token file again under its lock: it takes a token another Zest has renewed in the meantime, and otherwise renews it with the refresh token and saves the new one; when that fails, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
+The tokens, the client ID, the client secret and the token address are kept in `mcp-tokens.json` in Zest's config folder ([Files](files.md)), mode 0600, readable only by you, like the [key file](keys.md); there is no system keychain. Zest refuses the file if it is a link, someone else's, readable or writable by others, larger than 1 MiB, written with a `schema_version` this Zest doesn't read, or damaged; for a damaged one, the message says to delete it and sign in again with `zest mcp login <server>`. An unfinished copy (`.mcp-tokens.json.tmp-*`) that a killed Zest left beside it is removed the next time Zest changes the file. A saved sign-in is used only for the exact `url` it was made for. When the access token expires, Zest reads the token file again under its lock: it takes a token another Zest has renewed in the meantime, and otherwise renews it with the refresh token and saves the new one. The renewal follows no redirect, so the refresh token goes only to the token address saved with it; when the renewal fails or the token address answers with a redirect, the server is off for the session with a notice to sign in again. `zest mcp logout <server>` forgets the sign-in.
 
 Any program running as you can read the token file, as it can the key file.
 
 ## `zest mcp list`
 
-Starts each server, as a session would, and prints whether it connected, its tools under the names Claude sees, each with its first description line and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. It exits 1 when a server is off, and 0 otherwise; with no server in the config file it says so, naming the file, and exits 0. In the interactive session, the notices at its start say the same for each server.
+Starts each server, as a session would, and prints whether it connected, its tools under the names the model sees, each with its first description line and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. It exits 1 when a server is off, and 0 otherwise; with no server in the config file it says so, naming the file, and exits 0. In the interactive session, the notices at its start say the same for each server.
 
 ## The journal and JSON Lines
 
-An MCP call is an action of kind `mcp` with `server`, `name` (the tool's own name) and `arguments` (the exact JSON text Claude sent), in the [journal](journal.md) and in [JSON Lines](jsonl.md) output. When Zest stops while a call runs, resume gives it *outcome unknown*, since the server may have carried it out, and the same call later asks even under autopilot.
+An MCP call is an action of kind `mcp` with `server`, `name` (the tool's own name) and `arguments` (the exact JSON text the model sent), in the [journal](journal.md) and in [JSON Lines](jsonl.md) output. When Zest stops while a call runs, resume gives it *outcome unknown*, since the server may have carried it out, and the same call later asks even under autopilot.

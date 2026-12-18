@@ -19,6 +19,8 @@ func summary(o agentdomain.Outcome, firstLine func(string) string) (string, stri
 			if o.ExitCode != 0 {
 				kind = "bad"
 			}
+		} else if o.Signal != "" {
+			text, kind = "ended by signal "+o.Signal, "bad"
 		}
 		if o.Truncated {
 			text += ", output truncated"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -19,13 +20,15 @@ const (
 	detailInsideRead  = "a read inside the project"
 	detailExplore     = "the explore helper only reads and searches inside the project, and never asks"
 	detailOwnShell    = "it only reads or stops a background shell this session started"
+	detailToolbox     = "a toolbox lookup only reads the list of tools Zest already has"
 	detailOwnNotes    = "it only writes this session's own notes, which Zest keeps in its state folder"
 	detailSavedOutput = "a read of this session's saved full output"
 )
 
 var (
-	errNoAutopilot = errors.New("autopilot can't be switched in this session")
-	errNoGitConfig = errors.New("this session has no reader for it")
+	errNoAutopilot       = errors.New("autopilot can't be switched in this session")
+	errNoGitConfig       = errors.New("this session has no reader for it")
+	errSessionNotOffered = errors.New("allowing this command for the session wasn't offered")
 )
 
 type PolicyConfig struct {
@@ -45,6 +48,7 @@ type Policy struct {
 	autopilot ports.AutopilotStore
 	recorder  ports.PolicyRecorder
 	grants    grants
+	session   sessionGrants
 	turn      chan struct{}
 	waiting   atomic.Int64
 }
@@ -110,6 +114,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.Kind == domain.ActionShell {
 		return domain.Decision{Allowed: true, Source: domain.SourceOwnShell, Detail: detailOwnShell}, nil
 	}
+	if req.Action.Kind == domain.ActionToolbox {
+		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailToolbox}, nil
+	}
 	if req.Action.Kind == domain.ActionNotes {
 		return domain.Decision{Allowed: true, Source: domain.SourceOwnNotes, Detail: detailOwnNotes}, nil
 	}
@@ -139,7 +146,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 			return domain.Decision{Allowed: true, Source: domain.SourceAutopilot}, nil
 		}
 		if req.Autopilot && !p.cfg.RootHoldsHome {
-			req.Notice = joinNotices(req.Notice, p.hold(req))
+			req.Reason = p.hold(req)
 		}
 	}
 	return p.ask(ctx, req)
@@ -206,7 +213,43 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 		}
 	}
 	if c.UnclearWord {
-		return domain.HoldUnclearWord
+		return domain.HoldUnclearWord(c.Unclear)
+	}
+	return ""
+}
+
+func (p *Policy) alwaysAsks(req domain.ApprovalRequest) bool {
+	return p.alwaysAsksWhy(req) != ""
+}
+
+func (p *Policy) alwaysAsksWhy(req domain.ApprovalRequest) string {
+	if req.Action.Kind != domain.ActionCommand || p.cfg.Classifier == nil {
+		return ""
+	}
+	return p.callsAlwaysAsk(req.Shell, req.SessionRoot, 0)
+}
+
+func (p *Policy) asklist() domain.Asklist {
+	if p.cfg.Asklist == nil {
+		return domain.Asklist{}
+	}
+	return p.cfg.Asklist.Asklist()
+}
+
+func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int) string {
+	for _, words := range c.Calls {
+		reached := domain.Unwrap(words)
+		if why := domain.AlwaysAsksWhy(reached.Commands, p.asklist()); why != "" {
+			return why
+		}
+		if depth == domain.MaxShellDepth {
+			continue
+		}
+		for _, script := range reached.Scripts {
+			if why := p.callsAlwaysAsk(p.cfg.Classifier.Classify(script, root), root, depth+1); why != "" {
+				return why
+			}
+		}
 	}
 	return ""
 }
@@ -214,19 +257,18 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (domain.Decision, bool) {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if !req.Shell.Simple || req.Shell.PathTrap != "" || p.cfg.Allowlist == nil {
+		if !req.Shell.Simple || req.Shell.PathTrap != "" {
 			return domain.Decision{}, false
 		}
-		entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words)
+		decision, ok := p.listed(*req)
 		if !ok {
 			return domain.Decision{}, false
 		}
-		decision := domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}
 		if !domain.GitCommand(req.Shell.Words) {
 			return decision, true
 		}
 		if held := p.gitHold(ctx, req.SessionRoot); held != "" {
-			req.Notice = joinNotices(req.Notice, held)
+			req.Reason = domain.AsksBecause(held)
 			return domain.Decision{}, false
 		}
 		decision.HardenGit = true
@@ -240,10 +282,25 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 			return domain.Decision{}, false
 		}
 		if entry.Fingerprint != req.Action.MCP.Fingerprint {
-			req.Notice = joinNotices(req.Notice, domain.MCPChangedNotice(req.Action.Tool))
+			req.Reason = domain.AsksBecause(domain.MCPChangedNotice(req.Action.Tool))
 			return domain.Decision{}, false
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
+	}
+	return domain.Decision{}, false
+}
+
+func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
+	if p.cfg.Allowlist != nil {
+		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
+			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
+		}
+	}
+	if p.alwaysAsks(req) {
+		return domain.Decision{}, false
+	}
+	if entry, ok := p.session.match(req.Shell.Words); ok {
+		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.String()}, true
 	}
 	return domain.Decision{}, false
 }
@@ -270,10 +327,12 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	var o domain.Offer
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 {
-			if _, listed := p.cfg.Allowlist.Current().Match(req.Shell.Words); !listed {
+		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !p.alwaysAsks(req) {
+			if _, listed := p.listed(req); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()
+				o.Entries = domain.EntryChoices(req.Shell.Words, p.asklist())
+				o.AllowSession = true
 			}
 		}
 	case domain.ActionMCP:
@@ -286,14 +345,17 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 }
 
 func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
+	if req.Reason == "" {
+		req.Reason = p.reason(req)
+	}
 	if ctx.Err() != nil {
-		return cancelled(), nil
+		return cancelled(req.Reason), nil
 	}
 	if p.prompter == nil {
 		return noChannel(req), nil
 	}
 	if !p.waitTurn(ctx) {
-		return cancelled(), nil
+		return cancelled(req.Reason), nil
 	}
 	defer func() { <-p.turn }()
 	if d, ok := p.allowedMeanwhile(ctx, req); ok {
@@ -305,7 +367,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	answer, err := p.prompter.Ask(ctx, req)
 	switch {
 	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
-		return cancelled(), nil
+		return cancelled(req.Reason), nil
 	case errors.Is(err, domain.ErrNoChannel):
 		return noChannel(req), nil
 	case err != nil:
@@ -313,9 +375,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	}
 	switch answer.Choice {
 	case domain.ChoiceAllowOnce:
-		return userDecision(true), nil
+		return userDecision(true, req.Reason), nil
 	case domain.ChoiceDeny:
-		return userDecision(false), nil
+		return userDecision(false, req.Reason), nil
 	case domain.ChoiceAlwaysAllow:
 		if req.Action.Kind == domain.ActionMCP {
 			if !req.Offer.AlwaysAllow {
@@ -324,15 +386,21 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 			if err := p.addMCPTool(ctx, domain.MCPAllowEntry{Tool: req.Action.Tool, Fingerprint: req.Action.MCP.Fingerprint}); err != nil {
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 			}
-			return userDecision(true), nil
+			return userDecision(true, req.Reason), nil
 		}
-		if !req.Offer.AlwaysAllow || !answer.Entry.Matches(req.Shell.Words) || answer.Entry.Validate() != nil {
+		if !req.Offer.AlwaysAllow || !slices.ContainsFunc(req.Offer.Entries, answer.Entry.Equal) || answer.Entry.Validate() != nil {
 			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
 		}
 		if err := p.addEntry(ctx, answer.Entry); err != nil {
 			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 		}
-		return userDecision(true), nil
+		return userDecision(true, req.Reason), nil
+	case domain.ChoiceAllowSession:
+		d, err := p.grantSession(ctx, req)
+		if err != nil {
+			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+		}
+		return d, nil
 	case domain.ChoiceAllowBatch, domain.ChoiceDenyBatch:
 		if len(req.Batch) == 0 {
 			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: allowing or denying several calls together wasn't offered for this call", req.CallID)
@@ -392,12 +460,12 @@ func (p *Policy) addMCPTool(ctx context.Context, entry domain.MCPAllowEntry) err
 	return errors.Join(reportErr, p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, AddedMCPTool: entry.Tool, Autopilot: p.Autopilot()}))
 }
 
-func userDecision(allowed bool) domain.Decision {
-	return domain.Decision{Allowed: allowed, Source: domain.SourceUser}
+func userDecision(allowed bool, reason string) domain.Decision {
+	return domain.Decision{Allowed: allowed, Source: domain.SourceUser, Reason: reason}
 }
 
-func cancelled() domain.Decision {
-	return domain.Decision{Allowed: false, Source: domain.SourceCancelled, Detail: detailCancelled}
+func cancelled(reason string) domain.Decision {
+	return domain.Decision{Allowed: false, Source: domain.SourceCancelled, Detail: detailCancelled, Reason: reason}
 }
 
 func noChannel(req domain.ApprovalRequest) domain.Decision {
@@ -408,5 +476,45 @@ func noChannel(req domain.ApprovalRequest) domain.Decision {
 	case req.Autopilot:
 		detail = detailNoTerminal
 	}
-	return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(req.Notice, detail)}
+	return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(joinNotices(req.Notice, req.Reason), detail), Reason: req.Reason}
+}
+
+func (p *Policy) reason(req domain.ApprovalRequest) string {
+	a := req.Action
+	switch {
+	case req.OutcomeUnknownRepeat:
+		return domain.AsksRepeat
+	case req.Asker != "" && p.Autopilot():
+		return domain.AsksReviewer
+	case a.Kind == domain.ActionCommand:
+		switch {
+		case !req.Shell.Simple:
+			return domain.AsksNotPlain
+		case req.Shell.PathTrap != "":
+			return domain.AsksPathTrap
+		}
+		if why := p.alwaysAsksWhy(req); why != "" {
+			return domain.AsksBecause(why)
+		}
+		return domain.AsksNotAllowlisted
+	case a.Kind == domain.ActionEdit:
+		switch a.Edit.Location {
+		case domain.LocationOutside:
+			return domain.AsksOutside
+		case domain.LocationProtected:
+			return domain.AsksProtected
+		}
+	case a.Kind == domain.ActionMCP:
+		return domain.AsksMCPNotAllowed(a.Tool)
+	case a.Kind == domain.ActionRead, a.Kind == domain.ActionSearch:
+		switch {
+		case a.Read.Location == domain.LocationOutside:
+			return domain.AsksOutside
+		case domain.SecretName(a.Read.Path) || domain.SecretName(a.Read.Real):
+			return domain.AsksSecret
+		case p.cfg.RootHoldsHome:
+			return domain.AsksHomeRoot
+		}
+	}
+	return domain.AsksAutopilotOff
 }

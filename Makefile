@@ -56,21 +56,11 @@ tidy-check:
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go mod tidy -diff) || { echo "tidy-check: go.mod or go.sum in $$m isn't tidy; run go mod tidy there"; exit 1; }; done
 
 vuln:
-	@go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	@cd tools/repocheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	@cd proctor/tools/jsonlcheck && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	@cd proctor/tools/mcpfake && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	@cd proctor/tools/acpclient && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	@cd proctor/tools/splitproxy && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...) || { echo "vuln: govulncheck failed in $$m"; exit 1; }; done
 
 check:
 	@unformatted="$$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 gofmt -l)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
-	@go vet ./...
-	@go vet -C tools/repocheck ./...
-	@go vet -C proctor/tools/jsonlcheck ./...
-	@go vet -C proctor/tools/mcpfake ./...
-	@go vet -C proctor/tools/acpclient ./...
-	@go vet -C proctor/tools/splitproxy ./...
+	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go vet ./...) || { echo "check: go vet failed in $$m"; exit 1; }; done
 	@$(MAKE) --no-print-directory lint arch-check pins fix-check tidy-check changelog instructions
 
 cross-build:
@@ -92,7 +82,7 @@ shell:
 	@git ls-files -z '*.sh' | xargs -0 docker run --rm --network none -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -S warning
 
 markdown:
-	@git ls-files -z '*.md' ':!:evals/*/tasks/*/instruction.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/workdir:ro" -w /workdir $(MARKDOWNLINT_IMAGE)
+	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/workdir:ro" -w /workdir $(MARKDOWNLINT_IMAGE)
 
 spelling:
 	@command -v typos >/dev/null || { echo "spelling: typos isn't installed; install typos $(TYPOS_VERSION) from https://github.com/crate-ci/typos/releases"; exit 1; }
@@ -104,10 +94,10 @@ links:
 
 secrets:
 	@common=$$(cd "$$(git rev-parse --git-common-dir)" && pwd -P) && \
-	docker run --rm --network none -v "$(CURDIR):/repo:ro" -v "$$common:$$common:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --verbose --no-banner --no-color .
+	docker run --rm --network none -v "$(CURDIR):/repo:ro" -v "$$common:$$common:ro" -w /repo $(GITLEAKS_IMAGE) git --config .gitleaks.toml --log-opts="--full-history HEAD" --ignore-gitleaks-allow --redact --verbose --no-banner --no-color .
 	@tree=$$(mktemp -d) && trap 'rm -rf "$$tree"' EXIT && \
 	git ls-files -co --exclude-standard -z | xargs -0 sh -c 'for f; do [ -e "$$f" ] && printf "%s\0" "$$f"; done; true' sh | tar --null -T - -cf - | tar -xf - -C "$$tree" && \
-	docker run --rm --network none -v "$(CURDIR)/.gitleaks.toml:/gitleaks.toml:ro" -v "$$tree:/tree:ro" $(GITLEAKS_IMAGE) dir --config /gitleaks.toml --redact --verbose --no-banner --no-color /tree
+	docker run --rm --network none -v "$(CURDIR)/.gitleaks.toml:/gitleaks.toml:ro" -v "$$tree:/tree:ro" $(GITLEAKS_IMAGE) dir --config /gitleaks.toml --ignore-gitleaks-allow --redact --verbose --no-banner --no-color /tree
 
 audit: files workflows shell markdown spelling links secrets
 
@@ -116,27 +106,3 @@ proctor: build
 
 proctor-docker:
 	@proctor run --config proctor-docker/proctor.yaml
-
-.PHONY: eval-setup eval-build eval eval-selftest
-
-eval-setup:
-	@[ -n "$(ZEST_EVAL_VENV)" ] || { echo 'eval-setup: set ZEST_EVAL_VENV to a folder outside the repository'; exit 2; }
-	@uv venv --python 3.13 "$(ZEST_EVAL_VENV)"
-	@uv pip install --python "$(ZEST_EVAL_VENV)/bin/python" --require-hashes --only-binary :all: -r evals/requirements.txt
-
-eval-build:
-	@CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o evals/build/zest-linux-amd64 ./cmd/zest
-	@CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o evals/build/zest-linux-arm64 ./cmd/zest
-	@go build -o evals/build/zest-host ./cmd/zest
-
-eval:
-	@[ -n "$$ZEST_EVAL_ANTHROPIC_API_KEY" ] || { echo 'eval: set ZEST_EVAL_ANTHROPIC_API_KEY to the key this eval may spend; no other key or login is read'; exit 2; }
-	@evals/run.sh $(EVAL_ARGS)
-
-eval-selftest:
-	@evals/selftest/run.sh
-
-.PHONY: eval-oracle
-
-eval-oracle:
-	@evals/run.sh --oracle $(EVAL_ARGS)

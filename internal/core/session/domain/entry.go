@@ -36,6 +36,12 @@ const (
 	RecordUsage               RecordType = "usage"
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
+	RecordReadOnlyChanged     RecordType = "read_only_changed"
+	RecordUndo                RecordType = "undo"
+	RecordBackgroundEnded     RecordType = "background_ended"
+	RecordForked              RecordType = "forked"
+	RecordSnapshotBefore      RecordType = "snapshot_before"
+	RecordSnapshotAfter       RecordType = "snapshot_after"
 )
 
 const (
@@ -48,9 +54,15 @@ const (
 	ActionExplore = "explore"
 	ActionShell   = "shell"
 	ActionNotes   = "notes"
+	ActionToolbox = "toolbox"
 )
 
 const ShellStop = "stop"
+
+const (
+	HelperFollowUp = "follow_up"
+	HelperClose    = "close"
+)
 
 type Entry struct {
 	Seq      int64
@@ -79,8 +91,11 @@ type Entry struct {
 	Hook         HookRecord
 	Usage        conversation.Usage
 	Review       Review
+	Snapshot     string
+	Undo         UndoRecord
 
-	Model string
+	Model    string
+	ReadOnly bool
 }
 
 type Assistant struct {
@@ -89,6 +104,7 @@ type Assistant struct {
 	Usage   conversation.Usage
 	Kept    bool
 	Discard DiscardReason
+	Web     []conversation.WebCall
 }
 
 type DiscardReason string
@@ -118,6 +134,7 @@ type Action struct {
 	Args        string
 	Pattern     string
 	Question    string
+	Helper      string
 	Background  bool
 	Operation   string
 	ShellID     string
@@ -140,6 +157,7 @@ type Approval struct {
 	Allowed bool
 	Source  string
 	Detail  string
+	Reason  string
 }
 
 type Launch struct {
@@ -160,14 +178,26 @@ const (
 )
 
 type Result struct {
-	Status      ResultStatus
-	NotRun      string
-	ExitCode    int
-	HasExitCode bool
-	Truncated   bool
-	Content     string
-	IsError     bool
-	Images      []conversation.Image
+	Status       ResultStatus
+	NotRun       string
+	ExitCode     int
+	HasExitCode  bool
+	Truncated    bool
+	Content      string
+	IsError      bool
+	Images       []conversation.Image
+	Instructions InstructionsSent
+}
+
+type InstructionsSent struct {
+	Folders []string
+	Files   []InstructionFile
+	Block   string
+}
+
+type InstructionFile struct {
+	Path  string
+	Bytes int
 }
 
 type RunEnd struct {
@@ -196,6 +226,9 @@ type Recovery struct {
 	Identity  string
 	DecidedBy string
 	Choice    RecoveryChoice
+
+	Changed        []string
+	ChangedUnknown string
 }
 
 type RecoveryChoice string
@@ -265,7 +298,11 @@ func (e Entry) ResultRecord() bool {
 }
 
 func (r Result) ToolResult(callID string) conversation.ToolResult {
-	return conversation.ToolResult{CallID: callID, Content: r.Content, IsError: r.IsError, Images: r.Images}
+	content := r.Content
+	if r.Instructions.Block != "" {
+		content += "\n\n" + r.Instructions.Block
+	}
+	return conversation.ToolResult{CallID: callID, Content: content, IsError: r.IsError, Images: r.Images}
 }
 
 func (e Entry) Prompt() string {

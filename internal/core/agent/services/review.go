@@ -87,6 +87,15 @@ func (r *Runner) addTyped(text string) {
 	r.typed = append(r.typed, text)
 }
 
+func (r *Runner) lastTyped() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.typed) == 0 {
+		return ""
+	}
+	return r.typed[len(r.typed)-1]
+}
+
 func (r *Runner) attachReview(text string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -128,11 +137,8 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	for i, p := range reviewers {
 		ids[i] = rv.addRow(domain.ReviewerRow, p.Name)
 	}
-	slots := rv.slots(ids)
 	for i, p := range reviewers {
-		release := rv.takeSlot(slots, ids[i])
 		wg.Go(func() {
-			defer release()
 			system := domain.ReviewerSystem(p.Name, p.Prompt)
 			rv.finishAgent(ids[i], rv.guardedAgent(ids[i], p.Name+" reviewer", system, brief))
 		})
@@ -194,7 +200,7 @@ func baseName(c domain.ReviewChange) string {
 }
 
 func (rn *run) saveReviewOutput(name string, at time.Time, text string) (string, error) {
-	w, path, err := rn.deps.Outputs.CreateOutput(rn.cfg.SessionID, name+"-"+at.UTC().Format("20060102-150405"))
+	w, path, err := rn.deps.Outputs.CreateOutput(rn.cfg.SessionID, name+"-"+at.UTC().Format("20060102-150405")+"-"+rn.id)
 	if err != nil {
 		return "", err
 	}
@@ -301,7 +307,7 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	total := rn.budget.CostMicroUSD()
 	notice := u.PriceAssumed && !rn.priceNoticeShown
 	rn.priceNoticeShown = rn.priceNoticeShown || notice
-	hit := rn.budget.BeforeRequest() == domain.LimitCost && rv.limit == domain.LimitNone
+	hit := rn.budget.OverCost() && rv.limit == domain.LimitNone
 	if hit {
 		rv.limit = domain.LimitCost
 	}
@@ -311,7 +317,7 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	rv.emitMu.Lock()
 	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: total})
 	if err == nil && notice {
-		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", rn.cfg.Model)})
+		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: unpricedNotice(u)})
 	}
 	rv.emitMu.Unlock()
 	rv.emit(snap)
@@ -321,32 +327,6 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	if hit || failed {
 		rv.stopAll()
 	}
-}
-
-const (
-	reviewParallel = 6
-	waitingTurn    = "waiting its turn"
-)
-
-func (rv *reviewRun) slots(ids []int) chan struct{} {
-	for _, id := range ids[min(reviewParallel, len(ids)):] {
-		rv.update(id, func(row *domain.ReviewRow) { row.Doing, row.Started = waitingTurn, time.Time{} })
-	}
-	return make(chan struct{}, reviewParallel)
-}
-
-func (rv *reviewRun) takeSlot(slots chan struct{}, id int) func() {
-	select {
-	case slots <- struct{}{}:
-	case <-rv.ctx.Done():
-		return func() {}
-	}
-	rv.update(id, func(row *domain.ReviewRow) {
-		if row.Doing == waitingTurn {
-			row.Doing, row.Started = "thinking", time.Now()
-		}
-	})
-	return func() { <-slots }
 }
 
 func (rv *reviewRun) guardedAgent(id int, asker, system, brief string) (res agentResult) {
@@ -552,7 +532,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	}
 	copyPath, err := rn.saveReviewOutput("review", rv.progress.Started, full)
 	if err != nil {
-		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for Claude: " + err.Error()}
+		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for the model: " + err.Error()}
 	}
 	if err := rn.recordReview(text, domain.ReviewFinished, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
@@ -593,7 +573,9 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 	var merged domain.MergedFindings
 	failure := ""
 	for attempt := 1; ; attempt++ {
-		resp, err = rn.deps.Provider.Stream(rv.ctx, req, func(conversation.TextDelta) {})
+		resp, err = rn.callModel("review_merge", req, func() (conversation.Response, error) {
+			return rn.deps.Provider.Stream(rv.ctx, req, func(conversation.TextDelta) {})
+		})
 		var perr *conversation.ProviderError
 		switch {
 		case err == nil:
@@ -673,24 +655,19 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Me
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var ids []int
 	serious := map[int]int{}
 	for i, f := range findings {
 		if !f.Serious() || rv.ctx.Err() != nil {
 			continue
 		}
 		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
-		ids = append(ids, serious[i])
 	}
-	slots := rv.slots(ids)
 	for i, f := range findings {
 		id, ok := serious[i]
 		if !ok {
 			continue
 		}
-		release := rv.takeSlot(slots, id)
 		wg.Go(func() {
-			defer release()
 			res := rv.guardedAgent(id, "adjudicator", domain.AdjudicatorSystem(prompt), domain.AdjudicatorBrief(change, f, time.Now()))
 			rv.finishAgent(id, res)
 			row := rv.row(id)

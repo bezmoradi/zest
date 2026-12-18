@@ -7,3 +7,7 @@ specifications:
     path: specs/agent-env.yaml
   - id: isolation-deny
     path: specs/isolation-deny.yaml
+  - id: isolation-gaps
+    path: specs/isolation-gaps.yaml
+  - id: leftovers-linux
+    path: specs/leftovers-linux.yaml

@@ -50,6 +50,7 @@ scenarios:
               - "  Theme            default\n"
               - "  Autopilot        off, this session only\n"
               - "↑↓ to move · Return/Enter to change · Esc to close"
+          matches: { $.stdout_text: '(?s).*\nSettings · saved in /[^\n]+\n.*' }
       - id: model-open
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
@@ -63,7 +64,7 @@ scenarios:
           contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to go back", "  Claude Fable 5.2", "› Claude Opus 5.5", "  Claude Sonnet 5.5"] }
       - id: model-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: model-set
         do: zest.run
@@ -85,7 +86,7 @@ scenarios:
           contains: { $.stdout_text: ["Effort · ↑↓ to move · Return/Enter to choose · Esc to go back", "› the model's default", "  low", "  medium", "  high"] }
       - id: effort-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-set
         do: zest.run
@@ -136,6 +137,25 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "agent.max_run_cost_usd takes a number of dollars, got \"abc\"; nothing was written" }
           excludes: { $.stdout_text: "› abc" }
+      - id: limit-tiny
+        do: zest.run
+        with: { command: tmux, args: [type, "st1-${run.id}", "0.0000004"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-tiny-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-tiny-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["agent.max_run_cost_usd must be 0 (no limit) or at least 0.000001, got 0.0000004", "› 0.0000004"] }
+      - id: limit-tiny-clear
+        do: zest.run
+        with: { command: tmux, args: [repeat, "st1-${run.id}", "9", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: limit-fixed
         do: zest.run
         with: { command: tmux, args: [type, "st1-${run.id}", "5"] }
@@ -150,7 +170,7 @@ scenarios:
           excludes: { $.stdout_text: ["takes a number of dollars", "nothing was written"] }
       - id: limit-good
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-set
         do: zest.run
@@ -220,6 +240,13 @@ scenarios:
           equal: { $.exists: true }
           contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[agent]\nmax_run_cost_usd = 5\n", "[provider.anthropic]\neffort = \"low\"\n"] }
           excludes: { $.text: [autopilot, abc] }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Settings answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", C-d] }
@@ -272,7 +299,7 @@ scenarios:
           contains: { $.stdout_text: ["Theme · ↑↓ to move · Return/Enter to choose · Esc to go back", "› default ", "  calm ", "  high-contrast ", "  st02 "] }
       - id: pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st2-${run.id}", Up, Enter] }
+        with: { command: tmux, args: [keys, "st2-${run.id}", Up, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set
         do: zest.run
@@ -394,7 +421,7 @@ scenarios:
           contains: { $.stdout_text: ["Effort · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› the model's default\n", "  low\n", "  medium\n", "  high\n"] }
       - id: effort-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-set
         do: zest.run
@@ -421,7 +448,7 @@ scenarios:
           contains: { $.stdout_text: ["Theme · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› default ", "  st03 "] }
       - id: theme-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st3-${run.id}", Up, Enter] }
+        with: { command: tmux, args: [keys, "st3-${run.id}", Up, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-set
         do: zest.run
@@ -473,7 +500,7 @@ scenarios:
           contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› Claude Opus 5.5 "] }
       - id: model-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: model-set
         do: zest.run
@@ -509,6 +536,13 @@ scenarios:
           equal: { $.exists: true }
           contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[provider.anthropic]\neffort = \"low\"\n", "[ui]\ntheme = \"st03\"\n"] }
           excludes: { $.text: autopilot }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Picker answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", C-d] }
@@ -644,7 +678,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: model-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st4-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "st4-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: model-set
         do: zest.run
@@ -659,7 +693,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st4-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "st4-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-set
         do: zest.run
@@ -674,7 +708,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st4-${run.id}", Enter] }
+        with: { command: tmux, args: [keys, "st4-${run.id}", Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-set
         do: zest.run
@@ -704,6 +738,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Typed values answer for ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st4-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Typed values answer for ${run.id}\..*\n / for commands.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st4-${run.id}", C-d] }
@@ -770,7 +811,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Notifications    auto\n"] }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Read-only        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n"] }
       - id: row
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Up] }
@@ -800,7 +841,7 @@ scenarios:
               - "  off    no notification and no bell\n"
       - id: pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Enter, d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: picked
         do: zest.run
@@ -899,3 +940,1080 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+
+  - id: st-06-settings-scope
+    name: a changed model, effort, spending limit or theme asks whether it is for this session only (t) or the default for new sessions (d, preselected); this session only applies it and leaves config.toml alone, Esc goes back to the choice, and ui.settings_scope set to session or default skips the question
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Scope answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st6-${run.id}", "100", "40", "st06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Model            Claude Opus 5.5\n" }
+      - id: model-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to go back\n"
+              - "› d   save as the default for new sessions\n"
+              - "  t   this session only\n"
+      - id: model-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, this session only\n", "› Model            Claude Sonnet 5.5\n"] }
+          excludes: { $.stdout_text: "default for new sessions" }
+      - id: model-not-saved
+        do: files.read
+        with: { root: state, path: "keys/st06-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: effort-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Down, Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Effort low · d or t, or ↑↓ and Return/Enter · Esc to go back\n", "› d   save as the default for new sessions\n"] }
+      - id: effort-default
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ effort low from the next request, and saved for new sessions\n", "› Effort           low\n"] }
+      - id: effort-saved
+        do: files.read
+        with: { root: state, path: "keys/st06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"low\"\n" } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Down, Enter, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-type
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", "7"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Spending limit $7 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n", "  t   this session only\n"] }
+      - id: limit-back
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-field-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back", "› 7"] }
+          excludes: { $.stdout_text: "  t   this session only\n" }
+      - id: limit-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-question-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Spending limit $7 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n" }
+      - id: limit-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ spending limit $7 per run from the next request, this session only\n", "› Spending limit   $7 per run\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: theme
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /theme calm] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Theme calm · d or t, or ↑↓ and Return/Enter · Esc to close\n", "› d   save as the default for new sessions\n"] }
+      - id: theme-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ theme calm now, this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: cost
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /status] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cost-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cost-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "this session · $7 per run" }
+      - id: still-only-effort
+        do: files.read
+        with: { root: state, path: "keys/st06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"low\"\n" } }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", "Hello with scoped settings ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Scope answer for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-sonnet-5-5, "$.entries[0].body.output_config.effort": low }
+      - id: set-session
+        do: zest.run
+        with: { command: config-set, args: [ui.settings_scope, session], env: { ZEST_HOME: "${state}/keys/st06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set ui.settings_scope = \"session\" in " }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Scope answer for ${run.id}\..*\n / for commands.*' }
+      - id: reload-session
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-session-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded-session
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "applied now: settings scope session\n" }
+          excludes: { $.stdout_text: "theme default" }
+      - id: effort-high
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /effort high] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-high-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-high-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ effort high from the next request, this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "d or t, or" }
+      - id: effort-high-not-saved
+        do: files.read
+        with: { root: state, path: "keys/st06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"low\"\n\n[ui]\nsettings_scope = \"session\"\n" } }
+      - id: set-default
+        do: zest.run
+        with: { command: config-set, args: [ui.settings_scope, default], env: { ZEST_HOME: "${state}/keys/st06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: reload-default
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-default-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded-default
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "applied now: settings scope default\n" }
+      - id: effort-medium
+        do: zest.run
+        with: { command: tmux, args: [type, "st6-${run.id}", /effort medium] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-medium-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-medium-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ effort medium from the next request, and saved for new sessions\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "d or t, or" }
+      - id: effort-medium-saved
+        do: files.read
+        with: { root: state, path: "keys/st06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"medium\"\n\n[ui]\nsettings_scope = \"default\"\n" } }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st6-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+
+  - id: st-08-session-only-lasts
+    name: a value chosen for this session only asks again when chosen a second time, instead of being saved as the default because it is already in use, and the session-only model and spending limit carry over to the session /new starts, where the limit still stops a run that spends past it, all without writing config.toml
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch st08-${run.id}" } }
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Summary st08 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st8-${run.id}", "100", "40", "st08-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n"] }
+      - id: model-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to go back\n"] }
+      - id: model-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, this session only\n"] }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Down, Down, Enter, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-type
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Spending limit $1 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n"] }
+      - id: limit-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["spending limit $1 per run from the next request, this session only\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "/model claude-sonnet-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to close\n", "  t   this session only\n"] }
+          excludes: { $.stdout_text: ["is the default for new sessions"] }
+      - id: again-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", t] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["model claude-sonnet-5-5 is already in use\n"] }
+      - id: not-saved
+        do: files.read
+        with: { root: state, path: "keys/st08-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-session
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session ", "model claude-sonnet-5-5\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "st8-${run.id}", "Spend past the limit for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st8-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Summary st08 for ${run.id}."] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "st08-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[0].body.model": claude-sonnet-5-5 }
+      - id: still-not-saved
+        do: files.read
+        with: { root: state, path: "keys/st08-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
+  - id: st-07-settings-provider
+    name: /settings has a Provider row listing Anthropic and OpenAI; a provider with no API key is refused with what to do and nothing is written; one with a key is saved as provider.name, model.id goes since it is no model of the new provider, this conversation keeps its provider, and the next /new runs on the new provider with its default model
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: no-key-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st07-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider.openai]\napi_key_env = \"ST07_NO_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Provider answer for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st7-${run.id}", "180", "40", "st07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st7-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Model            Claude Sonnet 5.5\n  Effort           the model's default\n  Spending limit   no limit\n  Theme            default\n  Autopilot        off, this session only\n  Read-only        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n" }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Up, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · ↑↓ to move · Return/Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI\n", "a new provider takes effect from the next /new\n"] }
+      - id: no-key-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-key-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ no OpenAI API key: set $ST07_NO_KEY, or add one with zest key set once OpenAI is the provider; nothing was written\n", "› OpenAI\n"] }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/st07-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider.openai]\napi_key_env = \"ST07_NO_KEY\"\n" } }
+      - id: key-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st07-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ provider OpenAI from the next /new, and saved for new sessions; model.id is removed, so OpenAI's default model is used\n", "› Provider         OpenAI, from the next /new\n"] }
+          excludes: { $.stdout_text: "d or t, or" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/st07-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["[provider]\nname = \"openai\"\n", "[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+          excludes: { $.text: ["claude-sonnet-5-5", "id ="] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "st7-${run.id}", "Hello after the provider switch ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Provider answer for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-sonnet-5-5 }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai_answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"OpenAI answer for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"OpenAI answer for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Provider answer for ${run.id}\..*\n / for commands.*' }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "st7-${run.id}", /new] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-on-openai
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["model gpt-6.2-sol\n", "provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: openai-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "st7-${run.id}", "Hello on OpenAI ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "OpenAI answer for ${run.id}." }
+      - id: openai-request
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": gpt-6.2-sol, "$.entries[0].body.input[0].content": "Hello on OpenAI ${run.id}" }
+      - id: run-ended-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*OpenAI answer for ${run.id}\..*\n / for commands.*' }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+  - id: st-09-model-not-saved-for-other-provider
+    name: after /settings switches provider.name to OpenAI for the next /new, a model of the running Anthropic session chosen as the default applies to this session but is never saved as model.id, which would name a model OpenAI can't use
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st09-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n\n[ui]\nsettings_scope = \"default\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st9-${run.id}", "180", "40", "st09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st9-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Provider         Anthropic\n" }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", Up, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ provider OpenAI " }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: model
+        do: zest.run
+        with: { command: tmux, args: [type, "st9-${run.id}", "/model claude-haiku-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "model claude-haiku-5-5 from the next request, but it couldn't be saved: provider.name is now OpenAI, from the next /new, so a model of Anthropic isn't saved as model.id\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/st09-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "[provider]\nname = \"openai\"\n" }
+          excludes: { $.text: ["claude-haiku-5-5", "id ="] }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+  - id: st-10-switch-back-keeps-model
+    name: when provider.name was set to OpenAI outside the session and /settings picks Anthropic again, model.id is kept, since it is a model of Anthropic, instead of being removed
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st10-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st10-${run.id}", "180", "40", "st10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: elsewhere
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st10-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st10-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st10-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Provider         Anthropic\n" }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st10-${run.id}", Up, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st10-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "provider Anthropic is already in use, and is saved for new sessions\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/st10-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["[model]\nid = \"claude-sonnet-5-5\"\n", "[provider]\nname = \"anthropic\"\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st10-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st10-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st10-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+  - id: st-11-reload-provider-row
+    name: after provider.name is changed in the config file and /reload reads it, the /settings Provider row says the new provider applies from the next /new
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st11-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st11-${run.id}", "180", "40", "st11-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: elsewhere
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/st11-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"openai\"" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "st11-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st11-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["st11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "provider.name" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st11-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st11-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Provider         OpenAI, from the next /new\n" }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st11-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st11-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st11-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+  - id: st-12-problem-wraps
+    name: in a narrow window the settings panel's error wraps onto as many rows as it needs, the rows after the first indented under the text after ✗, and the list above it keeps its rows
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: no-key-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/st12-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ST12_NO_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st12-${run.id}", "40", "40", "st12-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st12-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st12-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Provider         Anthropic\n" }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st12-${run.id}", Up, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI\n"] }
+      - id: no-key-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st12-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["st12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Anthropic\n› OpenAI\na new provider takes effect from the ne…\n✗ no OpenAI API key: set $ST12_NO_KEY,\n  or add one with zest key set once\n  OpenAI is the provider; nothing was\n  written\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/st12-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ST12_NO_KEY\"\n" } }

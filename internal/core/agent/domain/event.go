@@ -21,7 +21,26 @@ const (
 	EventHookRun
 	EventOutputLimitContinue
 	EventReview
+	EventRecovery
+	EventWeb
 )
+
+type RecoveryStatus int
+
+const (
+	RecoveryCompleted RecoveryStatus = iota + 1
+	RecoveryNotRun
+	RecoveryOutcomeUnknown
+	RecoveryStillRunning
+)
+
+type RecoveredCall struct {
+	CallID       string
+	ParentCallID string
+	Status       RecoveryStatus
+	NotRun       string
+	PGID         int
+}
 
 type SessionInfo struct {
 	ID           string
@@ -31,6 +50,7 @@ type SessionInfo struct {
 	ZestVersion  string
 	ShellPath    string
 	ShellVersion string
+	ReadOnly     bool
 }
 
 type Event struct {
@@ -47,6 +67,9 @@ type Event struct {
 	End             RunEnd
 	Hook            HookRun
 	Skill           string
+	Steer           bool
 	Continue        OutputLimitContinue
 	Review          ReviewProgress
+	Recovery        RecoveredCall
+	Web             conversation.WebCall
 }
