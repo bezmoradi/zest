@@ -783,6 +783,11 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 - Steps: on the Mac of HC-263 with the login keychain locked, run `zest key set`, paste a test key, and press Ctrl+C while the unlock prompt is open; then unlock it at the prompt and run `zest key status`. Repeat with `zest key rm`.
 - Expected: `zest key set` and `zest key rm` exit at once with `stopped waiting for the system keychain (service "zest", account "anthropic") to store the key, which it may still do; zest key status shows whether it did` (`to remove the key` for `rm`), never a claim that nothing was stored; `zest key status` then shows what the keychain actually holds.
 
+### HC-271: /undo on a slow disk keeps the screen alive
+
+- Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Return, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
+- Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), and each key only shows that line again, never quitting, sending or stopping anything; the plan or the result appears once git finishes.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

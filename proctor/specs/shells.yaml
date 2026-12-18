@@ -1030,7 +1030,7 @@ scenarios:
           matches:
             "$.entries[2].body.messages[4].content[0].content": '(?s)^bg1 ended: [^\n]*\n\n\[[0-9]+ bytes of older output left out: a read gives at most the last 32 KiB of new output\]\n.*\nzest-cpu-low [0-9:.]+\ndone-${run.id}\n$'
 
-  - id: bg-watch-shared-budget
+  - id: bg-20-watch-shared-budget
     name: under --print the first run and the wake a watched shell starts share one tool-call limit, so the wake's second call is not run (limit) and the run ends at the limit with exit code 4 after the model's summary
     steps:
       - id: state
