@@ -3337,8 +3337,8 @@ scenarios:
           equal: { $.count: 1 }
       - id: not-merged
         do: anthropic.received
-        wait: 2s
         with: { after: "${mark}", where: { $.route: review_merge } }
+        consistently: { for: 2s, every: 200ms }
         expect:
           equal: { $.count: 0 }
       - id: nothing-to-the-model

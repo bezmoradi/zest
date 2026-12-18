@@ -132,7 +132,7 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	u := toolCallUpdate{ToolCallID: callID, Name: reveal(action.Tool)}
 	switch action.Kind {
 	case permission.ActionCommand:
-		u.Kind, u.Title = "execute", reveal(firstLine(action.Command))
+		u.Kind, u.Title = "execute", commandTitle(reveal(action.Command))
 		u.RawInput = map[string]any{"command": reveal(action.Command)}
 		if action.Background {
 			u.Title = "In the background: " + u.Title
@@ -187,6 +187,14 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return line
+}
+
+func commandTitle(command string) string {
+	lines := strings.Count(strings.TrimSpace(command), "\n") + 1
+	if lines == 1 {
+		return firstLine(command)
+	}
+	return firstLine(command) + " (" + strconv.Itoa(lines) + " lines)"
 }
 
 func mcpArguments(raw string) any {
