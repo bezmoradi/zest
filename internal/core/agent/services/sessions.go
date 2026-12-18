@@ -48,6 +48,7 @@ type SessionSettings struct {
 	Client          conversationports.Provider
 	MaxOutputTokens int
 	Limits          domain.Limits
+	ShareBudget     bool
 	Runner          string
 	Snapshot        []session.Setting
 	ReadOnly        bool
@@ -179,6 +180,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
+		ShareBudget:           settings.ShareBudget,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		SavedOutput:           outputFolder,

@@ -53,6 +53,7 @@ type Config struct {
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
+	ShareBudget           bool
 	SessionID             string
 	SessionRoot           string
 	SavedOutput           string
@@ -137,10 +138,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 	tools := deps.Tools.Specs()
 	if cfg.Tools != nil {
 		tools = slices.Clone(cfg.Tools)
-		for i, spec := range tools {
-			live, ok := deps.Tools.Lookup(spec.Name)
-			tools[i].ReadOnly = ok && live.Spec().ReadOnly
-		}
 	}
 	entered, used := map[string]bool{}, cfg.Instructions.Bytes
 	for _, sent := range cfg.SentInstructions {
@@ -175,7 +172,15 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingReview:    cfg.PendingReview,
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
+		sharedBudget:     sharedBudget(cfg),
 	}
+}
+
+func sharedBudget(cfg Config) *domain.Budget {
+	if !cfg.ShareBudget {
+		return nil
+	}
+	return domain.NewBudget(cfg.Limits)
 }
 
 type run struct {

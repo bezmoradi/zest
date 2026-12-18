@@ -64,7 +64,7 @@ func (r *Runner) Context() (domain.ContextSnapshot, error) {
 		ContextFill:      r.fill(),
 		Model:            r.cfg.Model,
 		System:           domain.SystemFor(r.cfg.System, r.readOnly),
-		Tools:            domain.OfferedTools(slices.Clone(r.tools), r.readOnly),
+		Tools:            r.offeredTools(slices.Clone(r.tools), r.readOnly),
 		Messages:         slices.Clone(r.messages),
 		Compacted:        r.compacted,
 		InstructionFiles: r.instructionFiles(),

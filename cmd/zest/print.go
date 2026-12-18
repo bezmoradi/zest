@@ -225,6 +225,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
+	settings.ShareBudget = true
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -301,7 +302,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	runner.ShareBudget()
 	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resuming {

@@ -19,14 +19,9 @@ func (r *Runner) SetRunCostLimit(microUSD int64) {
 	r.limits.MaxRunCostMicroUSD = microUSD
 }
 
-func (r *Runner) ShareBudget() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.sharedBudget = domain.NewBudget(r.limits)
-}
-
 func (r *Runner) budgetForRun() *domain.Budget {
 	if r.sharedBudget != nil {
+		r.sharedBudget.UseLimits(r.limits)
 		return r.sharedBudget
 	}
 	return domain.NewBudget(r.limits)
@@ -50,7 +45,7 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 		return nil, err
 	}
 	rn.readOnlyRun = r.readOnly
-	rn.offered = domain.OfferedTools(r.tools, r.readOnly)
+	rn.offered = r.offeredTools(r.tools, r.readOnly)
 	r.activeRun = rn.id
 	return rn, nil
 }

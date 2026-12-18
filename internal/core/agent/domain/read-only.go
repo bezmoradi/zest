@@ -34,11 +34,11 @@ func UnknownToolRefusal(name, tools string) string {
 	return fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", name, tools)
 }
 
-func OfferedTools(all []conversation.ToolSpec, readOnly bool) []conversation.ToolSpec {
+func OfferedTools(all []conversation.ToolSpec, readOnly bool, toolReadOnly func(name string) bool) []conversation.ToolSpec {
 	if !readOnly {
 		return all
 	}
-	return slices.DeleteFunc(slices.Clone(all), func(s conversation.ToolSpec) bool { return !s.ReadOnly })
+	return slices.DeleteFunc(slices.Clone(all), func(s conversation.ToolSpec) bool { return !toolReadOnly(s.Name) })
 }
 
 func ToolNames(specs []conversation.ToolSpec) string {

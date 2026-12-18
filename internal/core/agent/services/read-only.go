@@ -6,6 +6,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -59,4 +60,13 @@ func (rn *run) takeReadOnlyNotice() string {
 	}
 	rn.readOnlySaid = true
 	return domain.ReadOnlySwitched(rn.readOnlyRun, rn.offered)
+}
+
+func (r *Runner) offeredTools(specs []conversation.ToolSpec, readOnly bool) []conversation.ToolSpec {
+	return domain.OfferedTools(specs, readOnly, r.liveReadOnly)
+}
+
+func (r *Runner) liveReadOnly(name string) bool {
+	tool, ok := r.deps.Tools.Lookup(name)
+	return ok && tool.Spec().ReadOnly
 }

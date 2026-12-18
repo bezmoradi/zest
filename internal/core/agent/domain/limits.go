@@ -16,6 +16,10 @@ func NewBudget(limits Limits) *Budget {
 	return &Budget{limits: limits}
 }
 
+func (b *Budget) UseLimits(limits Limits) {
+	b.limits = limits
+}
+
 func (b *Budget) BeforeRequest() LimitKind {
 	if b.limits.MaxTurns > 0 && b.turns >= b.limits.MaxTurns {
 		return LimitTurns

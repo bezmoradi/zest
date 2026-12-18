@@ -196,7 +196,7 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 }
 
 func (rn *run) toolNames() string {
-	return domain.ToolNames(domain.OfferedTools(rn.deps.Tools.Specs(), rn.readOnlyRun))
+	return domain.ToolNames(rn.offeredTools(rn.deps.Tools.Specs(), rn.readOnlyRun))
 }
 
 type admittedCall struct {
