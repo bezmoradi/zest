@@ -8,10 +8,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const (
-	PricesCheckedOn = "2026-12-16"
-	microUSD        = 1_000_000
-)
+const microUSD = 1_000_000
 
 type price struct {
 	input        int64

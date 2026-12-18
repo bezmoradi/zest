@@ -506,7 +506,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: no-config
         do: files.read
-        with: { root: state, path: "a07-${run.id}/config.toml" }
+        with: { root: state, path: "a07-${uuid.a07}/config.toml" }
         expect: { equal: { $.exists: false } }
       - id: answer
         do: anthropic.respond
@@ -516,15 +516,15 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "touch a07-${run.id}-one; touch a07-${run.id}-two" } } }
-                  - { tool_use: { name: bash, input: { command: "touch a07-${run.id}-simple" } } }
-            - { anthropic: { text: "Both declined for ${run.id}" } }
+                  - { tool_use: { name: bash, input: { command: "touch a07-${uuid.a07}-one; touch a07-${uuid.a07}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch a07-${uuid.a07}-simple" } } }
+            - { anthropic: { text: "Both declined for ${uuid.a07}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/a07-${run.id}" } }
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a07-${uuid.a07}" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: zest.output
@@ -536,14 +536,14 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        with: { text: "Try the compound command for ${run.id}\r" }
+        with: { text: "Try the compound command for ${uuid.a07}\r" }
         expect: { equal: { $.closed: false } }
       - id: compound-shown
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Run this command?", "touch a07-${run.id}-one; touch a07-${run.id}-two"] }
+          contains: { $.stdout_text: ["Run this command?", "touch a07-${uuid.a07}-one; touch a07-${uuid.a07}-two"] }
       - id: always-key
         do: zest.stdin
         on: zest
@@ -559,7 +559,7 @@ scenarios:
           excludes: { $.stdout_text: ["always ", "always\e", Always] }
       - id: not-run
         do: files.read
-        with: { root: project, path: "a07-${run.id}-one" }
+        with: { root: project, path: "a07-${uuid.a07}-one" }
         expect: { equal: { $.exists: false } }
       - id: deny-compound
         do: zest.stdin
@@ -571,7 +571,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch a07-${run.id}-simple.*a(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*touch a07-${uuid.a07}-simple.*a(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: deny-simple
         do: zest.stdin
         on: zest
@@ -583,7 +583,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Both declined for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Both declined for ${uuid.a07}.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -601,7 +601,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Both declined for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Both declined for ${uuid.a07}.*/ for commands.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -617,11 +617,11 @@ scenarios:
           excludes: { $.stdout_text: "Always allow this command?" }
       - id: still-no-config
         do: files.read
-        with: { root: state, path: "a07-${run.id}/config.toml" }
+        with: { root: state, path: "a07-${uuid.a07}/config.toml" }
         expect: { equal: { $.exists: false } }
       - id: no-markers
         do: files.read
-        with: { root: project, path: "a07-${run.id}-simple" }
+        with: { root: project, path: "a07-${uuid.a07}-simple" }
         expect: { equal: { $.exists: false } }
 
   - id: al-08-hints

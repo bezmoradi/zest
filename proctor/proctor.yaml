@@ -2955,7 +2955,7 @@ drivers:
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"

@@ -11,7 +11,7 @@ import (
 )
 
 func newSnapshots(cfg configs.Config) sessionports.SnapshotStore {
-	return sessionservices.GuardHome(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), snapshotGit), rootHoldsHome)
+	return sessionservices.GuardHome(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), zestFolders(cfg.Paths), snapshotGit), rootHoldsHome)
 }
 
 func snapshotGit(root string) (string, error) {

@@ -969,6 +969,68 @@ scenarios:
         expect:
           equal: { $.count: 1 }
 
+  - id: oa-23-unknown-incomplete-reason
+    name: with OpenAI, a response.incomplete whose incomplete_details.reason the API doesn't define yet runs none of its tool calls and ends the run as an unexpected stop with exit code 1
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa23-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa23-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa23-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_oa23_1","output_index":0,"delta":"{\"command\":\"touch oa23-marker-${run.id}\"}"}
+
+                event: response.incomplete
+                data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"future_incomplete_reason"},"model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_oa23_1","call_id":"call_oa23_1","name":"bash","arguments":"{\"command\":\"touch oa23-marker-${run.id}\"}","status":"incomplete"}],"usage":{"input_tokens":100,"output_tokens":9}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa23-${run.id}", "Stop with an unknown incomplete reason for ${run.id}"], env: { ZEST_HOME: "${state}/oa23-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": unexpected_stop
+            "$.stdout_json.records[-1].exit_code": 1
+          none: { $.stdout_json.types: [action_requested, decision, action_result] }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "oa23-${run.id}/oa23-marker-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: no-follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: oa-21-price-notice-names-priced-model
     name: with OpenAI, a reply from a model Zest has no price for is counted at the highest price, and the notice names the model the reply came from, not the one requested
     steps:

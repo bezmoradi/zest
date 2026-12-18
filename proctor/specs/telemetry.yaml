@@ -243,7 +243,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: otel-print, args: ["Collector down otel03-${run.id}"], env: { ZEST_HOME: "${state}/otel03-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        with: { command: otel-print, args: ["Collector down otel03-${run.id}"], env: { ZEST_HOME: "${state}/otel03-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_BSP_SCHEDULE_DELAY: "600000" } }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Still answered for ${run.id}." }
