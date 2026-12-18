@@ -395,6 +395,9 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 
 func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	out, err := r.out, r.err
+	if err != nil && out.Status == 0 {
+		out = notRun(domain.NotRunInterrupted)
+	}
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started),
 		"arguments", contracts.Content(func() any { return string(a.call.Input) }),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
@@ -402,11 +405,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		return out, h
 	}
 	if err != nil {
-		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}
-		if out.Status != 0 {
-			return out, &halt{end: end, rest: domain.NotRunInterrupted}
-		}
-		return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
+		return out, &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}, rest: domain.NotRunInterrupted}
 	}
 	rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)
 	if out.Status == domain.StatusCompleted || out.Status == domain.StatusFailed {
