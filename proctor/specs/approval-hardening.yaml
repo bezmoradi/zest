@@ -816,3 +816,75 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-31-git-config-read-above-root
+    name: when PATH finds git inside the repository but outside the session root, an allowlisted git command doesn't run that git to read the repository's git config, but asks, says why, and without a terminal is denied
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a31-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"git\", \"status\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo
+        do: zest.run
+        with: { command: git-repo, args: [init, "a31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: subfolder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a31-${run.id}/app/main.txt", "main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/a31-${run.id}/bin/git", "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/../a31-git-ran\"\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/a31-${run.id}/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "a31-${run.id}/bin/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "a31-git-ran" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git status" } } }
+            - { anthropic: { text: "Status checked for a31 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl-in, args: ["a31-${run.id}/app", "a31-${run.id}/bin", "Check the status for ${run.id}"], env: { ZEST_HOME: "${state}/a31-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].exit_code": 3
+          contains:
+            "$.stdout_json.records[?@.type=='decision'].detail": "Zest couldn't read the repository's git config, so this allowlisted git command asks first"
+      - id: git-not-ran
+        do: files.read
+        with: { root: project, path: "a31-${run.id}/a31-git-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true

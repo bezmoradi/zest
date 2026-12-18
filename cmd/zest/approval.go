@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
@@ -25,8 +28,19 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		MCPAllowlist:  store,
 		Asklist:       store,
 		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
-		GitConfig:     gitconfig.New(commandEnv(cfg)),
+		GitConfig:     gitconfig.New(commandEnv(cfg), gitConfigGit),
 		RootHoldsHome: home,
 		OwnFolders:    zestFolders(cfg.Paths),
 	}
+}
+
+func gitConfigGit(root string) (string, error) {
+	path, trap, err := trustedGit(root)
+	if trap != "" {
+		return "", errors.New(trap + ", and Zest won't run a git the project can supply")
+	}
+	if err != nil {
+		return "", fmt.Errorf("find git: %w", err)
+	}
+	return path, nil
 }

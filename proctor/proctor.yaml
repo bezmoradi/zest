@@ -1493,6 +1493,27 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        path-jsonl-in:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              for f in "$1" "$2"; do case $f in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-jsonl-in: not a project folder: $f" >&2; exit 64;; esac; done;
+              PATH="$PWD/$2:$PATH"; export PATH; cd "$1"; shift 2;
+              exec zest-jsonl-check --schema "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
+            - zest-path-jsonl-in
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         path-check:
           program: /bin/sh
           args:

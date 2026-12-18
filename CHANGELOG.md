@@ -5,6 +5,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - The undo snapshots also refuse a `git` that `PATH` finds in the repository outside the session root, as `/review` does, instead of running it ([commands.md](docs/reference/commands.md#undo)).
+- Before an allowlisted git command runs, Zest reads the repository's git config only with a `git` the project can't supply; when `PATH` finds one inside the session root's repository, the command asks instead of Zest running that `git` ([config.md](docs/reference/config.md)).
 - With telemetry on, a tool call whose approval prompt is cancelled, such as with Ctrl+C, that no one could approve, or whose decision failed, is traced with `zest.tool.outcome` `not_run`, as the journal records it, instead of `denied`; the trace file's `approval` record gains `denied`, true only for a call that was refused ([telemetry.md](docs/reference/telemetry.md#what-is-sent)).
 - A `/review` refusal longer than the terminal is wide wraps over as many rows as it needs in the terminal UI, instead of being cut to one row ending in `…`, which could hide how to fix it.
 - With telemetry on, each run's `invoke_agent zest` span is now the root of a trace of its own, with a link to the `zest session` span, instead of a child of that span: a run's trace is complete as soon as the run ends, a force-quit no longer leaves every run of the session without its root, and sampling keeps or drops runs rather than whole sessions ([telemetry.md](docs/reference/telemetry.md#what-is-sent)).

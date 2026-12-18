@@ -28,13 +28,19 @@ const (
 )
 
 type Reader struct {
-	env []string
+	env     []string
+	findGit func(root string) (string, error)
+}
+
+type git struct {
+	path string
+	env  []string
 }
 
 var _ ports.GitConfig = (*Reader)(nil)
 
-func New(env []string) *Reader {
-	return &Reader{env: env}
+func New(env []string, findGit func(root string) (string, error)) *Reader {
+	return &Reader{env: env, findGit: findGit}
 }
 
 func (r *Reader) RepositoryKeys(ctx context.Context, dir string) ([]string, error) {
@@ -42,29 +48,33 @@ func (r *Reader) RepositoryKeys(ctx context.Context, dir string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	path, err := r.findGit(dir)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	return treeKeys(ctx, env, dir, true)
+	return treeKeys(ctx, git{path: path, env: env}, dir, true)
 }
 
-func treeKeys(ctx context.Context, env []string, dir string, top bool) ([]string, error) {
-	keys, err := localKeysAt(ctx, env, dir)
+func treeKeys(ctx context.Context, g git, dir string, top bool) ([]string, error) {
+	keys, err := localKeysAt(ctx, g, dir)
 	if err != nil || (top && len(keys) == 0) {
 		return keys, err
 	}
-	worktree, err := output(ctx, env, dir, "rev-parse", "--is-inside-work-tree")
+	worktree, err := output(ctx, g, dir, "rev-parse", "--is-inside-work-tree")
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(strings.TrimSuffix(worktree, "\x00")) != "true" {
 		return keys, nil
 	}
-	subs, err := populatedSubmodules(ctx, env, dir)
+	subs, err := populatedSubmodules(ctx, g, dir)
 	if err != nil {
 		return nil, err
 	}
 	for _, sub := range subs {
-		more, err := treeKeys(ctx, env, sub, false)
+		more, err := treeKeys(ctx, g, sub, false)
 		if err != nil {
 			return nil, fmt.Errorf("submodule %s: %w", sub, err)
 		}
@@ -73,17 +83,17 @@ func treeKeys(ctx context.Context, env []string, dir string, top bool) ([]string
 	return keys, nil
 }
 
-func localKeysAt(ctx context.Context, env []string, dir string) ([]string, error) {
-	out, err := output(ctx, env, dir, "config", "--list", "--show-scope", "--name-only", "-z")
+func localKeysAt(ctx context.Context, g git, dir string) ([]string, error) {
+	out, err := output(ctx, g, dir, "config", "--list", "--show-scope", "--name-only", "-z")
 	if err != nil {
 		return nil, err
 	}
 	return localKeys(out)
 }
 
-func populatedSubmodules(ctx context.Context, env []string, dir string) ([]string, error) {
+func populatedSubmodules(ctx context.Context, g git, dir string) ([]string, error) {
 	var subs []string
-	err := stream(ctx, env, dir, func(record string) error {
+	err := stream(ctx, g, dir, func(record string) error {
 		if !strings.HasPrefix(record, gitlinkMode) {
 			return nil
 		}
@@ -104,9 +114,9 @@ func populatedSubmodules(ctx context.Context, env []string, dir string) ([]strin
 	return subs, err
 }
 
-func output(ctx context.Context, env []string, dir string, args ...string) (string, error) {
+func output(ctx context.Context, g git, dir string, args ...string) (string, error) {
 	var out strings.Builder
-	err := stream(ctx, env, dir, func(record string) error {
+	err := stream(ctx, g, dir, func(record string) error {
 		if out.Len()+len(record) > maxOutputBytes {
 			return fmt.Errorf("git %s printed more than %d KiB", args[0], maxOutputBytes/1024)
 		}
@@ -120,13 +130,13 @@ func output(ctx context.Context, env []string, dir string, args ...string) (stri
 	return out.String(), nil
 }
 
-func stream(ctx context.Context, env []string, dir string, each func(string) error, args ...string) error {
+func stream(ctx context.Context, g git, dir string, each func(string) error, args ...string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	what := "git " + args[0]
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, g.path, args...)
 	cmd.Dir = dir
-	cmd.Env = env
+	cmd.Env = g.env
 	cmd.WaitDelay = waitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: maxErrorBytes}
