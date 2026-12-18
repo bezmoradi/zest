@@ -540,3 +540,47 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "otel07-${run.id}" }
         expect: { equal: { $.count: 3 } }
+
+  - id: otel-08-endpoint-userinfo
+    name: Zest stops at startup, before any model request, when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT holds a user name or password, as it does for telemetry.endpoint, and never prints the password
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel08-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "otel08-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" }, equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Should not run otel08-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: base-refused
+        do: zest.run
+        with: { command: otel-print-off, args: ["Userinfo otel08-${run.id}"], env: { ZEST_HOME: "${state}/otel08-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_EXPORTER_OTLP_ENDPOINT: "http://u:pw-otel08-${run.id}@127.0.0.1:9" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "OTEL_EXPORTER_OTLP_ENDPOINT must not hold a user name or password: put credentials in OTEL_EXPORTER_OTLP_HEADERS" }
+          excludes: { $.stderr_text: "pw-otel08-${run.id}", $.stdout_text: "Should not run otel08-${run.id}." }
+      - id: traces-refused
+        do: zest.run
+        with: { command: otel-print-off, args: ["Userinfo otel08-${run.id}"], env: { ZEST_HOME: "${state}/otel08-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://u:pw2-otel08-${run.id}@127.0.0.1:9/v1/traces" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT must not hold a user name or password: put credentials in OTEL_EXPORTER_OTLP_HEADERS" }
+          excludes: { $.stderr_text: "pw2-otel08-${run.id}", $.stdout_text: "Should not run otel08-${run.id}." }
+      - id: no-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Userinfo otel08-${run.id}" }
+        expect: { equal: { $.count: 0 } }

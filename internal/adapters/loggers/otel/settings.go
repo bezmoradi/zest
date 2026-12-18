@@ -11,6 +11,7 @@ const (
 	envEndpoint         = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	envTracesEndpoint   = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
 	envMetricsEndpoint  = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
+	envHeaders          = "OTEL_EXPORTER_OTLP_HEADERS"
 	envProtocol         = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envTracesProtocol   = "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"
 	envMetricsProtocol  = "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL"
@@ -24,6 +25,13 @@ const (
 	defaultServiceName  = "zest"
 	instrumentationName = "github.com/bezmoradi/zest"
 )
+
+var HeaderVariables = []string{
+	envHeaders,
+	"OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+	"OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+	"OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+}
 
 type Settings struct {
 	Endpoint       string
@@ -59,6 +67,11 @@ func (p plan) destinations() string {
 
 func planFor(s Settings) (plan, error) {
 	getenv := s.Getenv
+	for _, name := range []string{envEndpoint, envTracesEndpoint, envMetricsEndpoint} {
+		if err := checkEndpointVariable(name, getenv(name)); err != nil {
+			return plan{}, err
+		}
+	}
 	if strings.EqualFold(strings.TrimSpace(getenv(envSDKDisabled)), "true") {
 		return plan{}, nil
 	}
@@ -91,10 +104,10 @@ func signalFor(s Settings, getenv func(string) string, exporterVar, endpointVar,
 		return signal{on: true, url: url, shownURL: url}, nil
 	}
 	if v := strings.TrimSpace(getenv(endpointVar)); v != "" {
-		return signal{on: true, shownURL: withoutUserinfo(v)}, nil
+		return signal{on: true, shownURL: v}, nil
 	}
 	if v := strings.TrimSpace(getenv(envEndpoint)); v != "" {
-		return signal{on: true, shownURL: withoutUserinfo(JoinPath(v, path))}, nil
+		return signal{on: true, shownURL: JoinPath(v, path)}, nil
 	}
 	return signal{}, nil
 }
@@ -103,11 +116,17 @@ func JoinPath(base, path string) string {
 	return strings.TrimRight(base, "/") + "/" + path
 }
 
-func withoutUserinfo(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "the endpoint in the environment"
+func checkEndpointVariable(name, raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
 	}
-	u.User = nil
-	return u.String()
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%s isn't a URL Zest can read", name)
+	case u.User != nil:
+		return fmt.Errorf("%s must not hold a user name or password: put credentials in %s", name, envHeaders)
+	}
+	return nil
 }

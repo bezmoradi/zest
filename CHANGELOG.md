@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Zest refuses to start when `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holds a user name or password, as it already did for `telemetry.endpoint`, since every command it runs gets those variables: put the collector's credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them.
 - `agent.max_turns`, `agent.max_tool_calls` and `agent.max_run_cost_usd` now bound a whole `zest --print` call: the turns a watched background shell starts count toward the same limits as the first run, instead of each starting a fresh count.
 - A `.gitignore` pattern that repeats `**`, such as `**/d/**/d/**/d/x`, no longer makes the search tool take minutes, or longer, on a deep folder: matching a path against a pattern now takes time in proportion to their lengths.
 - The key of a provider not in use is hidden in command output when it lives in the system keychain, as it already was when it lived in a key file or a variable: with `provider.anthropic.key_source = "keychain"` and `provider.name = "openai"`, a command that prints the Anthropic key no longer sends it to the model or the journal.
