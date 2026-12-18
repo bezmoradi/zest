@@ -127,6 +127,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.count: 4 } }
+      - id: shown-new
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+twice(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*Run this command\?.*touch sg01-${run.id}-marker.*' }
       - id: held-new
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
@@ -160,6 +166,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.count: 6 } }
+      - id: shown-resume
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+after(?:\x1b\[[0-9;:]*m|[ ])+new(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*Run this command\?.*touch sg01-${run.id}-marker.*' }
       - id: held-resume
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
