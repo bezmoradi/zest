@@ -112,6 +112,11 @@ type UndoRecord struct {
 	BroughtBack []string
 	Left        []string
 	Failed      []string
+	Unchecked   []string
+}
+
+func (r UndoRecord) Finished() bool {
+	return len(r.Failed)+len(r.Unchecked) == 0
 }
 
 func (r UndoRecord) Changed() []string {
@@ -121,23 +126,25 @@ func (r UndoRecord) Changed() []string {
 }
 
 type UndoneSince struct {
-	Changed []string
-	Left    []string
-	Failed  []string
-	Blocked *CantUndoError
-	Notice  string
+	Changed   []string
+	Left      []string
+	Failed    []string
+	Unchecked []string
+	Blocked   *CantUndoError
+	Notice    string
 }
 
 func (u *UndoneSince) Add(target Undoable, r UndoRecord) {
 	u.Changed = append(u.Changed, r.Changed()...)
 	u.Left = append(u.Left, r.Left...)
 	u.Failed = append(u.Failed, r.Failed...)
+	u.Unchecked = append(u.Unchecked, r.Unchecked...)
 	u.Notice = JoinNotices(u.Notice, UndoNotice(target, r))
 }
 
 func UndoNotice(u Undoable, r UndoRecord) string {
 	var b strings.Builder
-	if len(r.Failed) == 0 {
+	if r.Finished() {
 		fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s, so its file changes are gone.", u.Named())
 	} else {
 		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but the undo didn't finish.", u.Named())
@@ -147,6 +154,9 @@ func UndoNotice(u Undoable, r UndoRecord) string {
 	}
 	if len(r.Failed) > 0 {
 		fmt.Fprintf(&b, " These files are still not as they were before it: %s.", strings.Join(r.Failed, ", "))
+	}
+	if len(r.Unchecked) > 0 {
+		fmt.Fprintf(&b, " Zest couldn't check whether these files went back: %s.", strings.Join(r.Unchecked, ", "))
 	}
 	if len(r.Left) > 0 {
 		fmt.Fprintf(&b, " These files had changed since and were left as they are: %s.", strings.Join(r.Left, ", "))

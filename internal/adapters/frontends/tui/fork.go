@@ -137,6 +137,9 @@ func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	if len(done.Failed) > 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, "still not as before: "+m.reveal(strings.Join(done.Failed, ", ")), m.th.warning)
 	}
+	if len(done.Unchecked) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, "couldn't check: "+m.reveal(strings.Join(done.Unchecked, ", ")), m.th.warning)
+	}
 	if len(done.Left) > 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.reveal(strings.Join(done.Left, ", ")), m.th.warning)
 	}

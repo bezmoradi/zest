@@ -2878,3 +2878,137 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: un-25-undo-check-fails
+    name: when git restores the files but the check after an undo fails, Zest says the undo didn't finish and which files it couldn't check, records them in the journal as unchecked, tells the model, and offers the task to /undo again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: a
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un25-${run.id}/app/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapper
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un25-${run.id}/tools/git", "#!/bin/sh\nm=\"$(dirname \"$0\")/restored\"\nfor a in \"$@\"; do\n  case $a in\n    restore) /usr/bin/git \"$@\"; s=$?; touch \"$m\"; exit $s;;\n    add) if [ -e \"$m\" ]; then rm \"$m\"; echo 'un25 planted failure' >&2; exit 1; fi;;\n  esac\ndone\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un25-${run.id}/tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: a.txt, old_text: "a", new_text: "b" } } }
+            - { anthropic: { text: "Edit done for un25 ${run.id}." } }
+            - { anthropic: { text: "Noted the undo for un25 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui-in, args: ["un25-${run.id}/app", "un25-${run.id}/tools", "Edit a for un25 ${run.id}"], env: { ZEST_HOME: "${state}/un25-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Apply this edit\?.*' }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: applied
+        do: files.read
+        with: { root: project, path: "un25-${run.id}/app/a.txt" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.type: file, $.text: "b\n" } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Edit done for un25 ${run.id}.*/ for commands.*' }
+      - id: undo
+        do: zest.stdin
+        on: zest
+        with: { text: "/undo\r" }
+        expect: { equal: { $.closed: false } }
+      - id: planned
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*' }
+      - id: yes
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/undo yes\r" }
+        expect: { equal: { $.closed: false } }
+      - id: not-finished
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*didn.t(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+finish:(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+checking(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+which(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+files(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+went(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+back.*couldn.t(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+check:(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a\.txt.*' }
+      - id: restored
+        do: files.read
+        with: { root: project, path: "un25-${run.id}/app/a.txt" }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: next
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "What now for un25 ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: next-answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Noted the undo for un25 ${run.id}." }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.messages[4].content[0].text":
+              - "Zest note: the user tried to undo your earlier task \"Edit a for un25 ${run.id}\", but the undo didn't finish."
+              - "Zest couldn't check whether these files went back: a.txt."
+              - "What now for un25 ${run.id}"
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "un25-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "un25-${run.id}/sessions/${journal}" }
+        expect:
+          matches: { $.text: '(?s).*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","unchecked":\["a\.txt"\]}.*' }
+      - id: again
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/undo\r" }
+        expect: { equal: { $.closed: false } }
+      - id: offered-again
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Task(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Edit(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+for(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+un25 ${run.id}(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Ran(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+[0-9:]+(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Leave(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+alone(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a\.txt.*' }

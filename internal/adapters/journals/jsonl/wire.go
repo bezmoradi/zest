@@ -87,6 +87,7 @@ type wireEntry struct {
 	BroughtBack []string       `json:"brought_back,omitzero"`
 	Left        []string       `json:"left,omitzero"`
 	Failed      []string       `json:"failed,omitzero"`
+	Unchecked   []string       `json:"unchecked,omitzero"`
 }
 
 type wireAllow struct {

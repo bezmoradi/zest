@@ -387,7 +387,7 @@ func (u *taskLog) apply(e Entry) {
 			t.After = e.Snapshot
 		}
 	case RecordUndo:
-		if len(e.Undo.Failed) == 0 {
+		if e.Undo.Finished() {
 			u.tasks = slices.DeleteFunc(u.tasks, func(t Undoable) bool { return t.ID == e.Undo.ID })
 		}
 	}

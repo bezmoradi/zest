@@ -135,7 +135,7 @@ func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 }
 
 func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err error) {
-	if err != nil && len(rec.Changed()) == 0 && len(rec.Failed) == 0 {
+	if err != nil && len(rec.Changed())+len(rec.Failed)+len(rec.Unchecked) == 0 {
 		m.commitFailure(err, undoUnchanged)
 		return
 	}
@@ -146,10 +146,13 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	if len(rec.Failed) > 0 {
 		details = append(details, span{"still not as before: " + m.reveal(strings.Join(rec.Failed, ", ")), m.th.warning})
 	}
+	if len(rec.Unchecked) > 0 {
+		details = append(details, span{"couldn't check: " + m.reveal(strings.Join(rec.Unchecked, ", ")), m.th.warning})
+	}
 	if len(rec.Left) > 0 {
 		details = append(details, span{"left alone: " + m.reveal(strings.Join(rec.Left, ", ")), m.th.warning})
 	}
-	if err == nil && len(rec.Failed) == 0 {
+	if err == nil && rec.Finished() {
 		lines := [][]span{{{"undid the task " + m.reveal(target.Named()), m.th.plain}}}
 		for _, d := range details {
 			lines = append(lines, []span{d})

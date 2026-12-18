@@ -351,7 +351,9 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	rec := domain.UndoRecord{ID: p.Target.ID, Left: left}
 	for _, name := range restore {
 		switch {
-		case checkErr != nil || notBack[name]:
+		case checkErr != nil:
+			rec.Unchecked = append(rec.Unchecked, name)
+		case notBack[name]:
 			rec.Failed = append(rec.Failed, name)
 		case slices.Contains(p.BringBack, name):
 			rec.BroughtBack = append(rec.BroughtBack, name)
@@ -360,9 +362,12 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 		}
 	}
 	for _, name := range remove {
-		if (checkErr == nil && notBack[name]) || (checkErr != nil && !removed[name]) {
+		switch {
+		case checkErr != nil && removed[name]:
+			rec.Unchecked = append(rec.Unchecked, name)
+		case checkErr != nil || notBack[name]:
 			rec.Failed = append(rec.Failed, name)
-		} else {
+		default:
 			rec.Removed = append(rec.Removed, name)
 		}
 	}
@@ -370,6 +375,7 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	slices.Sort(rec.Removed)
 	slices.Sort(rec.BroughtBack)
 	slices.Sort(rec.Failed)
+	slices.Sort(rec.Unchecked)
 	if checkErr != nil {
 		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
 	}

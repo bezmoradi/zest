@@ -115,7 +115,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	defer r.setActiveRun("")
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite)
-	if len(rec.Changed()) == 0 && err != nil {
+	if len(rec.Changed())+len(rec.Unchecked) == 0 && err != nil {
 		return rec, err
 	}
 	notice := session.UndoNotice(plan.Target, rec)
@@ -123,7 +123,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 		return rec, errors.Join(err, fmt.Errorf("files went back, but recording the undo in the journal failed: %w", jerr))
 	}
 	r.mu.Lock()
-	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); len(rec.Failed) == 0 && i >= 0 {
+	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
@@ -151,13 +151,13 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 			return done, nil
 		}
 		rec, err := r.Undo(ctx, plan, false)
-		if len(rec.Changed())+len(rec.Left)+len(rec.Failed) > 0 {
+		if len(rec.Changed())+len(rec.Left)+len(rec.Failed)+len(rec.Unchecked) > 0 {
 			done.Add(plan.Target, rec)
 		}
 		switch {
 		case err != nil:
 			return done, fmt.Errorf("the undo of the task %s didn't finish: %w", plan.Target.Named(), err)
-		case len(rec.Failed) > 0:
+		case !rec.Finished():
 			return done, fmt.Errorf("the undo of the task %s didn't finish", plan.Target.Named())
 		}
 	}
