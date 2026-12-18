@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -53,6 +55,50 @@ type UndoPlan struct {
 
 	Running       string
 	BesideRunning bool
+}
+
+type PathChange struct {
+	WasAbsent bool
+	NowAbsent bool
+}
+
+func PlanUndo(target Undoable, changed map[string]PathChange, changedSince map[string]bool) UndoPlan {
+	p := UndoPlan{Target: target}
+	for _, name := range slices.Sorted(maps.Keys(changed)) {
+		c := changed[name]
+		switch {
+		case changedSince[name]:
+			p.Conflicts = append(p.Conflicts, name)
+		case c.WasAbsent:
+			p.Remove = append(p.Remove, name)
+		case c.NowAbsent:
+			p.BringBack = append(p.BringBack, name)
+		default:
+			p.Restore = append(p.Restore, name)
+		}
+	}
+	return p
+}
+
+func (p UndoPlan) Same(q UndoPlan) bool {
+	return slices.Equal(p.Restore, q.Restore) && slices.Equal(p.Remove, q.Remove) &&
+		slices.Equal(p.BringBack, q.BringBack) && slices.Equal(p.Conflicts, q.Conflicts)
+}
+
+func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore, remove, left []string) {
+	restore = slices.Concat(p.Restore, p.BringBack)
+	remove = slices.Clone(p.Remove)
+	if !overwrite {
+		return restore, remove, p.Conflicts
+	}
+	for _, name := range p.Conflicts {
+		if changed[name].WasAbsent {
+			remove = append(remove, name)
+		} else {
+			restore = append(restore, name)
+		}
+	}
+	return restore, remove, nil
 }
 
 func (p UndoPlan) Empty() bool {

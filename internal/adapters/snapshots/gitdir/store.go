@@ -256,7 +256,8 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 	if err != nil {
 		return domain.UndoPlan{}, err
 	}
-	return r.plan(ctx, g, target)
+	p, _, err := r.plan(ctx, g, target)
+	return p, err
 }
 
 func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
@@ -275,34 +276,28 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
 	return slices.Sorted(maps.Keys(changes)), nil
 }
 
-func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain.UndoPlan, error) {
+func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain.UndoPlan, map[string]domain.PathChange, error) {
 	now, _, err := r.take(ctx, g)
 	if err != nil {
-		return domain.UndoPlan{}, err
+		return domain.UndoPlan{}, nil, err
 	}
 	changed, err := diff(ctx, g, target.Before, target.After)
 	if err != nil {
-		return domain.UndoPlan{}, err
+		return domain.UndoPlan{}, nil, err
 	}
 	drifted, err := diff(ctx, g, target.After, now)
 	if err != nil {
-		return domain.UndoPlan{}, err
+		return domain.UndoPlan{}, nil, err
 	}
-	p := domain.UndoPlan{Target: target}
-	for _, name := range slices.Sorted(maps.Keys(changed)) {
-		c := changed[name]
-		switch _, moved := drifted[name]; {
-		case moved:
-			p.Conflicts = append(p.Conflicts, name)
-		case c.oldMode == absent:
-			p.Remove = append(p.Remove, name)
-		case c.newMode == absent:
-			p.BringBack = append(p.BringBack, name)
-		default:
-			p.Restore = append(p.Restore, name)
-		}
+	paths := make(map[string]domain.PathChange, len(changed))
+	for name, c := range changed {
+		paths[name] = domain.PathChange{WasAbsent: c.oldMode == absent, NowAbsent: c.newMode == absent}
 	}
-	return p, nil
+	since := make(map[string]bool, len(drifted))
+	for name := range drifted {
+		since[name] = true
+	}
+	return domain.PlanUndo(target, paths, since), paths, nil
 }
 
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) (domain.UndoRecord, error) {
@@ -314,32 +309,14 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	p, err := r.plan(ctx, g, shown.Target)
+	p, changed, err := r.plan(ctx, g, shown.Target)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	if !samePlan(p, shown) {
+	if !p.Same(shown) {
 		return domain.UndoRecord{}, ErrPlanChanged
 	}
-	restore := slices.Concat(p.Restore, p.BringBack)
-	remove := slices.Clone(p.Remove)
-	broughtBack := slices.Clone(p.BringBack)
-	var left []string
-	if overwrite {
-		changed, err := diff(ctx, g, p.Target.Before, p.Target.After)
-		if err != nil {
-			return domain.UndoRecord{}, err
-		}
-		for _, name := range p.Conflicts {
-			if changed[name].oldMode == absent {
-				remove = append(remove, name)
-			} else {
-				restore = append(restore, name)
-			}
-		}
-	} else {
-		left = p.Conflicts
-	}
+	restore, remove, left := p.Steps(overwrite, changed)
 	removed, applyErr := r.remove(ctx, g, p.Target.Before, remove)
 	if len(restore) > 0 {
 		list := []byte(strings.Join(restore, "\x00") + "\x00")
@@ -353,7 +330,7 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 		switch {
 		case checkErr != nil || notBack[name]:
 			rec.Failed = append(rec.Failed, name)
-		case slices.Contains(broughtBack, name):
+		case slices.Contains(p.BringBack, name):
 			rec.BroughtBack = append(rec.BroughtBack, name)
 		default:
 			rec.Restored = append(rec.Restored, name)
@@ -390,11 +367,6 @@ func (r *Repo) notBack(ctx context.Context, g *git, before string) (map[string]b
 		out[name] = true
 	}
 	return out, nil
-}
-
-func samePlan(a, b domain.UndoPlan) bool {
-	return slices.Equal(a.Restore, b.Restore) && slices.Equal(a.Remove, b.Remove) &&
-		slices.Equal(a.BringBack, b.BringBack) && slices.Equal(a.Conflicts, b.Conflicts)
 }
 
 func (r *Repo) remove(ctx context.Context, g *git, before string, names []string) (removed map[string]bool, err error) {
