@@ -449,7 +449,11 @@ func (a *assembler) blockStop(data []byte) error {
 	}
 	b.finalBlock = block
 	b.stopped = true
-	if call, ok := a.web.see(block.Provider.Raw); ok && a.onText != nil {
+	call, ok, err := a.web.see(block.Provider.Raw)
+	if err != nil {
+		return malformed("block %d: %v", *e.Index, err)
+	}
+	if ok && a.onText != nil {
 		a.onText(domain.TextDelta{Web: call})
 	}
 	return nil

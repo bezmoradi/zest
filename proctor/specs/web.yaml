@@ -468,3 +468,31 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["web.enabled = false", "web_fetch"] }
+
+  - id: web-09-undecodable-block
+    name: a web block Zest can't decode, here a search whose query isn't a string, makes the reply malformed, so the run ends with exit code 1 and an error naming the block instead of dropping the search unshown and uncharged
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - block: { type: server_tool_use, id: "srvtoolu_w09_${run.id}", name: web_search, input: { query: 9 } }
+                  - block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w09_${run.id}", content: [] }
+                  - text: "Searched for ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Search oddly for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "a server_tool_use block's input can't be decoded" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Search oddly for ${run.id}" }
