@@ -32,7 +32,7 @@ type forkOpening struct {
 func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 	loaded, err := m.sessions.Transcript(m.session.Info.ID)
 	if errors.Is(err, fs.ErrNotExist) {
-		m.commitInfo([]span{{session.ErrNoForkPoint.Error(), m.th.muted}})
+		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
 		return nil, false
 	}
 	if err != nil {
@@ -41,7 +41,7 @@ func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 	}
 	points := session.ForkPoints(loaded.Entries, func(s string) string { return s })
 	if len(points) == 0 {
-		m.commitInfo([]span{{session.ErrNoForkPoint.Error(), m.th.muted}})
+		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
 		return nil, false
 	}
 	return points, true
