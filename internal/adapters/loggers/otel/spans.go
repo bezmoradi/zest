@@ -212,7 +212,7 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 
 func (e *Exporter) approval(f fields, now time.Time) {
 	call, source := f.text("call_id"), f.text("source")
-	if f.flag("allowed") {
+	if !f.flag("denied") {
 		e.approvals[call] = approval{run: f.text("run_id"), source: source}
 		return
 	}

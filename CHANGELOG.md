@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With telemetry on, a tool call whose approval prompt is cancelled, such as with Ctrl+C, that no one could approve, or whose decision failed, is traced with `zest.tool.outcome` `not_run`, as the journal records it, instead of `denied`; the trace file's `approval` record gains `denied`, true only for a call that was refused ([telemetry.md](docs/reference/telemetry.md#what-is-sent)).
 - A `/review` refusal longer than the terminal is wide wraps over as many rows as it needs in the terminal UI, instead of being cut to one row ending in `…`, which could hide how to fix it.
 - With telemetry on, each run's `invoke_agent zest` span is now the root of a trace of its own, with a link to the `zest session` span, instead of a child of that span: a run's trace is complete as soon as the run ends, a force-quit no longer leaves every run of the session without its root, and sampling keeps or drops runs rather than whole sessions ([telemetry.md](docs/reference/telemetry.md#what-is-sent)).
 - Zest refuses to start when `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holds a user name or password, as it already did for `telemetry.endpoint`, since every command it runs gets those variables: put the collector's credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them.

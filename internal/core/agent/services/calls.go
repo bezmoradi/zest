@@ -56,6 +56,10 @@ func refusedByRule(detail string) domain.Outcome {
 	return out
 }
 
+func refusedByDecision(d permission.Decision) bool {
+	return !d.Allowed && d.Source != permission.SourceCancelled && d.Source != permission.SourceNoChannel
+}
+
 func cancelledCall() (domain.Outcome, *halt) {
 	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 }
@@ -302,8 +306,8 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	}
 	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, autopilot, later)
-	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
-	*denied = !decision.Allowed
+	*denied = err == nil && refusedByDecision(decision)
+	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "denied", *denied, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
