@@ -528,10 +528,39 @@ scenarios:
         expect: { equal: { $.type: folder } }
       - id: check
         do: zest.run
-        with: { command: path-check-in, args: ["a26g-${run.id}/sub", "a26g-${run.id}/bin"], env: { ZEST_HOME: "${state}/a26g-${run.id}" } }
+        with: { command: path-check-in, args: ["a26g-${run.id}/sub", "a26g-${run.id}/bin", keep], env: { ZEST_HOME: "${state}/a26g-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["a26g-${run.id}/config.toml is valid", "warning: PATH lists", "a26g-${run.id}/bin\", inside the git repository ", "a26g-${run.id} that holds the current folder, so a program there can stand in for an allowlisted command"] }
+
+  - id: ah-26-config-check-no-folder
+    name: zest config check run in a folder that has been removed can't tell which PATH folders are inside it, so it says so in a warning with the reason instead of leaving the check out, and exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a26n-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a26n-${run.id}/gone", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: path-check-in, args: ["a26n-${run.id}/gone", "a26n-${run.id}/bin", removed], env: { ZEST_HOME: "${state}/a26n-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a26n-${run.id}/config.toml is valid", "warning: Zest can't check which PATH folders are inside the current folder or the git repository that holds it: "] }
+      - id: removed
+        do: files.read
+        with: { root: project, path: "a26n-${run.id}/gone" }
+        expect: { equal: { $.exists: false } }
 
   - id: ah-19-command-wrap
     name: in an 80-column terminal, a command whose space falls at the wrap column shows the continuation marker and the space as a visible mark, so it can't look like a command without that space

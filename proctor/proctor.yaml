@@ -1543,10 +1543,11 @@ drivers:
               set -eu;
               for f in "$1" "$2"; do case $f in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-check-in: not a project folder: $f" >&2; exit 64;; esac; done;
               PATH="$PWD/$2:$PATH"; export PATH; cd "$1";
+              case $3 in keep) ;; removed) rmdir "$PWD";; *) echo "path-check-in: unknown folder mode $3" >&2; exit 64;; esac;
               exec zest config check
             - zest-path-check-in
           kind: observe
-          extra_args: 2
+          extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 30s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]

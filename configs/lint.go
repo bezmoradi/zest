@@ -93,6 +93,9 @@ func pathWarnings(pathList string, repositoryTop func(string) (string, error)) [
 	}
 	here, hereInfo, top, topInfo, err := checkedFolders(repositoryTop)
 	var warnings []string
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("Zest can't check which PATH folders are inside the current folder or the git repository that holds it: %v", err))
+	}
 	for _, dir := range filepath.SplitList(pathList) {
 		switch {
 		case dir == "":
