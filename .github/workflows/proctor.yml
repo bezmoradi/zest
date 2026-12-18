@@ -84,6 +84,7 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
+      attestations: read
     outputs:
       reuse: ${{ steps.reuse.outputs.reuse || 'false' }}
       run_url: ${{ steps.reuse.outputs.run_url }}
@@ -104,7 +105,7 @@ jobs:
   build:
     name: Proctor build
     needs: [reuse]
-    if: needs.reuse.outputs.reuse != 'true'
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -141,11 +142,13 @@ jobs:
   verify:
     name: Proctor run
     needs: [approval, build]
+    if: ${{ !cancelled() && needs.approval.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
+      attestations: write
     outputs:
       proctor-version: ${{ steps.proctor.outputs.version }}
     steps:
@@ -194,6 +197,11 @@ jobs:
           "$PROCTOR_BIN/proctor" run --authoritative --github-event --instances 4 --config proctor/proctor.yaml --no-progress \
             --environment-var "ZEST_IMAGE=$TEST_IMAGE" --environment-var "ZEST_BUILT_DIGEST=$IMAGE_ID" \
             --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
+      - name: Attest the passing report, so main's push can tell it came from this workflow at the tested commit
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
+          create-storage-record: false
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -206,6 +214,7 @@ jobs:
   docker:
     name: Proctor Docker suite (VM, not authoritative)
     needs: [build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -506,7 +515,7 @@ jobs:
   macos:
     name: Proctor on macOS (loopback, not authoritative)
     needs: [reuse]
-    if: needs.reuse.outputs.reuse != 'true'
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
