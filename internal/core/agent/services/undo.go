@@ -16,7 +16,7 @@ import (
 var (
 	_ sessionports.Undoer = (*Runner)(nil)
 
-	ErrUndoBusy     = errors.New("/undo can't run while Zest is working; wait for the run to end, or press Esc to stop it")
+	ErrUndoBusy     = errors.New("/undo can't run while Zest is working; wait for the run to end, or press Ctrl+C to stop it")
 	ErrUndoOff      = errors.New("this session takes no snapshots, so there is nothing to undo")
 	ErrUndoOutdated = errors.New("the tasks changed since /undo showed its plan; run /undo again")
 )
