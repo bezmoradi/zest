@@ -114,7 +114,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/config.toml", 'schema_version = 1\n\n[context]\ncompact_at_tokens = 50000\n\n[[tools]]\nname = "heavy"\ndescription = "Heavy%0110000d"\ncommand = ["/bin/true"]\n'] }
+        with: { command: fixture, args: [format, "zest-home/c12-${run.id}/config.toml", 'schema_version = 1\n\n[context]\ncompact_at_tokens = 50000\n\n[[tools]]\nname = "heavy"\ndescription = "Heavy%110000s tool"\ncommand = ["/bin/true"]\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
