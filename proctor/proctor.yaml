@@ -1563,6 +1563,32 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        path-ui-in:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              for f in "$1" "$2"; do case $f in '' | /* | *..* | *[!A-Za-z0-9._/-]*) echo "path-ui-in: not a project folder: $f" >&2; exit 64;; esac; done;
+              PATH="$PWD/$2:$PATH"; export PATH; UI_PROMPT=$3; export UI_PROMPT; cd "$1";
+              cmd="stty cols 200 rows 50; exec zest \"\$UI_PROMPT\"";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-path-ui-in
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
         session-at:
           program: /bin/sh
           args:
