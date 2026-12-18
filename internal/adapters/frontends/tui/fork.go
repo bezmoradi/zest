@@ -100,7 +100,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 	f, done := msg.fork, msg.done
 	if msg.err != nil {
 		m.showForkUndoFailure(done, msg.err)
-		return nil
+		return m.wakeIfDue()
 	}
 	f.undone, f.left = done.Changed, done.Left
 	if done.Blocked != nil {

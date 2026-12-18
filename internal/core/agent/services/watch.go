@@ -12,14 +12,19 @@ import (
 var errNothingToWake = errors.New("no watched background shell has news")
 
 func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
-	if r.deps.Watch == nil {
+	if r.deps.Watch == nil || !r.deps.Watch.Pending() {
 		return refusedEnd(errNothingToWake)
+	}
+	rn, err := r.newRun(ctx)
+	if err != nil {
+		return refusedEnd(err)
 	}
 	notices := r.deps.Watch.Take()
 	if len(notices) == 0 {
+		r.setActiveRun("")
 		return refusedEnd(errNothingToWake)
 	}
-	return r.execute(ctx, func(rn *run) domain.RunEnd {
+	return r.runClaimed(rn, func(rn *run) domain.RunEnd {
 		if end, ok := rn.deliver(notices); !ok {
 			return end
 		}

@@ -115,7 +115,8 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.frameGen++
 	m.closeApproval()
 	if msg.err != nil {
-		return m.openFailed(o, msg.err)
+		failed := m.openFailed(o, msg.err)
+		return tea.Batch(failed, m.wakeIfDue())
 	}
 	old := m.session
 	m.session = msg.session

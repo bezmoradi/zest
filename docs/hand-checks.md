@@ -788,6 +788,11 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 - Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Return, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
 - Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), and each key only shows that line again, never quitting, sending or stopping anything; the plan or the result appears once git finishes.
 
+### HC-272: a watched shell that ends during a slow /undo
+
+- Steps: in the project of HC-271, have the model start `sleep 3; echo done` in the background and watch it, then at once type `/undo` and, after the plan, `/undo yes`, so the shell ends while each works; repeat with `/fork 1 undo` after two such tasks. Wait more than 4 seconds during each.
+- Expected: the line under the input keeps saying `/undo is working: wait for it` (`/fork is undoing tasks: wait for it`) until the undo ends, never going blank; no run starts while it works; once the plan or the result appears, the model is woken and its request carries the notice that the watched command ended; the fork's undo never fails as busy.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

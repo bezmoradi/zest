@@ -69,9 +69,13 @@ func (m *model) stopUndoing() {
 	m.undoing = ""
 }
 
-func (m *model) onUndoPlanned(msg undoPlannedMsg) {
+func (m *model) onUndoPlanned(msg undoPlannedMsg) tea.Cmd {
 	m.stopUndoing()
-	plan, err := msg.plan, msg.err
+	m.showUndoPlan(msg.plan, msg.err)
+	return m.wakeIfDue()
+}
+
+func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	if err != nil {
 		m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
 		return
@@ -124,9 +128,13 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 	})
 }
 
-func (m *model) onUndone(msg undoneMsg) {
+func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 	m.stopUndoing()
-	target, rec, err := msg.target, msg.rec, msg.err
+	m.showUndone(msg.target, msg.rec, msg.err)
+	return m.wakeIfDue()
+}
+
+func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err error) {
 	if err != nil && len(rec.Changed()) == 0 && len(rec.Failed) == 0 {
 		m.commitFailure(err, undoUnchanged)
 		return

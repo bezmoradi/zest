@@ -46,7 +46,7 @@ func (m *model) onWatchReady(msg watchReadyMsg) tea.Cmd {
 
 func (m *model) wakeIfDue() tea.Cmd {
 	watch := m.session.Watch
-	if watch == nil || m.run != nil || m.opening != nil || m.quitting || !watch.Pending() {
+	if watch == nil || m.run != nil || m.opening != nil || m.undoing != "" || m.quitting || !watch.Pending() {
 		return nil
 	}
 	runner := m.session.Runner

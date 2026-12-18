@@ -460,11 +460,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case sessionMsg:
 		return m.onSession(msg)
 	case undoPlannedMsg:
-		m.onUndoPlanned(msg)
-		return nil
+		return m.onUndoPlanned(msg)
 	case undoneMsg:
-		m.onUndone(msg)
-		return nil
+		return m.onUndone(msg)
 	case forkUndoneMsg:
 		return m.onForkUndone(msg)
 	case printedMsg:
@@ -480,7 +478,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.nextFrame()
 	case hintMsg:
 		if msg.gen == m.hintGen {
-			m.hint = ""
+			m.hint, m.hintWarn = m.undoing, false
 		}
 		return nil
 	case suspendMsg:
