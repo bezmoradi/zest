@@ -123,7 +123,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 		return rec, errors.Join(err, fmt.Errorf("files went back, but recording the undo in the journal failed: %w", jerr))
 	}
 	r.mu.Lock()
-	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); err == nil && len(rec.Failed) == 0 && i >= 0 {
+	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); len(rec.Failed) == 0 && i >= 0 {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
@@ -158,7 +158,7 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 		case err != nil:
 			return done, fmt.Errorf("the undo of the task %s didn't finish: %w", plan.Target.Named(), err)
 		case len(rec.Failed) > 0:
-			return done, &session.UnfinishedUndoError{Target: plan.Target}
+			return done, fmt.Errorf("the undo of the task %s didn't finish", plan.Target.Named())
 		}
 	}
 }

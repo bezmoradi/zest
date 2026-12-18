@@ -132,11 +132,7 @@ func (u *UndoneSince) Add(target Undoable, r UndoRecord) {
 	u.Changed = append(u.Changed, r.Changed()...)
 	u.Left = append(u.Left, r.Left...)
 	u.Failed = append(u.Failed, r.Failed...)
-	notice := UndoNotice(target, r)
-	if u.Notice != "" {
-		notice = u.Notice + "\n\n" + notice
-	}
-	u.Notice = notice
+	u.Notice = JoinNotices(u.Notice, UndoNotice(target, r))
 }
 
 func UndoNotice(u Undoable, r UndoRecord) string {
@@ -168,14 +164,6 @@ func firstLine(s string) string {
 }
 
 var ErrNothingToUndo = errors.New("no task in this session changed files, so there is nothing to undo")
-
-type UnfinishedUndoError struct {
-	Target Undoable
-}
-
-func (e *UnfinishedUndoError) Error() string {
-	return fmt.Sprintf("the undo of the task %s didn't finish", e.Target.Named())
-}
 
 type CantUndoError struct {
 	Target Undoable

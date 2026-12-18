@@ -2670,3 +2670,118 @@ scenarios:
         with: { root: state, path: "un22-${run.id}/sessions/${journal}" }
         expect:
           matches: { $.text: '(?s).*"type":"snapshot_after","run_id":"[0-9a-f]{16}","text":"PATH finds git at [^"]*/un22-${run.id}/bin/git, inside the project[^"]*"\}\n.*' }
+
+  - id: un-23-undo-error-drops-the-task
+    name: when /undo yes puts every file back but can't remove the empty folder the task made, the task isn't offered again, so a second /undo says there is nothing to undo, as it does after a resume
+    steps:
+      - id: keep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un23-${run.id}/p/keep.txt", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir p/z && printf 'y\\n' > p/z/y.txt" } } }
+            - { anthropic: { text: "Made the folder for un23 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "u23-${run.id}", "220", "50", "un23-${run.id}", "un23-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u23-${run.id}", "Make the folder for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: [keys, "u23-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Made the folder for un23 ${run.id}\..*\n / for commands.*' }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un23-${run.id}/p", "555"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: [type, "u23-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: [keys, "u23-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["u23-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make the folder for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2}\n\n    Remove  +p/z/y\.txt\n\n    /undo yes undoes it\..*' }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: [type, "u23-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: [keys, "u23-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["u23-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo yes\n✗ the undo of the task "Make the folder for ${run.id}" didn.t finish: removing the empty folder p/z: [^\n]*permission denied\n  back as before: p/z/y\.txt\n.*' }
+      - id: y-removed
+        do: files.read
+        with: { root: project, path: "un23-${run.id}/p/z/y.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: type-again
+        do: zest.run
+        with: { command: tmux, args: [type, "u23-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "u23-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing-left
+        do: zest.run
+        with: { command: tmux-screen, args: ["u23-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  back as before: p/z/y\.txt\n\n› /undo\n  no task in this session changed files, so there is nothing to undo\n.*' }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Make the folder for ${run.id}" }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un23-${run.id}/p", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
