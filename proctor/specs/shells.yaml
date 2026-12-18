@@ -1003,7 +1003,7 @@ scenarios:
             "$.entries[2].body.messages[0].content[0].text": "Start again for ${run.id}"
             "$.entries[3].body.messages[0].content[0].text": "Start once more for ${run.id}"
 
-  - id: bg-16-chatty-throughput
+  - id: bg-19-chatty-throughput
     name: a background shell that prints a gigabyte as fast as it can isn't slowed down by Zest keeping its output, so Zest spends under four seconds of CPU time on it
     steps:
       - id: answer
