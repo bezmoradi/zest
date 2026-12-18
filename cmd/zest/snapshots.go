@@ -6,10 +6,11 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/snapshots/gitdir"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
 )
 
 func newSnapshots(cfg configs.Config) sessionports.SnapshotStore {
-	return gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), rootHoldsHome, snapshotGit)
+	return sessionservices.GuardHome(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), snapshotGit), rootHoldsHome)
 }
 
 func snapshotGit(root string) (string, error) {

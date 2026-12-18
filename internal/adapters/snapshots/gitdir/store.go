@@ -25,25 +25,18 @@ var (
 
 var ErrPlanChanged = errors.New("the files changed since /undo showed its plan; run /undo again")
 
-var errHomeRoot = errors.New("the session root is your home folder or holds it, so Zest takes no snapshots: they would copy files such as your SSH keys and cloud credentials into its state folder; start Zest in a project folder")
-
 type Store struct {
-	dir       string
-	env       []string
-	holdsHome func(root string) bool
-	findGit   func(root string) (string, error)
+	dir     string
+	env     []string
+	findGit func(root string) (string, error)
 }
 
-func NewStore(dir string, env []string, holdsHome func(root string) bool, findGit func(root string) (string, error)) *Store {
-	return &Store{dir: dir, env: env, holdsHome: holdsHome, findGit: findGit}
+func NewStore(dir string, env []string, findGit func(root string) (string, error)) *Store {
+	return &Store{dir: dir, env: env, findGit: findGit}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	r := &Repo{store: s.dir, env: s.env, id: sessionID, root: root, findGit: s.findGit}
-	if s.holdsHome(root) {
-		r.off = errHomeRoot
-	}
-	return r
+	return &Repo{store: s.dir, env: s.env, id: sessionID, root: root, findGit: s.findGit}
 }
 
 func (s *Store) Remove(sessionID string) error {
