@@ -4,6 +4,8 @@ What Proctor can't reach is checked by hand. Each check has steps and an expecte
 
 A real-API check uses the maintainer's own key, run by the maintainer, never by an agent or in CI.
 
+A *model* row in [the mechanism register](mechanisms.md) whose re-check is "Runs without it" is checked this way: build Zest locally with that one mechanism's wiring line removed, such as the line in `cmd/` that adds a tool or the line that adds an advice to a prompt or a tool description, run the same tasks against the real API with that build and with an unchanged one, and compare how each did.
+
 ## Checks
 
 ### HC-02: Interactive terminal UI
@@ -799,6 +801,13 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 
 - Steps: in the project of HC-271, have the model start `sleep 3; echo done` in the background and watch it, then at once type `/undo` and, after the plan, `/undo yes`, so the shell ends while each works; repeat with `/fork 1 undo` after two such tasks. Wait more than 4 seconds during each.
 - Expected: the line under the input keeps saying `/undo is working: wait for it` (`/fork is undoing tasks: wait for it`) until the undo ends, never going blank; no run starts while it works; once the plan or the result appears, the model is woken and its request carries the notice that the watched command ended; the fork's undo never fails as busy.
+
+### HC-275: Tool descriptions and result texts against the real API
+
+Run it also after each change to a tool description, a prompt's advice or a result text. Only a real model shows whether the wording steers it.
+
+- Steps: with a real key and the default model, start `zest` in a small git repository with a few source files and a test command, and ask it in turn to show one file's first lines, find every use of one function, rename that function and fix its uses, run the tests, start `sleep 30; echo done` and say when it ends, and answer a question that needs several files. Deny one `bash` call along the way and answer the question that follows.
+- Expected: the model reads with `read`, searches with `search` and changes files with `edit`, never with `cat`, `grep`, `sed -i`, `echo >` or `cat >>` through `bash`; it runs the slow command with `background` true and waits on it with `shell_output`'s `wait_seconds` or `shell_watch`, never `sleep`; it answers the several-file question through `explore`; after the denial it asks what to do instead of trying the same thing another way; each tool input is accepted the first time or after one correction.
 
 ## Results
 
