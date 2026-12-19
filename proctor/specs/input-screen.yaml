@@ -2519,37 +2519,9 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-      - id: paste-1
+      - id: paste
         do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "1b", "5b", "32", "30", "30"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-2
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "7e", "7c", "20", "41", "20"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-3
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "7c", "20", "42", "20", "7c"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-4
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "0d", "0a", "7c", "20", "31"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-5
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "20", "7c", "20", "32", "20"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-6
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "7c", "0d", "65", "6e", "64"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-7
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "1b", "5b", "32", "30", "31"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: paste-8
-        do: zest.run
-        with: { command: tmux, args: [hex, "s-${run.id}", "7e"] }
+        with: { command: tmux, args: [hex-string, "s-${run.id}", "1b5b3230307e7c2041207c2042207c0d0a7c2031207c2032207c0d656e641b5b3230317e"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: pasted
         do: zest.run
