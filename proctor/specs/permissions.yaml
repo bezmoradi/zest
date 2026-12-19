@@ -1,6 +1,6 @@
 scenarios:
   - id: pm-01-print-autopilot-reason-named
-    name: under --autopilot with no terminal, a hold on a word Zest can't work out names that exact word, and a git push names its rule, on stderr, in the decision the model is told about and as reason in the journal's approval record, and neither runs
+    name: under --autopilot with no terminal, a hold on a delete whose path Zest can't read names that exact word, and a git push names its rule, on stderr, in the decision the model is told about and as reason in the journal's approval record, and neither runs
     steps:
       - id: state
         do: zest.run
@@ -15,7 +15,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-word.txt && echo hi > \"$(whoami)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-word.txt && rm -rf \"$(whoami)\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-push && git push origin main" } } }
             - { anthropic: { text: "Reasons named for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -27,7 +27,7 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Reasons named for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$(whoami)\"; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it deletes a path Zest can't read: \"$(whoami)\"; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: git push always asks; approval is unavailable: no terminal to ask on"
       - id: word-not-run
         do: files.read
@@ -44,7 +44,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: can't work out the word \"$(whoami)\", and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: it deletes a path Zest can't read: \"$(whoami)\", and nobody could approve it in this non-interactive run, so it never ran."
             "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: git push always asks, and nobody could approve it in this non-interactive run, so it never ran."
       - id: journal-file
         do: files.tree
@@ -58,7 +58,7 @@ scenarios:
         expect:
           contains:
             $.text:
-              - "\"source\":\"no-approval-channel\",\"detail\":\"autopilot asks: can't work out the word \\\"$(whoami)\\\"; approval is unavailable: no terminal to ask on\",\"reason\":\"autopilot asks: can't work out the word \\\"$(whoami)\\\"\""
+              - "\"source\":\"no-approval-channel\",\"detail\":\"autopilot asks: it deletes a path Zest can't read: \\\"$(whoami)\\\"; approval is unavailable: no terminal to ask on\",\"reason\":\"autopilot asks: it deletes a path Zest can't read: \\\"$(whoami)\\\"\""
               - "\"reason\":\"autopilot asks: git push always asks\""
 
   - id: pm-02-line-reason

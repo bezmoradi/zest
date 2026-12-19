@@ -11,10 +11,8 @@ type Unwrapped struct {
 }
 
 type Script struct {
-	Text        string
-	Args        []string
-	ArgsUnknown bool
-	Unknown     []string
+	Text    string
+	AfterCd bool
 }
 
 type option int
@@ -106,11 +104,10 @@ type span struct {
 }
 
 type unwrapper struct {
-	words    []string
-	seen     map[span]bool
-	out      Unwrapped
-	appended bool
-	open     bool
+	words []string
+	seen  map[span]bool
+	out   Unwrapped
+	open  bool
 }
 
 func LeavesCommandOpen(words []string) bool {
@@ -136,7 +133,7 @@ func (u *unwrapper) command(start, end int) {
 	switch {
 	case name == "eval":
 		u.open = true
-		u.script(Script{Text: strings.Join(u.words[start+1:end], " "), ArgsUnknown: true})
+		u.script(Script{Text: strings.Join(u.words[start+1:end], " ")})
 	case name == "find":
 		u.open = true
 		u.find(start+1, end)
@@ -154,13 +151,6 @@ func (u *unwrapper) script(s Script) {
 	if strings.TrimSpace(s.Text) != "" {
 		u.out.Scripts = append(u.out.Scripts, s)
 	}
-}
-
-func (u *unwrapper) appending(start, end int) {
-	outer := u.appended
-	u.appended = true
-	u.command(start, end)
-	u.appended = outer
 }
 
 func (u *unwrapper) wrapped(name string, w wrapper, i, end int) {
@@ -182,7 +172,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, i, end int) {
 			return
 		case optSplit:
 			u.open = true
-			u.script(Script{Text: strings.Join(append([]string{name, value}, u.words[min(i+width, end):end]...), " "), ArgsUnknown: true})
+			u.script(Script{Text: strings.Join(append([]string{name, value}, u.words[min(i+width, end):end]...), " ")})
 			return
 		case optUnknown:
 			u.wrapped(name, w, i+2, end)
@@ -194,10 +184,6 @@ func (u *unwrapper) wrapped(name string, w wrapper, i, end int) {
 	}
 	if i+w.operands >= end {
 		u.open = true
-	}
-	if name == "xargs" {
-		u.appending(i+w.operands, end)
-		return
 	}
 	u.command(i+w.operands, end)
 }
@@ -269,8 +255,7 @@ func (u *unwrapper) shell(i, end int) {
 		}
 	}
 	if command && i < end {
-		args := u.words[i+1 : end]
-		u.script(Script{Text: u.words[i], Args: args, ArgsUnknown: u.appended || slices.Contains(args, "")})
+		u.script(Script{Text: u.words[i]})
 	}
 }
 
@@ -282,7 +267,7 @@ func (u *unwrapper) find(i, end int) {
 		start := i + 1
 		for i = start; i < end && !u.closesExec(start, i); i++ {
 		}
-		u.appending(start, i)
+		u.command(start, i)
 	}
 }
 

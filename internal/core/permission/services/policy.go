@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -164,13 +165,10 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		}
 		return p.commandHold(req.Shell, req.SessionRoot, 0)
 	case domain.ActionEdit:
-		switch req.Action.Edit.Location {
-		case domain.LocationOutside:
-			if p.cfg.Places.Sensitive(req.Action.Edit.Path) || p.cfg.Places.Sensitive(req.Action.Edit.Target) {
-				return domain.HoldWriteSensitive
+		for _, path := range []string{req.Action.Edit.Path, req.Action.Edit.Target} {
+			if domain.HomeSettings(path, p.cfg.Places.Home) {
+				return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, p.cfg.Places.Home))
 			}
-		case domain.LocationProtected:
-			return domain.HoldEditProtected
 		}
 	case domain.ActionRead, domain.ActionSearch:
 		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
@@ -180,75 +178,42 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 	return ""
 }
 
-func (p *Policy) placeHold(c domain.Classification, root string) string {
-	places := p.cfg.Places
-	checks := []struct {
-		paths []string
-		hold  func(string) string
-	}{
-		{c.Writes, func(path string) string { return places.WriteHold(path, root, c.RealRoot, false) }},
-		{c.Trees, func(path string) string { return places.WriteHold(path, root, c.RealRoot, true) }},
-		{c.Links, func(path string) string { return places.LinkHold(path, root, c.RealRoot, false) }},
-		{c.HardLinks, func(path string) string { return places.LinkHold(path, root, c.RealRoot, true) }},
-		{c.Passed, func(path string) string { return places.PassedHold(path, root, c.RealRoot) }},
-	}
-	for _, check := range checks {
-		for _, path := range check.paths {
-			if hold := check.hold(path); hold != "" {
-				return hold
-			}
-		}
-	}
-	return ""
-}
-
 func (p *Policy) commandHold(c domain.Classification, root string, depth int) string {
 	if c.Unreadable {
 		return domain.HoldUnreadable
 	}
-	if c.DeletesOutside {
-		return domain.HoldDeleteOutside
+	if hold := domain.PipeHold(c.Calls); hold != "" {
+		return hold
 	}
-	if c.DeletesUnseen {
-		return domain.HoldDeleteUnseen
-	}
-	for _, path := range c.Paths {
-		if hold := domain.HoldPath(path, p.cfg.Places.Own); hold != "" {
-			return hold
-		}
-	}
-
-	for _, words := range c.Calls {
-		if len(words) == 0 || words[0] == "" {
-			return domain.HoldUnreadable
-		}
-		reached := domain.Unwrap(words)
+	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Home: p.cfg.Places.Home, Folders: c.Folders}
+	for _, call := range c.Calls {
+		reached := domain.Unwrap(call.Words)
 		if hold := domain.HoldBuiltin(reached.Commands); hold != "" {
 			return hold
 		}
-		if p.cfg.Asklist != nil {
-			if hold := p.cfg.Asklist.Asklist().Hold(reached.Commands); hold != "" {
-				return hold
-			}
+		if hold := p.asklist().Hold(reached.Commands); hold != "" {
+			return hold
+		}
+		if hold := spot.CallHold(reached.Commands, call); hold != "" {
+			return hold
 		}
 		for _, script := range reached.Scripts {
+			if strings.Contains(script.Text, domain.UnreadWord("")) {
+				return domain.HoldOn(domain.HoldUnreadCommand, script.Text)
+			}
 			if depth == domain.MaxShellDepth {
 				return domain.HoldNesting
 			}
-			script.Unknown = c.Shadowed
+			script.AfterCd = call.AfterCd
 			if hold := p.commandHold(p.cfg.Classifier.Classify(script, root), root, depth+1); hold != "" {
 				return hold
 			}
 		}
 	}
-	if c.GitNested {
-		return domain.HoldGitNested
-	}
-	if hold := p.placeHold(c, root); hold != "" {
-		return hold
-	}
-	if c.UnclearWord {
-		return domain.HoldUnclearWord(c.Unclear)
+	for _, w := range c.Writes {
+		if hold := spot.WriteHold(w); hold != "" {
+			return hold
+		}
 	}
 	return ""
 }
@@ -272,8 +237,8 @@ func (p *Policy) asklist() domain.Asklist {
 }
 
 func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int) string {
-	for _, words := range c.Calls {
-		reached := domain.Unwrap(words)
+	for _, call := range c.Calls {
+		reached := domain.Unwrap(call.Words)
 		if why := domain.AlwaysAsksWhy(reached.Commands, p.asklist()); why != "" {
 			return why
 		}
@@ -281,7 +246,6 @@ func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int)
 			continue
 		}
 		for _, script := range reached.Scripts {
-			script.Unknown = c.Shadowed
 			if why := p.callsAlwaysAsk(p.cfg.Classifier.Classify(script, root), root, depth+1); why != "" {
 				return why
 			}

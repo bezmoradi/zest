@@ -171,6 +171,8 @@ specifications:
     path: specs/always-asks.yaml
   - id: autopilot
     path: specs/autopilot.yaml
+  - id: autopilot-list
+    path: specs/autopilot-list.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start

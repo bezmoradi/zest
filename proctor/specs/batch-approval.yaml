@@ -791,7 +791,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba08-${run.id}/Makefile", "protected path: always asks", "Allow? [y]es once / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["ba08-${run.id}/Makefile", "inside the project, protected path", "Allow? [y]es once / [n]o or Enter:"] }
           excludes: { $.stdout_text: "answer b to see all" }
       - id: allow-makefile
         do: zest.stdin

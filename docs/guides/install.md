@@ -132,10 +132,10 @@ zest config path
 rm ~/.local/bin/zest
 ```
 
-The config folder holds your config file and key file; the state folder holds your sessions and logs. To delete them too, remove the folders `zest config path` printed. On macOS both are one folder, whose name has a space in it, so quote it:
+The config folder holds your config file and key file; the state folder holds your sessions and logs. To delete them too, remove the folders `zest config path` printed. On macOS both are one folder:
 
 ```sh
-rm -r "$HOME/Library/Application Support/zest"
+rm -r ~/.zest
 ```
 
 On Linux, without `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `ZEST_HOME` set:

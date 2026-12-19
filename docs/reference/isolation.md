@@ -134,7 +134,7 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 - **Container escapes.** The container is as strong as the runtime and the kernel. A flaw in either can let a command out.
 - **macOS.** Docker Desktop and Podman run containers in a Linux virtual machine; the project folder is shared into it through the runtime's file sharing. The Linux check for filesystems mounted beneath the project doesn't apply there, since anything below the project folder on macOS, a mounted volume included, would be visible inside the container: Zest refuses to start isolated while a filesystem is mounted beneath the project, as step 5 above says.
 - **Network.** There is none. The runtime itself may pull the image at startup.
-- **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules; protected paths such as `.git/` always ask.
+- **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules: each asks, unless autopilot is on and the edit isn't on [its short list](commands.md#autopilot).
 - **Resources.** Zest sets no CPU or memory limit; a command can use as much of them as the runtime allows. Only the number of processes is limited, to 1024, and `/tmp` to 512 MB; the container's own files are read-only.
 
 ## Recovery after a crash

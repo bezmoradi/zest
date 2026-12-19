@@ -311,7 +311,7 @@ func (m *model) commitStatus() {
 	}
 	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
 	if m.autopilotOn {
-		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking inside the project, except protected paths", m.th.warning}
+		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking, except the few autopilot still asks for", m.th.warning}
 	}
 	if m.readOnly {
 		commands, edits = span{readOnlyCommands, m.th.accent}, span{readOnlyEdits, m.th.accent}

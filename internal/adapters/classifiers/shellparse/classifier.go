@@ -42,9 +42,13 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 		return domain.Classification{Unreadable: true}
 	}
 	out := domain.Classification{Hints: hints(file, sessionRoot)}
-	e := newExpander(file, sessionRoot, os.Getenv("HOME"), c.lookup, positional(script), script.Unknown)
-	analyze(command, file, e, sessionRoot, &out)
-	out.Shadowed = e.shadowedNames()
+	w := walker{text: command, root: sessionRoot, afterCd: script.AfterCd}
+	w.home, w.homeKnown = c.home()
+	w.stmts(file.Stmts, 0, false)
+	out.Calls, out.Writes, out.Folders = w.calls, w.writes, w.folders
+	if real, ok := contain.RealPath(filepath.Clean(sessionRoot)); ok {
+		out.RealRoot = real
+	}
 	if words, ok := simpleWords(command, file); ok {
 		out.Simple = true
 		out.Words = words
@@ -53,21 +57,12 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	return out
 }
 
-func (c Classifier) lookup(name string) (string, bool) {
+func (c Classifier) home() (string, bool) {
 	if c.env == nil {
-		return os.LookupEnv(name)
+		return os.LookupEnv("HOME")
 	}
-	if shellSets(name) {
-		return "", false
-	}
-	return c.env[name], true
-}
-
-func positional(script domain.Script) []string {
-	if script.ArgsUnknown {
-		return nil
-	}
-	return append([]string{}, script.Args...)
+	home, ok := c.env["HOME"]
+	return home, ok
 }
 
 func parse(command string) (*syntax.File, error) {
@@ -248,29 +243,6 @@ func callHints(words []string, root string) []domain.Hint {
 		out = append(out, domain.HintProjectCode)
 	}
 	return out
-}
-
-func sourceText(command string, node syntax.Node) string {
-	start, end := int(node.Pos().Offset()), int(node.End().Offset())
-	if start < 0 || end > len(command) || start >= end {
-		return ""
-	}
-	return command[start:end]
-}
-
-func anyOutside(paths []string, root string) bool {
-	realRoot, _ := contain.RealPath(filepath.Clean(root))
-	return slices.ContainsFunc(paths, func(p string) bool {
-		return outside(p, root) && (realRoot == "" || outside(p, realRoot))
-	})
-}
-
-func readsWord(op syntax.RedirOperator) bool {
-	switch op {
-	case syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc, syntax.DplIn, syntax.DplOut:
-		return false
-	}
-	return true
 }
 
 func deletes(first string, words []string) bool {

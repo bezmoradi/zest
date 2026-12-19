@@ -1459,7 +1459,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Commands +run without asking, except the few autopilot still asks for\n    Edits +apply without asking inside the project, except protected paths\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Commands +run without asking, except the few autopilot still asks for\n    Edits +apply without asking, except the few autopilot still asks for\n.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BTab] }

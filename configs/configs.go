@@ -375,7 +375,7 @@ func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
 	configDir := xdgDir(getenv, "XDG_CONFIG_HOME")
 	stateDir := xdgDir(getenv, "XDG_STATE_HOME")
 	if goos == "darwin" {
-		macDir := filepath.Join(userHome, "Library", "Application Support", "zest")
+		macDir := filepath.Join(userHome, ".zest")
 		if configDir == "" {
 			configDir = macDir
 		}

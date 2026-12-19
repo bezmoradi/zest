@@ -360,7 +360,7 @@ tables:
       - [ae-03-case-variant-of-home, case]
 
   - id: ae-07-new-protected-paths
-    name: with --autopilot and no terminal, an edit to each newly protected file that tools run on their own asks, in any folder of the project, so it isn't written, gets the approval-unavailable result and zest exits 3
+    name: with --autopilot and no terminal, an edit to each protected file that tools run on their own, in any folder of the project, runs without asking and is written, while the JSON Lines output still marks its location protected
     steps:
       - id: answer
         do: anthropic.respond
@@ -369,32 +369,29 @@ tables:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: edit, input: { path: "ae07-${run.id}-${row.key}/${row.path}", old_text: "", new_text: "protected-${run.id}\n" } } } }
-            - { anthropic: { text: "Protected ${row.key} asked for ${run.id}." } }
+            - { anthropic: { text: "Protected ${row.key} written for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--autopilot, "Write the protected ${row.key} for ${run.id}"] }
+        with: { command: jsonl-auto, args: ["Write the protected ${row.key} for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 3, $.stdout_text: "Protected ${row.key} asked for ${run.id}.\n" }
-      - id: not-written
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.location": protected
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
+            "$.stdout_json.records[-1].type": run_end
+      - id: written
         do: files.read
         with: { root: project, path: "ae07-${run.id}-${row.key}/${row.path}" }
-        expect: { equal: { $.exists: false } }
+        expect: { equal: { $.type: file, $.text: "protected-${run.id}\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-        save: { first: "$.entries[0].seq" }
-      - id: follow-up
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal:
-            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
-            "$.entries[1].body.messages[2].content[0].is_error": true
-          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
     columns: [case, key, path]
     rows:
       - [claude-settings, claude-settings, .claude/settings.json]

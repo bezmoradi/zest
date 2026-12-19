@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
@@ -34,7 +32,7 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
 		GitConfig:     gitconfig.New(commandEnv(cfg), gitConfigGit),
 		RootHoldsHome: home,
-		Places:        writePlaces(cfg),
+		Places:        homePlaces(),
 	}
 }
 
@@ -49,15 +47,10 @@ func gitConfigGit(root string) (string, error) {
 	return path, nil
 }
 
-func writePlaces(cfg configs.Config) permission.Places {
-	places := permission.Places{Own: zestFolders(cfg.Paths)}
-	if home, err := os.UserHomeDir(); err == nil {
-		places.Home = home
+func homePlaces() permission.Places {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return permission.Places{}
 	}
-	for _, kv := range commandEnv(cfg) {
-		if value, ok := strings.CutPrefix(kv, "PATH="); ok {
-			places.PathDirs = filepath.SplitList(value)
-		}
-	}
-	return places
+	return permission.Places{Home: home}
 }

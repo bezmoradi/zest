@@ -101,9 +101,47 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-own-home-ask:
+          program: /bin/sh
+          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home-ask: $2 must be a folder name under the project" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print "$@"', print-own-home-ask]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto-home:
           program: /bin/sh
           args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest --print --autopilot "$@"', print-auto-home]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-auto-default-home:
+          program: /bin/sh
+          args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest --print --autopilot "$@"', print-auto-default-home]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        jsonl-auto-home:
+          program: /bin/sh
+          args: [-c, 's=$1; d="$PWD/$2"; w=$3; shift 3; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest-jsonl-check --schema "$s" -- --print --autopilot --output jsonl "$@"', jsonl-auto-home, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
           kind: act
           targets: [model]
           extra_args: 3

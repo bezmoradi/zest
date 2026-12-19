@@ -23,7 +23,7 @@ Any other name is a file in Zest's config folder:
 <config folder>/themes/<name>.json
 ```
 
-The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` when that is set, on Linux and macOS, else `~/.config/zest` on Linux and `~/Library/Application Support/zest` on macOS. The `/theme` picker names the exact folder. A theme file named like a built-in theme, such as `calm.json`, is never read.
+The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` when that is set, on Linux and macOS, else `~/.config/zest` on Linux and `~/.zest` on macOS. The `/theme` picker names the exact folder. A theme file named like a built-in theme, such as `calm.json`, is never read.
 
 Zest never reads a theme from the project: a `themes/` or `.zest/themes/` folder in the project is ignored.
 

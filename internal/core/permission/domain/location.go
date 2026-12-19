@@ -5,7 +5,7 @@ func (l Location) Describe() string {
 	case LocationInside:
 		return "inside the project"
 	case LocationProtected:
-		return "inside the project, protected path: always asks"
+		return "inside the project, protected path"
 	}
 	return "outside the project"
 }

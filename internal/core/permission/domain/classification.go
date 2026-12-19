@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 type Hint string
 
 const (
@@ -9,24 +11,40 @@ const (
 	HintProjectCode   Hint = "runs project code"
 )
 
+type Call struct {
+	Words   []string
+	AfterCd bool
+	Pipe    int
+	Stdin   bool
+}
+
+type Write struct {
+	Path    string
+	AfterCd bool
+}
+
 type Classification struct {
-	Simple         bool
-	Words          []string
-	Hints          []Hint
-	PathTrap       string
-	Calls          [][]string
-	Unreadable     bool
-	DeletesOutside bool
-	Paths          []string
-	Writes         []string
-	Trees          []string
-	Passed         []string
-	Links          []string
-	HardLinks      []string
-	Shadowed       []string
-	DeletesUnseen  bool
-	GitNested      bool
-	RealRoot       string
-	UnclearWord    bool
-	Unclear        string
+	Simple     bool
+	Words      []string
+	Hints      []Hint
+	PathTrap   string
+	Unreadable bool
+	Calls      []Call
+	Writes     []Write
+	Folders    []string
+	RealRoot   string
+}
+
+const unreadMark = "\x00"
+
+func UnreadWord(written string) string {
+	return unreadMark + written
+}
+
+func Unread(word string) bool {
+	return strings.HasPrefix(word, unreadMark)
+}
+
+func Written(word string) string {
+	return strings.TrimPrefix(word, unreadMark)
 }
