@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -75,6 +77,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitDenied(ev.Decision)
 		}
 	case agentdomain.EventActionResult:
+		defer m.commitAfterHooks(ev.CallID)
 		m.noteOutput(m.outputTitle(ev.CallID), ev.Outcome.Content)
 		if change, ok := m.edits[ev.CallID]; ok {
 			delete(m.edits, ev.CallID)
@@ -121,6 +124,10 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventUsage:
 		m.usage = m.usage.Add(ev.Usage)
 	case agentdomain.EventHookRun:
+		if ev.Hook.Hook.Event == agentdomain.HookAfterTool && ev.Hook.CallID != "" {
+			m.afterHooks[ev.Hook.CallID] = append(m.afterHooks[ev.Hook.CallID], ev.Hook)
+			return nil
+		}
 		m.commitHook(ev.Hook)
 	case agentdomain.EventWeb:
 		m.commitWeb(ev)
@@ -135,6 +142,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventReview:
 		m.onReviewProgress(ev.Review)
 	case agentdomain.EventRunEnd:
+		for _, id := range slices.Sorted(maps.Keys(m.afterHooks)) {
+			m.commitAfterHooks(id)
+		}
 		m.commitInterrupted()
 		m.commitEnd(ev.End)
 	}
@@ -290,6 +300,13 @@ func (m *model) commitCommand(command string) {
 		}, command)
 		return strings.Join(lines, "\n")
 	})
+}
+
+func (m *model) commitAfterHooks(callID string) {
+	for _, run := range m.afterHooks[callID] {
+		m.commitHook(run)
+	}
+	delete(m.afterHooks, callID)
 }
 
 func (m *model) commitDenied(d permission.Decision) {

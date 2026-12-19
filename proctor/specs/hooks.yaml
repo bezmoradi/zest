@@ -1414,3 +1414,104 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
+  - id: hk-20-after-tool-lines-follow-the-result
+    name: in the terminal UI an after_tool hook's lines come after the call's own result line, so an edit shows its path, what it did, then the hook that ran after it
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk20-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = "exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk20-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'command = "exit 1"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "hk20-${run.id}.txt", old_text: "", new_text: "made\n" } } } }
+            - { anthropic: { text: "Edited with a hook ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "hk20-${run.id}", --autopilot, "Edit with a hook ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✎ [^\\n]*hk20-${run.id}\\.txt\\n  ↳ created [^\\n]*hk20-${run.id}\\.txt\\n⚑ hook after_tool: sh -c 'exit 1'\\n  ↳ failed: exit code 1\\n\\n◆ Edited with a hook ${run.id}\\..*" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+  - id: hk-21-print-after-tool-lines-follow-the-result
+    name: with --print an after_tool hook's two lines on stderr come after the call's own result line
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk21-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = "exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk21-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'command = "exit 1"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "hk21.txt", old_text: "", new_text: "made\n" } } } }
+            - { anthropic: { text: "Printed with a hook ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk21-${run.id}", --autopilot, "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/hk21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed with a hook ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*✎ [^\\n]*hk21\\.txt\\n  completed\\n⚑ hook after_tool: sh -c 'exit 1'\\n  failed: exit code 1\\n.*" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

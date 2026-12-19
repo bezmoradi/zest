@@ -77,7 +77,7 @@ Zest sends the model back at most 3 times for one user message. When a `turn_end
 
 ## Where you see hook runs
 
-- In the session, each hook run shows its event, its command and how it ended, such as `passed`, `failed: exit code 1` or `couldn't run: timed out after 60 s`.
+- In the session, each hook run shows its event, its command and how it ended, such as `passed`, `failed: exit code 1` or `couldn't run: timed out after 60 s`. An `after_tool` hook's lines come after the call's own result line, here and with `--print`, though the journal and `--output jsonl` record the hook run before the call's result.
 - `--print` writes the same two lines on stderr, starting with `⚑ hook`, and a hook that couldn't run at `turn_end` adds a `zest: warning:` line.
 - `--output jsonl` writes a [`hook_run` record](jsonl.md#hook_run) for each run.
 - In each of these, a hook given as one string shows as `sh -c '<line>'`, the command Zest runs.

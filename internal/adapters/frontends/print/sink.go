@@ -3,6 +3,8 @@ package print
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -18,14 +20,15 @@ type Config struct {
 }
 
 type Sink struct {
-	cfg   Config
-	final string
+	cfg        Config
+	final      string
+	afterHooks map[string][]string
 }
 
 var _ ports.EventSink = (*Sink)(nil)
 
 func New(cfg Config) *Sink {
-	return &Sink{cfg: cfg}
+	return &Sink{cfg: cfg, afterHooks: map[string][]string{}}
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
@@ -43,9 +46,17 @@ func (s *Sink) Emit(ev domain.Event) error {
 			return s.progress(s.denied(ev))
 		}
 	case domain.EventActionResult:
-		return s.progress("  " + s.result(ev.Outcome))
+		if err := s.progress("  " + s.result(ev.Outcome)); err != nil {
+			return err
+		}
+		return s.flushAfterHooks(ev.CallID)
 	case domain.EventHookRun:
-		return s.progress("⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe()))
+		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe())
+		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
+			s.afterHooks[ev.Hook.CallID] = append(s.afterHooks[ev.Hook.CallID], line)
+			return nil
+		}
+		return s.progress(line)
 	case domain.EventNotice:
 		return s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
 	case domain.EventOutputLimitContinue:
@@ -53,7 +64,23 @@ func (s *Sink) Emit(ev domain.Event) error {
 	case domain.EventWeb:
 		return s.progress(s.web(ev))
 	case domain.EventRunEnd:
+		for _, id := range slices.Sorted(maps.Keys(s.afterHooks)) {
+			if err := s.flushAfterHooks(id); err != nil {
+				return err
+			}
+		}
 		return s.end(ev.End)
+	}
+	return nil
+}
+
+func (s *Sink) flushAfterHooks(callID string) error {
+	lines := s.afterHooks[callID]
+	delete(s.afterHooks, callID)
+	for _, line := range lines {
+		if err := s.progress(line); err != nil {
+			return err
+		}
 	}
 	return nil
 }
