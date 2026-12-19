@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- On Linux, the read and search tools ask before reading another process's environment, `/proc/<process ID>/environ` or `/proc/<process ID>/task/<thread ID>/environ`, as they do for a secret-looking name such as `.env`, also under autopilot, and a search walking `/proc` skips those files ([read.md](docs/reference/read.md)).
 - The read tool, the search tool and MCP tool replies hide Zest's API key before they cut a long line or reply, so a key across the cut no longer leaves part of it in the result the model gets; a search matches its pattern against the text with the key already hidden, so it can no longer find the key or a piece of it, and a long MCP reply's saved full copy holds the placeholder too ([keys.md](docs/reference/keys.md)).
 - A command's output is checked for Zest's API key as it arrives, before a long output is cut or saved in full, so a key printed across the cut no longer leaves part of it in the result the model gets, and the saved full output holds the placeholder instead of the key ([keys.md](docs/reference/keys.md)).
 - On Linux, the read and search tools refuse Zest's own process folder under `/proc`, through `/proc/self`, `/proc/thread-self`, its process or thread ID or a link to any of them, even under autopilot, and a search walking `/proc` skips it, since `/proc/self/environ` holds Zest's environment, API key included ([read.md](docs/reference/read.md)).

@@ -11,6 +11,9 @@ const (
 	readSecretDescription = "inside the project, secret-looking name: always asks"
 	gitFolderName         = ".git"
 	gitConfigName         = "config"
+	procFolderName        = "proc"
+	procTaskFolderName    = "task"
+	procEnvironName       = "environ"
 )
 
 var secretNames = []string{
@@ -44,6 +47,9 @@ func SecretName(path string) bool {
 	has := func(list []string, match func(string, string) bool) bool {
 		return slices.ContainsFunc(list, func(part string) bool { return match(name, part) })
 	}
+	if processEnviron(parts) {
+		return true
+	}
 	if slices.Contains(secretNames, name) || has(secretPrefixes, strings.HasPrefix) || has(secretSuffixes, strings.HasSuffix) {
 		return true
 	}
@@ -55,6 +61,16 @@ func SecretName(path string) bool {
 		return true
 	}
 	return len(folders) > 0 && slices.Contains(secretPairs, [2]string{folders[len(folders)-1], name})
+}
+
+func processEnviron(parts []string) bool {
+	switch {
+	case len(parts) == 4:
+	case len(parts) == 6 && parts[3] == procTaskFolderName:
+	default:
+		return false
+	}
+	return parts[0] == "" && parts[1] == procFolderName && parts[len(parts)-1] == procEnvironName
 }
 
 func ReadLocation(inside bool, path, real string) Location {
