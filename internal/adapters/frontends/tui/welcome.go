@@ -20,7 +20,7 @@ const (
 	welcomeTitle    = "Welcome to Zest"
 	welcomeChecking = "checking…"
 	welcomeRefused  = "%s refused this key"
-	welcomeKeyHint  = "Paste your %s API key and press Return/Enter; Ctrl+C quits without saving."
+	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without saving."
 	welcomeLabel    = 7
 	welcomeKeyMax   = 4096
 )
@@ -346,12 +346,12 @@ func (w *welcome) lines() []string {
 		lines = append(lines, w.row(span{"? ", th.accent}, "API key", value))
 		hint := fmt.Sprintf(welcomeKeyHint, w.cfg.Provider)
 		if w.cfg.Key.From != "" {
-			hint = "Return/Enter keeps the key from " + w.reveal(w.cfg.Key.From) + "; type a new one to replace it."
+			hint = "Enter keeps the key from " + w.reveal(w.cfg.Key.From) + "; type a new one to replace it."
 		}
 		lines = append(lines, w.indented(hint, th.muted))
 	case stepModel:
 		lines = append(lines, w.keyRows()...)
-		lines = append(lines, w.row(span{"? ", th.accent}, "Model", th.muted.Render("↑↓ to move, Return/Enter to choose")))
+		lines = append(lines, w.row(span{"? ", th.accent}, "Model", th.muted.Render("↑↓ to move, Enter to choose")))
 		lines = append(lines, w.modelRows()...)
 	case stepDone:
 		lines = append(lines, w.keyRows()...)

@@ -53,7 +53,7 @@ cd ~/projects/my-app
 zest
 ```
 
-Type a request, such as `add a --verbose flag to the CLI`, and press Return/Enter. For each command or edit, Zest shows exactly what will run and waits for `y` or Return/Enter (run it) or `n` (don't). `/help` lists the session's commands; Ctrl+D on an empty line quits.
+Type a request, such as `add a --verbose flag to the CLI`, and press Enter. For each command or edit, Zest shows exactly what will run and waits for `y` or Enter (run it) or `n` (don't). `/help` lists the session's commands; Ctrl+D on an empty line quits.
 
 To run once, from a script or another program, without the full-screen UI:
 

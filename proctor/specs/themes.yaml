@@ -272,7 +272,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Return/Enter to choose · Esc to close.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
       - id: folder-shown
         do: zest.output
         on: zest
@@ -663,7 +663,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Return/Enter to choose · Esc to close.*default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
       - id: keep
         do: zest.stdin
         on: zest

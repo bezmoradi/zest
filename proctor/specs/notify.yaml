@@ -528,7 +528,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: ["\e[?1004h", "working"] }
+          contains: { $.stdout_text: ["\e[?1004h", "Ctrl+C to stop"] }
       - id: stop
         do: zest.stdin
         on: zest

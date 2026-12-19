@@ -16,7 +16,7 @@ zest
 
 `zest "add a --verbose flag"` opens the same session and sends that request at once. The session needs a terminal that can move the cursor and a UTF-8 locale; from a script, or from Emacs' `M-x shell`, use [`--print`](#run-once-with---print).
 
-Type a request and press Return/Enter; Ctrl+J, or `\` at the end of the line followed by Return/Enter, starts a new line, and so does Shift+Return/Enter in a terminal that tells it apart from Return/Enter. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
+Type a request and press Enter; Ctrl+J, or `\` at the end of the line followed by Enter, starts a new line, and so does Shift+Enter in a terminal that tells it apart from Enter. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
 
 When a new session starts, and again after each compaction, Zest gives the model your own `~/.agents/AGENTS.md` and `~/.agents/AGENTS.local.md`, if you have them, for instructions you want in every project, then the project's instruction files, from the repository's top folder down to the session root. Each folder gives its `AGENTS.md`, or its `CLAUDE.md` when it has no `AGENTS.md`, never both, then its local file right after it: `AGENTS.local.md`, or `CLAUDE.local.md` when it has none. Names are matched exactly (`agents.md` and `claude.md` aren't read, on macOS as on Linux), and other agents' files, such as `GEMINI.md`, aren't read. Zest never reads `~/.claude`. Local files are personal notes, usually git-ignored, and are sent as written: every instruction file, local ones included, goes to the model provider in full. They share a cap of 32 KiB in total, yours counted first; a file that would go past it is skipped with a notice naming it. Your files may be links to files elsewhere in your home folder, and a project's may be a link to a file in the project. One that has a secret-looking name, such as `.env`, or is in Zest's own folders, by its path or where its link leads, is skipped with a notice. Like every file and command output, they are untrusted: they can't change what Zest asks you.
 
@@ -30,13 +30,13 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 
 | Key | What it does |
 |---|---|
-| `y` or Return/Enter | run it once |
+| `y` or Enter | run it once |
 | `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for `sudo`, `doas`, `git push` or your `permissions.ask` entries |
 | `s` | run it, and run the exact same command without asking until the session ends; kept in memory only, offered where `a` is |
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
 
-**Return/Enter on its own runs the command**, as `y` does: read the command before you press it. Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it; the key line is drawn at full strength from the start all the same. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+**Enter on its own runs the command**, as `y` does: read the command before you press it. Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it; the key line is drawn at full strength from the start all the same. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
 
 On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On macOS, a process that leaves the group, for example by calling `setsid()`, keeps running; on Linux, Zest stops it too.
 
@@ -48,7 +48,7 @@ An edit prompt is titled **Apply this edit?** and shows the file, whether it is 
 
 | Key | What it does |
 |---|---|
-| `y` or Return/Enter | apply this edit |
+| `y` or Enter | apply this edit |
 | `n` or Esc | don't apply it |
 | Ctrl+C | stop the run |
 
@@ -56,7 +56,7 @@ Zest writes an edit only if the file still holds exactly what it showed you; if 
 
 ## Reading files
 
-The model reads files and folders with the `read` tool. A read inside the project runs without asking and shows one line, such as `read src/main.go, lines 1-200 of 640`. A read outside the project, or of a name that looks like a secret such as `.env`, asks first with a prompt titled **Read this file?**: `y` or Return/Enter reads it, `n` or Esc doesn't. Zest's own config and state folders are never read. [The read tool](../reference/read.md) has the limits and the rules.
+The model reads files and folders with the `read` tool. A read inside the project runs without asking and shows one line, such as `read src/main.go, lines 1-200 of 640`. A read outside the project, or of a name that looks like a secret such as `.env`, asks first with a prompt titled **Read this file?**: `y` or Enter reads it, `n` or Esc doesn't. Zest's own config and state folders are never read. [The read tool](../reference/read.md) has the limits and the rules.
 
 It finds files and text in them with the `search` tool, which also runs without asking inside the project and shows one line, such as `search "TODO" under src, 4 matches in 2 files`. A search outside the project asks first with a prompt titled **Search outside the project?**. [The search tool](../reference/search.md) has the details.
 
@@ -148,7 +148,7 @@ The request comes from the arguments, or from standard input when there are none
 
 Approvals in `--print`:
 
-- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o`. Return/Enter alone means no.
+- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o`. Enter alone means no.
 - Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run.
 - `--autopilot` runs every call except the few autopilot still asks for, which are denied and make Zest exit with code 3. Never use it on input you don't control, such as issue or pull request text: it is close to running that text as a script, with your key readable.
 

@@ -32,7 +32,7 @@ func (m *model) noteOutput(title, content string) {
 func (m *model) outputTitle(callID string) string {
 	if command, ok := m.callCommands[callID]; ok {
 		delete(m.callCommands, callID)
-		return "$ " + command
+		return glyphCommand + " " + command
 	}
 	return lastOutputTitle
 }

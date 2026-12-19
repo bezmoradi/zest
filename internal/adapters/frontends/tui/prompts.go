@@ -387,7 +387,7 @@ func (m *model) promptKeys() []span {
 		return out
 	}
 	yes := func(what string) []span {
-		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Return/Enter", keyStyle}, {" " + what, textStyle}}
+		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Enter", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop")
 	calls := len(a.req.Batch) + 1

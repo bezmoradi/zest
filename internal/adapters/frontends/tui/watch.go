@@ -50,7 +50,7 @@ func (m *model) wakeIfDue() tea.Cmd {
 		return nil
 	}
 	runner := m.session.Runner
-	return m.startWork("working", func(ctx context.Context) tea.Msg {
+	return m.startWork(unlabeledRun, func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Wake(ctx)}
 	})
 }

@@ -28,7 +28,7 @@ Proctor keeps only the first 64 KiB of a request, and a reviewer's request alrea
 Whether a glyph is drawn or shown as a box depends on the terminal's font and its fallback, which Proctor's tmux doesn't have.
 
 - Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have the model run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
-- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⚑ ⚙ ✎ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
+- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ▶ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⚑ ⚙ ✎ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
 
 ### HC-245: A streamed reply past 64 MiB
 
@@ -615,7 +615,7 @@ Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 by
 
 A second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably, and a slow shutdown after a forced quit needs a command or MCP server that ignores SIGTERM.
 
-- Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Return/Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
+- Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
 - Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
 
 ### HC-193: Ctrl+Z and fg
@@ -623,7 +623,7 @@ A second signal exits at once only in a window of a few milliseconds before the 
 `scr-036` checks only the refusal, since Proctor's tmux panes run Zest without a job-control shell.
 
 - Steps: in bash or zsh, start `zest` against Proctor's simulator, press Ctrl+Z, run `echo hi`, paste a line, then `fg` and type a prompt; then send `kill -TSTP <pid>` from another terminal, run `echo hi` again and `fg`
-- Expected: after each stop the shell prints its prompt, `echo hi` prints `hi`, and the paste arrives as plain text with no `ESC[200~` markers and no `ESC[99;5u`-style keys; after `fg` the input box takes keys again and Ctrl+C, arrows and Return/Enter work
+- Expected: after each stop the shell prints its prompt, `echo hi` prints `hi`, and the paste arrives as plain text with no `ESC[200~` markers and no `ESC[99;5u`-style keys; after `fg` the input box takes keys again and Ctrl+C, arrows and Enter work
 
 ### HC-194: Emoji widths against the renderer
 
@@ -733,7 +733,7 @@ Zest never prints a key on purpose, so no spec can reach a value that holds one 
 Proctor can't make the goroutine that waits for a background shell panic.
 
 - Steps: in a scratch copy of the repository, add `panic("hc-247")` as the first line after the deferred call in `(*Background).wait` in `internal/adapters/shells/local/background.go`, build, run `zest` in a terminal, and ask the model (or the simulator) for `bash` with `command: "true"` and `background: true`.
-- Expected: Zest ends with the panic's stack trace, and the shell prompt that follows echoes what you type and moves to a new line on Return, without `reset`.
+- Expected: Zest ends with the panic's stack trace, and the shell prompt that follows echoes what you type and moves to a new line on Enter, without `reset`.
 
 ### HC-248: A force quit doesn't signal a background shell that has already ended
 
@@ -792,7 +792,7 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 
 ### HC-271: /undo on a slow disk keeps the screen alive
 
-- Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Return, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
+- Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Enter, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
 - Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), and each key only shows that line again, never quitting, sending or stopping anything; the plan or the result appears once git finishes.
 
 ### HC-272: a watched shell that ends during a slow /undo

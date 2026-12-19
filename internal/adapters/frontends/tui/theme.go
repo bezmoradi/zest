@@ -9,7 +9,7 @@ import (
 const (
 	glyphUser      = "›"
 	glyphAssistant = "◆"
-	glyphCommand   = "$"
+	glyphCommand   = "▶"
 	glyphResult    = "↳"
 	glyphError     = "✗"
 	glyphDone      = "✓"

@@ -304,7 +304,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\$(?:\x1b\[[0-9;:]*m|[ ])+true aaaa[a]*(?:\x1b\[[0-9;:]*m)*···(?:\x1b\[[0-9;:?]*[A-Za-z]|[\r\n])+↪(?:\x1b\[[0-9;:]*m|[ ])+···(?:\x1b\[[0-9;:]*m)*bbbbbbbbbb-${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*▶(?:\x1b\[[0-9;:]*m|[ ])+true aaaa[a]*(?:\x1b\[[0-9;:]*m)*···(?:\x1b\[[0-9;:?]*[A-Za-z]|[\r\n])+↪(?:\x1b\[[0-9;:]*m|[ ])+···(?:\x1b\[[0-9;:]*m)*bbbbbbbbbb-${run.id}.*' }
       - id: run-ended
         do: zest.output
         on: zest

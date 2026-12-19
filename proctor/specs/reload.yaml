@@ -693,7 +693,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["$ echo after-${run.id}\n  ↳ exit 0 · 1 line\n", "After done ${run.id}."] }
+          contains: { $.stdout_text: ["▶ echo after-${run.id}\n  ↳ exit 0 · 1 line\n", "After done ${run.id}."] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -363,7 +363,7 @@ scenarios:
         with: { command: ext-print, args: ["hk05-${run.id}", "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk05-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*\\$ touch ran-hk05\n⚑ hook before_tool: /bin/sh -c 'cat > hook-input.json'\n  passed\n  denied \\(no-approval-channel\\).*" }
+          matches: { $.stderr_text: "(?s).*▶ touch ran-hk05\n⚑ hook before_tool: /bin/sh -c 'cat > hook-input.json'\n  passed\n  denied \\(no-approval-channel\\).*" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

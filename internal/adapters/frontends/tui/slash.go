@@ -82,6 +82,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.exportCommand(args)
 	case "/update":
 		return m.updateCommand(args)
+	case queueCommandName:
+		m.commitUsage(queueUsage)
 	default:
 		word := m.sanitize(name)
 		m.commitRefused(span{"unknown command ", m.th.danger}, span{word, m.th.strong}, span{"; /help lists commands", m.th.muted})
@@ -122,6 +124,7 @@ var slashCommands = []slashCommand{
 	{"/permissions", "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", "/permissions"},
 	{"/shells", "The background shells the model started, and stop one", "/shells"},
 	{"/notes", "The notes the model keeps for this session, resent after each compaction", "/notes"},
+	{"/queue <message>", "During a run, hold a message until the run ends, as Alt+Enter does", "/queue"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
@@ -145,16 +148,16 @@ var listedCommands = func() []slashCommand {
 	return sorted
 }()
 
-const newLineAbout = "New line; Return/Enter after a \\ at the end of a line also adds one"
+const newLineAbout = "New line; Enter after a \\ at the end of a line also adds one"
 
 func (m *model) keyRows() [][2]string {
 	newLine := "Ctrl+J"
 	if m.shiftEnter {
-		newLine = "Shift+Return/Enter or Ctrl+J"
+		newLine = "Shift+Enter or Ctrl+J"
 	}
 	return [][2]string{
-		{"Return/Enter", "Send; during a run, steer it: the model reads it at its next step"},
-		{"Alt+Return", "During a run, queue the prompt until the run ends"},
+		{"Enter", "Send; during a run, steer it: the model reads it at its next step"},
+		{"Alt+Enter", "During a run, queue the prompt until the run ends, as /queue does"},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},

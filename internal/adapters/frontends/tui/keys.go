@@ -209,6 +209,12 @@ func commandLine(line string) bool {
 
 func (m *model) submit(queue bool) tea.Cmd {
 	text := m.input.Value()
+	if message, ok := queueMessage(text); ok {
+		if strings.TrimSpace(message) == "" {
+			return m.showQueueUsage()
+		}
+		text, queue = message, true
+	}
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil

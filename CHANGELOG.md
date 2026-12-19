@@ -21,6 +21,10 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Pasted text with Windows line endings (CRLF) gets one line break per line in the input instead of two, so a pasted Markdown table keeps its rows together ([commands.md](docs/reference/commands.md)).
 - In the notice that a newer Zest is available, `/update` is drawn in the theme's accent color ([release.md](docs/reference/release.md)).
 - Reading a command's output costs Zest far less CPU time on Linux when the command writes it in many small pieces, such as `yes | head -c 1000000000`, for a `bash` call and a background shell alike: Zest reads the output in larger batches instead of waking for every piece, and the command isn't slowed down.
+- The line above the input during a run shows only the spinner, the time and `Ctrl+C to stop`, such as `•·· 42s · Ctrl+C to stop`, without the word `working`; a retry and a watched shell's wake-up show the same. `compacting the conversation`, `reviewing`, `stopping…`, `opening the session` and `waiting for process group N to end` still name themselves.
+- Shell commands are marked `▶` instead of `$`, in the same color, in the chat, approval prompts, the Ctrl+O view and `--print` output.
+- Every hint names the key Enter only: `Return/Enter` is now `Enter`, `Shift+Return/Enter` is `Shift+Enter` and `Alt+Return` is `Alt+Enter`, such as `y or Enter run · a always · s session · n deny · b all 2 · Ctrl+C stop` and `Enter steers · /queue queues`.
+- `/queue <message>` holds a message until the current run ends, as Alt+Enter does, pasted text and images included, so queueing works in a terminal that takes Alt+Enter for itself, such as Windows Terminal, which uses it for full screen. With no run going it sends the message at once; Alt+Enter keeps working, and the line under the input during a run reads `Enter steers · /queue queues` ([commands.md](docs/reference/commands.md)).
 
 ## 0.4.0 (2026-12-18)
 

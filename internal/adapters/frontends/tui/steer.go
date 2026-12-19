@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	runKeysHint = "Return/Enter steers · Alt+Return queues"
+	runKeysHint = "Enter steers · /queue queues"
 	steeredNote = "  sent to the model mid-run"
 )
 

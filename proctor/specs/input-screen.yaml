@@ -353,7 +353,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: ins-06-new-line-keys
-    name: in a terminal that can't tell Shift+Return from Return, /help names Ctrl+J for a new line, and a line ending in \ followed by Return/Enter adds a new line instead of sending
+    name: in a terminal that can't tell Shift+Enter from Enter, /help names Ctrl+J for a new line, and a line ending in \ followed by Enter adds a new line instead of sending
     steps:
       - id: answer
         do: anthropic.respond
@@ -394,8 +394,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Ctrl\+J {8}New line; Return/Enter after a \\ at the end of a line also adds one\n.*' }
-          excludes: { $.stdout_text: Shift+Return }
+          matches: { $.stdout_text: '(?s).*\n    Ctrl\+J {5}New line; Enter after a \\ at the end of a line also adds one\n.*' }
+          excludes: { $.stdout_text: Shift+Enter }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", 'first ${run.id}\'] }
@@ -443,7 +443,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "first ${run.id}\nsecond"
 
   - id: ins-07-new-line-keys-enhanced
-    name: in a terminal that reports keyboard enhancements, /help names Shift+Return/Enter and Ctrl+J for a new line
+    name: in a terminal that reports keyboard enhancements, /help names Shift+Enter and Ctrl+J for a new line
     steps:
       - id: server
         do: zest.start
@@ -479,7 +479,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Shift\+Return/Enter or Ctrl\+J  New line; Return/Enter after a \\ at the end of a line also adds one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Shift\+Enter or Ctrl\+J  New line; Enter after a \\ at the end of a line also adds one\n.*' }
 
   - id: ins-08-cursor-out-of-focus
     name: while the terminal says its window is out of focus the input cursor is hidden, and it shows again when the window gets focus back
@@ -1010,7 +1010,7 @@ scenarios:
           excludes: { $.stdout_text: "▸ " }
 
   - id: ins-14-backslash-mid-line
-    name: Return/Enter with the cursor right after a \ in the middle of a line sends the prompt as typed, since only a \ at the end of a line starts a new one
+    name: Enter with the cursor right after a \ in the middle of a line sends the prompt as typed, since only a \ at the end of a line starts a new one
     steps:
       - id: answer
         do: anthropic.respond
@@ -1223,7 +1223,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
   - id: ins-17-whole-command-closes-list
-    name: the command list closes once the input holds a whole command that is the only one it would show, opens again when letters are erased, stays open while several commands match, and Return/Enter then runs the command
+    name: the command list closes once the input holds a whole command that is the only one it would show, opens again when letters are erased, stays open while several commands match, and Enter then runs the command
     steps:
       - id: server
         do: zest.start
@@ -1232,7 +1232,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "50"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "51"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -2081,7 +2081,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Look at @src/main.go @do\n" }
           excludes: { $.stdout_text: "docs/manual.md" }
   - id: ins-26-steer-and-queue
-    name: "during a run, Return/Enter steers it: the text reaches the model at its next request, marked as a mid-run correction, and the screen shows it; Alt+Return queues it as a new task; the line under the input names both keys"
+    name: "during a run, Enter steers it: the text reaches the model at its next request, marked as a mid-run correction, and the screen shows it; Alt+Enter queues it as a new task; the line under the input names Enter and /queue"
     steps:
       - id: answer
         do: anthropic.respond
@@ -2126,7 +2126,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["sleep 4; echo first-${run.id}", "Return/Enter steers · Alt+Return queues"] }
+          contains: { $.stdout_text: ["sleep 4; echo first-${run.id}", "Enter steers · /queue queues"] }
       - id: steer
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Use the blue file ${run.id}"] }
@@ -2240,7 +2240,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["$ echo quiet-${run.id}\n", "Quiet done ${run.id}."] }
+          contains: { $.stdout_text: ["▶ echo quiet-${run.id}\n", "Quiet done ${run.id}."] }
           excludes: { $.stdout_text: ["exit 0", "1 line"] }
       - id: run-ended
         do: zest.run
@@ -2304,7 +2304,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["$ seq 1 60; echo loud-${run.id} · lines 1-27 of 64\n", "exit code: 0\n", "↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl+O to close"] }
+          contains: { $.stdout_text: ["▶ seq 1 60; echo loud-${run.id} · lines 1-27 of 64\n", "exit code: 0\n", "↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl+O to close"] }
           excludes: { $.stdout_text: "Loud done" }
       - id: end
         do: zest.run
@@ -2334,7 +2334,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4 } }
   - id: ins-28-suggested-prompt
-    name: "after a stopped run the empty input suggests continue, Return/Enter on the empty input sends nothing, and Tab puts the suggestion in the input"
+    name: "after a stopped run the empty input suggests continue, Enter on the empty input sends nothing, and Tab puts the suggestion in the input"
     steps:
       - id: answer
         do: anthropic.respond

@@ -1,6 +1,6 @@
 # Themes and `/reload`
 
-A theme sets the colors of Zest's terminal UI. It changes colors only: every kind of line keeps its glyph or label (`›`, `◆`, `$`, `↳`, `✗`, `!`), so the UI reads the same without color, with `NO_COLOR=1` or in a monochrome terminal.
+A theme sets the colors of Zest's terminal UI. It changes colors only: every kind of line keeps its glyph or label (`›`, `◆`, `▶`, `↳`, `✗`, `!`), so the UI reads the same without color, with `NO_COLOR=1` or in a monochrome terminal.
 
 ## Choosing a theme
 
@@ -43,7 +43,7 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 /reload          read config.toml and the theme it names again
 ```
 
-The picker selects the current theme and names the folder theme files go in; Up and Down move, Return/Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you answer `t` to the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you answer `t` to the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
 ## The format
 
@@ -80,7 +80,7 @@ A theme is one JSON object with exactly these keys:
 | `accent` | The `zest` header, the model in the status line, command names in `/help`, the activity indicator, headings and keywords in code in the model's answers |
 | `user` | The `›` before your prompts, function, class and other names in code in the model's answers |
 | `assistant` | The `◆` before the model's replies |
-| `command` | Commands and edits waiting for approval or shown as they run (`$`), allowlist entries, inline code and code blocks in the model's answers |
+| `command` | Commands and edits waiting for approval or shown as they run (`▶`), allowlist entries, inline code and code blocks in the model's answers |
 | `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in the model's answers, list markers, the `│` of block quotes, link addresses and comments in code |
 | `success` | A command that exited 0, lines an edit adds, strings and added lines in code in the model's answers |
 | `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in the model's answers |

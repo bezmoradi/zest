@@ -27,7 +27,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "git push nowhere-aa01-${run.id}", "\n┃ asks: git push always asks\n", "\n┃ y or Return/Enter run · n deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["Run this command?", "git push nowhere-aa01-${run.id}", "\n┃ asks: git push always asks\n", "\n┃ y or Enter run · n deny · Ctrl+C stop\n"] }
           excludes: { $.stdout_text: "not on your allowlist" }
       - id: session-key
         do: zest.run
@@ -40,7 +40,7 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "y or Return/Enter run · n deny · Ctrl+C stop"] }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run · n deny · Ctrl+C stop"] }
           excludes: { $.stdout_text: "for the rest of this session" }
       - id: one-request
         do: anthropic.received
@@ -99,7 +99,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["touch aa02-${run.id}-one", "\n┃ y or Return/Enter run · a always · s session · n deny · b all 2 · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["touch aa02-${run.id}-one", "\n┃ y or Enter run · a always · s session · n deny · b all 2 · Ctrl+C stop\n"] }
       - id: open-batch
         do: zest.run
         wait: 1s
@@ -123,7 +123,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["git push nowhere-aa02-${run.id}", "\n┃ y or Return/Enter run · n deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["git push nowhere-aa02-${run.id}", "\n┃ y or Enter run · n deny · Ctrl+C stop\n"] }
       - id: deny-push
         do: zest.run
         wait: 1s

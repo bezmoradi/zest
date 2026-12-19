@@ -21,7 +21,7 @@ import (
 
 const (
 	signInWait       = 5 * time.Minute
-	secretPrompt     = "Client secret (input is hidden; press Return/Enter if the client has none): "
+	secretPrompt     = "Client secret (input is hidden; press Enter if the client has none): "
 	maxSecretBytes   = 4096
 	descriptionWidth = 100
 )

@@ -588,7 +588,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.remember(prompt)
-	return m.startWork("working", m.runPrompt(prompt, att.images))
+	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 
 func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.Cmd {

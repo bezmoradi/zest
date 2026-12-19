@@ -79,7 +79,7 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionSearch:
 		return "» search " + s.exact(a.Search.Describe(a.Read.Shown))
 	}
-	line := "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
+	line := "▶ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 	if a.Background {
 		line += "\n  (in the background)"
 	}

@@ -12,13 +12,13 @@ import (
 
 const (
 	panelLabel      = 17
-	panelRowsKeys   = "↑↓ to move · Return/Enter to change · Esc to close"
-	panelListKeys   = "↑↓ to move · Return/Enter to choose · Esc to go back"
-	panelPickKeys   = "↑↓ to move · Return/Enter to choose · Esc to close"
-	panelSwitchKeys = "↑↓ to move · Return/Enter to switch · Esc to close"
-	panelForkKeys   = "↑↓ to move · Return/Enter to fork from it · Esc to close"
-	panelLimitKeys  = "Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back"
-	panelScopeKeys  = "d or t, or ↑↓ and Return/Enter"
+	panelRowsKeys   = "↑↓ to move · Enter to change · Esc to close"
+	panelListKeys   = "↑↓ to move · Enter to choose · Esc to go back"
+	panelPickKeys   = "↑↓ to move · Enter to choose · Esc to close"
+	panelSwitchKeys = "↑↓ to move · Enter to switch · Esc to close"
+	panelForkKeys   = "↑↓ to move · Enter to fork from it · Esc to close"
+	panelLimitKeys  = "Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go back"
+	panelScopeKeys  = "d or t, or ↑↓ and Enter"
 	scopeAsk        = "ask"
 	scopeSession    = "session"
 	scopeDefault    = "default"

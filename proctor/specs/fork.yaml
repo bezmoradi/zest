@@ -96,7 +96,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Fork from a prompt · ↑↓ to move · Return/Enter to fork from it · Esc to close\n[^\n]*2 +[0-9]{2}:[0-9]{2}:[0-9]{2} +Second fork01 ${run.id}\n[^\n]*1 +[0-9]{2}:[0-9]{2}:[0-9]{2} +First fork01 ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*Fork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n[^\n]*2 +[0-9]{2}:[0-9]{2}:[0-9]{2} +Second fork01 ${run.id}\n[^\n]*1 +[0-9]{2}:[0-9]{2}:[0-9]{2} +First fork01 ${run.id}\n.*' }
       - id: close-picker
         do: zest.run
         with: { command: tmux, args: [keys, "fk-${run.id}", Escape] }
@@ -108,7 +108,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-          excludes: { $.stdout_text: "Return/Enter to fork from it" }
+          excludes: { $.stdout_text: "Enter to fork from it" }
       - id: type-ask
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/fork 2"] }
@@ -366,7 +366,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: fork-03-fork-after-compaction-from-picker
-    name: Return in the /fork list forks at the selected prompt; a fork from a prompt after a /compact keeps the compaction block and the turns after it, so its first request starts with the block, then the kept turns, then the edited prompt
+    name: Enter in the /fork list forks at the selected prompt; a fork from a prompt after a /compact keeps the compaction block and the turns after it, so its first request starts with the block, then the kept turns, then the edited prompt
     steps:
       - id: answer
         do: anthropic.respond
@@ -509,7 +509,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Return/Enter to fork from it · Esc to close\n› 3 +[0-9:]+ +Q3 fork03 ${run.id}\n  2 +[0-9:]+ +Q2 fork03 ${run.id}\n  1 +[0-9:]+ +Q1 fork03 ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 3 +[0-9:]+ +Q3 fork03 ${run.id}\n  2 +[0-9:]+ +Q2 fork03 ${run.id}\n  1 +[0-9:]+ +Q1 fork03 ${run.id}\n.*' }
       - id: choose
         do: zest.run
         wait: 500ms
@@ -599,7 +599,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "$ sleep 6" }
+          contains: { $.stdout_text: "▶ sleep 6" }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: [type, "fk4-${run.id}", "/fork"] }
@@ -646,7 +646,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Return/Enter to fork from it · Esc to close\n› 1 +[0-9:]+ +Sleep fork04 ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 1 +[0-9:]+ +Sleep fork04 ${run.id}\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

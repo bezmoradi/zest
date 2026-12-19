@@ -369,7 +369,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m04e-${run.id}" }
-          matches: { $.stdout_text: '(?s).*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*or(?:\x1b\[[0-9;:]*m|[ ])+Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: not-run-before-approval
         do: files.read
         with: { root: project, path: "m04e-${run.id}" }
@@ -464,7 +464,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m13-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\x1b\[(?:[0-9;]*;)?1m(?:\x1b\[[0-9;:]*m)*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[(?:[0-9;]*;)?1m(?:\x1b\[[0-9;:]*m)*Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: never-faint
         do: zest.output
         on: zest
@@ -1343,14 +1343,14 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
-          matches: { $.stdout_text: '(?s).*\n\$ echo two-${run.id}\n  ↳ not run \(cancelled\)\n.*' }
+          matches: { $.stdout_text: '(?s).*\n▶ echo two-${run.id}\n  ↳ not run \(cancelled\)\n.*' }
       - id: asked-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Two commands for ${run.id}" } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
   - id: ui-019-sent-once-open
-    name: a prompt sent with Return while the first session is still opening stays in the input with a hint, reaches the model only once the session opens, and is sent exactly once
+    name: a prompt sent with Enter while the first session is still opening stays in the input with a hint, reaches the model only once the session opens, and is sent exactly once
     steps:
       - id: state
         do: zest.run

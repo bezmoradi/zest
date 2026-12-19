@@ -26,7 +26,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "Paste your Anthropic API key and press Return/Enter; Ctrl+C quits without saving"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "Paste your Anthropic API key and press Enter; Ctrl+C quits without saving"] }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: [type, "w1-${run.id}", "proctor-welcome-key-${run.id}"] }
@@ -49,7 +49,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move, Return/Enter to choose", "› 2 Claude Opus 5.5", "  3 Claude Sonnet 5.5", "  4 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move, Enter to choose", "› 2 Claude Opus 5.5", "  3 Claude Sonnet 5.5", "  4 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
           matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n  › 2 Claude Opus 5\.5 .*' }
           excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest] }
       - id: digit
@@ -307,7 +307,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "Return/Enter keeps the key from $ANTHROPIC_API_KEY; type a new one to replace it"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key", " Enter keeps the key from $ANTHROPIC_API_KEY; type a new one to replace it"] }
       - id: keep-key
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
@@ -467,7 +467,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=130\n" }
 
   - id: wl-07-refused-key
-    name: on Return/Enter the welcome screen checks the key with one model-list request before storing it; a key Anthropic refuses (401) shows "Anthropic refused this key", empties the field, stays on the key and stores nothing
+    name: on Enter the welcome screen checks the key with one model-list request before storing it; a key Anthropic refuses (401) shows "Anthropic refused this key", empties the field, stays on the key and stores nothing
     steps:
       - id: refuse
         do: anthropic.respond

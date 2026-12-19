@@ -194,11 +194,20 @@ func (m *model) activityLine() string {
 	}
 	return fit(spans(
 		span{frame + " ", th.accent},
-		span{m.run.label + " ", th.plain},
+		span{runLabelText(m.run.label), th.plain},
 		span{elapsedSince(m.run.started), th.muted},
 		span{separator, th.rule},
 		span{"Ctrl+C to stop", th.muted},
 	), m.width)
+}
+
+const unlabeledRun = ""
+
+func runLabelText(label string) string {
+	if label == unlabeledRun {
+		return ""
+	}
+	return label + " "
 }
 
 const (

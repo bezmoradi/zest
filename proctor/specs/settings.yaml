@@ -49,7 +49,7 @@ scenarios:
               - "  Spending limit   no limit\n"
               - "  Theme            default\n"
               - "  Autopilot        off, this session only\n"
-              - "↑↓ to move · Return/Enter to change · Esc to close"
+              - "↑↓ to move · Enter to change · Esc to close"
           matches: { $.stdout_text: '(?s).*\nSettings · saved in /[^\n]+\n.*' }
       - id: model-open
         do: zest.run
@@ -61,7 +61,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to go back", "  Claude Fable 5.2", "› Claude Opus 5.5", "  Claude Sonnet 5.5"] }
+          contains: { $.stdout_text: ["Model · ↑↓ to move · Enter to choose · Esc to go back", "  Claude Fable 5.2", "› Claude Opus 5.5", "  Claude Sonnet 5.5"] }
       - id: model-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter, d] }
@@ -83,7 +83,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Effort · ↑↓ to move · Return/Enter to choose · Esc to go back", "› the model's default", "  low", "  medium", "  high"] }
+          contains: { $.stdout_text: ["Effort · ↑↓ to move · Enter to choose · Esc to go back", "› the model's default", "  low", "  medium", "  high"] }
       - id: effort-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter, d] }
@@ -105,7 +105,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back", "› 0\n"] }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go back", "› 0\n"] }
       - id: limit-clear
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", BSpace, BSpace] }
@@ -189,7 +189,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Autopilot · ↑↓ to move · Return/Enter to choose · Esc to go back", "› off", "  on"] }
+          contains: { $.stdout_text: ["Autopilot · ↑↓ to move · Enter to choose · Esc to go back", "› off", "  on"] }
       - id: edits-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }
@@ -296,7 +296,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Theme · ↑↓ to move · Return/Enter to choose · Esc to go back", "› default ", "  calm ", "  high-contrast ", "  st02 "] }
+          contains: { $.stdout_text: ["Theme · ↑↓ to move · Enter to choose · Esc to go back", "› default ", "  calm ", "  high-contrast ", "  st02 "] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "st2-${run.id}", Up, Enter, d] }
@@ -390,7 +390,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› Claude Opus 5.5 ", "  Claude Sonnet 5.5 "] }
+          contains: { $.stdout_text: ["Model · ↑↓ to move · Enter to choose · Esc to close\n", "› Claude Opus 5.5 ", "  Claude Sonnet 5.5 "] }
           excludes: { $.stdout_text: [Esc to go back, "Spending limit"] }
       - id: model-esc
         do: zest.run
@@ -418,7 +418,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Effort · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› the model's default\n", "  low\n", "  medium\n", "  high\n"] }
+          contains: { $.stdout_text: ["Effort · ↑↓ to move · Enter to choose · Esc to close\n", "› the model's default\n", "  low\n", "  medium\n", "  high\n"] }
       - id: effort-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter, d] }
@@ -445,7 +445,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Theme · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› default ", "  st03 "] }
+          contains: { $.stdout_text: ["Theme · ↑↓ to move · Enter to choose · Esc to close\n", "› default ", "  st03 "] }
       - id: theme-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", Up, Enter, d] }
@@ -471,7 +471,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Autopilot · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› off\n", "  on\n"] }
+          contains: { $.stdout_text: ["Autopilot · ↑↓ to move · Enter to choose · Esc to close\n", "› off\n", "  on\n"] }
       - id: edits-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter] }
@@ -497,7 +497,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model · ↑↓ to move · Return/Enter to choose · Esc to close\n", "› Claude Opus 5.5 "] }
+          contains: { $.stdout_text: ["Model · ↑↓ to move · Enter to choose · Esc to close\n", "› Claude Opus 5.5 "] }
       - id: model-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st3-${run.id}", Down, Enter, d] }
@@ -835,7 +835,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "Notifications · ↑↓ to move · Return/Enter to choose · Esc to go back"
+              - "Notifications · ↑↓ to move · Enter to choose · Esc to go back"
               - "› auto   a desktop notification where the terminal shows one, else the bell\n"
               - "  bell   always the terminal bell\n"
               - "  off    no notification and no bell\n"
@@ -1001,7 +1001,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to go back\n"
+              - "Model Claude Sonnet 5.5 · d or t, or ↑↓ and Enter · Esc to go back\n"
               - "› d   save as the default for new sessions\n"
               - "  t   this session only\n"
       - id: model-session
@@ -1030,7 +1030,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Effort low · d or t, or ↑↓ and Return/Enter · Esc to go back\n", "› d   save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["Effort low · d or t, or ↑↓ and Enter · Esc to go back\n", "› d   save as the default for new sessions\n"] }
       - id: effort-default
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", d] }
@@ -1064,7 +1064,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Spending limit $7 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n", "  t   this session only\n"] }
+          contains: { $.stdout_text: ["Spending limit $7 per run · d or t, or ↑↓ and Enter · Esc to go back\n", "  t   this session only\n"] }
       - id: limit-back
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Escape] }
@@ -1075,7 +1075,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Return/Enter to save · Esc to go back", "› 7"] }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go back", "› 7"] }
           excludes: { $.stdout_text: "  t   this session only\n" }
       - id: limit-again
         do: zest.run
@@ -1087,7 +1087,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Spending limit $7 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n" }
+          contains: { $.stdout_text: "Spending limit $7 per run · d or t, or ↑↓ and Enter · Esc to go back\n" }
       - id: limit-session
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", t] }
@@ -1124,7 +1124,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Theme calm · d or t, or ↑↓ and Return/Enter · Esc to close\n", "› d   save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["Theme calm · d or t, or ↑↓ and Enter · Esc to close\n", "› d   save as the default for new sessions\n"] }
       - id: theme-session
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", t] }
@@ -1337,7 +1337,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to go back\n"] }
+          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Enter · Esc to go back\n"] }
       - id: model-session
         do: zest.run
         with: { command: tmux, args: [keys, "st8-${run.id}", t] }
@@ -1367,7 +1367,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Spending limit $1 per run · d or t, or ↑↓ and Return/Enter · Esc to go back\n"] }
+          contains: { $.stdout_text: ["Spending limit $1 per run · d or t, or ↑↓ and Enter · Esc to go back\n"] }
       - id: limit-session
         do: zest.run
         with: { command: tmux, args: [keys, "st8-${run.id}", t] }
@@ -1404,7 +1404,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Return/Enter · Esc to close\n", "  t   this session only\n"] }
+          contains: { $.stdout_text: ["Model Claude Sonnet 5.5 · d or t, or ↑↓ and Enter · Esc to close\n", "  t   this session only\n"] }
           excludes: { $.stdout_text: ["is the default for new sessions"] }
       - id: again-session
         do: zest.run
@@ -1527,7 +1527,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Provider · ↑↓ to move · Return/Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI\n", "a new provider takes effect from the next /new\n"] }
+          contains: { $.stdout_text: ["Provider · ↑↓ to move · Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI\n", "a new provider takes effect from the next /new\n"] }
       - id: no-key-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Down, Enter] }
@@ -2067,7 +2067,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Web search · ↑↓ to move · Return/Enter to choose · Esc to go back", "  off\n› on\nweb search and page reads take effect after a restart of Zest\n"] }
+          contains: { $.stdout_text: ["Web search · ↑↓ to move · Enter to choose · Esc to go back", "  off\n› on\nweb search and page reads take effect after a restart of Zest\n"] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", Up, Enter] }
