@@ -384,6 +384,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.pasted = time.Now()
+		msg.Content = unixLineEndings(msg.Content)
 		if m.dropImages(msg.Content) || m.paste(msg.Content) {
 			return nil
 		}

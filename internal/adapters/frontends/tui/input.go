@@ -251,8 +251,11 @@ func (m *model) queuedLines() []string {
 	return lines
 }
 
-func (m *model) paste(content string) bool {
-	text := strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
+func unixLineEndings(text string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+}
+
+func (m *model) paste(text string) bool {
 	lines := strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
 	if lines <= chipLines && utf8.RuneCountInString(text) <= chipRunes {
 		return false

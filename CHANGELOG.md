@@ -9,6 +9,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - An error answer whose body isn't the API's error format, such as a gateway's plain text, an HTML page or JSON in another shape like `{"detail": "..."}`, now shows a one-line excerpt of that body after `(the body isn't the API's error format):`, with the status and request ID as before, instead of only `Bad Request`. The excerpt is cut at 300 characters, its escape sequences are removed, and every copy of the API key in it is shown as `[redacted]`, also in the journal and the log. Both providers ([contracts.md](docs/reference/contracts.md#provider-errors)).
 - When an endpoint set through `base_url` or the provider's `*_BASE_URL` variable answers 400 to a request that offers the web tools, the error adds a line saying the endpoint may not support them and that `zest config set web.enabled false` turns them off ([web.md](docs/reference/web.md#turning-them-off)).
 - `/settings` has a Web search row that turns web search and page reading on or off, saving `web.enabled` as `zest config set web.enabled` does; it takes effect when Zest starts again ([commands.md](docs/reference/commands.md#in-the-session)).
+- Pasted text with Windows line endings (CRLF) gets one line break per line in the input instead of two, so a pasted Markdown table keeps its rows together ([commands.md](docs/reference/commands.md)).
 
 ## 0.4.0 (2026-12-18)
 

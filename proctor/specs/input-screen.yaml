@@ -2490,3 +2490,94 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n  this session has no earlier\n  prompt to fork from\n" }
           excludes: { $.stdout_text: "no earlier p…" }
+
+  - id: ins-30-paste-line-endings
+    name: a pasted CRLF line ending becomes one line break, not two, and a lone CR still becomes one, so a pasted Markdown table keeps its rows together
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read the table for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: paste-1
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "1b", "5b", "32", "30", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-2
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "7e", "7c", "20", "41", "20"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-3
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "7c", "20", "42", "20", "7c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-4
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "0d", "0a", "7c", "20", "31"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-5
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "20", "7c", "20", "32", "20"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-6
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "7c", "0d", "65", "6e", "64"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-7
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "1b", "5b", "32", "30", "31"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-8
+        do: zest.run
+        with: { command: tmux, args: [hex, "s-${run.id}", "7e"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› | A | B |\n  | 1 | 2 |\n  end\n" }
+      - id: tail
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", " for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Read the table for ${run.id}." }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.messages[0].content[0].text": "| A | B |\n| 1 | 2 |\nend for ${run.id}"

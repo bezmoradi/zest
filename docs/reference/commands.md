@@ -201,7 +201,7 @@ Typing `/` at the start of a one-line input lists every slash command in alphabe
 
 A queued prompt is sent only when the run ends normally. When the run is stopped or fails, the queued prompts go back into the input, so nothing is sent without you. A queued prompt that starts as the run before it ends, whether that was a prompt, `/compact` or `/review`, keeps that run's timer going, since you never got the input back: the time on the line above the input counts from when Zest started working. A prompt you send once Zest is idle starts the timer again from `0s`.
 
-A paste of more than 3 lines or more than 800 characters shows in the input as one chip, such as `[pasted text, 12 lines]`, which Backspace or Delete removes whole. Zest sends, and the journal records, the full pasted text; the transcript shows the chip. A chip you change by typing inside it is sent as the text you see.
+A pasted line ending is one line break, whether the terminal sends CRLF (as Windows programs copy it), LF or a lone CR, so a pasted Markdown table keeps one row per line. A paste of more than 3 lines or more than 800 characters shows in the input as one chip, such as `[pasted text, 12 lines]`, which Backspace or Delete removes whole. Zest sends, and the journal records, the full pasted text; the transcript shows the chip. A chip you change by typing inside it is sent as the text you see.
 
 Dropping an image file into the terminal, or pasting its path, attaches the image as a chip such as `[image 1: shot.png, 84.2 KB]`, as Ctrl+V does; `@path` or a path written in the prompt attaches its image when you send it ([Images](images.md)).
 
