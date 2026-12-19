@@ -65,9 +65,10 @@ type Repo struct {
 	root    string
 	findGit func(root string) (string, error)
 
-	mu     sync.Mutex
-	off    error
-	stored map[string]bool
+	mu      sync.Mutex
+	off     error
+	stored  map[string]bool
+	refused []string
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -95,13 +96,13 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
 	}
-	if err := r.leaveOutOwn(gitDir); err != nil {
+	if err := r.writeExclude(gitDir); err != nil {
 		return nil, err
 	}
 	return g, nil
 }
 
-func (r *Repo) leaveOutOwn(gitDir string) error {
+func (r *Repo) writeExclude(gitDir string) error {
 	roots := []string{filepath.Clean(r.root)}
 	if real, err := filepath.EvalSymlinks(r.root); err == nil && real != roots[0] {
 		roots = append(roots, real)
@@ -124,6 +125,11 @@ func (r *Repo) leaveOutOwn(gitDir string) error {
 			patterns = append(patterns, '\n')
 		}
 	}
+	for _, rel := range r.refused {
+		patterns = append(patterns, '/')
+		patterns = append(patterns, excludePattern(rel)...)
+		patterns = append(patterns, '\n')
+	}
 	exclude := filepath.Join(gitDir, "info", "exclude")
 	if current, err := os.ReadFile(exclude); err == nil && bytes.Equal(current, patterns) {
 		return nil
@@ -132,7 +138,7 @@ func (r *Repo) leaveOutOwn(gitDir string) error {
 		return fmt.Errorf("creating the snapshot's exclude folder: %w", err)
 	}
 	if err := os.WriteFile(exclude, patterns, 0o600); err != nil {
-		return fmt.Errorf("writing the list of Zest's own folders the snapshots leave out: %w", err)
+		return fmt.Errorf("writing the list of folders the snapshots leave out: %w", err)
 	}
 	return nil
 }
@@ -261,7 +267,7 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 		}
 	}()
 	index := filepath.Join(g.gitDir, "index")
-	if err := addAll(ctx, g); err != nil {
+	if err := r.addAll(ctx, g); err != nil {
 		return "", snapshotIndex{}, err
 	}
 	idx, err = readIndex(index)
@@ -282,8 +288,27 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 	return id, idx, nil
 }
 
-func addAll(ctx context.Context, g *git) error {
-	return ignoreUnreadable(g.run(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--", "."))
+func (r *Repo) addAll(ctx context.Context, g *git) error {
+	for {
+		err := ignoreUnreadable(g.run(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--", "."))
+		ge, ok := errors.AsType[*gitError](err)
+		if !ok {
+			return err
+		}
+		fresh := false
+		for _, rel := range ge.refusedPaths() {
+			if !slices.Contains(r.refused, rel) {
+				r.refused = append(r.refused, rel)
+				fresh = true
+			}
+		}
+		if !fresh {
+			return err
+		}
+		if err := r.writeExclude(g.gitDir); err != nil {
+			return err
+		}
+	}
 }
 
 func ignoreUnreadable(_ []byte, err error) error {

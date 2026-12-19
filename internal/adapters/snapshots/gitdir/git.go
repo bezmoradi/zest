@@ -11,9 +11,15 @@ import (
 )
 
 const (
-	takeTimeout = 5 * time.Second
-	emptyTree   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-	outputLimit = 4096
+	quotedPrefix   = "error: '"
+	noCommitSuffix = "/' does not have a commit checked out"
+	invalidPrefix  = "error: invalid path '"
+	notAddedPrefix = "error: unable to add '"
+	notAddedSuffix = "' to index"
+	addFailed      = "fatal: adding files failed"
+	takeTimeout    = 5 * time.Second
+	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	outputLimit    = 4096
 )
 
 var ErrNoGit = errors.New("git isn't installed")
@@ -122,9 +128,42 @@ func (e *gitError) Unwrap() error {
 func (e *gitError) onlyUnreadable() bool {
 	lines := strings.Split(strings.TrimSpace(e.stderr), "\n")
 	for _, line := range lines {
-		if !strings.HasSuffix(line, ": Permission denied") && !strings.HasPrefix(line, "error: unable to index file ") {
+		if !unreadableLine(line) {
 			return false
 		}
 	}
 	return len(lines) > 0 && lines[0] != ""
+}
+
+func unreadableLine(line string) bool {
+	return strings.HasSuffix(line, ": Permission denied") || strings.HasPrefix(line, "error: unable to index file ")
+}
+
+func (e *gitError) refusedPaths() []string {
+	var found []string
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		if rel, ok := between(line, quotedPrefix, noCommitSuffix); ok {
+			found = append(found, rel)
+			continue
+		}
+		if rel, ok := between(line, invalidPrefix, "'"); ok {
+			found = append(found, rel)
+			continue
+		}
+		if rel, ok := between(line, notAddedPrefix, notAddedSuffix); ok {
+			found = append(found, rel)
+			continue
+		}
+		if line != addFailed && !unreadableLine(line) {
+			return nil
+		}
+	}
+	return found
+}
+
+func between(line, prefix, suffix string) (string, bool) {
+	if len(line) <= len(prefix)+len(suffix) || !strings.HasPrefix(line, prefix) || !strings.HasSuffix(line, suffix) {
+		return "", false
+	}
+	return line[len(prefix) : len(line)-len(suffix)], true
 }
