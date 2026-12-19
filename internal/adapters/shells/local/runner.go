@@ -33,6 +33,7 @@ const (
 type Config struct {
 	Executable  string
 	SessionRoot string
+	Warn        func(ctx context.Context, message string, args ...any)
 }
 
 type Runner struct {
@@ -213,6 +214,14 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	}
 	stdout := newCapture(opts.MaxOutputBytes, copies)
 	stderr := newCapture(opts.MaxOutputBytes, copies)
+	stdoutPipe, err := r.openOutputPipe(ctx)
+	if err != nil {
+		return domain.RunResult{}, errors.Join(err, closeGate(gateRead), closeGate(gateWrite))
+	}
+	stderrPipe, err := r.openOutputPipe(ctx)
+	if err != nil {
+		return domain.RunResult{}, errors.Join(err, stdoutPipe.discard(), closeGate(gateRead), closeGate(gateWrite))
+	}
 	var termAt atomic.Int64
 	var cancelled atomic.Bool
 	cmd := exec.CommandContext(runCtx, info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
@@ -221,8 +230,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if opts.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(opts.Stdin)
 	}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
+	cmd.Stdout = stdoutPipe.writer
+	cmd.Stderr = stderrPipe.writer
 	cmd.ExtraFiles = []*os.File{gateRead}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.WaitDelay = defaultGrace
@@ -238,17 +247,24 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)
 	}
 	if err != nil {
-		return domain.RunResult{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite))
+		return domain.RunResult{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite), stdoutPipe.discard(), stderrPipe.discard())
 	}
 	started := time.Now()
 	pgid := cmd.Process.Pid
+	go stdoutPipe.drain(stdout.keep)
+	go stderrPipe.drain(stderr.keep)
+	held := errors.Join(readErr, stdoutPipe.closeWriter(), stderrPipe.closeWriter())
 
-	gateErr := release(pgid, launched, gateWrite, readErr)
+	gateErr := release(pgid, launched, gateWrite, held)
 	waitErr := cmd.Wait()
+	outErr := waitOutputs(defaultGrace, stdoutPipe, stderrPipe)
 	duration := time.Since(started)
 	cleanupErr := errors.Join(r.stopGroup(pgid, &termAt), r.finished(pgid))
 	if gateErr != nil {
-		return domain.RunResult{}, errors.Join(gateErr, cleanupErr)
+		return domain.RunResult{}, errors.Join(gateErr, outErr, cleanupErr)
+	}
+	if outErr != nil {
+		return domain.RunResult{}, errors.Join(fmt.Errorf("read the command's output: %w", outErr), cleanupErr)
 	}
 
 	state := cmd.ProcessState

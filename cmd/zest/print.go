@@ -148,7 +148,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr)
+	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr, logger)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}

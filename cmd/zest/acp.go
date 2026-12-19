@@ -271,7 +271,7 @@ func (h *acpHost) shellFor(root string) (shell, error) {
 	if sh, ok := h.shells[root]; ok {
 		return sh, nil
 	}
-	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, nil)
+	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, nil, h.logger)
 	if err != nil {
 		return shell{}, err
 	}

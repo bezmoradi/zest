@@ -50,7 +50,7 @@ func (f *fullCopy) add(p []byte, cut bool) {
 	}
 }
 
-func (c *capture) Write(p []byte) (int, error) {
+func (c *capture) keep(p []byte) {
 	c.total += int64(len(p))
 	if c.copies != nil {
 		c.copies.add(p, c.total > int64(c.headCap+c.ringCap))
@@ -62,13 +62,13 @@ func (c *capture) Write(p []byte) (int, error) {
 		rest = rest[n:]
 	}
 	if c.ringCap == 0 || len(rest) == 0 {
-		return len(p), nil
+		return
 	}
 	if len(rest) >= c.ringCap {
 		copy(c.ring, rest[len(rest)-c.ringCap:])
 		c.next = 0
 		c.full = true
-		return len(p), nil
+		return
 	}
 	n := copy(c.ring[c.next:], rest)
 	if n < len(rest) {
@@ -79,7 +79,6 @@ func (c *capture) Write(p []byte) (int, error) {
 	if c.next == 0 {
 		c.full = true
 	}
-	return len(p), nil
 }
 
 func (c *capture) result() domain.Captured {

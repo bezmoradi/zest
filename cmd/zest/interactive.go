@@ -380,7 +380,7 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 	if sh, ok := s.shells[root]; ok {
 		return sh, s.cfg, nil
 	}
-	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, nil)
+	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, nil, s.logger)
 	if err != nil {
 		return shell{}, configs.Config{}, err
 	}

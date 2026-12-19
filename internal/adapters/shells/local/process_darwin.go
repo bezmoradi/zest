@@ -41,3 +41,19 @@ func groupAlive(pgid int) (bool, error) {
 func killAdopted(bool, bool) error {
 	return nil
 }
+
+func newPipe() ([2]int, error) {
+	var fds [2]int
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := unix.Pipe(fds[:]); err != nil {
+		return fds, err
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	return fds, nil
+}
+
+func growPipe(int, int) (bool, error) {
+	return false, nil
+}

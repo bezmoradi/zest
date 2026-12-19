@@ -127,8 +127,8 @@ func (s shell) stopBackground() error {
 	return nil
 }
 
-func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch) (shell, error) {
-	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root})
+func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch, logger contracts.Logger) (shell, error) {
+	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn})
 	forget := kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {

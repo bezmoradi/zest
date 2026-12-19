@@ -275,3 +275,16 @@ func reapProcess(pid int, deadline time.Time) error {
 		time.Sleep(pollInterval)
 	}
 }
+
+func newPipe() ([2]int, error) {
+	var fds [2]int
+	err := unix.Pipe2(fds[:], unix.O_CLOEXEC)
+	return fds, err
+}
+
+func growPipe(fd, size int) (bool, error) {
+	if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETPIPE_SZ, size); err != nil {
+		return false, err
+	}
+	return true, nil
+}
