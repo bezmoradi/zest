@@ -694,6 +694,9 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if e, err = checkedEntry(lineNo, line, e.Seq-1, e.ParentID, full); err != nil {
 			return j, err
 		}
+		if e.ParentCallID != "" {
+			continue
+		}
 		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
 			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
 		}

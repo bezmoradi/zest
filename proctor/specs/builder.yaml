@@ -1105,6 +1105,111 @@ scenarios:
           excludes:
             "$.entries[9].body.messages[-1].content[0].text": "First change ${run.id}"
 
+  - id: bm-25-builder-tasks-stay-out-of-prompt-history
+    name: Up in a new session in the same folder recalls the prompt the user typed, not the task the main conversation wrote for the builder
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm25-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm25-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm25-${run.id}/notes.txt", "bm25\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bm25-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "bm25\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Builder task bm25 written by the model" } } } }
+            - { anthropic: { text: "Builder report bm25." } }
+            - { anthropic: { text: "Reported for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start-a
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm25a-${run.id}", "160", "50", "bm25-${run.id}", "bm25-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-a
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm25a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm25a-${run.id}", "Make the report ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm25a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm25a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Reported for ${run.id}." }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: [type, "bm25a-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm25a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm25a-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+      - id: start-b
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm25b-${run.id}", "160", "50", "bm25-${run.id}", "bm25-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-b
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm25b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm25b-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recalled
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm25b-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Make the report ${run.id}\n" }
+          excludes: { $.stdout_text: "Builder task bm25" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
   - id: bm-21-openai-builder
     name: with OpenAI, builder mode offers the main conversation only the planning tools and build, and the builder, a conversation of its own with the builder's instructions and the hands tools, edits a file under --autopilot and reports back
     steps:
