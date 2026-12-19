@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -159,8 +160,17 @@ func (m *model) answerDefaults(add bool) {
 }
 
 func (m *model) commitEdit(change permission.EditChange) {
-	path := m.reveal(change.Path)
-	m.commitWrapped(span{glyphEdit + " ", m.th.command.Bold(true)}, path, m.th.command)
+	m.commitWrapped(span{glyphEdit + " ", m.th.command.Bold(true)}, m.editPath(change.Path), m.th.command)
+}
+
+func (m *model) editPath(path string) string {
+	shown := m.reveal(path)
+	if root := m.session.Info.Root; root != "" {
+		if rest, ok := strings.CutPrefix(path, filepath.Clean(root)+string(filepath.Separator)); ok {
+			return m.reveal(rest)
+		}
+	}
+	return shortPath(shown, m.home)
 }
 
 func (m *model) commitEditResult(o agentdomain.Outcome, change permission.EditChange) {
@@ -176,10 +186,13 @@ func (m *model) commitEditResult(o agentdomain.Outcome, change permission.EditCh
 		m.commitResult(o)
 		return
 	}
+	if m.cfg.Verbosity == VerbosityMinimal {
+		return
+	}
 	verb := "edited "
 	if change.Create {
 		verb = "created "
 	}
-	text := verb + m.reveal(change.Path)
+	text := verb + m.editPath(change.Path)
 	m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, text, m.th.success)
 }

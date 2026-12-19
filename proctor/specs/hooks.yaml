@@ -1415,7 +1415,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
   - id: hk-20-after-tool-lines-follow-the-result
-    name: in the terminal UI an after_tool hook's lines come after the call's own result line, so an edit shows its path, what it did, then the hook that ran after it
+    name: in the terminal UI an after_tool hook's lines come after the call's own result line, so at normal verbosity an edit shows its path relative to the project, what it did, then the hook that ran after it
     steps:
       - id: config
         do: zest.run
@@ -1426,6 +1426,9 @@ scenarios:
             - "zest-home/keys/hk20-${run.id}/config.toml"
             - |
               schema_version = 1
+
+              [ui]
+              verbosity = "normal"
 
               [[hooks]]
               event = "after_tool"
@@ -1461,7 +1464,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: "(?s).*✎ [^\\n]*hk20-${run.id}\\.txt\\n  ↳ created [^\\n]*hk20-${run.id}\\.txt\\n⚑ hook after_tool: sh -c 'exit 1'\\n  ↳ failed: exit code 1\\n\\n◆ Edited with a hook ${run.id}\\..*" }
+          matches: { $.stdout_text: "(?s).*\\n✎ hk20-${run.id}\\.txt\\n  ↳ created hk20-${run.id}\\.txt\\n⚑ hook after_tool: sh -c 'exit 1'\\n  ↳ failed: exit code 1\\n\\n◆ Edited with a hook ${run.id}\\..*" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

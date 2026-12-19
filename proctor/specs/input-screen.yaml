@@ -2814,3 +2814,150 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+  - id: ins-34-edits-show-short-paths
+    name: "an edit's ✎ line shows its path relative to the session root, or under ~ outside it, while the approval prompt keeps the full path; at the default minimal verbosity a successful edit shows no result line, and at normal its result line names the same short path"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "quiet.txt", old_text: "", new_text: "made\n" } } } }
+            - { anthropic: { text: "Quiet edit ${run.id}." } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "quiet.txt", old_text: "made\n", new_text: "changed\n" } } } }
+            - { anthropic: { text: "Normal edit ${run.id}." } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "../out.txt", old_text: "", new_text: "out\n" } } } }
+            - { anthropic: { text: "Outside edit ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-under-home, "s-${run.id}", "200", "50", "ins34/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ask Zest to do something\n" }
+      - id: quiet-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Quiet ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quiet-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quiet-ask
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✎ quiet.txt\n", "Apply this edit?"] }
+          matches: { $.stdout_text: '(?s).*\n┃ ✎ /[^\n]*/ins34/proj/quiet\.txt · inside the project\n.*' }
+      - id: quiet-apply
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quiet-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✎ quiet.txt\n\n◆ Quiet edit ${run.id}.\n" }
+      - id: normal
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/verbosity normal"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: normal-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: normal-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Verbosity normal · ↑↓ and Enter" }
+      - id: session-only
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: normal-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "verbosity normal now, this session only" }
+      - id: normal-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Normal ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: normal-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: normal-ask
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Apply this edit?" }
+      - id: normal-apply
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: normal-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✎ quiet.txt\n  ↳ edited quiet.txt\n\n◆ Normal edit ${run.id}.\n" }
+      - id: outside-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Outside ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-ask
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✎ ~/ins34/out.txt\n", "Apply this edit?"] }
+          matches: { $.stdout_text: '(?s).*\n┃ ✎ /[^\n]*/ins34/out\.txt · [^\n]+\n.*' }
+      - id: outside-apply
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✎ ~/ins34/out.txt\n  ↳ created ~/ins34/out.txt\n\n◆ Outside edit ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
