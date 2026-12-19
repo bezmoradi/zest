@@ -87,6 +87,7 @@ type pendingApproval struct {
 	batch     bool
 	repaint   bool
 	leftovers []session.Leftover
+	defaults  []permission.Entry
 }
 
 type alwaysChoice struct {
@@ -190,6 +191,7 @@ type model struct {
 	localPrompt  uint64
 
 	menuFor      string
+	themeNames   []string
 	menuSel      int
 	menuTop      int
 	menuClosed   string

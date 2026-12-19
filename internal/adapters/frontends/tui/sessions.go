@@ -324,7 +324,7 @@ func (m *model) sessionsCommand(args []string) {
 	for _, s := range mine {
 		cols := m.sessionCols(s)
 		row := reportRow{
-			cols:  []span{{cols[0], m.th.accent}, {cols[1], m.th.muted}},
+			cols:  []span{{cols[0], m.th.accentRegular}, {cols[1], m.th.muted}},
 			value: []span{{strings.Join(slices.DeleteFunc(cols[2:], func(c string) bool { return c == "" }), "  "), m.th.muted}},
 		}
 		if s.ID == m.session.Info.ID {

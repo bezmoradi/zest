@@ -526,7 +526,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
+          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
       - id: session
         do: zest.stdin
         on: tty

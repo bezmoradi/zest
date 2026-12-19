@@ -743,7 +743,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: al-09-first-run-offer
-    name: the first UI start in a state folder offers the read-only defaults once as a notice, /allowlist-defaults shows each entry, n adds nothing, y writes all three, and the next start doesn't offer again
+    name: the first UI start in a state folder offers the read-only defaults once as a notice, /allowlist-defaults shows each entry in plain words, n adds nothing, y writes all three, /allowlist-defaults then says the allowlist has them all without asking, and the next start doesn't offer again
     steps:
       - id: state
         do: zest.run
@@ -787,7 +787,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Add these to the allowlist?", "{ prefix = [\"ls\"] }", "[\"pwd\"]", "[\"git\", \"status\", \"--porcelain\"]", "/a09-${run.id}/config.toml"] }
+          contains: { $.stdout_text: ["Add these to the allowlist?", "ls (any arguments)", "pwd", "git status --porcelain", "/a09-${run.id}/config.toml"] }
+          matches: { $.stdout_text: '(?s).*y(?:\x1b\[[0-9;:]*m)* or (?:\x1b\[[0-9;:]*m)*Enter(?:\x1b\[[0-9;:]*m)* add them(?:\x1b\[[0-9;:]*m|[ ·])*n(?:\x1b\[[0-9;:]*m)* or (?:\x1b\[[0-9;:]*m)*Esc(?:\x1b\[[0-9;:]*m)* don''t.*' }
+          excludes: { $.stdout_text: ["{ prefix = [", "[\"pwd\"]", "[\"git\", \"status\""] }
       - id: decline
         do: zest.stdin
         on: zest
@@ -834,6 +836,23 @@ scenarios:
         expect:
           equal: { $.type: file, $.mode: "0600" }
           contains: { $.text: ["schema_version = 1\n", "[permissions]\n", "{ prefix = [\"ls\"] }", "[\"pwd\"]", "[\"git\", \"status\", \"--porcelain\"]"] }
+        save: { written: $.text }
+      - id: offer-when-complete
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/allowlist-defaults\r" }
+        expect: { equal: { $.closed: false } }
+      - id: complete-said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*added 3 entries.*nothing to add: the allowlist already has ls \(any arguments\), pwd and git status --porcelain.*' }
+      - id: complete-unchanged
+        do: files.read
+        with: { root: state, path: "a09-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${written}" } }
       - id: exit
         do: zest.stdin
         on: zest
@@ -888,6 +907,73 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "/run/project" }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+
+  - id: al-11-defaults-offers-only-missing
+    name: /allowlist-defaults offers only the default entries the allowlist lacks, in plain words, and y adds just those
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/a11-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/a11-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+      - id: offer
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/allowlist-defaults\r" }
+        expect: { equal: { $.closed: false } }
+      - id: missing-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Add these to the allowlist\?(?:\x1b\[[0-9;:]*m|\s|┃)*ls \(any arguments\)(?:\x1b\[[0-9;:]*m|\s|┃)*git status --porcelain(?:\x1b\[[0-9;:]*m|\s|┃)*to .*' }
+      - id: accept
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: added-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*added 2 entries to the allowlist in.*/a11-${run.id}/config\.toml.*' }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a11-${run.id}/config.toml" }
+        expect:
+          matches: { $.text: '(?s)^(?:(?:[^p]|p[^w])*)\["pwd"\](?:(?:[^p]|p[^w])*)$' }
+          contains: { $.text: ["{ prefix = [\"ls\"] }", "[\"git\", \"status\", \"--porcelain\"]"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
 
 tables:
   - id: al-02-corpus

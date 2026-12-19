@@ -171,7 +171,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Zest needs your approval to call an MCP tool.", "server:  fake", "tool:    echo", '{"text":"never mcp03-${run.id}"}', "Allow? [y]es once / [a]lways allow this tool / [n]o:"] }
+          contains: { $.stdout_text: ["Zest needs your approval to call an MCP tool.", "server:  fake", "tool:    echo", '{"text":"never mcp03-${run.id}"}', "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
       - id: deny
         do: zest.stdin
         on: tty

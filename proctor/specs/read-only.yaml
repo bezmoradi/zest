@@ -362,7 +362,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Leave read-only mode? The model can then run commands and edit files under the usual approval rules. y/n" }
+          contains: { $.stdout_text: "Leave read-only mode? The model can then run commands and edit files under the usual approval rules. y leave · n or Esc stay" }
       - id: say-no
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", n] }

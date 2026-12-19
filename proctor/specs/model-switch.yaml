@@ -77,7 +77,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
@@ -304,7 +304,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
@@ -323,7 +323,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model \[<id>\](?:\x1b\[[0-9;:]*m|[ ])+Switch the model from the next request.*' }
+          matches: { $.stdout_text: '(?s).*/model \[claude-fable-5-2\|claude-opus-5-5\|claude-sonnet-5-5\|claude-haiku-5-5\](?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Switch the model from the next request.*' }
           excludes: { $.stdout_text: choose the model for the next /new }
       - id: second-prompt
         do: zest.stdin
@@ -447,7 +447,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched-back
         do: zest.output
@@ -646,7 +646,7 @@ scenarios:
           length: { "$.entries[2].body.messages": 3 }
 
   - id: ms-06-model-saved
-    name: /model <id> writes the model as model.id in the config file in use, keeping every other byte, says it is now the default for new sessions, /help lists /model [<id>] and no /model save, and a later run starts with it
+    name: /model <id> writes the model as model.id in the config file in use, keeping every other byte, says it is now the default for new sessions, /help lists /model with the provider's model IDs and no /model save, and a later run starts with it
     steps:
       - id: state
         do: zest.run
@@ -692,7 +692,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
@@ -716,7 +716,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model \[<id>\](?:\x1b\[[0-9;:]*m|[ ])+Switch the model from the next request and make it the default.*' }
+          matches: { $.stdout_text: '(?s).*/model \[claude-fable-5-2\|claude-opus-5-5\|claude-sonnet-5-5\|claude-haiku-5-5\](?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Switch the model from the next request and make it the default.*' }
           excludes: { $.stdout_text: /model save }
       - id: exit
         do: zest.stdin
@@ -788,7 +788,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: not-saved
         do: zest.output

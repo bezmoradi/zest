@@ -63,12 +63,12 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	if err := l.warnTall(intro, p.sanitizer.Width); err != nil {
 		return domain.Answer{}, err
 	}
-	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
+	question, retry := "Allow? [y]es once / [n]o or Enter: ", "Please answer y or n.\n"
 	switch {
 	case req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP:
-		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o: ", "Please answer y, a or n.\n"
+		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter: ", "Please answer y, a or n.\n"
 	case req.Offer.AllowSession:
-		question, retry = "Allow? [y]es once / [a]lways allow / [s]ession / [n]o: ", "Please answer y, a, s or n.\n"
+		question, retry = "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter: ", "Please answer y, a, s or n.\n"
 	}
 	if len(req.Batch) > 0 {
 		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
@@ -133,7 +133,7 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 			}
 			shown = index
 		}
-		answer, err := l.ask("Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back: ")
+		answer, err := l.ask("Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back: ")
 		if err != nil {
 			return domain.Entry{}, false, err
 		}
@@ -299,7 +299,7 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 	if err := l.warnTall(b.String(), p.sanitizer.Width); err != nil {
 		return 0, err
 	}
-	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d / [o]ne at a time: ", n, n, n)
+	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d, or Enter / [o]ne at a time: ", n, n, n)
 	for {
 		answer, err := l.ask(question)
 		if err != nil {

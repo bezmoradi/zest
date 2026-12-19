@@ -7,7 +7,7 @@ import (
 
 const (
 	readOnlyText     = "read-only"
-	leaveReadOnly    = "Leave read-only mode? The model can then run commands and edit files under the usual approval rules. y/n"
+	leaveReadOnly    = "Leave read-only mode? The model can then run commands and edit files under the usual approval rules. y leave · n or Esc stay"
 	readOnlyUsage    = "usage: /read-only [on|off]"
 	readOnlyCommands = "never run: read-only mode is on, so the model can only read, search and explore"
 	readOnlyEdits    = "never applied: read-only mode is on"

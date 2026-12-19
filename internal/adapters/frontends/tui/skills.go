@@ -81,7 +81,7 @@ func (m *model) skillRow(e agentdomain.SkillEntry, scopeFolder string) reportRow
 	if folder, err := filepath.Rel(scopeFolder, e.Folder); err == nil && folder != e.Name {
 		value = append(value, span{separator + "folder " + m.reveal(folder), m.th.muted})
 	}
-	return reportRow{cols: []span{{m.reveal(e.Name), m.th.accent}}, value: value}
+	return reportRow{cols: []span{{m.reveal(e.Name), m.th.accentRegular}}, value: value}
 }
 
 func (m *model) skillWarnings(skills agentdomain.Skills) []reportRow {

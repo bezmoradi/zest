@@ -37,7 +37,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -117,7 +117,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -202,7 +202,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -286,7 +286,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -371,7 +371,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty

@@ -18,7 +18,7 @@ const (
 	panelSwitchKeys = "↑↓ to move · Enter to switch · Esc to close"
 	panelForkKeys   = "↑↓ to move · Enter to fork from it · Esc to close"
 	panelLimitKeys  = "Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go back"
-	panelScopeKeys  = "d or t, or ↑↓ and Enter"
+	panelScopeKeys  = "↑↓ and Enter"
 	scopeAsk        = "ask"
 	scopeSession    = "session"
 	scopeDefault    = "default"
@@ -156,10 +156,18 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 }
 
 func orList(items []string) string {
+	return joinList(items, " or ")
+}
+
+func andList(items []string) string {
+	return joinList(items, " and ")
+}
+
+func joinList(items []string, last string) string {
 	if len(items) < 2 {
 		return strings.Join(items, "")
 	}
-	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
+	return strings.Join(items[:len(items)-1], ", ") + last + items[len(items)-1]
 }
 
 func (m *model) settingRows() []settingRow {
@@ -542,8 +550,8 @@ func (m *model) askScope(kind settingKind, value string) {
 	p := m.panel
 	p.scope = &scopeQuestion{kind: kind, value: value, title: settingLabels[kind] + " " + m.scopeValue(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
 	p.choices = []settingChoice{
-		{value: scopeDefault, cols: []string{"d", "save as the default for new sessions"}},
-		{value: scopeSession, cols: []string{"t", "this session only"}},
+		{value: scopeDefault, cols: []string{"save as the default for new sessions"}},
+		{value: scopeSession, cols: []string{"this session only"}},
 	}
 	p.pick, p.top, p.text, p.note, p.problem = 0, 0, false, "", ""
 }
@@ -570,8 +578,8 @@ func (m *model) scopeKey(stroke string) {
 		m.scopeBack()
 	case "up", "down":
 		p.pick = 1 - p.pick
-	case "d", "t", "enter":
-		save := stroke == "d" || (stroke == "enter" && p.choices[p.pick].value == scopeDefault)
+	case "enter":
+		save := p.choices[p.pick].value == scopeDefault
 		m.scopeBack()
 		if err := m.applyScoped(q.kind, q.value, save); err != nil {
 			if m.panel == nil {

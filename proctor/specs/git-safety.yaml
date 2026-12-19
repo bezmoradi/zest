@@ -408,7 +408,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[y\\]es once / \\[n\\]o: *$" }
+          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[y\\]es once / \\[n\\]o or Enter: *$" }
       - id: waits
         do: files.read
         with: { root: project, path: "gs06-${run.id}/fsmonitor-ran" }

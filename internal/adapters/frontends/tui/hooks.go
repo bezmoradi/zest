@@ -50,7 +50,7 @@ func (m *model) hookRow(h agentdomain.Hook) reportRow {
 	if h.Parallel {
 		value = append(value, span{separator + "parallel", m.th.muted})
 	}
-	return reportRow{cols: []span{{string(h.Event), m.th.accent}}, value: value}
+	return reportRow{cols: []span{{string(h.Event), m.th.accentRegular}}, value: value}
 }
 
 func (m *model) commitHook(run agentdomain.HookRun) {

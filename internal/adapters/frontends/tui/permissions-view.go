@@ -74,12 +74,12 @@ func (m *model) permissionsCommand(args []string) {
 func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 	th := m.th
 	if len(entries) == 0 {
-		return []reportRow{{cols: []span{{list, th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{list, th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, reportRow{
-			cols:  []span{{list, th.accent}},
+			cols:  []span{{list, th.accentRegular}},
 			value: []span{{m.reveal(e.Entry.String()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
 		})
 	}
@@ -89,12 +89,12 @@ func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 func (m *model) sessionRows(entries []permission.Entry) []reportRow {
 	th := m.th
 	if len(entries) == 0 {
-		return []reportRow{{cols: []span{{"session", th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{"session", th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, reportRow{
-			cols:  []span{{"session", th.accent}},
+			cols:  []span{{"session", th.accentRegular}},
 			value: []span{{m.reveal(e.String()), th.command}, {separator + sessionGrantNote, th.muted}},
 		})
 	}
@@ -111,7 +111,7 @@ func (m *model) source(source string) string {
 func (m *model) mcpRows(tools []MCPToolState) []reportRow {
 	th := m.th
 	if len(tools) == 0 {
-		return []reportRow{{cols: []span{{"mcp", th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{"mcp", th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(tools))
 	for _, t := range tools {
@@ -123,7 +123,7 @@ func (m *model) mcpRows(tools []MCPToolState) []reportRow {
 			status, style = mcpToolChanged, th.warning
 		}
 		rows = append(rows, reportRow{
-			cols:  []span{{"mcp", th.accent}},
+			cols:  []span{{"mcp", th.accentRegular}},
 			value: []span{{m.reveal(t.Tool), th.command}, {separator, th.muted}, {status, style}},
 		})
 	}

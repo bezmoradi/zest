@@ -148,7 +148,7 @@ The request comes from the arguments, or from standard input when there are none
 
 Approvals in `--print`:
 
-- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o`. Enter alone means no.
+- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o or Enter`. Enter alone means no.
 - Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run.
 - `--autopilot` runs every call except the few autopilot still asks for, which are denied and make Zest exit with code 3. Never use it on input you don't control, such as issue or pull request text: it is close to running that text as a script, with your key readable.
 

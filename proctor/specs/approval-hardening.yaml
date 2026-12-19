@@ -233,7 +233,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Allow? [y]es once / [n]o:", "a26t-${run.id}/bin/ls", "inside the project"] }
+          contains: { $.stdout_text: ["Allow? [y]es once / [n]o or Enter:", "a26t-${run.id}/bin/ls", "inside the project"] }
       - id: deny
         do: zest.stdin
         on: tty
@@ -845,7 +845,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Allow? [y]es once / [n]o:", "outside the project", "leads to:", "${target}/notes-${run.id}.txt"] }
+          contains: { $.stdout_text: ["Allow? [y]es once / [n]o or Enter:", "outside the project", "leads to:", "${target}/notes-${run.id}.txt"] }
       - id: deny
         do: zest.stdin
         on: tty

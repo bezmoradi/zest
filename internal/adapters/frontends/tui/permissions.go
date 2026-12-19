@@ -99,22 +99,55 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 		m.commitError("there is no user config to add the entries to")
 		return nil
 	}
+	missing := m.missingDefaults()
+	if len(missing) == 0 {
+		m.commitInfo([]span{{"nothing to add: the allowlist already has " + plainEntries(permission.DefaultEntries()), m.th.muted}})
+		return nil
+	}
 	m.localPrompt++
 	id := localPromptBase + m.localPrompt
-	m.approval = &pendingApproval{kind: promptDefaults, id: id, shown: time.Now()}
+	m.approval = &pendingApproval{kind: promptDefaults, id: id, shown: time.Now(), defaults: missing}
 	m.markApprovalSeen()
 	m.input.Blur()
 	return nil
 }
 
+func (m *model) missingDefaults() []permission.Entry {
+	current := m.cfg.Allowlist.Current()
+	var missing []permission.Entry
+	for _, e := range permission.DefaultEntries() {
+		if !current.Has(e) {
+			missing = append(missing, e)
+		}
+	}
+	return missing
+}
+
+func plainEntry(e permission.Entry) string {
+	text := strings.Join(e.Words, " ")
+	if e.Prefix {
+		return text + " (any arguments)"
+	}
+	return text
+}
+
+func plainEntries(entries []permission.Entry) string {
+	texts := make([]string, 0, len(entries))
+	for _, e := range entries {
+		texts = append(texts, plainEntry(e))
+	}
+	return andList(texts)
+}
+
 func (m *model) answerDefaults(add bool) {
+	entries := m.approval.defaults
 	m.closeApproval()
 	if !add {
 		m.commitInfo([]span{{"nothing added", m.th.muted}})
 		return
 	}
 	path := m.reveal(m.cfg.Allowlist.Path())
-	added, err := m.cfg.Allowlist.Add(permission.DefaultEntries())
+	added, err := m.cfg.Allowlist.Add(entries)
 	switch {
 	case err != nil:
 		m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))

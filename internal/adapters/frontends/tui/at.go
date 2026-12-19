@@ -137,7 +137,7 @@ func (m *model) fileLines(items []string, room int) []string {
 	for i := m.at.top; i < m.at.top+rows; i++ {
 		lead, style := span{"  ", th.plain}, th.muted
 		if i == m.at.sel {
-			lead, style = span{glyphSelected + " ", th.accent}, th.accent
+			lead, style = span{glyphSelected + " ", th.accentRegular}, th.accentRegular
 		}
 		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
 	}

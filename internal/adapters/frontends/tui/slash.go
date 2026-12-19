@@ -11,6 +11,8 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
+const commandColumnCap = 24
+
 var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/status"}
 
 func (m *model) slash(line, expanded string) tea.Cmd {
@@ -122,20 +124,20 @@ var slashCommands = []slashCommand{
 	{"/skills", "The skills this session found, and any problem with them", "/skills"},
 	{"/hooks", "The hooks your config file sets", "/hooks"},
 	{"/permissions", "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", "/permissions"},
-	{"/shells", "The background shells the model started, and stop one", "/shells"},
+	{"/shells [stop <id>]", "The background shells the model started, and stop one", "/shells"},
 	{"/notes", "The notes the model keeps for this session, resent after each compaction", "/notes"},
 	{"/queue <message>", "During a run, hold a message until the run ends, as Alt+Enter does", "/queue"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
 	{"/review [<focus>]", "Review this branch's change against main with several reviewers at once", "/review"},
-	{"/undo", "Show what undoing the last task does; /undo yes undoes it", "/undo"},
-	{"/fork [<n>]", "Start a new session from an earlier prompt of this one", "/fork"},
+	{"/undo [yes|overwrite]", "Show what undoing the last task does; /undo yes undoes it", "/undo"},
+	{"/fork [<n> [undo|keep]]", "Start a new session from an earlier prompt of this one", "/fork"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in Zest's exports/ folder", "/export"},
 	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
 	{"/read-only [on|off]", "Offer only the tools that can't change anything, or all again", "/read-only"},
 	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
 	{"/theme [<name>]", "Switch the theme now and make it the default", "/theme"},
-	{"/verbosity [<name>]", "How much of each tool call the conversation shows", "/verbosity"},
+	{"/verbosity [minimal|normal|verbose]", "How much of each tool call the conversation shows", "/verbosity"},
 	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
 	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "Read config.toml and the theme again", "/reload"},
@@ -144,7 +146,7 @@ var slashCommands = []slashCommand{
 
 var listedCommands = func() []slashCommand {
 	sorted := slices.Clone(slashCommands)
-	slices.SortStableFunc(sorted, func(a, b slashCommand) int { return strings.Compare(a.key, b.key) })
+	slices.SortStableFunc(sorted, func(a, b slashCommand) int { return strings.Compare(a.name(), b.name()) })
 	return sorted
 }()
 
@@ -172,23 +174,104 @@ func (m *model) keyRows() [][2]string {
 	}
 }
 
+func (m *model) commandKey(c slashCommand) string {
+	choices := m.commandChoices(c.name())
+	if len(choices) == 0 {
+		return c.key
+	}
+	return c.name() + " [" + strings.Join(choices, "|") + "]"
+}
+
+func (m *model) commandChoices(name string) []string {
+	switch name {
+	case "/model":
+		choices, _ := m.modelChoices()
+		return m.choiceValues(choices)
+	case "/effort":
+		if m.cfg.Effort == nil {
+			return nil
+		}
+		return m.cfg.EffortLevels
+	case "/theme":
+		return m.themeNames
+	}
+	return nil
+}
+
+func (m *model) choiceValues(choices []settingChoice) []string {
+	values := make([]string, 0, len(choices))
+	for _, c := range choices {
+		if c.value != "" {
+			values = append(values, m.reveal(c.value))
+		}
+	}
+	return values
+}
+
+func (m *model) refreshThemeNames() {
+	m.themeNames = nil
+	if m.cfg.Themes == nil {
+		return
+	}
+	themes, err := m.cfg.Themes.List()
+	if err != nil {
+		return
+	}
+	for _, t := range themes {
+		if t.Problem == "" {
+			m.themeNames = append(m.themeNames, m.reveal(t.Name))
+		}
+	}
+}
+
+func (m *model) commandUsage(name, rest string) string {
+	for _, c := range slashCommands {
+		if c.name() == name {
+			return "usage: " + m.commandKey(c) + rest
+		}
+	}
+	return "usage: " + name + rest
+}
+
+func wrapChoices(key string, width int) []string {
+	width = max(width, 1)
+	if cellWidth(key) <= width {
+		return []string{key}
+	}
+	var lines []string
+	line := ""
+	for piece := range strings.SplitAfterSeq(key, "|") {
+		if line != "" && cellWidth(line+piece) > width {
+			lines = append(lines, line)
+			line = ""
+		}
+		line += piece
+	}
+	lines = append(lines, line)
+	for i, l := range lines {
+		lines[i] = fit(l, width)
+	}
+	return lines
+}
+
 func (m *model) commitHelp() {
+	m.refreshThemeNames()
 	commands := make([]reportRow, 0, len(slashCommands))
 	for _, c := range slashCommands {
-		commands = append(commands, m.helpRow(c.key, c.about))
+		commands = append(commands, m.helpRow(m.commandKey(c), c.about))
 	}
 	keys := make([]reportRow, 0, len(m.keyRows()))
 	for _, k := range m.keyRows() {
 		keys = append(keys, m.helpRow(k[0], k[1]))
 	}
 	m.commitReport(
-		report{heading: "Commands", groups: [][]reportRow{commands}},
-		report{heading: "Keys", groups: [][]reportRow{keys}},
+		report{heading: "Commands", groups: [][]reportRow{commands}, keyCap: commandColumnCap},
+		report{heading: "Keys", groups: [][]reportRow{keys}, keyCap: commandColumnCap},
 	)
 }
 
 func (m *model) helpRow(key, about string) reportRow {
-	return reportRow{cols: []span{{key, m.th.accent}}, value: []span{{about, m.th.muted}}}
+	return reportRow{cols: []span{{key, m.th.accentRegular}}, value: []span{{about, m.th.muted}}}
 }
 
 func (m *model) commitStatus() {
@@ -290,7 +373,7 @@ func (m *model) modelCommand(args []string) {
 			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
 		}
 	default:
-		m.commitUsage("usage: /model [<id>], with at most one model ID")
+		m.commitUsage(m.commandUsage("/model", ", with at most one model ID"))
 	}
 }
 
@@ -310,7 +393,7 @@ func (m *model) effortCommand(args []string) {
 			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
 		}
 	default:
-		m.commitUsage("usage: /effort [<level>], with at most one effort level")
+		m.commitUsage(m.commandUsage("/effort", ", with at most one effort level"))
 	}
 }
 

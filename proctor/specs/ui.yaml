@@ -956,7 +956,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: model-shown
         do: zest.output

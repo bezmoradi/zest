@@ -70,6 +70,9 @@ func (m *model) actionTitle() string {
 	case a.kind == promptRecovery:
 		return "A command from before the crash may still be running"
 	case a.kind == promptDefaults:
+		if len(a.defaults) == 1 {
+			return "Add this to the allowlist?"
+		}
 		return "Add these to the allowlist?"
 	case a.kind == promptLeftovers:
 		return "Stop these commands a crashed session left running?"
@@ -102,8 +105,8 @@ func (m *model) approvalBody() []bodyLine {
 	case a.kind == promptRecovery:
 		m.addCommand(add, a.call.Action.Command)
 	case a.kind == promptDefaults:
-		for _, e := range permission.DefaultEntries() {
-			add(span{"", th.plain}, e.String(), th.command)
+		for _, e := range a.defaults {
+			add(span{"", th.plain}, plainEntry(e), th.command)
 		}
 		add(span{"to    ", th.muted}, m.reveal(m.cfg.Allowlist.Path()), th.plain)
 	case a.kind == promptLeftovers:
@@ -389,6 +392,9 @@ func (m *model) promptKeys() []span {
 	yes := func(what string) []span {
 		return []span{{"y", keyStyle}, {" or ", textStyle}, {"Enter", keyStyle}, {" " + what, textStyle}}
 	}
+	no := func(what string) []span {
+		return []span{{"n", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" " + what, textStyle}}
+	}
 	stop := key("Ctrl+C", "stop")
 	calls := len(a.req.Batch) + 1
 	var all []span
@@ -404,19 +410,19 @@ func (m *model) promptKeys() []span {
 		case a.kind == promptRecovery:
 			return join(key("↓", what), key("Ctrl+C", "don't resume"))
 		case a.batch:
-			return join(key("↓", fmt.Sprintf("read all %d first", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
+			return join(key("↓", fmt.Sprintf("read all %d first", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 		case a.isEdit():
-			return join(withBatch(all, key("↓", what), key("n", "don't apply"), stop)...)
+			return join(withBatch(all, key("↓", what), no("don't apply"), stop)...)
 		case a.isRead():
-			return join(key("↓", "see the whole request first"), key("n", "don't read"), stop)
+			return join(key("↓", "see the whole request first"), no("don't read"), stop)
 		case a.isSearch():
-			return join(key("↓", "see the whole request first"), key("n", "don't search"), stop)
+			return join(key("↓", "see the whole request first"), no("don't search"), stop)
 		case a.kind == promptDefaults:
-			return join(key("↓", "read them all first"), key("n", "don't"))
+			return join(key("↓", "read them all first"), no("don't"))
 		case a.kind == promptLeftovers:
-			return join(key("↓", "read them all first"), key("n", "leave them running"))
+			return join(key("↓", "read them all first"), no("leave them running"))
 		}
-		return join(withBatch(all, key("↓", what), key("n", "deny"), stop)...)
+		return join(withBatch(all, key("↓", what), no("deny"), stop)...)
 	}
 	switch {
 	case a.kind == promptRecovery:
@@ -427,26 +433,29 @@ func (m *model) promptKeys() []span {
 		groups = append(groups, key("c", "carry on, outcome unknown"), key("Ctrl+C", "don't resume"))
 		return join(groups...)
 	case a.kind == promptDefaults:
-		return join(yes("add them"), key("n", "don't"))
+		if len(a.defaults) == 1 {
+			return join(yes("add it"), no("don't"))
+		}
+		return join(yes("add them"), no("don't"))
 	case a.kind == promptLeftovers:
-		return join(yes("stop them"), key("n", "leave them running"))
+		return join(yes("stop them"), no("leave them running"))
 	case a.always != nil:
-		return join(yes("add it and run"), key("p", "prefix entry"), key("n", "back"), stop)
+		return join(yes("add it and run"), key("p", "prefix entry"), no("back"), stop)
 	case a.batch:
-		return join(yes(fmt.Sprintf("allow these %d", calls)), key("n", fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
+		return join(yes(fmt.Sprintf("allow these %d", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 	case a.isEdit():
-		return join(withBatch(all, yes("apply it"), key("n", "don't apply"), stop)...)
+		return join(withBatch(all, yes("apply it"), no("don't apply"), stop)...)
 	case a.isRead():
-		return join(yes("read it"), key("n", "don't read"), stop)
+		return join(yes("read it"), no("don't read"), stop)
 	case a.isSearch():
-		return join(yes("search"), key("n", "don't search"), stop)
+		return join(yes("search"), no("don't search"), stop)
 	}
 	if a.isMCP() {
 		groups := [][]span{yes("call it")}
 		if m.offersAlways() {
 			groups = append(groups, key("a", "always allow this tool"))
 		}
-		return join(append(groups, key("n", "don't call"), stop)...)
+		return join(append(groups, no("don't call"), stop)...)
 	}
 	groups := [][]span{yes("run")}
 	if m.offersAlways() {
@@ -455,7 +464,7 @@ func (m *model) promptKeys() []span {
 	if m.offersSession() {
 		groups = append(groups, key("s", "session"))
 	}
-	return join(withBatch(all, append(groups, key("n", "deny"), stop)...)...)
+	return join(withBatch(all, append(groups, no("deny"), stop)...)...)
 }
 
 func withBatch(all []span, groups ...[]span) [][]span {

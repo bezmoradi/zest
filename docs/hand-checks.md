@@ -102,7 +102,7 @@ k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, 
 Proctor runs `--print` without a controlling terminal, so the line prompter is never reached.
 
 - Steps: in a scratch folder with the simulator from `make proctor`, run `zest --print` from a terminal with a reply that asks for an inside edit, an outside edit (`../x.txt`), and `curl -s http://127.0.0.1:9 > /tmp/x`.
-- Expected: the inside edit shows its absolute path, `inside the project` and the unified diff; the outside edit shows `outside the project` with `old text:` and `new text:`; the command shows `note:    uses the network · writes outside the project`. Each asks `[y]es once / [n]o`; the line prompter doesn't offer always allow for them.
+- Expected: the inside edit shows its absolute path, `inside the project` and the unified diff; the outside edit shows `outside the project` with `old text:` and `new text:`; the command shows `note:    uses the network · writes outside the project`. Each asks `[y]es once / [n]o or Enter`; the line prompter doesn't offer always allow for them.
 
 ### HC-11: Always allow with an unusual config file
 

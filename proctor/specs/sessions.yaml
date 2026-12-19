@@ -434,7 +434,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / [n]o:"] }
+          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / [n]o or Enter:"] }
       - id: approve-first
         do: zest.stdin
         on: tty

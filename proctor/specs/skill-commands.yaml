@@ -172,7 +172,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Install the newest.*/deploy \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Deploys for skc-${run.id}-ui\..*/lint-rules \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Lints for skc-${run.id}-ui\..*/write-docs \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Writes docs for skc-${run.id}-ui\..*' }
+          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Install the newest.*/deploy \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Deploys for skc-${run.id}-ui\..*/lint-rules \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])*Skill: Lints for skc-${run.id}-ui\..*/write-docs \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])*Skill: Writes docs for skc-${run.id}-ui\..*' }
       - id: command
         do: zest.stdin
         on: zest

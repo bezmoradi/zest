@@ -81,7 +81,7 @@ func (m *model) listShells() {
 		}
 		command, _, _ := strings.Cut(m.reveal(s.Command), "\n")
 		rows = append(rows, reportRow{
-			cols:  []span{{s.ID, m.th.accent}, {state, style}},
+			cols:  []span{{s.ID, m.th.accentRegular}, {state, style}},
 			value: []span{{command, m.th.plain}},
 		})
 	}

@@ -921,7 +921,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    after_tool {3}sh -c .gofmt -w \.. · timeout 60 s · tools edit, bash · parallel\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n\n    turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event.s hooks in this order, parallel ones next to each other at the\n    same time\. A config file change applies from the next session \(/new\) after /reload\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    after_tool {3}sh -c .gofmt -w \.. · timeout 60 s · tools edit, bash · parallel\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n    turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event.s hooks in this order, parallel ones next to each other at the\n    same time\. A config file change applies from the next session \(/new\) after /reload\.\n.*' }
       - id: type-arg
         do: zest.run
         with: { command: tmux, args: [type, "h13-${run.id}", "/hooks all"] }
@@ -951,7 +951,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /skills {14}[^\n]+\n    /hooks {15}The hooks your config file sets\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /skills {18}[^\n]+\n    /hooks {19}The hooks your config file sets\n.*' }
 
   - id: hk-14-ui-hooks-none
     name: /hooks with no hook set names the config file and says to add a [[hooks]] entry there; after /reload, the next session's /hooks lists the hook added
@@ -986,7 +986,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    Config file  /[^\n]*/keys/hk14-${run.id}/config\.toml\n\n    No hooks set: add a \[\[hooks\]\] entry to the config file, then /reload, and the next session \(/new\) runs it\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    Config file  /[^\n]*/keys/hk14-${run.id}/config\.toml\n    No hooks set: add a \[\[hooks\]\] entry to the config file, then /reload, and the next session \(/new\) runs it\.\n.*' }
       - id: hook-added
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/hk14-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"hk14-${run.id}\"]\n"] }

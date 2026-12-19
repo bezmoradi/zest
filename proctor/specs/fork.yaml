@@ -123,7 +123,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Changed files  +"Second fork01 ${run.id}" at [0-9]{2}:[0-9]{2}:[0-9]{2}\n\n    Forking starts a new session.*' }
+          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Changed files  +"Second fork01 ${run.id}" at [0-9]{2}:[0-9]{2}:[0-9]{2}\n    Forking starts a new session.*' }
       - id: two-still
         do: files.read
         with: { root: project, path: "fork01-${run.id}/two.txt" }
