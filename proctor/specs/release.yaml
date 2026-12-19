@@ -212,7 +212,7 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
-  - id: rel-06-update-command-in-accent
+  - id: rel-07-update-command-in-accent
     name: in the newer-release notice /update is drawn in the theme's accent color, the color of the zest title, while the rest of the line keeps its own style, with the default theme and with a theme file, and with NO_COLOR the line has no color and its text is unchanged
     steps:
       - id: newer

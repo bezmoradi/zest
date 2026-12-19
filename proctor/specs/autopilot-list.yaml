@@ -1,5 +1,5 @@
 scenarios:
-  - id: al-01-deletes-outside-ask
+  - id: al-12-deletes-outside-ask
     name: under --autopilot a delete runs inside the project and under /tmp, while one outside them, one with .., one after a cd, one whose path Zest can't read, one inside bash -c and one fed by xargs ask, naming the path, and delete nothing
     steps:
       - id: keep
@@ -108,7 +108,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-02-deleting-git-asks
+  - id: al-13-deleting-git-asks
     name: under --autopilot deleting the project's .git folder, anything in it, the project folder itself or a dot glob that matches .git asks and deletes nothing, while deleting another folder in the project runs
     steps:
       - id: head
@@ -181,7 +181,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-03-git-that-loses-work-asks
+  - id: al-14-git-that-loses-work-asks
     name: under --autopilot git push, reset --hard, clean, a checkout or restore that throws away changes, stash drop and branch -D ask and don't run, while rebase-safe everyday forms such as commit --amend, checkout -b, clean -n, restore --staged and branch -d run
     steps:
       - id: init
@@ -261,7 +261,7 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
 
-  - id: al-04-other-users-ask
+  - id: al-15-other-users-ask
     name: under --autopilot sudo, su and doas ask and don't run, while the same words given to echo run
     steps:
       - id: answer
@@ -307,7 +307,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-05-home-settings-ask
+  - id: al-16-home-settings-ask
     name: under --autopilot a write to a dot file in the home folder or into ~/.ssh asks both by a command and by the edit tool and isn't written, also after cd ~, while a write elsewhere outside the project runs
     steps:
       - id: work
@@ -387,7 +387,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-06-downloads-into-a-shell-ask
+  - id: al-17-downloads-into-a-shell-ask
     name: under --autopilot a download piped into a shell, a shell reading a script from a pipe or a here-document, and a shell given a script Zest can't read ask and don't run, while a shell running a script file runs
     steps:
       - id: answer
@@ -448,7 +448,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-07-publishing-asks
+  - id: al-18-publishing-asks
     name: under --autopilot npm, pnpm and yarn publish, cargo publish, docker push and gh release create ask and don't run, while other commands of the same tools and the words given to echo run
     steps:
       - id: answer
@@ -504,7 +504,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-08-disk-wipes-ask
+  - id: al-19-disk-wipes-ask
     name: under --autopilot mkfs and dd writing to a device ask and don't run, while dd writing to a file or /dev/null runs
     steps:
       - id: answer
@@ -548,7 +548,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-09-unreadable-commands-ask
+  - id: al-20-unreadable-commands-ask
     name: under --autopilot a command whose name Zest can't read, a shell string or eval text Zest can't read, and a git subcommand Zest can't read ask and don't run, while a word Zest can't read in a command not on the list runs
     steps:
       - id: answer
@@ -603,7 +603,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-10-zest-folder-asks-on-macos
+  - id: al-21-zest-folder-asks-on-macos
     name: on macOS with only HOME set, Zest keeps its config and state in ~/.zest, not ~/Library/Application Support/zest, so under --autopilot a command or edit writing there and a command deleting there ask and change nothing
     os: [darwin]
     steps:

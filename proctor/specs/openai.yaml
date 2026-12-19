@@ -1271,7 +1271,7 @@ scenarios:
             "$.entries[1].body.input[5].content[1].text": "From tool call ${first}:"
             "$.entries[1].body.input[5].content[3].text": "From tool call ${second}:"
 
-  - id: oa-20-acp-model-prices
+  - id: oa-26-acp-model-prices
     name: with provider.name "openai", the models zest acp offers carry their prices in whole dollars where the price is whole and with cents where it isn't, written the way Anthropic's prices are
     steps:
       - id: state

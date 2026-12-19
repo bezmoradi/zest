@@ -1414,7 +1414,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
-  - id: hk-20-after-tool-lines-follow-the-result
+  - id: hk-26-after-tool-lines-follow-the-result
     name: in the terminal UI an after_tool hook's lines come after the call's own result line, so at normal verbosity an edit shows its path relative to the project, what it did, then the hook that ran after it
     steps:
       - id: config

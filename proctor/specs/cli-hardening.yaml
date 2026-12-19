@@ -246,7 +246,7 @@ scenarios:
         expect:
           equal: { $.count: 0 }
 
-  - id: cli-07-resume-model-refused
+  - id: cli-09-resume-model-refused
     name: zest --print --resume <id> --model with a name model.id would refuse is refused with exit 2 before the session is touched, so nothing is sent and its journal records no model switch
     steps:
       - id: answer
@@ -282,7 +282,7 @@ scenarios:
         expect:
           equal: { $.count: 1, "$.entries[0].body.model": claude-opus-5-5 }
 
-  - id: cli-07-acp-good-model
+  - id: cli-10-acp-good-model
     name: zest acp with a valid --model starts new sessions on that model, offers it as the current model and names it in the request
     steps:
       - id: state
@@ -402,7 +402,7 @@ tables:
       - [cli-01-print-stdin, c01-stdin, stdin]
       - [cli-01-interactive-argument, c01-ui, ui-arg]
 
-  - id: cli-07-print-flag-refused
+  - id: cli-11-print-flag-refused
     name: zest --print with a --model that model.id would refuse, or an empty --model or --effort, is refused as a usage error with exit 2 naming the flag and the problem, before any request
     steps:
       - id: mark
@@ -426,7 +426,7 @@ tables:
       - [cli-07-print-model-empty, --model, "", "--model must not be empty"]
       - [cli-07-print-effort-empty, --effort, "", "--effort must not be empty"]
 
-  - id: cli-07-acp-flag-refused
+  - id: cli-12-acp-flag-refused
     name: zest acp with a --model that model.id would refuse, or an empty --effort, exits 2 at once with the problem on stderr, answers no message and sends no request
     steps:
       - id: state
@@ -481,7 +481,7 @@ tables:
       - [cli-07-acp-model-spaced, c07am, "--model=a b", "--model must have no spaces or control characters"]
       - [cli-07-acp-effort-empty, c07ae, "--effort=", "--effort must not be empty"]
 
-  - id: cli-07-journal-model-refused
+  - id: cli-13-journal-model-refused
     name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, as damaged with exit 1, sends nothing and leaves the file as it was
     steps:
       - id: project
