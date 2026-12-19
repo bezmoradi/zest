@@ -241,7 +241,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 	if m.theme.name == "" {
 		m.theme = DefaultTheme()
 	}
-	m.th = newTheme(m.theme, m.dark, m.convert)
+	m.th = m.paint()
 	m.input = newInput()
 	m.styleInput()
 	m.input.SetWidth(m.width)
@@ -509,7 +509,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 }
 
 func (m *model) restyle() {
-	m.th = newTheme(m.theme, m.dark, m.convert)
+	m.th = m.paint()
 	if m.live != nil {
 		m.live.shown = liveRender{}
 	}

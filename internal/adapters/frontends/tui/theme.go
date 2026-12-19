@@ -124,6 +124,7 @@ type theme struct {
 	emphasis  lipgloss.Style
 	code      lipgloss.Style
 	noColor   bool
+	plainCode bool
 	keyword   lipgloss.Style
 	name      lipgloss.Style
 	str       lipgloss.Style

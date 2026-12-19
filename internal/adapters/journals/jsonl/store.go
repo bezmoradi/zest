@@ -595,7 +595,10 @@ type historyJournal struct {
 	prompts      []historyPrompt
 }
 
-func (s *Store) Prompts(root string) ([]string, []error, error) {
+func (s *Store) Prompts(root string, limit int) ([]string, []error, error) {
+	if limit <= 0 {
+		return nil, nil, nil
+	}
 	ids, err := s.journalIDs()
 	if err != nil {
 		return nil, nil, err
@@ -629,8 +632,8 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 			out = append(out, p.text)
 		}
 	}
-	if len(out) > domain.PromptHistoryLimit {
-		out = out[len(out)-domain.PromptHistoryLimit:]
+	if len(out) > limit {
+		out = out[len(out)-limit:]
 	}
 	return out, skipped, nil
 }

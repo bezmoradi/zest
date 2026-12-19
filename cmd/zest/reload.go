@@ -124,9 +124,26 @@ var reloadKeys = map[string]reloadKey{
 	"UpdatesCheck":       {"updates.check", afterRestart},
 	"Web":                {"web.enabled", afterRestart},
 	"MCPServers":         {"mcp.servers", afterRestart},
+	"MaxRetries":         {providerKeyPrefix + "max_retries", afterRestart},
+	"PromptHistory":      {"ui.prompt_history", afterRestart},
+	"ReadMaxLines":       {"read.max_lines", fromNextSession},
+	"ReadMaxLineChars":   {"read.max_line_chars", fromNextSession},
+	"WatchNotice":        {"shell.watch_notice_seconds", fromNextSession},
+	"WatchRepeat":        {"shell.watch_repeat_seconds", fromNextSession},
 }
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true}
+
+func displayOf(cfg configs.Config) tui.Display {
+	return tui.Display{
+		ContextUsage:    cfg.ContextUsage,
+		Suggestions:     cfg.Suggestions,
+		HighlightCode:   cfg.HighlightCode,
+		PasteChipLines:  cfg.PasteChipLines,
+		PasteChipChars:  cfg.PasteChipChars,
+		ResumedMessages: cfg.ResumedMessages,
+	}
+}
 
 type reloader struct {
 	sessions   *uiSessions
@@ -196,6 +213,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	out.Notify = fresh.Notify
 	out.Scope = fresh.SettingsScope
 	out.Verbosity = fresh.Verbosity
+	out.Display = displayOf(fresh)
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
 		MaxTurns:           next.MaxTurns,

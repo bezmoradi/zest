@@ -63,19 +63,20 @@ func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.Pro
 	if err != nil {
 		return configs.ProviderFacts{}, err
 	}
-	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, Model: openai.DefaultModel}, nil
+	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries, Model: openai.DefaultModel}, nil
 }
 
 func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, _ bool) (conversationports.Provider, error) {
 	adapter, err := openai.New(openai.Config{
-		BaseURL:   cfg.BaseURL,
-		Keys:      keys,
-		Logger:    logger,
-		Tracer:    tracer,
-		Effort:    cfg.Effort,
-		CompactAt: cfg.CompactAtTokens,
-		AutoOff:   !cfg.AutoCompaction(),
-		Sanitizer: newSanitizer(),
+		BaseURL:    cfg.BaseURL,
+		Keys:       keys,
+		Logger:     logger,
+		Tracer:     tracer,
+		Effort:     cfg.Effort,
+		CompactAt:  cfg.CompactAtTokens,
+		MaxRetries: cfg.MaxRetries,
+		AutoOff:    !cfg.AutoCompaction(),
+		Sanitizer:  newSanitizer(),
 	})
 	if err != nil {
 		return nil, err
@@ -104,7 +105,7 @@ func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.
 	if err != nil {
 		return configs.ProviderFacts{}, err
 	}
-	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort}, nil
+	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries}, nil
 }
 
 func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
@@ -115,6 +116,7 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 		Tracer:         tracer,
 		Effort:         cfg.Effort,
 		CompactAt:      cfg.CompactAtTokens,
+		MaxRetries:     cfg.MaxRetries,
 		AutoCompactOff: !cfg.AutoCompaction(),
 		CacheOneHour:   personPauses,
 		Sanitizer:      newSanitizer(),

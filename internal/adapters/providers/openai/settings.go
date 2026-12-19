@@ -25,12 +25,13 @@ type Settings struct {
 	BaseURL     string
 	BaseURLFrom string
 	Effort      string
+	MaxRetries  int
 }
 
-var settingKeys = []string{"api_key_env", "key_source", "base_url", "effort"}
+var settingKeys = []string{"api_key_env", "key_source", "base_url", "effort", "max_retries"}
 
 func DecodeSettings(table map[string]any, getenv func(string) string) (Settings, error) {
-	s := Settings{APIKeyEnv: APIKeyEnv, BaseURL: DefaultBaseURL}
+	s := Settings{APIKeyEnv: APIKeyEnv, BaseURL: DefaultBaseURL, MaxRetries: DefaultMaxRetries}
 	keys := make([]string, 0, len(table))
 	for k := range table {
 		keys = append(keys, k)
@@ -45,7 +46,7 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 				return Settings{}, fmt.Errorf("unknown key %q in [provider.%s]; keys are case-sensitive: did you mean %q?", k, Name, known)
 			}
 		}
-		return Settings{}, fmt.Errorf("unknown key %q in [provider.%s]; it takes api_key_env, key_source, base_url and effort", k, Name)
+		return Settings{}, fmt.Errorf("unknown key %q in [provider.%s]; it takes api_key_env, key_source, base_url, effort and max_retries", k, Name)
 	}
 	keyEnv, err := setting(table, "api_key_env", keyEnvProblem)
 	if err != nil {
@@ -69,6 +70,13 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 	}
 	if s.Effort, err = setting(table, "effort", EffortProblem); err != nil {
 		return Settings{}, err
+	}
+	if raw, ok := table["max_retries"]; ok {
+		n, isInt := raw.(int64)
+		if !isInt || n < 0 || n > MaxRetries {
+			return Settings{}, fmt.Errorf("provider.%s.max_retries must be a whole number of retries from 0 (no retry) to %d, got %v", Name, MaxRetries, raw)
+		}
+		s.MaxRetries = int(n)
 	}
 	if base := getenv(BaseURLEnv); base != "" {
 		if err := checkBaseURL(base); err != nil {

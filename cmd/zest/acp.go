@@ -337,7 +337,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	if ws, err = withShells(ws, sh, h.sanitizer); err != nil {
+	if ws, err = withShells(ws, cfg, sh, h.sanitizer); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}

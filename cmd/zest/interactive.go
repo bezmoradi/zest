@@ -261,6 +261,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		SymbolWidth:   symbolWidth,
 		Verbosity:     cfg.Verbosity,
 		Web:           cfg.Web,
+		Display:       displayOf(cfg),
+		PromptHistory: cfg.PromptHistory,
 		ProjectFiles: func(ctx context.Context) ([]string, error) {
 			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
 		},
@@ -411,7 +413,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if ws, err = withReview(ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
-	if ws, err = withShells(ws, sh, s.sanitizer); err != nil {
+	if ws, err = withShells(ws, cfg, sh, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
 	return withNotes(ws, s.store, &s.savedOutput)
@@ -532,8 +534,8 @@ func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
 
-func (s *uiSessions) Prompts(root string) ([]string, error) {
-	prompts, skipped, err := s.store.Prompts(root)
+func (s *uiSessions) Prompts(root string, limit int) ([]string, error) {
+	prompts, skipped, err := s.store.Prompts(root, limit)
 	for _, e := range skipped {
 		s.logger.Warn(s.ctx, "prompt history left out a session it couldn't read", "error", e.Error())
 	}

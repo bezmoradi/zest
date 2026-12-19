@@ -19,16 +19,18 @@ import (
 const (
 	shellWatchName   = "shell_watch"
 	shellWatchSchema = `{"type":"object","properties":{"id":{"type":"string"},"watch":{"type":"boolean"}},"required":["id","watch"],"additionalProperties":false}`
-	firstQuietNudge  = 2 * time.Minute
-	laterQuietNudge  = 10 * time.Minute
+	shellWatchAbout  = "Watches a background shell, started with bash and background true, so you can end your turn while it runs instead of waiting on it with shell_output: when it ends, Zest sends you how it ended, and starts a new turn for it if you were idle. " +
+		"While it prints nothing, Zest tells you once after %s and again after each further %s; then check it with shell_output, stop it with shell_stop, or stop watching it here with watch false, which leaves it running. " +
+		"Watch a command whose end you need, such as a build, a test run or a CI check; don't watch one that runs until it is stopped, such as a dev server. It runs without asking."
 )
 
-var shellWatchAbout = fmt.Sprintf("Watches a background shell, started with bash and background true, so you can end your turn while it runs instead of waiting on it with shell_output: when it ends, Zest sends you how it ended, and starts a new turn for it if you were idle. "+
-	"While it prints nothing, Zest tells you once after %s and again after each further %s; then check it with shell_output, stop it with shell_stop, or stop watching it here with watch false, which leaves it running. "+
-	"Watch a command whose end you need, such as a build, a test run or a CI check; don't watch one that runs until it is stopped, such as a dev server. It runs without asking.",
-	domain.FormatElapsed(firstQuietNudge), domain.FormatElapsed(laterQuietNudge))
+type QuietNotices struct {
+	First time.Duration
+	Every time.Duration
+}
 
 type Watcher struct {
+	quiet    QuietNotices
 	shells   executionports.BackgroundShells
 	sanitize func(string) string
 	ready    chan struct{}
@@ -40,8 +42,8 @@ type Watcher struct {
 
 var _ ports.ShellWatch = (*Watcher)(nil)
 
-func NewWatcher(shells executionports.BackgroundShells, sanitize func(string) string) *Watcher {
-	return &Watcher{shells: shells, sanitize: sanitize, ready: make(chan struct{}, 1), watched: map[string]chan struct{}{}}
+func NewWatcher(shells executionports.BackgroundShells, sanitize func(string) string, quiet QuietNotices) *Watcher {
+	return &Watcher{quiet: quiet, shells: shells, sanitize: sanitize, ready: make(chan struct{}, 1), watched: map[string]chan struct{}{}}
 }
 
 func (w *Watcher) Ready() <-chan struct{} {
@@ -101,7 +103,7 @@ func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
 	quietSince := lastActivity(shell)
 	nudges := 0
 	for found {
-		due := quietSince.Add(firstQuietNudge + time.Duration(nudges)*laterQuietNudge)
+		due := quietSince.Add(w.quiet.First + time.Duration(nudges)*w.quiet.Every)
 		timer := time.NewTimer(time.Until(due))
 		select {
 		case <-stop:
@@ -188,7 +190,8 @@ func (t *WatchTool) Name() string {
 }
 
 func (t *WatchTool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: shellWatchName, Description: shellWatchAbout, InputSchema: []byte(shellWatchSchema), ReadOnly: true}
+	about := fmt.Sprintf(shellWatchAbout, domain.FormatElapsed(t.watcher.quiet.First), domain.FormatElapsed(t.watcher.quiet.Every))
+	return conversation.ToolSpec{Name: shellWatchName, Description: about, InputSchema: []byte(shellWatchSchema), ReadOnly: true}
 }
 
 type watchInput struct {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -21,17 +22,17 @@ import (
 )
 
 const (
-	name          = "read"
-	maxInputBytes = 64 << 10
-	refusedPrefix = "read refused: "
-	failedPrefix  = "read failed: "
-	openFlags     = os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW
-	inputSchema   = `{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`
-	description   = "Reads one file or lists one folder. `path` is relative to the session root, or absolute. " +
+	name            = "read"
+	maxInputBytes   = 64 << 10
+	refusedPrefix   = "read refused: "
+	failedPrefix    = "read failed: "
+	openFlags       = os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW
+	inputSchema     = `{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`
+	descriptionHead = "Reads one file or lists one folder. `path` is relative to the session root, or absolute. " +
 		"Use it instead of cat, head, tail, sed -n or ls. " +
-		"A text file comes back as numbered lines: each starts with its number and a tab, which aren't part of the file. " +
-		"At most 2000 lines and 64 KiB come back per call, and a line over 2000 characters is cut and ends in …. " +
-		"`offset` is the first line, counting from 1, and `limit` the number of lines; " +
+		"A text file comes back as numbered lines: each starts with its number and a tab, which aren't part of the file. "
+	descriptionLimits = "At most %s and 64 KiB come back per call, and a line over %s is cut and ends in %s. "
+	descriptionTail   = "`offset` is the first line, counting from 1, and `limit` the number of lines; " +
 		"a footer gives the line count and, when there is more, the offset to read on from. " +
 		"A folder lists at most 500 names, sorted, folders ending in /. " +
 		"PNG, JPEG, GIF and WebP images come back as images; other binary files, named pipes, sockets and devices are refused. " +
@@ -39,13 +40,15 @@ const (
 )
 
 type Config struct {
-	Sanitizer   contracts.Sanitizer
-	SessionRoot string
-	Guarded     []string
-	SavedOutput func() string
-	InsideOnly  string
-	NeverAsks   string
-	Images      conversation.ImageLimits
+	Sanitizer    contracts.Sanitizer
+	SessionRoot  string
+	Guarded      []string
+	SavedOutput  func() string
+	InsideOnly   string
+	NeverAsks    string
+	Images       conversation.ImageLimits
+	MaxLines     int
+	MaxLineChars int
 }
 
 type Tool struct {
@@ -61,8 +64,8 @@ type input struct {
 }
 
 func New(cfg Config) (*Tool, error) {
-	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 {
-		return nil, errors.New("read tool: sanitizer, session root, saved output folder or image limits not configured")
+	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 || cfg.MaxLines <= 0 || cfg.MaxLineChars <= 0 {
+		return nil, errors.New("read tool: sanitizer, session root, saved output folder, image limits or line limits not configured")
 	}
 	return &Tool{cfg: cfg}, nil
 }
@@ -75,7 +78,7 @@ func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
 		Name:        name,
-		Description: description,
+		Description: descriptionHead + fmt.Sprintf(descriptionLimits, plural(t.cfg.MaxLines, "line"), plural(t.cfg.MaxLineChars, "character"), cutMarker) + descriptionTail,
 		InputSchema: []byte(inputSchema),
 	}
 }
@@ -407,4 +410,11 @@ func (t *Tool) failure(text string) domain.Outcome {
 
 func cancelled() domain.Outcome {
 	return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while the file was read", IsError: true}
+}
+
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.Itoa(n) + " " + unit + "s"
 }

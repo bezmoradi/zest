@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -25,17 +26,22 @@ func (c Config) Settings() []Setting {
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
 		effortSetting(provider, c),
+		{Key: provider + providerRetriesKey, Value: strconv.Itoa(c.MaxRetries)},
 		limitSetting("agent.max_turns", c.MaxTurns, "off: no limit on model replies per run"),
 		limitSetting("agent.max_tool_calls", c.MaxToolCalls, "off: no limit on tool calls per run"),
 		costSetting(c),
 		{Key: "shell.executable", Value: Quote(c.Shell)},
 		{Key: "shell.runner", Value: Quote(c.ShellRunner)},
-		{Key: "shell.timeout_seconds", Value: strconv.FormatInt(int64(c.ShellTimeout.Seconds()), 10)},
+		{Key: "shell.timeout_seconds", Value: seconds(c.ShellTimeout)},
 		{Key: "shell.max_output_bytes", Value: strconv.Itoa(c.MaxOutputBytes)},
+		{Key: "shell.watch_notice_seconds", Value: seconds(c.WatchNotice)},
+		{Key: "shell.watch_repeat_seconds", Value: seconds(c.WatchRepeat)},
 		{Key: "context.compaction", Value: Quote(c.Compaction)},
 		{Key: "context.compact_at_tokens", Value: strconv.Itoa(c.CompactAtTokens)},
 		retentionSetting(c),
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
+		{Key: "read.max_lines", Value: strconv.Itoa(c.ReadMaxLines)},
+		{Key: "read.max_line_chars", Value: strconv.Itoa(c.ReadMaxLineChars)},
 		{Key: allowKey, Value: entriesValue(c.User.Allow)},
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
 		{Key: askKey, Value: entriesValue(c.User.Ask)},
@@ -49,6 +55,13 @@ func (c Config) Settings() []Setting {
 		{Key: "ui.notify", Value: Quote(c.Notify)},
 		{Key: "ui.settings_scope", Value: Quote(c.SettingsScope)},
 		{Key: "ui.verbosity", Value: Quote(c.Verbosity)},
+		{Key: "ui.context_usage", Value: Quote(c.ContextUsage)},
+		{Key: "ui.suggestions", Value: strconv.FormatBool(c.Suggestions)},
+		{Key: "ui.highlight_code", Value: strconv.FormatBool(c.HighlightCode)},
+		{Key: "ui.paste_chip_lines", Value: strconv.Itoa(c.PasteChipLines)},
+		{Key: "ui.paste_chip_chars", Value: strconv.Itoa(c.PasteChipChars)},
+		limitSetting("ui.prompt_history", c.PromptHistory, "off: Up and Down recall no earlier prompts"),
+		limitSetting("ui.resumed_messages", c.ResumedMessages, "off: a resumed session shows none of its messages"),
 	}
 	settings = append(settings, telemetrySettings(c)...)
 	for _, server := range c.MCPServers {
@@ -94,6 +107,10 @@ func limitSetting(key string, n int, off string) Setting {
 		s.Note = off
 	}
 	return s
+}
+
+func seconds(d time.Duration) string {
+	return strconv.FormatInt(int64(d/time.Second), 10)
 }
 
 func costSetting(c Config) Setting {

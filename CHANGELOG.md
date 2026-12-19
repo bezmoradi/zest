@@ -4,6 +4,15 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `provider.anthropic.max_retries` and `provider.openai.max_retries` set how many times a request is sent again after a 408, 409, 429 or server error before the answer starts, from 0 to 10; the default stays 2 ([config.md](docs/reference/config.md)).
+- `ui.context_usage` chooses when the status line shows how full the context window is: `auto` from 50%, as before, `always`, or `off`, which leaves out the 80% warning too ([config.md](docs/reference/config.md)).
+- `ui.suggestions = false` stops the input offering `continue · Tab to use it` after a stopped run ([config.md](docs/reference/config.md)).
+- `ui.paste_chip_lines` and `ui.paste_chip_chars` set when a paste shows as a chip instead of text; the defaults stay 3 lines and 800 characters ([config.md](docs/reference/config.md)).
+- `ui.prompt_history` sets how many earlier prompts Up recalls, 1000 by default; `0` turns the history off ([config.md](docs/reference/config.md)).
+- `ui.resumed_messages` sets how many of a resumed session's last messages show again, 6 by default; `0` shows only how many there are ([config.md](docs/reference/config.md)).
+- `ui.highlight_code = false` draws code blocks in the model's answers in the plain code color, without syntax colors ([config.md](docs/reference/config.md)).
+- `read.max_lines` and `read.max_line_chars` set how many lines one `read` call returns and where it cuts a long line, 2000 each by default; the tool's description and footer state the values in use ([read.md](docs/reference/read.md)).
+- `shell.watch_notice_seconds` and `shell.watch_repeat_seconds` set when Zest tells the model a watched background shell has printed nothing, 120 and 600 seconds by default, and the `shell_watch` description states them ([background-shells.md](docs/reference/background-shells.md)).
 - Zest takes no undo snapshots in a session whose root is `ZEST_HOME`, the config folder or the state folder, or lies inside one, as it already does at the home folder: before, the snapshots copied Zest's session journals, logs and their own store, and `/undo` could restore or delete them. The first task that changes files says so, and `/undo` refuses its tasks with the reason ([commands.md](docs/reference/commands.md#undo)).
 - In the terminal UI, the bell or desktop notification that says a run finished, or that Zest needs your approval, now comes after the lines it follows are printed, instead of sometimes before the end of the run's answer when the answer's start was still being printed.
 - An error answer whose body isn't the API's error format, such as a gateway's plain text, an HTML page or JSON in another shape like `{"detail": "..."}`, now shows a one-line excerpt of that body after `(the body isn't the API's error format):`, with the status and request ID as before, instead of only `Bad Request`. The excerpt is cut at 300 characters, its escape sequences are removed, and every copy of the API key in it is shown as `[redacted]`, also in the journal and the log. Both providers ([contracts.md](docs/reference/contracts.md#provider-errors)).

@@ -20,25 +20,27 @@ import (
 )
 
 const (
-	idleTimeout    = 90 * time.Second
-	requestTimeout = 60 * time.Minute
-	maxRetries     = 2
-	minBackoff     = 500 * time.Millisecond
-	maxBackoff     = 8 * time.Second
-	maxRetryAfter  = 60 * time.Second
-	compactPrompt  = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, the ID and command of each background shell still running, and the last open question word for word. Answer with the summary only."
-	focusLead      = "\n\nPay most attention to: "
+	idleTimeout       = 90 * time.Second
+	requestTimeout    = 60 * time.Minute
+	DefaultMaxRetries = 2
+	MaxRetries        = 10
+	minBackoff        = 500 * time.Millisecond
+	maxBackoff        = 8 * time.Second
+	maxRetryAfter     = 60 * time.Second
+	compactPrompt     = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, the ID and command of each background shell still running, and the last open question word for word. Answer with the summary only."
+	focusLead         = "\n\nPay most attention to: "
 )
 
 type Config struct {
-	BaseURL   string
-	Keys      keyports.KeyStore
-	Effort    string
-	Logger    contracts.Logger
-	Tracer    contracts.Tracer
-	CompactAt int
-	AutoOff   bool
-	Sanitizer contracts.Sanitizer
+	BaseURL    string
+	Keys       keyports.KeyStore
+	Effort     string
+	Logger     contracts.Logger
+	Tracer     contracts.Tracer
+	MaxRetries int
+	CompactAt  int
+	AutoOff    bool
+	Sanitizer  contracts.Sanitizer
 }
 
 type Adapter struct {
@@ -53,6 +55,7 @@ type Adapter struct {
 	autoOff   bool
 	sanitizer contracts.Sanitizer
 	custom    bool
+	retries   int
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -80,6 +83,9 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.CompactAt <= 0 {
 		return nil, fmt.Errorf("openai provider: the compaction trigger must be at least 1 token, got %d", cfg.CompactAt)
 	}
+	if cfg.MaxRetries < 0 || cfg.MaxRetries > MaxRetries {
+		return nil, fmt.Errorf("openai provider: the retry count must be from 0 to %d, got %d", MaxRetries, cfg.MaxRetries)
+	}
 	a := &Adapter{
 		endpoint:  endpoint,
 		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
@@ -91,6 +97,7 @@ func New(cfg Config) (*Adapter, error) {
 		autoOff:   cfg.AutoOff,
 		sanitizer: cfg.Sanitizer,
 		custom:    endpoint != defaultEndpoint,
+		retries:   cfg.MaxRetries,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
@@ -203,7 +210,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
-		if !r.retry || attempt > maxRetries || pe.StreamStarted {
+		if !r.retry || attempt > a.retries || pe.StreamStarted {
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
 			return attemptResult{}, pe
 		}

@@ -43,12 +43,12 @@ func exploreApprover(root string) permissionports.Approver {
 	return services.NewPolicy(services.PolicyConfig{RootHoldsHome: rootHoldsHome(root), NeverAsks: exploreAsks}, nil)
 }
 
-func withShells(ws agentports.Workspace, sh shell, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {
+func withShells(ws agentports.Workspace, cfg configs.Config, sh shell, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {
 	shells := sh.backgroundShells()
 	if shells == nil {
 		return ws, nil
 	}
-	watcher := bash.NewWatcher(shells, sanitizer.Sanitize)
+	watcher := bash.NewWatcher(shells, sanitizer.Sanitize, bash.QuietNotices{First: cfg.WatchNotice, Every: cfg.WatchRepeat})
 	for _, tool := range []agentports.Tool{bash.NewShellOutput(shells, sanitizer.Sanitize), bash.NewShellStop(shells, sanitizer.Sanitize, watcher), bash.NewShellWatch(watcher)} {
 		if err := ws.Tools.Register(tool); err != nil {
 			return ws, err

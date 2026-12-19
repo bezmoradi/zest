@@ -36,6 +36,17 @@ const (
 	RunnerContainer        = "container"
 	CompactionAuto         = "auto"
 	CompactionOff          = "off"
+	ContextUsageAuto       = "auto"
+	ContextUsageAlways     = "always"
+	ContextUsageOff        = "off"
+	DefaultPromptHistory   = 1000
+	DefaultResumedMessages = 6
+	DefaultPasteChipLines  = 3
+	DefaultPasteChipChars  = 800
+	DefaultReadMaxLines    = 2000
+	DefaultReadLineChars   = 2000
+	DefaultWatchNotice     = 2 * time.Minute
+	DefaultWatchRepeat     = 10 * time.Minute
 	microUSDPerUSD         = 1_000_000
 )
 
@@ -50,6 +61,7 @@ type Config struct {
 	BaseURL            string
 	BaseURLFrom        string
 	Effort             string
+	MaxRetries         int
 	MaxOutputTokens    int
 	MaxTurns           int
 	MaxToolCalls       int
@@ -58,6 +70,10 @@ type Config struct {
 	ShellRunner        string
 	ShellTimeout       time.Duration
 	MaxOutputBytes     int
+	WatchNotice        time.Duration
+	WatchRepeat        time.Duration
+	ReadMaxLines       int
+	ReadMaxLineChars   int
 	RetentionDays      int
 	Compaction         string
 	CompactAtTokens    int
@@ -68,6 +84,13 @@ type Config struct {
 	Notify             string
 	SettingsScope      string
 	Verbosity          string
+	ContextUsage       string
+	Suggestions        bool
+	HighlightCode      bool
+	PasteChipLines     int
+	PasteChipChars     int
+	PromptHistory      int
+	ResumedMessages    int
 	MCPServers         []MCPServer
 	Telemetry          Telemetry
 	Paths              Paths
@@ -99,6 +122,7 @@ type ProviderFacts struct {
 	BaseURL     string
 	BaseURLFrom string
 	Effort      string
+	MaxRetries  int
 	Model       string
 }
 
@@ -157,23 +181,34 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 
 func Defaults(paths Paths) Config {
 	return Config{
-		Model:           DefaultModel,
-		Provider:        DefaultProvider,
-		MaxOutputTokens: DefaultMaxOutputTokens,
-		Shell:           DefaultShell,
-		ShellRunner:     RunnerLocal,
-		ShellTimeout:    DefaultShellTimeout,
-		MaxOutputBytes:  DefaultMaxOutputBytes,
-		Compaction:      CompactionAuto,
-		CompactAtTokens: DefaultCompactAtTokens,
-		IsolateImage:    DefaultIsolateImage,
-		UpdatesCheck:    true,
-		Web:             true,
-		Theme:           DefaultTheme,
-		Notify:          NotifyAuto,
-		SettingsScope:   ScopeAsk,
-		Verbosity:       VerbosityMinimal,
-		Paths:           paths,
+		Model:            DefaultModel,
+		Provider:         DefaultProvider,
+		MaxOutputTokens:  DefaultMaxOutputTokens,
+		Shell:            DefaultShell,
+		ShellRunner:      RunnerLocal,
+		ShellTimeout:     DefaultShellTimeout,
+		MaxOutputBytes:   DefaultMaxOutputBytes,
+		Compaction:       CompactionAuto,
+		CompactAtTokens:  DefaultCompactAtTokens,
+		IsolateImage:     DefaultIsolateImage,
+		UpdatesCheck:     true,
+		Web:              true,
+		Theme:            DefaultTheme,
+		Notify:           NotifyAuto,
+		SettingsScope:    ScopeAsk,
+		Verbosity:        VerbosityMinimal,
+		WatchNotice:      DefaultWatchNotice,
+		WatchRepeat:      DefaultWatchRepeat,
+		ReadMaxLines:     DefaultReadMaxLines,
+		ReadMaxLineChars: DefaultReadLineChars,
+		ContextUsage:     ContextUsageAuto,
+		Suggestions:      true,
+		HighlightCode:    true,
+		PasteChipLines:   DefaultPasteChipLines,
+		PasteChipChars:   DefaultPasteChipChars,
+		PromptHistory:    DefaultPromptHistory,
+		ResumedMessages:  DefaultResumedMessages,
+		Paths:            paths,
 	}
 }
 
@@ -197,16 +232,27 @@ func (c *Config) apply(u User) {
 	setInt(&c.CompactAtTokens, u.CompactAtTokens)
 	setInt(&c.RetentionDays, u.RetentionDays)
 	setString(&c.IsolateImage, u.IsolateImage)
-	if u.UpdatesCheck != nil {
-		c.UpdatesCheck = *u.UpdatesCheck
-	}
-	if u.Web != nil {
-		c.Web = *u.Web
-	}
+	setBool(&c.UpdatesCheck, u.UpdatesCheck)
+	setBool(&c.Web, u.Web)
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)
 	setString(&c.SettingsScope, u.SettingsScope)
 	setString(&c.Verbosity, u.Verbosity)
+	if u.WatchNotice != 0 {
+		c.WatchNotice = u.WatchNotice
+	}
+	if u.WatchRepeat != 0 {
+		c.WatchRepeat = u.WatchRepeat
+	}
+	setInt(&c.ReadMaxLines, u.ReadMaxLines)
+	setInt(&c.ReadMaxLineChars, u.ReadMaxLineChars)
+	setString(&c.ContextUsage, u.ContextUsage)
+	setBool(&c.Suggestions, u.Suggestions)
+	setBool(&c.HighlightCode, u.HighlightCode)
+	setInt(&c.PasteChipLines, u.PasteChipLines)
+	setInt(&c.PasteChipChars, u.PasteChipChars)
+	setCount(&c.PromptHistory, u.PromptHistory)
+	setCount(&c.ResumedMessages, u.ResumedMessages)
 	c.MCPServers = u.MCPServers
 	c.Telemetry = u.Telemetry
 }
@@ -254,6 +300,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURL = facts.BaseURL
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
+	c.MaxRetries = facts.MaxRetries
 	if u.Model == "" && facts.Model != "" {
 		c.Model = facts.Model
 	}
@@ -299,6 +346,18 @@ func setString(dst *string, v string) {
 func setInt(dst *int, v int) {
 	if v != 0 {
 		*dst = v
+	}
+}
+
+func setBool(dst *bool, v *bool) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
+func setCount(dst *int, v *int) {
+	if v != nil {
+		*dst = *v
 	}
 }
 

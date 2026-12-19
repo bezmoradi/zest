@@ -21,10 +21,7 @@ import (
 )
 
 const (
-	maxLines      = 2000
 	maxTextBytes  = 64 << 10
-	maxLineRunes  = 2000
-	maxLineBytes  = maxLineRunes * utf8.UTFMax
 	sniffBytes    = 8 << 10
 	readBuffer    = 64 << 10
 	maxCountBytes = 256 << 20
@@ -32,7 +29,6 @@ const (
 	maxScanned    = 100_000
 	dirBatch      = 1024
 	cutMarker     = "…"
-	cutNote       = "; lines ending in … were cut at 2000 characters"
 	rangeNote     = " (offset and limit apply only to text files)"
 )
 
@@ -52,6 +48,7 @@ type window struct {
 	counted  bool
 	stop     stopReason
 	cutLines bool
+	maxLines int
 }
 
 func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead) domain.Outcome {
@@ -106,10 +103,10 @@ func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.
 func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) domain.Outcome {
 	br := bufio.NewReaderSize(r, readBuffer)
 	var body strings.Builder
-	w := window{first: max(read.Offset, 1)}
+	w := window{first: max(read.Offset, 1), maxLines: t.cfg.MaxLines}
 	line := 0
 	for {
-		text, cut, err := readLine(ctx, br)
+		text, cut, err := readLine(ctx, br, t.cfg.MaxLineChars)
 		if errors.Is(err, io.EOF) {
 			w.total, w.counted = line, true
 			break
@@ -141,7 +138,7 @@ func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) 
 		w.last = line
 		w.cutLines = w.cutLines || cut
 	}
-	content, summary := w.describe(body.String(), read.Offset)
+	content, summary := w.describe(body.String(), read.Offset, t.cfg.MaxLineChars)
 	return domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   t.cfg.Sanitizer.Sanitize(content),
@@ -158,7 +155,7 @@ func (w *window) next(limit, written, adding int) stopReason {
 	switch {
 	case limit > 0 && shown == limit:
 		return stopLimit
-	case shown == maxLines:
+	case shown == w.maxLines:
 		return stopLines
 	case written+adding > maxTextBytes:
 		return stopBytes
@@ -166,7 +163,7 @@ func (w *window) next(limit, written, adding int) stopReason {
 	return stopNone
 }
 
-func (w window) describe(body string, offset int) (string, string) {
+func (w window) describe(body string, offset, lineChars int) (string, string) {
 	total := strconv.Itoa(w.total)
 	if !w.counted {
 		total = "at least " + total
@@ -195,7 +192,7 @@ func (w window) describe(body string, offset int) (string, string) {
 		footer += fmt.Sprintf("; to read on, call read with offset %d", w.last+1)
 	}
 	if w.cutLines {
-		footer += cutNote
+		footer += fmt.Sprintf("; lines ending in %s were cut at %d characters", cutMarker, lineChars)
 	}
 	return body + "\n[" + footer + "]", lines
 }
@@ -208,7 +205,8 @@ func numbered(line int, text []byte, cut bool) string {
 	return fmt.Sprintf("%6d\t%s%s\n", line, text, marker)
 }
 
-func readLine(ctx context.Context, br *bufio.Reader) ([]byte, bool, error) {
+func readLine(ctx context.Context, br *bufio.Reader, maxRunes int) ([]byte, bool, error) {
+	maxBytes := maxRunes * utf8.UTFMax
 	var kept []byte
 	size := 0
 	for {
@@ -221,7 +219,7 @@ func readLine(ctx context.Context, br *bufio.Reader) ([]byte, bool, error) {
 			data = chunk[:len(chunk)-1]
 		}
 		size += len(data)
-		if room := maxLineBytes + 1 - len(kept); room > 0 {
+		if room := maxBytes + 1 - len(kept); room > 0 {
 			kept = append(kept, data[:min(room, len(data))]...)
 		}
 		switch {
@@ -232,16 +230,16 @@ func readLine(ctx context.Context, br *bufio.Reader) ([]byte, bool, error) {
 		case err != nil && !errors.Is(err, io.EOF):
 			return nil, false, err
 		}
-		return trimLine(kept, size)
+		return trimLine(kept, size, maxRunes)
 	}
 }
 
-func trimLine(kept []byte, size int) ([]byte, bool, error) {
-	if size <= maxLineBytes && utf8.RuneCount(kept) <= maxLineRunes {
+func trimLine(kept []byte, size, maxRunes int) ([]byte, bool, error) {
+	if size <= maxRunes*utf8.UTFMax && utf8.RuneCount(kept) <= maxRunes {
 		return bytes.TrimSuffix(kept, []byte("\r")), false, nil
 	}
 	end, runes := 0, 0
-	for end < len(kept) && runes < maxLineRunes {
+	for end < len(kept) && runes < maxRunes {
 		_, width := utf8.DecodeRune(kept[end:])
 		end += width
 		runes++

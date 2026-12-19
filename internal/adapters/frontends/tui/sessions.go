@@ -17,10 +17,7 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-const (
-	resumedMessages = 6
-	resumedLines    = 3
-)
+const resumedLines = 3
 
 type openPurpose int
 
@@ -391,7 +388,7 @@ type pastText struct {
 	web  conversation.WebCall
 }
 
-func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage, web map[int][]conversation.WebCall) ([]pastText, int) {
+func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage, web map[int][]conversation.WebCall, shown int) ([]pastText, int) {
 	var all []pastText
 	for i, msg := range history {
 		if z, ok := fromZest[i]; ok {
@@ -420,10 +417,10 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 		}
 		all = append(all, pastText{kind: kind, text: text})
 	}
-	if len(all) <= resumedMessages {
+	if len(all) <= shown {
 		return all, 0
 	}
-	return all[len(all)-resumedMessages:], len(all) - resumedMessages
+	return all[len(all)-shown:], len(all) - shown
 }
 
 func zestText(z session.ZestMessage) (pastText, bool) {
@@ -442,7 +439,7 @@ func zestText(z session.ZestMessage) (pastText, bool) {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.reveal(s.Info.Model)
-	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.Web)
+	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.Web, m.cfg.Display.ResumedMessages)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))

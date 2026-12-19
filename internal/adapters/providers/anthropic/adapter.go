@@ -16,14 +16,15 @@ import (
 )
 
 const (
-	idleTimeout    = 90 * time.Second
-	requestTimeout = 60 * time.Minute
-	apiVersion     = "2026-10-21"
-	betaFeatures   = "thinking-binding-controls-2026-08-01"
-	maxRetries     = 2
-	minBackoff     = 500 * time.Millisecond
-	maxBackoff     = 8 * time.Second
-	maxRetryAfter  = 60 * time.Second
+	idleTimeout       = 90 * time.Second
+	requestTimeout    = 60 * time.Minute
+	apiVersion        = "2026-10-21"
+	betaFeatures      = "thinking-binding-controls-2026-08-01"
+	DefaultMaxRetries = 2
+	MaxRetries        = 10
+	minBackoff        = 500 * time.Millisecond
+	maxBackoff        = 8 * time.Second
+	maxRetryAfter     = 60 * time.Second
 )
 
 type Config struct {
@@ -32,6 +33,7 @@ type Config struct {
 	Effort         string
 	Logger         contracts.Logger
 	CompactAt      int
+	MaxRetries     int
 	AutoCompactOff bool
 	CacheOneHour   bool
 	Tracer         contracts.Tracer
@@ -51,6 +53,7 @@ type Adapter struct {
 	tracer        contracts.Tracer
 	sanitizer     contracts.Sanitizer
 	custom        bool
+	retries       int
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -76,6 +79,9 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.CompactAt < MinCompactAtTokens {
 		return nil, fmt.Errorf("anthropic provider: the compaction trigger must be at least %d tokens, got %d", MinCompactAtTokens, cfg.CompactAt)
 	}
+	if cfg.MaxRetries < 0 || cfg.MaxRetries > MaxRetries {
+		return nil, fmt.Errorf("anthropic provider: the retry count must be from 0 to %d, got %d", MaxRetries, cfg.MaxRetries)
+	}
 	a := &Adapter{
 		endpoint: endpoint,
 		cache:    cacheFiveMinutes,
@@ -89,6 +95,7 @@ func New(cfg Config) (*Adapter, error) {
 		tracer:    cfg.Tracer,
 		sanitizer: cfg.Sanitizer,
 		custom:    endpoint != defaultEndpoint,
+		retries:   cfg.MaxRetries,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}

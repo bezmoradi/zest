@@ -69,7 +69,7 @@ type Sessions interface {
 	Resume(ctx context.Context, id string) (Session, error)
 	Fork(ctx context.Context, from string, at int64, notice string) (Session, error)
 	List() ([]session.Summary, error)
-	Prompts(root string) ([]string, error)
+	Prompts(root string, limit int) ([]string, error)
 	Transcript(id string) (session.Loaded, error)
 }
 
@@ -111,6 +111,8 @@ type Config struct {
 	SymbolWidth   int
 	Verbosity     string
 	Web           bool
+	Display       Display
+	PromptHistory int
 
 	MaxRunCostMicroUSD int64
 }

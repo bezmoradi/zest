@@ -37,6 +37,13 @@ const (
 	MinOutputBytes     = 1024
 	MaxOutputBytes     = 1 << 20
 	MaxRetentionDays   = 100_000
+	MinWatchSeconds    = 10
+	MaxReadLines       = 100_000
+	MaxReadLineChars   = 65_536
+	MaxPasteChipLines  = 10_000
+	MaxPasteChipChars  = 1_000_000
+	MaxPromptHistory   = 100_000
+	MaxResumedMessages = 1000
 	maxExecutableBytes = 4096
 	maxImageBytes      = 512
 )
@@ -49,6 +56,17 @@ type User struct {
 	Theme              string
 	Notify             string
 	Verbosity          string
+	ContextUsage       string
+	Suggestions        *bool
+	HighlightCode      *bool
+	PasteChipLines     int
+	PasteChipChars     int
+	PromptHistory      *int
+	ResumedMessages    *int
+	ReadMaxLines       int
+	ReadMaxLineChars   int
+	WatchNotice        time.Duration
+	WatchRepeat        time.Duration
 	SettingsScope      string
 	Found              bool
 	Model              string
@@ -186,7 +204,7 @@ type userDecoder struct {
 
 func validateUser(path string, doc map[string]any) (User, error) {
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -196,7 +214,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.read, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -264,6 +282,31 @@ func (d *userDecoder) limit(table map[string]any, key string, max int64, unit st
 		return 0, d.err("%s must be a whole number of %s from 0 (no limit) to %d, got %s", key, unit, max, show(raw))
 	}
 	return int(n), nil
+}
+
+func (d *userDecoder) count(table map[string]any, key string, max int64, unit, zero string) (*int, error) {
+	raw, ok := table[key]
+	if !ok {
+		return nil, nil
+	}
+	n, isInt := raw.(int64)
+	if !isInt || n < 0 || n > max {
+		return nil, d.err("%s must be a whole number of %s from 0 (%s) to %d, got %s", key, unit, zero, max, show(raw))
+	}
+	count := int(n)
+	return &count, nil
+}
+
+func (d *userDecoder) flag(table map[string]any, key string) (*bool, error) {
+	raw, ok := table[key]
+	if !ok {
+		return nil, nil
+	}
+	b, isBool := raw.(bool)
+	if !isBool {
+		return nil, d.err("%s must be true or false, got %s", key, show(raw))
+	}
+	return &b, nil
 }
 
 func (d *userDecoder) text(table map[string]any, key string) (string, bool, error) {
@@ -409,7 +452,7 @@ func runCostMicroUSD(usd float64, shown string) (int64, string) {
 }
 
 func (d *userDecoder) shell(doc map[string]any) error {
-	t, err := d.table(doc, "shell", "executable", "runner", "timeout_seconds", "max_output_bytes")
+	t, err := d.table(doc, "shell", "executable", "runner", "timeout_seconds", "max_output_bytes", "watch_notice_seconds", "watch_repeat_seconds")
 	if err != nil || t == nil {
 		return err
 	}
@@ -433,6 +476,30 @@ func (d *userDecoder) shell(doc map[string]any) error {
 	d.user.ShellTimeout = time.Duration(seconds) * time.Second
 	if d.user.MaxOutputBytes, err = d.whole(t, "max_output_bytes", MinOutputBytes, MaxOutputBytes, "bytes"); err != nil {
 		return prefixed(err, "shell.")
+	}
+	notice, err := d.whole(t, "watch_notice_seconds", MinWatchSeconds, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return prefixed(err, "shell.")
+	}
+	d.user.WatchNotice = time.Duration(notice) * time.Second
+	repeat, err := d.whole(t, "watch_repeat_seconds", MinWatchSeconds, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return prefixed(err, "shell.")
+	}
+	d.user.WatchRepeat = time.Duration(repeat) * time.Second
+	return nil
+}
+
+func (d *userDecoder) read(doc map[string]any) error {
+	t, err := d.table(doc, "read", "max_lines", "max_line_chars")
+	if err != nil || t == nil {
+		return err
+	}
+	if d.user.ReadMaxLines, err = d.whole(t, "max_lines", 1, MaxReadLines, "lines"); err != nil {
+		return prefixed(err, "read.")
+	}
+	if d.user.ReadMaxLineChars, err = d.whole(t, "max_line_chars", 1, MaxReadLineChars, "characters"); err != nil {
+		return prefixed(err, "read.")
 	}
 	return nil
 }
@@ -560,9 +627,12 @@ func (d *userDecoder) web(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages")
 	if err != nil || t == nil {
 		return err
+	}
+	if err := d.uiDisplay(t); err != nil {
+		return prefixed(err, "ui.")
 	}
 	if d.user.Notify, err = d.choice(t, "notify", NotifyAuto, NotifyBell, NotifyOff); err != nil {
 		return prefixed(err, "ui.")
@@ -583,6 +653,30 @@ func (d *userDecoder) ui(doc map[string]any) error {
 	}
 	d.user.Theme = name
 	return nil
+}
+
+func (d *userDecoder) uiDisplay(t map[string]any) error {
+	var err error
+	if d.user.ContextUsage, err = d.choice(t, "context_usage", ContextUsageAuto, ContextUsageAlways, ContextUsageOff); err != nil {
+		return err
+	}
+	if d.user.Suggestions, err = d.flag(t, "suggestions"); err != nil {
+		return err
+	}
+	if d.user.HighlightCode, err = d.flag(t, "highlight_code"); err != nil {
+		return err
+	}
+	if d.user.PasteChipLines, err = d.whole(t, "paste_chip_lines", 1, MaxPasteChipLines, "lines"); err != nil {
+		return err
+	}
+	if d.user.PasteChipChars, err = d.whole(t, "paste_chip_chars", 1, MaxPasteChipChars, "characters"); err != nil {
+		return err
+	}
+	if d.user.PromptHistory, err = d.count(t, "prompt_history", MaxPromptHistory, "prompts", "no prompt history"); err != nil {
+		return err
+	}
+	d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown")
+	return err
 }
 
 func ValidThemeName(name string) bool {

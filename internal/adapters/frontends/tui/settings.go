@@ -26,6 +26,7 @@ type Reloaded struct {
 	Notify          string
 	Scope           string
 	Verbosity       string
+	Display         Display
 	Model           string
 	MaxOutputTokens int
 	Limits          agentdomain.Limits
@@ -111,6 +112,12 @@ func (m *model) reloadCommand(args []string) {
 		m.providerNext = ""
 	} else if r.Provider != "" {
 		m.providerNext = r.Provider
+	}
+	if changed := r.Display.changedFrom(m.cfg.Display); len(changed) > 0 {
+		now = append(now, changed...)
+		m.cfg.Display = r.Display
+		m.restyle()
+		m.refreshPlaceholder()
 	}
 	if r.Scope != "" && r.Scope != m.cfg.Scope {
 		now = append(now, "settings scope "+r.Scope)

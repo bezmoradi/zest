@@ -191,3 +191,5 @@ specifications:
     path: specs/read-only.yaml
   - id: web
     path: specs/web.yaml
+  - id: config-knobs
+    path: specs/config-knobs.yaml

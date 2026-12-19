@@ -86,7 +86,8 @@ func (m *model) contextStatus() (string, bool) {
 		return "", false
 	}
 	p := fill.Used * 100 / fill.Window
-	if p < contextShownFrom {
+	usage := m.cfg.Display.ContextUsage
+	if usage == ContextUsageOff || (usage != ContextUsageAlways && p < contextShownFrom) {
 		return "", false
 	}
 	return fmt.Sprintf("%d%% context", p), p >= contextWarnFrom

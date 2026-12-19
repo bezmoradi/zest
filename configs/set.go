@@ -23,17 +23,36 @@ const (
 )
 
 var valueKinds = map[string]valueKind{
-	"model.max_output_tokens":   kindWhole,
-	"agent.max_turns":           kindWhole,
-	"agent.max_tool_calls":      kindWhole,
-	runCostKey:                  kindDollars,
-	"shell.timeout_seconds":     kindWhole,
-	"shell.max_output_bytes":    kindWhole,
-	"context.compact_at_tokens": kindWhole,
-	"sessions.retention_days":   kindWhole,
-	"updates.check":             kindBool,
-	telemetryContentKey:         kindBool,
-	"web.enabled":               kindBool,
+	"model.max_output_tokens":    kindWhole,
+	"agent.max_turns":            kindWhole,
+	"agent.max_tool_calls":       kindWhole,
+	runCostKey:                   kindDollars,
+	"shell.timeout_seconds":      kindWhole,
+	"shell.max_output_bytes":     kindWhole,
+	"context.compact_at_tokens":  kindWhole,
+	"sessions.retention_days":    kindWhole,
+	"updates.check":              kindBool,
+	telemetryContentKey:          kindBool,
+	"web.enabled":                kindBool,
+	"shell.watch_notice_seconds": kindWhole,
+	"shell.watch_repeat_seconds": kindWhole,
+	"read.max_lines":             kindWhole,
+	"read.max_line_chars":        kindWhole,
+	"ui.suggestions":             kindBool,
+	"ui.highlight_code":          kindBool,
+	"ui.paste_chip_lines":        kindWhole,
+	"ui.paste_chip_chars":        kindWhole,
+	"ui.prompt_history":          kindWhole,
+	"ui.resumed_messages":        kindWhole,
+}
+
+const providerRetriesKey = "max_retries"
+
+func kindOf(key string) valueKind {
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, "."+providerRetriesKey) {
+		return kindWhole
+	}
+	return valueKinds[key]
 }
 
 const (
@@ -171,7 +190,7 @@ func parseValue(key, value string) (string, any, error) {
 	refuse := func(what string) error {
 		return &ValueError{Problem: fmt.Sprintf("%s takes %s, got %q; nothing was written", key, what, value)}
 	}
-	switch valueKinds[key] {
+	switch kindOf(key) {
 	case kindWhole:
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {

@@ -20,6 +20,7 @@ name = "anthropic"
 
 [provider.anthropic]
 api_key_env = "ANTHROPIC_API_KEY"
+max_retries = 2
 
 [agent]
 max_turns = 0
@@ -31,6 +32,8 @@ executable = "bash"
 runner = "local"
 timeout_seconds = 120
 max_output_bytes = 65536
+watch_notice_seconds = 120
+watch_repeat_seconds = 600
 
 [context]
 compaction = "auto"
@@ -39,6 +42,10 @@ compact_at_tokens = 300000
 [sessions]
 
 [isolate]
+
+[read]
+max_lines = 2000
+max_line_chars = 2000
 
 [permissions]
 allow = [
@@ -55,6 +62,13 @@ check = true
 [ui]
 theme = "default"
 notify = "auto"
+context_usage = "auto"
+suggestions = true
+highlight_code = true
+paste_chip_lines = 3
+paste_chip_chars = 800
+prompt_history = 1000
+resumed_messages = 6
 ```
 
 Two more kinds of entry are lists of tables that no default sets: `[[tools]]`, the [command tools](command-tools.md), and `[[hooks]]`, the [hooks](hooks.md). Each page lists its keys.
@@ -87,16 +101,21 @@ timeout_seconds = 300
 | `provider.openai.key_source` | unset: OpenAI's key file `openai-api-key` if it exists, else the variable | `"file"`, `"env"` or `"keychain"`. |
 | `provider.openai.base_url` | unset: `https://api.openai.com/v1` | The address before `/responses`, with the same rules as `provider.anthropic.base_url`: `https`, or `http` only to this machine. `OPENAI_BASE_URL` wins over it, under the same rules. |
 | `provider.openai.effort` | unset: the model's own default | `reasoning.effort` for every request: `low`, `medium`, `high`, `xhigh` or `max`. |
+| `provider.anthropic.max_retries`, `provider.openai.max_retries` | `2` | How many times a request is sent again after a 408, 409, 429 or server error that comes before the answer starts ([Provider errors](contracts.md#provider-errors)): a whole number from 0 to 10. `0` sends each request once. It applies when Zest starts again. |
 | `agent.max_turns` | `0`: off | Model replies per run: a whole number from 0 to 10000. `0` turns the limit off, and `zest config show` says so. The summary Zest asks for when a run stops at one of these three limits is one more reply. |
 | `agent.max_tool_calls` | `0`: off | Tool calls per run, denied and refused ones included: a whole number from 0 to 10000. `0` turns the limit off. |
 | `agent.max_run_cost_usd` | `0`: off | The spending limit per run, in US dollars: a number from 0 to 10000, kept to the micro-dollar, so a value above 0 must be at least 0.000001 (a smaller one is refused, since it would round to no limit). `0` turns the limit off, and `zest config show` says so. With `--print`, the first run and every turn a [watched background shell](background-shells.md) starts share one count of replies, tool calls and cost, so the three limits bound the whole `zest --print` call; in the terminal UI and under `zest acp`, every prompt starts a new count. All three limits are off unless you set them, so a run with none set, such as `zest --print` in a script, goes on until the model finishes or you stop it. An [explore](explore.md) helper follows the same three limits, counting its own replies and tool calls, and its cost counts toward the run's. When a run stops at this limit, or at `max_turns` or `max_tool_calls`, Zest sends the model one more request, with no tool allowed, for a short summary of what is done and what to do next. That request is sent even past this limit, so a run can cost slightly more than it; its cost is counted and shown. |
 | `shell.executable` | `"bash"` | The shell, as a name looked up on `PATH` or a path: 1 to 4096 bytes with no control characters. A shell inside the session root is refused when the session starts. |
 | `shell.runner` | `"local"` | `"local"` runs commands on this machine after approval; `"container"` runs each one in a container without asking, as `--isolate` does (see [Container isolation](isolation.md)). `--isolate` overrides only this key. |
 | `shell.timeout_seconds` | `120` | A whole number of seconds from 1 to 86400. |
+| `shell.watch_notice_seconds` | `120` | How long a [watched background shell](background-shells.md) prints nothing before Zest tells the model so: a whole number of seconds from 10 to 86400. The `shell_watch` tool's description states it. It applies from the next `/new`. |
+| `shell.watch_repeat_seconds` | `600` | How long after that notice, and after each further one, Zest tells the model again while the shell still prints nothing: a whole number of seconds from 10 to 86400. The `shell_watch` tool's description states it. It applies from the next `/new`. |
 | `shell.max_output_bytes` | `65536` | The model-facing output cap per command, stdout and stderr together: a whole number from 1024 to 1048576. A result over it keeps its head and tail, and Zest saves the whole output, up to 32 MiB, to a file in the session's output folder that the result names ([Saved full output](read.md#saved-full-output)). |
 | `context.compaction` | `"auto"` | `"auto"` asks the API to compact the conversation automatically at `compact_at_tokens`, and after `/compact` Zest compacts it on demand at the same size ([Compaction](#compaction)); `"off"` does neither. `/compact` works either way. |
 | `context.compact_at_tokens` | `300000` | The input size, in tokens, at which the API compacts the conversation: a whole number from 50000 to 100000000. |
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last record is older than that, except the session it opened, one in use and one it can't read. |
+| `read.max_lines` | `2000` | The most lines one call of the [read tool](read.md) returns, before its 64 KiB cap: a whole number from 1 to 100000. The tool's description and its footer state it. It applies from the next `/new`. |
+| `read.max_line_chars` | `2000` | Where the read tool cuts a long line, which then ends in `…`: a whole number of characters from 1 to 65536. The tool's description and its footer state it. It applies from the next `/new`. |
 | `isolate.image` | `docker.io/library/buildpack-deps:trixie@sha256:53cc1464…de48fb` | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
 | `permissions.deny` | `[]` | Commands that never run, whatever else allows them; see [the deny list](#the-deny-list). |
@@ -110,6 +129,13 @@ timeout_seconds = 300
 | `hooks` | none | [Hooks](hooks.md): each `[[hooks]]` entry has `event`, `command` and `timeout_seconds`, and may have `tools` and `parallel`. |
 | `ui.notify` | `"auto"` | How the session tells you it waits for an approval or has finished a run ([Desktop notifications](#desktop-notifications)): `"auto"` asks the terminal for a desktop notification when Zest recognizes the terminal, and rings the bell otherwise; `"bell"` always rings the bell; `"off"` does neither. |
 | `ui.verbosity` | `"minimal"` | How much of each tool call the session shows: `"minimal"`, `"normal"` or `"verbose"` (see [`/verbosity`](commands.md#in-the-session)); `/settings` doesn't show it. |
+| `ui.context_usage` | `"auto"` | When the status line shows how full the context window is: `"auto"` from 50%, in the warning color from 80%; `"always"` from the first answer, in the warning color from 80%; `"off"` never, the warning included. `/context` and `/status` show it either way. `/reload` applies it at once. |
+| `ui.suggestions` | `true` | `false` stops the input suggesting `continue` after a run you stopped or that stopped at a limit, so Tab on an empty input does nothing ([Tab](commands.md#in-the-session)). `/reload` applies it at once. |
+| `ui.highlight_code` | `true` | `false` draws code blocks in the model's answers in the theme's code color only, without keyword, string, number and comment colors. `/reload` applies it at once. |
+| `ui.paste_chip_lines` | `3` | A paste of more lines than this shows in the input as one chip, such as `[pasted text, 12 lines]`: a whole number from 1 to 10000. `/reload` applies it at once. |
+| `ui.paste_chip_chars` | `800` | A paste of more characters than this shows as one chip too: a whole number from 1 to 1000000. `/reload` applies it at once. |
+| `ui.prompt_history` | `1000` | How many earlier prompts Up and Down recall, newest first, from this folder's saved sessions and this one: a whole number from 0 to 100000. `0` turns the history off: Up recalls nothing, and Zest doesn't read the saved sessions for it. The prompts come from the session journals, which Zest keeps whatever this says, so a lower value deletes nothing and a higher one recalls older prompts again. It applies when Zest starts again. |
+| `ui.resumed_messages` | `6` | How many of a resumed session's last messages it shows again, each cut to 3 lines, under a line counting the earlier ones: a whole number from 0 to 1000. `0` shows none of them, only the count. `/reload` applies it from the next session you resume. |
 | `telemetry.endpoint` | unset: off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set | The base URL of an OpenTelemetry collector that takes OTLP over HTTP, such as `"https://collector.example.com:4318"`; Zest sends to `/v1/traces` and `/v1/metrics` under it. An `http` or `https` URL of at most 2048 bytes with a host and no user name, password, query or fragment. It wins over the `OTEL_EXPORTER_OTLP_*ENDPOINT` variables. See [Telemetry](telemetry.md). |
 | `telemetry.headers` | unset: `OTEL_EXPORTER_OTLP_HEADERS` | A table of HTTP headers sent with every export, such as an API key for the collector: at most 64, each name an HTTP token and each value 1 to 8192 bytes with no control characters. They are secrets: `zest config show` lists only their names, and `zest config set` refuses the table. When set, they replace `OTEL_EXPORTER_OTLP_HEADERS`. |
 | `telemetry.include_content` | `false` | `true` adds prompts, replies, the system prompt, tool arguments and tool output to the spans, as the GenAI conventions' opt-in attributes. |
@@ -154,9 +180,9 @@ zest config set agent.max_run_cost_usd 5
 zest config set provider.anthropic.effort high
 ```
 
-It takes every key `zest config show` lists that holds one value: `model.*`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `updates.check`, `ui.theme`, `ui.notify` and `ui.settings_scope`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, `permissions.deny`, a list you edit by hand, `permissions.allow_mcp_tools`, a list of tables that `a` at an MCP approval prompt adds to, `mcp.servers`, a table of servers, and `tools` and `hooks`, lists of tables; you edit those by hand.
+It takes every key `zest config show` lists that holds one value: `model.*`, `explore.model`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `read.*`, `updates.check`, `web.enabled`, `ui.*`, `telemetry.endpoint` and `telemetry.include_content`. An unknown key is refused with exit code 2 and the list of keys, or a hint when only the letter case is wrong. It refuses `schema_version`, which Zest writes itself, `permissions.allow`, a list that `a` at an approval prompt and `/allowlist-defaults` add to, `permissions.deny`, a list you edit by hand, `permissions.allow_mcp_tools`, a list of tables that `a` at an MCP approval prompt adds to, `mcp.servers`, a table of servers, and `tools` and `hooks`, lists of tables; you edit those by hand.
 
-The value is read by the key's type: a whole number for the token, turn, call, byte, second and day counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `updates.check`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
+The value is read by the key's type: a whole number for the token, turn, call, retry, byte, second, day, line, character, prompt and message counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `updates.check`, `web.enabled`, `telemetry.include_content`, `ui.suggestions` and `ui.highlight_code`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
 
 It writes the way [the allowlist](#the-allowlist) entries are written: under the lock, after reading the file again, atomically, keeping the file's mode (0600 for a new file). If another process still holds the lock after 10 seconds, nothing is written and it exits 1. It replaces the value in place and keeps every other byte, comments included, a comment on the same line too. A missing key goes at the end of its table, and a missing table at the end of the file; with no file, it creates one starting with `schema_version = 1`. The new file must pass every check loading makes, the provider's included, or nothing is written: it exits 2 with the problem, as a run would show it. For `ui.theme` it also loads the theme as starting Zest does, so a name with no theme file in the [themes folder](themes.md), or a theme file Zest can't use, is refused the same way, with the message `zest` would stop with. A key written as a dotted key (`model.id = ...` at the top), inside an inline table (`agent = { max_turns = 5 }`), or in a table written with dotted keys, is refused with exit code 2 and a message to edit it by hand. It makes no network request.
 

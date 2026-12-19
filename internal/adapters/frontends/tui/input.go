@@ -10,12 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
-	chipLines     = 3
-	chipRunes     = 800
 	hintReturned  = "the run didn't finish, so the queued prompt is back in the input"
 	chipLabelHead = "[pasted text"
 )
@@ -119,9 +116,12 @@ func (m *model) setInput(text string) {
 }
 
 func (m *model) loadHistory() tea.Cmd {
-	sessions, root := m.sessions, m.cfg.Root
+	sessions, root, limit := m.sessions, m.cfg.Root, m.cfg.PromptHistory
+	if limit == 0 {
+		return nil
+	}
 	return func() tea.Msg {
-		prompts, err := sessions.Prompts(root)
+		prompts, err := sessions.Prompts(root, limit)
 		return historyMsg{prompts: prompts, err: err}
 	}
 }
@@ -136,16 +136,19 @@ func (m *model) onHistory(msg historyMsg) {
 		loaded = loaded[:n-1]
 	}
 	m.history = append(append([]string{}, loaded...), m.history...)
+	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
+		m.history = slices.Delete(m.history, 0, extra)
+	}
 }
 
 func (m *model) remember(text string) {
 	m.histPos = 0
 	m.draft = ""
-	if strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
+	if m.cfg.PromptHistory == 0 || strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
 		return
 	}
 	m.history = append(m.history, text)
-	if extra := len(m.history) - session.PromptHistoryLimit; extra > 0 {
+	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
 }
@@ -257,7 +260,7 @@ func unixLineEndings(text string) string {
 
 func (m *model) paste(text string) bool {
 	lines := strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
-	if lines <= chipLines && utf8.RuneCountInString(text) <= chipRunes {
+	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
 	shown := m.input.Value() + "\n" + m.draft

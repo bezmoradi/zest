@@ -76,12 +76,14 @@ func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, 
 		return read.Config{}, fmt.Errorf("unknown provider %q", cfg.Provider)
 	}
 	return read.Config{
-		Sanitizer:   sanitizer,
-		SessionRoot: root,
-		Guarded:     zestFolders(cfg.Paths),
-		SavedOutput: saved.get,
-		InsideOnly:  scope.insideOnly,
-		NeverAsks:   scope.neverAsks,
-		Images:      wiring.images(),
+		Sanitizer:    sanitizer,
+		SessionRoot:  root,
+		Guarded:      zestFolders(cfg.Paths),
+		SavedOutput:  saved.get,
+		InsideOnly:   scope.insideOnly,
+		NeverAsks:    scope.neverAsks,
+		Images:       wiring.images(),
+		MaxLines:     cfg.ReadMaxLines,
+		MaxLineChars: cfg.ReadMaxLineChars,
 	}, nil
 }
