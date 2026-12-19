@@ -20,7 +20,7 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.22"
+  PROCTOR_SERIES: "0.23"
   OWNER: bezmoradi
   TEST_IMAGE: zest-proctor:tested
 
