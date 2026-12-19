@@ -125,6 +125,10 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventWeb:
 		m.commitWeb(ev)
 	case agentdomain.EventNotice:
+		if len(ev.Notice) > 0 {
+			m.commitNoticeParts(ev.Notice)
+			break
+		}
 		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())
@@ -360,6 +364,23 @@ func (m *model) shortFolders(text string) string {
 
 func (m *model) commitNotice(text string) {
 	m.commit(func() string { return strings.Join(m.noticeLines(text), "\n") })
+}
+
+func (m *model) commitNoticeParts(parts []agentdomain.NoticePart) {
+	texts := make([]string, len(parts))
+	for i, p := range parts {
+		texts[i] = m.sanitize(m.shortFolders(p.Text))
+	}
+	m.commit(func() string {
+		shown := make([]span, len(parts))
+		for i, p := range parts {
+			shown[i] = span{texts[i], m.th.plain}
+			if p.Command {
+				shown[i].style = m.th.accent
+			}
+		}
+		return strings.Join(m.noticeLines(spans(shown...)), "\n")
+	})
 }
 
 func (m *model) noticeLines(text string) []string {

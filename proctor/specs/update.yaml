@@ -401,7 +401,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Zest v999\.0\.0 is available.*type /update to install it.*' }
+          matches: { $.stdout_text: '(?s).*Zest v999\.0\.0 is available.*type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it.*' }
       - id: update
         do: zest.stdin
         on: zest

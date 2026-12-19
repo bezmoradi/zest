@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"strings"
+
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -53,10 +55,24 @@ type SessionInfo struct {
 	ReadOnly     bool
 }
 
+type NoticePart struct {
+	Text    string
+	Command bool
+}
+
+func NoticeText(parts []NoticePart) string {
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Text)
+	}
+	return b.String()
+}
+
 type Event struct {
 	Kind            EventKind
 	Session         SessionInfo
 	Text            string
+	Notice          []NoticePart
 	Discard         bool
 	CallID          string
 	Action          permission.Action

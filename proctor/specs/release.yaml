@@ -22,7 +22,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type /update to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: first-quit
         do: zest.stdin
@@ -64,7 +64,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type /update to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: second-quit
         do: zest.stdin
@@ -111,7 +111,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type /update to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: fresh-quit
         do: zest.stdin
@@ -190,7 +190,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type /update to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: quit
         do: zest.stdin
@@ -211,6 +211,104 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: rel-06-update-command-in-accent
+    name: in the newer-release notice /update is drawn in the theme's accent color, the color of the zest title, while the rest of the line keeps its own style, with the default theme and with a theme file, and with NO_COLOR the line has no color and its text is unchanged
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, name: "Zest 999.0.0", draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: theme-file
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rel06t-${run.id}/themes/rel06.json", '{"schema_version": 1, "name": "rel06", "appearance": "light", "colors": {"accent": "#f80", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rel06t-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"rel06\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "keys/rel06t-${run.id}/themes/rel06.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: '"accent": "#f80"' } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rel06t-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\ntheme = \"rel06\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "rel6-${run.id}", "200", "40", "rel06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notice
+        do: zest.run
+        with: { command: tmux-screen, args: ["rel6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n! Zest v999\.0\.0 is available \(you have v[^)]+\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0\n.*' }
+      - id: colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["rel6-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[1m\x1b\[38;2;195;232;79mzest\x1b\[.*\): type \x1b\[1m\x1b\[38;2;195;232;79m/update\x1b\[0m to install it, or run zest update\..*' }
+      - id: themed-start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "rel6t-${run.id}", "200", "40", "rel06t-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: themed-notice
+        do: zest.run
+        with: { command: tmux-screen, args: ["rel6t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "): type /update to install it, or run zest update. Release notes: https://github.com/bezmoradi/zest/releases/tag/v999.0.0\n" }
+      - id: themed-colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["rel6t-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[1m\x1b\[38;2;255;136;0mzest\x1b\[.*\): type \x1b\[1m\x1b\[38;2;255;136;0m/update\x1b\[0m to install it, or run zest update\..*' }
+      - id: plain-start
+        do: zest.start
+        as: plain
+        with: { command: ui-nocolor }
+        expect: { equal: { $.started: true } }
+      - id: plain-notice
+        do: zest.output
+        on: plain
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Zest v999\.0\.0 is available \(you have v[^)]+\): type (?:\x1b\[[0-9;]*m)*/update(?:\x1b\[[0-9;]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          excludes: { $.stdout_text: "38;2;" }
+      - id: plain-quit
+        do: zest.stdin
+        on: plain
+        wait: 1s
+        with: { text: "\x04" }
+        expect: { equal: { $.closed: false } }
+      - id: plain-exited
+        do: zest.output
+        on: plain
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest, "$.entries[2].path": /repos/bezmoradi/zest/releases/latest }
 
 tables:
   - id: rel-04-off-in-ci
@@ -278,7 +376,7 @@ tables:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type /update to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: on-quit
         do: zest.stdin

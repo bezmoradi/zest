@@ -14,7 +14,7 @@ Zest tells you when a newer release exists, and `zest update` installs it. Apart
   ! Zest v1.2.0 is available (you have v1.1.0): type /update to install it, or run zest update. Release notes: https://github.com/bezmoradi/zest/releases/tag/v1.2.0
   ```
 
-  Nothing is printed when the session ends. The check itself never downloads or installs anything; only [`zest update`](#zest-update), or `/update` in the session, does.
+  `/update` is drawn in the theme's accent color, the color of the `zest` title, so the command stands out; with `NO_COLOR` it is plain like the rest of the line. Nothing is printed when the session ends. The check itself never downloads or installs anything; only [`zest update`](#zest-update), or `/update` in the session, does.
 - A failure (no network, an error status, a redirect, an answer that isn't a release, a slow answer) is silent: Zest writes one `release check failed` line to `logs/zest.log`, with the error and nothing from the answer. The next start asks again.
 
 GitHub learns your IP address, that you run Zest, and how often you start it.
