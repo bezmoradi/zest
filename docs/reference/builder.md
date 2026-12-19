@@ -1,0 +1,45 @@
+# Builder mode
+
+In builder mode the conversation you talk to plans the work, reads the code and reviews, and one builder makes every change and runs every check. The main conversation's context then holds the plan and the review, not every file the change touched and every line of test output.
+
+Builder mode is off by default. Turn it on with the Builder row in `/settings`, which asks whether the change is for this session only or saved as the default, or with `agent.builder = true` in the [config file](config.md) (`zest config set agent.builder true`). The change takes effect from the next prompt, and the model is told when it does. It works the same with Anthropic and OpenAI.
+
+## What each side gets
+
+| | Main conversation | Builder |
+|---|---|---|
+| Tools | `read`, `search`, `explore`, `skill`, `notes`, the provider's web tools, `build` and `build_diff` | `bash`, `edit`, `read`, `search`, `skill`, command tools, MCP tools and the MCP toolbox, the background-shell tools and its own `notes` |
+| Changes files, runs commands | never | yes, asking as the session's rules say |
+| Instruction files and skills | as without builder mode | the same `AGENTS.md` or `CLAUDE.md` files and skills list, in its first message and again after each compaction |
+| Notes | the session notes | its own notes, kept apart from the session notes |
+
+With builder mode on, a call the main conversation makes to any other tool is refused as an unknown tool and nothing runs, even under `--autopilot`. With builder mode off, `build` and `build_diff` aren't offered and Zest works as it does without it. Under `--read-only` neither `build` nor `build_diff` is offered, since nothing may change.
+
+## build
+
+`build` takes one input, `task`, the work to do, up to 16000 characters, which the builder sees as its next user message. The builder keeps one conversation for the whole session: a later task builds on what it did before. It ends each task with a report, which comes back as the result of the `build` call, with a footer such as `[the builder finished after 3 tool calls; build_diff shows what it changed in this prompt]`. Builds run one at a time: two `build` calls in one reply run one after the other, never side by side.
+
+The builder's system prompt is the main conversation's, followed by a note saying it is the builder and how to report. Its model is the session's model.
+
+- **Approvals.** The builder's calls go through the same approval rules as the main conversation's: the allowlist, the deny list, `--isolate` and autopilot, which it reads from the session at each call, so turning autopilot on or off while the builder works applies from its next call. A prompt for one of its calls says `The builder asks:` in front of the question. Under `--print` with no way to ask, a builder call that needs approval doesn't run, and the run exits with code 3, as for the main conversation's calls.
+- **Hooks.** Every hook runs for the builder's calls as for the main conversation's: `before_tool` before each of its calls, `after_tool` after each that ran, and `turn_end` when it ends its report, which can send it back to work up to 3 times before `build` returns. The main conversation's own calls run hooks as usual, `build` included.
+- **Limits.** The builder's replies, tool calls and cost count against the run's `agent.max_turns`, `agent.max_tool_calls` and `agent.max_run_cost_usd`, together with the main conversation's. When the builder reaches a limit it gives its short summary, then the main conversation gives its own, and the run ends at the limit.
+- **The run's end.** A builder call that couldn't be asked counts in the run's exit code, and the builder's calls that ran without asking count in the `ran without asking` line.
+- **Undo.** A prompt's work is one task for [`/undo`](commands.md#in-the-session), the builder's changes included.
+- **Steering.** A message you send while the builder works goes to the builder before its next step, as a correction to its task, and the `build` result ends with what you said, so the main conversation knows too.
+- **Its context.** The builder compacts like the main conversation. With `context.compaction = "off"`, a builder whose context fills ends; `build` says so, and the next `build` starts a new builder, whose first message says the earlier one ran out of context and holds the earlier builder's notes.
+- **Crashes.** When Zest stops while the builder works, the next `--continue` or `--resume` recovers the builder's unfinished call as the main conversation's would, the notices calling it a builder call, and the `build` call gets *outcome unknown*.
+- **Notes.** The builder keeps its own notes with its `notes` tool, stored beside the session notes as `<session-id>.builder-notes.md`. They are sent to it again after each of its compactions, word for word, as the session notes are to the main conversation, and never mixed with the session notes.
+
+## build_diff
+
+`build_diff` shows the unified diff of every change made to the project's files since this prompt's first change, the builder's work included, from the [undo snapshots](files.md). `path`, relative to the project, limits it to one file or folder. An empty result says `no changes in this prompt`. It only reads and never asks. A diff over 256 KiB is cut, with a note to give `path`.
+
+## Where you see it
+
+- **The terminal UI** shows `⚒ build` and the task's first line, then the builder's calls as the main conversation's would show, then a line with how the builder ended, how long it took and what it cost. The builder's report isn't shown: the main conversation reads it and answers you.
+- **`--print`** writes `⚒ build` and the task's first line on stderr, then the builder's lines indented by two spaces, then the build's result.
+- **`--output jsonl`** writes the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records with `parent_action_id` naming the `build` call ([JSONL output](jsonl.md)).
+- **ACP:** the builder's tool calls reach the editor as tool call updates whose `_meta.parentToolCallId` names the `build` call, and the title of an approval request for one starts `The builder asks:`.
+- **Telemetry:** the builder's run is an `invoke_agent zest` span under the `execute_tool build` span that started it, with its own chat and tool spans under it ([Telemetry](telemetry.md)).
+- **The journal** records the builder's conversation and calls with `agent` `builder` and the `build` call's ID ([The session journal](journal.md)), so `--continue`, `--resume` and `/fork` bring the builder back with its conversation, and `/fork` copies its notes into the new session.

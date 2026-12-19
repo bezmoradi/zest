@@ -51,7 +51,7 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: description, InputSchema: []byte(schema)}
+	return conversation.ToolSpec{Name: name, Description: description, InputSchema: []byte(schema), Role: conversation.RolePlanning}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {

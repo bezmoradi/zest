@@ -548,6 +548,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
 	}
+	if err := os.Remove(filepath.Join(s.dir, id+builderNotesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("delete the builder's notes of session %s: %w", id, err)
+	}
 	if err := s.removeNotesLeftovers(id); err != nil {
 		return false, err
 	}

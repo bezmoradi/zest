@@ -341,7 +341,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	if ws, err = withNotes(ws, h.store, saved); err != nil {
+	if ws, err = withNotes(ws, h.store, saved, h.sanitizer); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -474,7 +474,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, h.sanitizer), b.Launch.PGID, id)
+		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, b.Agent, h.sanitizer), b.Launch.PGID, id)
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)

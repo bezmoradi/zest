@@ -147,7 +147,7 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 func (rn *run) compactionRequest() conversation.Request {
 	return conversation.Request{
 		Model:           rn.cfg.Model,
-		System:          domain.SystemFor(rn.cfg.System, rn.readOnlyRun),
+		System:          domain.SystemFor(rn.cfg.System, rn.mode()),
 		Tools:           rn.offered,
 		Messages:        rn.messages,
 		MaxOutputTokens: rn.maxOutputTokens,

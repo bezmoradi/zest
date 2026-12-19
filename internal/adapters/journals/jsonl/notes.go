@@ -16,20 +16,65 @@ import (
 )
 
 const (
-	notesSuffix    = ".notes.md"
-	notesTempInfix = ".notes-"
-	maxNotesBytes  = 256 << 10
+	notesSuffix           = ".notes.md"
+	builderNotesSuffix    = ".builder-notes.md"
+	notesTempInfix        = ".notes-"
+	builderNotesTempInfix = ".builder-notes-"
+	maxNotesBytes         = 256 << 10
 )
 
-func (s *Store) notesPath(sessionID string) (string, error) {
+type notesFile struct {
+	suffix string
+	infix  string
+	name   string
+}
+
+var (
+	mainNotes    = notesFile{suffix: notesSuffix, infix: notesTempInfix, name: "session notes"}
+	builderNotes = notesFile{suffix: builderNotesSuffix, infix: builderNotesTempInfix, name: "builder's notes"}
+)
+
+type BuilderNotes struct {
+	store *Store
+}
+
+func (s *Store) BuilderNotes() BuilderNotes {
+	return BuilderNotes{store: s}
+}
+
+func (b BuilderNotes) Notes(sessionID string) (string, error) {
+	return b.store.readNotes(builderNotes, sessionID)
+}
+
+func (b BuilderNotes) SetNotes(sessionID, text string) error {
+	return b.store.writeNotes(builderNotes, sessionID, text)
+}
+
+func (b BuilderNotes) Copy(from, to string) error {
+	text, err := b.Notes(from)
+	if err != nil || text == "" {
+		return err
+	}
+	return b.SetNotes(to, text)
+}
+
+func (s *Store) notesPath(f notesFile, sessionID string) (string, error) {
 	if !domain.ValidSessionID(sessionID) {
 		return "", fmt.Errorf("%q is %w", sessionID, domain.ErrInvalidID)
 	}
-	return filepath.Join(s.real, sessionID+notesSuffix), nil
+	return filepath.Join(s.real, sessionID+f.suffix), nil
 }
 
 func (s *Store) Notes(sessionID string) (string, error) {
-	path, err := s.notesPath(sessionID)
+	return s.readNotes(mainNotes, sessionID)
+}
+
+func (s *Store) SetNotes(sessionID, text string) error {
+	return s.writeNotes(mainNotes, sessionID, text)
+}
+
+func (s *Store) readNotes(nf notesFile, sessionID string) (string, error) {
+	path, err := s.notesPath(nf, sessionID)
 	if err != nil {
 		return "", err
 	}
@@ -38,36 +83,36 @@ func (s *Store) Notes(sessionID string) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("open the session notes %s: %w", path, err)
+		return "", fmt.Errorf("open the %s %s: %w", nf.name, path, err)
 	}
 	info, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("check the session notes %s: %w", path, closeAfter(f, err))
+		return "", fmt.Errorf("check the %s %s: %w", nf.name, path, closeAfter(f, err))
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("the session notes %s: %w", path, closeAfter(f, errors.New("not a regular file")))
+		return "", fmt.Errorf("the %s %s: %w", nf.name, path, closeAfter(f, errors.New("not a regular file")))
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxNotesBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("read the session notes %s: %w", path, closeAfter(f, err))
+		return "", fmt.Errorf("read the %s %s: %w", nf.name, path, closeAfter(f, err))
 	}
 	if err := f.Close(); err != nil {
-		return "", fmt.Errorf("close the session notes %s: %w", path, err)
+		return "", fmt.Errorf("close the %s %s: %w", nf.name, path, err)
 	}
 	if len(data) > maxNotesBytes || !utf8.Valid(data) {
-		return "", fmt.Errorf("the session notes %s are over %d KiB or not UTF-8", path, maxNotesBytes>>10)
+		return "", fmt.Errorf("the %s %s are over %d KiB or not UTF-8", nf.name, path, maxNotesBytes>>10)
 	}
 	return string(data), nil
 }
 
-func (s *Store) SetNotes(sessionID, text string) error {
-	path, err := s.notesPath(sessionID)
+func (s *Store) writeNotes(nf notesFile, sessionID, text string) error {
+	path, err := s.notesPath(nf, sessionID)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.real, "."+sessionID+notesTempInfix+"*")
+	tmp, err := os.CreateTemp(s.real, "."+sessionID+nf.infix+"*")
 	if err != nil {
-		return fmt.Errorf("create the session notes next to %s: %w", path, err)
+		return fmt.Errorf("create the %s next to %s: %w", nf.name, path, err)
 	}
 	if err := tmp.Chmod(0o600); err != nil {
 		return errors.Join(fmt.Errorf("make %s private: %w", tmp.Name(), closeAfter(tmp, err)), os.Remove(tmp.Name()))
@@ -82,10 +127,10 @@ func (s *Store) SetNotes(sessionID, text string) error {
 		return errors.Join(fmt.Errorf("close %s: %w", tmp.Name(), err), os.Remove(tmp.Name()))
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		return errors.Join(fmt.Errorf("save the session notes %s: %w", path, err), os.Remove(tmp.Name()))
+		return errors.Join(fmt.Errorf("save the %s %s: %w", nf.name, path, err), os.Remove(tmp.Name()))
 	}
 	if err := syncDir(s.real); err != nil {
-		return fmt.Errorf("save the session notes %s: %w", path, err)
+		return fmt.Errorf("save the %s %s: %w", nf.name, path, err)
 	}
 	return nil
 }
@@ -95,9 +140,11 @@ func (s *Store) removeNotesLeftovers(id string) error {
 	if err != nil {
 		return fmt.Errorf("read the sessions folder: %w", err)
 	}
-	prefix := "." + id + notesTempInfix
 	for _, entry := range entries {
-		rest, ok := strings.CutPrefix(entry.Name(), prefix)
+		rest, ok := strings.CutPrefix(entry.Name(), "."+id+notesTempInfix)
+		if !ok {
+			rest, ok = strings.CutPrefix(entry.Name(), "."+id+builderNotesTempInfix)
+		}
 		if !ok || rest == "" || strings.Trim(rest, "0123456789") != "" || !entry.Type().IsRegular() {
 			continue
 		}

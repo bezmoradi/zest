@@ -416,7 +416,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if ws, err = withShells(ws, cfg, sh, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
-	return withNotes(ws, s.store, &s.savedOutput)
+	return withNotes(ws, s.store, &s.savedOutput, s.sanitizer)
 }
 
 func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
@@ -526,6 +526,9 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 	if err := journal.Close(); err != nil {
 		return tui.Session{}, fmt.Errorf("closing the forked session's journal: %w", err)
 	}
+	if err := s.store.BuilderNotes().Copy(from, id); err != nil {
+		return tui.Session{}, fmt.Errorf("copying the builder's notes into the forked session: %w", err)
+	}
 	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
 	return s.Resume(ctx, id)
 }
@@ -628,6 +631,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
 		Autopilot:     policy,
 		ReadOnly:      runner,
+		Builder:       runner,
 		Limits:        runner,
 		Model:         runner,
 		Context:       runner,

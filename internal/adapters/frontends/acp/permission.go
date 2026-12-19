@@ -30,8 +30,8 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 	}
 	s.mu.Unlock()
 	title := askTitle(req.Action)
-	if req.Asker != "" {
-		title = "The " + req.Asker + " asks: " + title
+	if asker := req.Who(); asker != "" {
+		title = "The " + asker + " asks: " + title
 		if !ok {
 			snapshot = s.describe(req.CallID, req.Action)
 		}

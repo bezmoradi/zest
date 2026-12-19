@@ -195,3 +195,5 @@ specifications:
     path: specs/web.yaml
   - id: config-knobs
     path: specs/config-knobs.yaml
+  - id: builder
+    path: specs/builder.yaml

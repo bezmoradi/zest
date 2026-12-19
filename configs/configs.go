@@ -66,6 +66,7 @@ type Config struct {
 	MaxTurns           int
 	MaxToolCalls       int
 	MaxRunCostMicroUSD int64
+	Builder            bool
 	Shell              string
 	ShellRunner        string
 	ShellTimeout       time.Duration
@@ -228,6 +229,7 @@ func (c *Config) apply(u User) {
 	if u.MaxRunCostMicroUSD != nil {
 		c.MaxRunCostMicroUSD = *u.MaxRunCostMicroUSD
 	}
+	setBool(&c.Builder, u.Builder)
 	setString(&c.Shell, u.Shell)
 	setString(&c.ShellRunner, u.ShellRunner)
 	if u.ShellTimeout != 0 {

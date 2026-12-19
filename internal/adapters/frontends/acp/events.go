@@ -30,6 +30,9 @@ type toolCall struct {
 }
 
 func (s *sess) Emit(ev agentdomain.Event) error {
+	if ev.ParentCallID != "" && (ev.Kind == agentdomain.EventAssistantText || ev.Kind == agentdomain.EventUserMessage) {
+		return nil
+	}
 	switch ev.Kind {
 	case agentdomain.EventUserMessage:
 		s.inserted()
@@ -41,11 +44,11 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 	case agentdomain.EventAssistantText:
 		s.assistantText(ev.Text)
 	case agentdomain.EventActionRequested:
-		s.toolRequested(ev.CallID, ev.Action)
+		s.toolRequested(ev.CallID, ev.ParentCallID, ev.Action)
 	case agentdomain.EventDecision:
-		s.toolDecided(ev.CallID, ev.Decision)
+		s.toolDecided(ev.CallID, ev.ParentCallID, ev.Decision)
 	case agentdomain.EventActionResult:
-		s.toolResult(ev.CallID, ev.Outcome)
+		s.toolResult(ev.CallID, ev.ParentCallID, ev.Outcome)
 	case agentdomain.EventUsage:
 		s.usage(ev.Usage)
 	case agentdomain.EventNotice:
@@ -119,10 +122,10 @@ func (s *sess) endMessage() {
 	}
 }
 
-func (s *sess) toolRequested(callID string, action permission.Action) {
+func (s *sess) toolRequested(callID, parent string, action permission.Action) {
 	s.endMessage()
 	update := s.describe(callID, action)
-	update.Status = statusPending
+	update.Status, update.Meta = statusPending, parentMeta(parent)
 	s.mu.Lock()
 	s.tools[callID] = &toolCall{snapshot: update}
 	s.mu.Unlock()
@@ -183,6 +186,12 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		m := action.MCP
 		u.Kind, u.Title = "other", "Call "+reveal(m.Tool)+" on MCP server "+reveal(m.Server)
 		u.RawInput = mcpArguments(m.Arguments)
+	case permission.ActionBuild:
+		u.Kind, u.Title = "other", "Build: "+firstLine(reveal(action.Task))
+		u.RawInput = map[string]string{"task": reveal(action.Task)}
+	case permission.ActionBuildDiff:
+		u.Kind, u.Title = "read", strings.TrimSpace("Show the builder's changes "+reveal(action.DiffPath))
+		u.RawInput = map[string]string{"path": reveal(action.DiffPath)}
 	}
 	return u
 }
@@ -249,7 +258,7 @@ func plainPath(path string) bool {
 	return path != ""
 }
 
-func (s *sess) toolDecided(callID string, d permission.Decision) {
+func (s *sess) toolDecided(callID, parent string, d permission.Decision) {
 	if !d.Allowed {
 		return
 	}
@@ -259,7 +268,7 @@ func (s *sess) toolDecided(callID string, d permission.Decision) {
 		tc.snapshot.Status = statusInProgress
 	}
 	s.mu.Unlock()
-	s.send(toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: statusInProgress})
+	s.send(toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: statusInProgress, Meta: parentMeta(parent)})
 }
 
 func outcomeStatus(o agentdomain.Outcome) string {
@@ -272,8 +281,8 @@ func outcomeStatus(o agentdomain.Outcome) string {
 	return statusFailed
 }
 
-func (s *sess) toolResult(callID string, o agentdomain.Outcome) {
-	update := toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: outcomeStatus(o)}
+func (s *sess) toolResult(callID, parent string, o agentdomain.Outcome) {
+	update := toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: outcomeStatus(o), Meta: parentMeta(parent)}
 	text := toolContent{Type: "content", Content: textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(o.Content)}}
 	s.mu.Lock()
 	tc, ok := s.tools[callID]

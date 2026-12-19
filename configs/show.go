@@ -30,6 +30,7 @@ func (c Config) Settings() []Setting {
 		limitSetting("agent.max_turns", c.MaxTurns, "off: no limit on model replies per run"),
 		limitSetting("agent.max_tool_calls", c.MaxToolCalls, "off: no limit on tool calls per run"),
 		costSetting(c),
+		{Key: BuilderKey, Value: strconv.FormatBool(c.Builder)},
 		{Key: "shell.executable", Value: Quote(c.Shell)},
 		{Key: "shell.runner", Value: Quote(c.ShellRunner)},
 		{Key: "shell.timeout_seconds", Value: seconds(c.ShellTimeout)},

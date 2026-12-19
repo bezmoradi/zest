@@ -1,0 +1,300 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
+)
+
+var _ ports.BuilderSwitch = (*Runner)(nil)
+
+type builder struct {
+	runner  *Runner
+	sink    *builderSink
+	journal *builderJournal
+	steers  []string
+}
+
+func (r *Runner) BuilderOn() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.builderOn
+}
+
+func (r *Runner) SetBuilder(_ context.Context, on bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.activeRun != "" {
+		return ErrBusy
+	}
+	if on == r.builderOn {
+		return nil
+	}
+	r.builderOn = on
+	r.builderSaid = len(r.messages) == 0 || on == r.recordedBuilder
+	return nil
+}
+
+func (r *Runner) recordPendingBuilder() error {
+	if r.builderOn == r.recordedBuilder {
+		return nil
+	}
+	if r.deps.Journal != nil {
+		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
+			return fmt.Errorf("recording the session journal: %w", err)
+		}
+	}
+	r.recordedBuilder = r.builderOn
+	return nil
+}
+
+func (rn *run) takeBuilderNotice() string {
+	if rn.builderSaid {
+		return ""
+	}
+	rn.builderSaid = true
+	if len(rn.messages) == 0 && !rn.builderRun {
+		return ""
+	}
+	return domain.BuilderSwitched(rn.builderRun, rn.offered)
+}
+
+func (rn *run) build(ctx context.Context, callID string, a permission.Action) domain.BuildResult {
+	b, fresh, err := rn.builderFor()
+	if err != nil {
+		return domain.BuildResult{End: domain.RunEnd{Reason: domain.EndError, Message: err.Error()}}
+	}
+	task := a.Task
+	if fresh {
+		task = domain.BuilderFreshTask(task)
+	}
+	b.start(callID, rn)
+	rn.setActiveBuilder(b)
+	end := b.runner.Run(ctx, domain.Prompt{Text: task})
+	rn.setActiveBuilder(nil)
+	rn.noChannel += end.NoChannelDenials
+	rn.unasked = domain.MergeUnasked(rn.unasked, end.Unasked)
+	if b.sink.err != nil && end.Reason != domain.EndCancelled {
+		end = outputError(b.sink.err)
+	}
+	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: rn.takeBuilderSteers(b), Fresh: fresh}
+	switch end.Reason {
+	case domain.EndContextLimit:
+		rn.dropBuilder()
+	case domain.EndLimit:
+		rn.builderLimit = end.Limit
+	}
+	return result
+}
+
+func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {
+	if rn.deps.Snapshots == nil {
+		return "", errors.New("this session takes no snapshots of the project, so build_diff can't show changes")
+	}
+	if rn.task == nil || rn.task.before == "" {
+		return "", nil
+	}
+	now, err := rn.deps.Snapshots.Take(ctx)
+	if err != nil {
+		return "", fmt.Errorf("taking a snapshot of the project: %w", err)
+	}
+	return rn.deps.Snapshots.Diff(ctx, rn.task.before, now, path)
+}
+
+func (rn *run) builderFor() (*builder, bool, error) {
+	r := rn.Runner
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.builder != nil {
+		return r.builder, false, nil
+	}
+	if r.deps.BuilderTools == nil {
+		return nil, false, errors.New("this session has no builder tools")
+	}
+	fresh := r.builderFresh
+	r.builder = rn.newBuilder(r.builderResume)
+	r.builderResume, r.builderFresh = nil, false
+	return r.builder, fresh, nil
+}
+
+func (rn *run) newBuilder(resumed *session.Resumed) *builder {
+	sink := &builderSink{outer: rn.deps.Sink}
+	b := &builder{sink: sink}
+	deps := Deps{
+		Provider:     rn.deps.Provider,
+		Tools:        rn.deps.BuilderTools,
+		Approver:     builderApprover{inner: rn.deps.Approver},
+		Sink:         sink,
+		Hooks:        rn.deps.Hooks,
+		Outputs:      rn.deps.Outputs,
+		Tracer:       rn.deps.Tracer,
+		Notes:        rn.deps.BuilderNotes,
+		Watch:        rn.deps.Watch,
+		Instructions: rn.deps.Instructions,
+	}
+	if rn.deps.Journal != nil {
+		b.journal = &builderJournal{inner: rn.deps.Journal}
+		deps.Journal = b.journal
+	}
+	cfg := Config{
+		Model:                 rn.cfg.Model,
+		System:                domain.BuilderSystemPrompt(rn.cfg.System),
+		MaxOutputTokens:       rn.maxOutputTokens,
+		Limits:                rn.limits,
+		SessionID:             rn.cfg.SessionID,
+		SessionRoot:           rn.cfg.SessionRoot,
+		SavedOutput:           rn.cfg.SavedOutput,
+		Hooks:                 rn.cfg.Hooks,
+		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
+		Tools:                 rn.deps.BuilderTools.Specs(),
+		Instructions:          rn.cfg.Instructions,
+		Skills:                rn.cfg.Skills,
+		ParentCallID:          domain.BuilderAgent,
+		HiddenKeys:            rn.cfg.HiddenKeys,
+	}
+	if resumed != nil {
+		cfg.History = resumed.History
+		cfg.SentInstructions = sentInstructions(resumed.Instructions)
+		cfg.ResendBlocks = resumed.NoUserMessageSinceCompaction
+		cfg.LastEnd = resumed.LastEnd
+		cfg.ContextUsed = resumed.Context
+		cfg.ContextFrom = resumed.ContextFrom
+	}
+	b.runner = NewRunner(deps, cfg)
+	b.runner.parent = rn.Runner
+	return b
+}
+
+func (b *builder) start(callID string, rn *run) {
+	b.sink.start(callID)
+	if b.journal != nil {
+		b.journal.parent = callID
+	}
+	br := b.runner
+	br.mu.Lock()
+	defer br.mu.Unlock()
+	br.cfg.ParentCallID = callID
+	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model
+	br.maxOutputTokens = rn.maxOutputTokens
+	br.lent = rn.budget
+}
+
+func (rn *run) setActiveBuilder(b *builder) {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.activeBuilder = b
+}
+
+func (rn *run) takeBuilderSteers(b *builder) []string {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	steers := b.steers
+	b.steers = nil
+	return steers
+}
+
+func (rn *run) dropBuilder() {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.builder, rn.builderFresh = nil, true
+}
+
+func (r *Runner) steerBuilder(text string) bool {
+	r.mu.Lock()
+	b := r.activeBuilder
+	r.mu.Unlock()
+	if b == nil || !b.runner.Steer(text) {
+		return false
+	}
+	r.mu.Lock()
+	b.steers = append(b.steers, text)
+	r.mu.Unlock()
+	return true
+}
+
+type builderSink struct {
+	outer  ports.EventSink
+	mu     sync.Mutex
+	parent string
+	answer string
+	calls  int
+	err    error
+}
+
+func (s *builderSink) start(callID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.parent, s.answer, s.calls, s.err = callID, "", 0, nil
+}
+
+func (s *builderSink) Emit(ev domain.Event) error {
+	s.mu.Lock()
+	switch ev.Kind {
+	case domain.EventRunEnd, domain.EventTextDelta, domain.EventSessionStarted:
+		s.mu.Unlock()
+		return nil
+	case domain.EventUserMessage:
+		if !ev.Steer {
+			s.mu.Unlock()
+			return nil
+		}
+	case domain.EventAssistantText:
+		s.answer = ev.Text
+	case domain.EventActionRequested:
+		s.calls++
+	}
+	ev.ParentCallID = s.parent
+	s.mu.Unlock()
+	err := s.outer.Emit(ev)
+	if err != nil {
+		s.mu.Lock()
+		s.err = err
+		s.mu.Unlock()
+	}
+	return err
+}
+
+type builderJournal struct {
+	inner  sessionports.Journal
+	parent string
+}
+
+func (j *builderJournal) Append(e session.Entry) error {
+	e.Agent, e.ParentCallID = session.AgentBuilder, j.parent
+	return j.inner.Append(e)
+}
+
+func (j *builderJournal) AppendSync(e session.Entry) error {
+	e.Agent, e.ParentCallID = session.AgentBuilder, j.parent
+	return j.inner.AppendSync(e)
+}
+
+func (*builderJournal) Close() error {
+	return nil
+}
+
+type builderApprover struct {
+	inner permissionports.Approver
+}
+
+func (a builderApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
+	req.Agent = domain.BuilderAgent
+	if later := req.Later; later != nil {
+		req.Later = func() []permission.ApprovalRequest {
+			out := later()
+			for i := range out {
+				out[i].Agent = domain.BuilderAgent
+			}
+			return out
+		}
+	}
+	return a.inner.Decide(ctx, req)
+}

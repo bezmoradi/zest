@@ -78,6 +78,10 @@
         "type": {
           "const": "assistant_text"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "text": {
           "type": "string"
         }
@@ -97,6 +101,10 @@
         },
         "type": {
           "const": "action_requested"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "action_id": {
           "type": "string"
@@ -431,6 +439,39 @@
                 "id"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "build"
+                },
+                "task": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "task"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "build_diff"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -453,6 +494,10 @@
         "type": {
           "const": "decision"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "action_id": {
           "type": "string"
         },
@@ -474,7 +519,8 @@
             "deny-rule",
             "saved-output",
             "own-shell",
-            "own-notes"
+            "own-notes",
+            "builder"
           ]
         },
         "detail": {
@@ -501,6 +547,10 @@
         },
         "type": {
           "const": "action_result"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "action_id": {
           "type": "string"
@@ -552,6 +602,10 @@
         },
         "type": {
           "const": "usage"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "input_tokens": {
           "type": "integer",
@@ -615,6 +669,10 @@
         },
         "type": {
           "const": "hook_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "event": {
           "enum": [

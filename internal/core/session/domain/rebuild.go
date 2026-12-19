@@ -10,6 +10,7 @@ import (
 type PendingCall struct {
 	Call         conversation.ToolCall
 	ParentCallID string
+	Agent        string
 	State        CallState
 	Action       Action
 	HasAction    bool
@@ -35,7 +36,11 @@ type Resumed struct {
 	Undoable                     []Undoable
 	Unfinished                   []string
 	Instructions                 []InstructionsSent
+	Builder                      *Resumed
+	BuilderFresh                 bool
 }
+
+const contextLimitReason = "context_limit"
 
 type ZestMessage struct {
 	Type  RecordType
@@ -121,6 +126,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	tries, summaries := map[string]int{}, map[string]int{}
 	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
 	undo := newTaskLog()
+	var builder []Entry
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -134,6 +140,10 @@ func Rebuild(entries []Entry) (Resumed, error) {
 		return nil
 	}
 	for _, e := range entries {
+		if e.Agent == AgentBuilder {
+			builder = append(builder, e)
+			continue
+		}
 		if e.ParentCallID != "" {
 			if err := nested.apply(e); err != nil {
 				return Resumed{}, err
@@ -237,7 +247,50 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	}
 	r.Pending = append(r.Pending, nested.running()...)
 	r.Undoable, r.Unfinished = undo.result()
+	if err := r.rebuildBuilder(builder); err != nil {
+		return Resumed{}, err
+	}
 	return r, nil
+}
+
+func (r *Resumed) rebuildBuilder(entries []Entry) error {
+	from := 0
+	for i, e := range entries {
+		switch e.Type {
+		case RecordRunFailed:
+			if e.End.Reason == contextLimitReason {
+				from = i + 1
+			}
+		case RecordUsage:
+			r.Usage = r.Usage.Add(e.Usage)
+		case RecordAssistantMessage, RecordCompaction:
+			r.Usage = r.Usage.Add(e.Assistant.Usage)
+		}
+	}
+	r.BuilderFresh = from > 0
+	if from == len(entries) {
+		return nil
+	}
+	parents := map[string]string{}
+	own := make([]Entry, 0, len(entries)-from)
+	for _, e := range entries[from:] {
+		if e.CallID != "" {
+			parents[e.CallID] = e.ParentCallID
+		}
+		e.Agent, e.ParentCallID = "", ""
+		own = append(own, e)
+	}
+	b, err := Rebuild(own)
+	if err != nil {
+		return fmt.Errorf("the builder's records: %w", err)
+	}
+	for _, p := range b.Pending {
+		p.Agent, p.ParentCallID = AgentBuilder, parents[p.Call.ID]
+		r.Pending = append(r.Pending, p)
+	}
+	b.Pending = nil
+	r.Builder = &b
+	return nil
 }
 
 func applyCall(open *turn, e Entry, actions map[string]Action) error {

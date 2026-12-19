@@ -1,6 +1,9 @@
 package services
 
 func (r *Runner) Autopilot() bool {
+	if r.parent != nil {
+		return r.parent.Autopilot()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.autopilot

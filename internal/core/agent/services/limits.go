@@ -20,6 +20,9 @@ func (r *Runner) SetRunCostLimit(microUSD int64) {
 }
 
 func (r *Runner) budgetForRun() *domain.Budget {
+	if r.lent != nil {
+		return r.lent
+	}
 	if r.sharedBudget != nil {
 		r.sharedBudget.UseLimits(r.limits)
 		return r.sharedBudget
@@ -40,8 +43,11 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	if err := r.recordPendingReadOnly(); err != nil {
 		return nil, err
 	}
-	rn.readOnlyRun = r.readOnly
-	rn.offered = r.offeredTools(r.tools, r.readOnly)
+	if err := r.recordPendingBuilder(); err != nil {
+		return nil, err
+	}
+	rn.readOnlyRun, rn.builderRun = r.readOnly, r.builderOn
+	rn.offered = r.offeredTools(r.tools, rn.mode())
 	r.activeRun = rn.id
 	return rn, nil
 }

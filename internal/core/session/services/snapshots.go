@@ -56,3 +56,7 @@ func (s snapshotsOff) Undo(context.Context, domain.UndoPlan, bool) (domain.UndoR
 func (s snapshotsOff) Changed(context.Context, string, string) ([]string, error) {
 	return nil, s.reason
 }
+
+func (s snapshotsOff) Diff(context.Context, string, string, string) (string, error) {
+	return "", s.reason
+}

@@ -337,6 +337,11 @@ func (s uiSettings) Web() (bool, error) {
 	return cfg.Web, nil
 }
 
+func (s uiSettings) SaveBuilder(on bool) error {
+	_, err := configs.SetValue(s.src, configs.BuilderKey, strconv.FormatBool(on))
+	return err
+}
+
 func (s uiSettings) SaveWeb(on bool) error {
 	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
 	return err

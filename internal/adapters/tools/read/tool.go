@@ -77,6 +77,7 @@ func (t *Tool) Name() string {
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
+		Role:        conversation.RolePlanning,
 		Name:        name,
 		Description: descriptionHead + fmt.Sprintf(descriptionLimits, plural(t.cfg.MaxLines, "line"), plural(t.cfg.MaxLineChars, "character"), cutMarker) + descriptionTail,
 		InputSchema: []byte(inputSchema),

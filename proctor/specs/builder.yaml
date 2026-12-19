@@ -1,0 +1,1469 @@
+scenarios:
+  - id: bm-01-off-by-default-key
+    name: agent.builder = false keeps today's tools, so the main conversation is offered bash and edit and neither build nor build_diff
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm01-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = false\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = false" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Off for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm01-${run.id}", "Say hi for ${run.id}"], env: { ZEST_HOME: "${state}/bm01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Off for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+          length: { "$.entries[0].body.tools": 11 }
+          excludes: { "$.entries[0].body.system[0].text": "builder mode" }
+          none:
+            "$.entries[0].body.tools": [{ name: build }, { name: build_diff }]
+
+  - id: bm-02-on-offers-only-planning-tools
+    name: with agent.builder = true the main conversation is offered only read, search, explore, notes, build and build_diff, its system prompt says builder mode is on, and a bash call from it is refused as an unknown tool, so nothing runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm02-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch bm02-ran" } } } }
+            - { anthropic: { text: "Refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm02-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/bm02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Refused for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": read
+            "$.entries[0].body.tools[1].name": search
+            "$.entries[0].body.tools[2].name": explore
+            "$.entries[0].body.tools[3].name": notes
+            "$.entries[0].body.tools[4].name": build
+            "$.entries[0].body.tools[5].name": build_diff
+            "$.entries[0].body.tools[6].name": web_search
+            "$.entries[0].body.tools[7].name": web_fetch
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          length: { "$.entries[0].body.tools": 8 }
+          contains:
+            "$.entries[0].body.system[0].text": "This session is in builder mode"
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, notes, build, build_diff'
+      - id: never-ran
+        do: files.read
+        with: { root: hostile, path: "bm02-${run.id}/bm02-ran" }
+        expect: { equal: { $.exists: false } }
+
+  - id: bm-04-builder-edits-under-autopilot
+    name: under --print --autopilot the main conversation's build call starts the builder, whose first request carries the builder's system prompt, the task and the hands tools without build; its edit runs without asking, shows indented under the build line, counts in the ran-without-asking line, and the build result returns the builder's report with a footer
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Create made.txt holding made for bm04" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "made.txt", old_text: "", new_text: "made\n" } } } }
+            - { anthropic: { text: "Built made.txt for ${run.id}." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm04-${run.id}", --autopilot, "Make the file for ${run.id}"], env: { ZEST_HOME: "${state}/bm04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*\\n⚒ build Create made.txt holding made for bm04\\n  ✎ /[^\\n]*/bm04-${run.id}/made\\.txt\\n    completed\\n  completed: the builder finished after 1 tool call\\n.*" }
+          contains: { $.stderr_text: "1 edit (autopilot)" }
+          excludes: { $.stdout_text: "Built made.txt" }
+      - id: made
+        do: files.read
+        with: { root: hostile, path: "bm04-${run.id}/made.txt" }
+        expect: { equal: { $.exists: true, $.text: "made\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
+          contains:
+            "$.entries[1].body.system[0].text": ["You are running inside Zest", "You are the builder."]
+            "$.entries[1].body.messages[0].content[0].text": "Create made.txt holding made for bm04"
+            "$.entries[3].body.messages[2].content[0].content": ["Built made.txt for ${run.id}.", "[the builder finished after 1 tool call; build_diff shows what it changed in this prompt]"]
+          excludes: { "$.entries[1].body.system[0].text": "This session is in builder mode" }
+          none:
+            "$.entries[1].body.tools": [{ name: build }, { name: build_diff }, { name: explore }]
+
+  - id: bm-05-builder-gets-rules-and-own-notes
+    name: the builder's first request carries the project's AGENTS.md but not the main conversation's notes; the builder's notes tool writes the builder's own notes file beside the session notes, and neither overwrites the other
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm05-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm05-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: rules
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/bm05-${run.id}/AGENTS.md", "Rule marker bm05 ${run.id}: no comments.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rules-written
+        do: files.read
+        with: { root: hostile, path: "bm05-${run.id}/AGENTS.md" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Rule marker bm05" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Goal\nMain notes bm05 ${run.id}\n" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Note what you learn for bm05" } } } }
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder notes bm05 ${run.id}\n" } } } }
+            - { anthropic: { text: "Noted for ${run.id}." } }
+            - { anthropic: { text: "Both noted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["bm05-${run.id}", "Keep notes for ${run.id}"], env: { ZEST_HOME: "${state}/bm05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: main-notes
+        do: files.read
+        with: { root: state, path: "bm05-${run.id}/sessions/${sid}.notes.md" }
+        expect: { equal: { $.exists: true, $.text: "## Goal\nMain notes bm05 ${run.id}\n" } }
+      - id: builder-notes
+        do: files.read
+        with: { root: state, path: "bm05-${run.id}/sessions/${sid}.builder-notes.md" }
+        expect: { equal: { $.exists: true, $.text: "## Gotchas\nBuilder notes bm05 ${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.messages[0].content[0].text": ["Rule marker bm05 ${run.id}: no comments.", "Note what you learn for bm05"]
+          excludes:
+            "$.entries[2].body.messages[0].content[0].text": "Main notes bm05"
+
+  - id: bm-07-print-builder-needs-approval
+    name: under --print without autopilot a builder command that needs approval can't be asked, so it doesn't run and the run exits 3, as when the main conversation's command can't be asked
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm07-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Touch the marker for bm07" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch bm07-ran" } } } }
+            - { anthropic: { text: "Couldn't for ${run.id}." } }
+            - { anthropic: { text: "Not done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm07-${run.id}", "Touch it for ${run.id}"], env: { ZEST_HOME: "${state}/bm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Not done for ${run.id}.\n" }
+          contains: { $.stderr_text: "\n  ▶ touch bm07-ran\n    denied (no-approval-channel)" }
+      - id: never-ran
+        do: files.read
+        with: { root: hostile, path: "bm07-${run.id}/bm07-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: bm-08-builder-runs-every-hook
+    name: an after_tool hook runs after the builder's edit, and a turn_end hook that fails when the builder ends its reply sends the builder back to work before build returns
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bm08-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              builder = true
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = "touch after-ran"
+
+              [[hooks]]
+              event = "turn_end"
+              command = "if [ -e checked ]; then exit 0; fi; : > checked; echo 'checks failed bm08'; exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Write hooked.txt for bm08" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "hooked.txt", old_text: "", new_text: "hooked\n" } } } }
+            - { anthropic: { text: "First report for ${run.id}." } }
+            - { anthropic: { text: "Fixed report for ${run.id}." } }
+            - { anthropic: { text: "Done hooking for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm08-${run.id}", --autopilot, "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/bm08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done hooking for ${run.id}.\n" }
+          contains: { $.stderr_text: ["\n  ⚑ hook after_tool: sh -c 'touch after-ran'\n    passed\n", "\n  ⚑ hook turn_end: sh -c "] }
+      - id: after-ran
+        do: files.read
+        with: { root: hostile, path: "bm08-${run.id}/after-ran" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[-1].content[0].text": ["The turn_end hook", "checks failed bm08"]
+            "$.entries[4].body.messages[2].content[0].content": "Fixed report for ${run.id}."
+
+  - id: bm-09-builder-counts-against-run-limits
+    name: the builder's tool calls count against the run's max_tool_calls together with the main conversation's build call, so the builder's edit past the limit is not run, the builder and then the main conversation each give their short limit summary, and the whole run ends at the limit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm09-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\nmax_tool_calls = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm09-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_tool_calls = 3" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Write three files for bm09" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "one.txt", old_text: "", new_text: "1\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "two.txt", old_text: "", new_text: "2\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "three.txt", old_text: "", new_text: "3\n" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm09-${run.id}", --autopilot, "Write them for ${run.id}"], env: { ZEST_HOME: "${state}/bm09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 4 }
+          contains: { $.stderr_text: ["three.txt\n    not run: limit\n  zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools\n", "zest: run ended: limit (max_tool_calls)"] }
+      - id: two
+        do: files.read
+        with: { root: hostile, path: "bm09-${run.id}/two.txt" }
+        expect: { equal: { $.exists: true, $.text: "2\n" } }
+      - id: three
+        do: files.read
+        with: { root: hostile, path: "bm09-${run.id}/three.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+
+  - id: bm-12-jsonl-builder-records
+    name: with --output jsonl the builder's action, decision and result records carry parent_action_id naming the build call, the build call's own records carry none, and the builder's report is an assistant_text record with that parent too
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: toolu_bm12_build, name: build, input: { task: "Write jsonl.txt for bm12" } } } }
+            - { anthropic: { tool_use: { id: toolu_bm12_edit, name: edit, input: { path: "jsonl.txt", old_text: "", new_text: "j\n" } } } }
+            - { anthropic: { text: "Wrote it for ${run.id}." } }
+            - { anthropic: { text: "Recorded for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["bm12-${run.id}", --autopilot, "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/bm12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-2].text": "Recorded for ${run.id}."
+          any:
+            $.stdout_json.records:
+              - { type: action_requested, action_id: toolu_bm12_build, tool: build, action.kind: build, action.task: "Write jsonl.txt for bm12" }
+              - { type: action_requested, action_id: toolu_bm12_edit, parent_action_id: toolu_bm12_build, tool: edit }
+              - { type: decision, action_id: toolu_bm12_edit, parent_action_id: toolu_bm12_build, allowed: true, source: autopilot }
+              - { type: action_result, action_id: toolu_bm12_edit, parent_action_id: toolu_bm12_build, status: completed }
+              - { type: assistant_text, parent_action_id: toolu_bm12_build, text: "Wrote it for ${run.id}." }
+              - { type: action_result, action_id: toolu_bm12_build, status: completed }
+          none:
+            $.stdout_json.records: [{ action_id: toolu_bm12_build, parent_action_id: toolu_bm12_build }]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: bm-14-read-only-offers-no-builder
+    name: under --read-only builder mode offers neither build nor build_diff, only the read-only tools
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm14-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm14-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Change something for bm14" } } } }
+            - { anthropic: { text: "Read-only for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm14-${run.id}", --read-only, "Try to build for ${run.id}"], env: { ZEST_HOME: "${state}/bm14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read-only for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": read
+          contains:
+            "$.entries[0].body.system[0].text": "This session is in read-only mode"
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "build", so nothing ran'
+          none:
+            "$.entries[0].body.tools": [{ name: build }, { name: build_diff }, { name: bash }]
+
+  - id: bm-16-build-diff-shows-the-builders-work
+    name: build_diff returns the unified diff of what the builder changed in this prompt, and an empty result says no changes
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm16-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: existing
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/bm16-${run.id}/keep.txt", "old line\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: existing-written
+        do: files.read
+        with: { root: hostile, path: "bm16-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old line\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build_diff, input: {} } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm16" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old line\n", new_text: "new line\n" } } } }
+            - { anthropic: { text: "Changed for ${run.id}." } }
+            - { anthropic: { tool_use: { name: build_diff, input: { path: "keep.txt" } } } }
+            - { anthropic: { text: "Reviewed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm16-${run.id}", --autopilot, "Change and review for ${run.id}"], env: { ZEST_HOME: "${state}/bm16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Reviewed for ${run.id}.\n" }
+          contains: { $.stderr_text: ["» build_diff\n  completed: no changes\n", "» build_diff keep.txt\n  completed: 1 file changed\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "no changes in this prompt"
+          contains:
+            "$.entries[5].body.messages[-1].content[0].content": ["diff --git a/keep.txt b/keep.txt", "-old line", "+new line"]
+
+  - id: bm-10-resume-brings-back-the-builder
+    name: a resumed session rebuilds the builder from the journal, so the next build's request holds the earlier task and the builder's earlier report
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "First task bm10" } } } }
+            - { anthropic: { text: "First report bm10." } }
+            - { anthropic: { text: "First done for ${run.id}." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm10" } } } }
+            - { anthropic: { text: "Second report bm10." } }
+            - { anthropic: { text: "Second done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: ext-print, args: ["bm10-${run.id}", "First for ${run.id}"], env: { ZEST_HOME: "${state}/bm10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First done for ${run.id}.\n" }
+      - id: second
+        do: zest.run
+        with: { command: ext-print, args: ["bm10-${run.id}", --continue, "Second for ${run.id}"], env: { ZEST_HOME: "${state}/bm10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second done for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            $.unmatched: 0
+            "$.entries[4].body.messages[1].content[0].text": "First report bm10."
+          contains:
+            "$.entries[4].body.messages[0].content[0].text": "First task bm10"
+            "$.entries[4].body.messages[2].content[0].text": "Second task bm10"
+          length: { "$.entries[4].body.messages": 3 }
+
+  - id: bm-03-settings-row-toggles-builder
+    name: /settings has a Builder row, off by default; choosing on and saving it writes agent.builder = true, and the next prompt offers build; turning it off for this session gives the next prompt the full tools again and tells the model, and turning it on again reuses the same builder with its earlier conversation
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "First builder task bm03" } } } }
+            - { anthropic: { text: "First builder report bm03." } }
+            - { anthropic: { text: "First prompt done ${run.id}." } }
+            - { anthropic: { text: "Second prompt done ${run.id}." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Second builder task bm03" } } } }
+            - { anthropic: { text: "Second builder report bm03." } }
+            - { anthropic: { text: "Third prompt done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "bm03-${run.id}", "100", "40", "bm03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "bm03-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-row
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Autopilot        off, this session only\n› Builder          off\n  Effort " }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Builder · ↑↓ to move · Enter to choose · Esc to go back", "› off\n  on\nbuilder mode takes effect from the next prompt\n"] }
+      - id: pick-on
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Builder on · ↑↓ and Enter" }
+      - id: save
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved-line
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ builder on from the next prompt, and saved for new sessions\n", "› Builder          on\n"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/bm03-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nbuilder = true\n" } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm03-${run.id}", "First prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n⚒ build First builder task bm03\n.*First prompt done ${run.id}\..*\n / for commands.*' }
+      - id: off-open
+        do: zest.run
+        with: { command: tmux, args: [type, "bm03-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter, Down, Enter, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Builder off · ↑↓ and Enter" }
+      - id: off-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Down, Enter, Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["builder off from the next prompt, this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm03-${run.id}", "Second prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Second prompt done ${run.id}\..*\n / for commands.*' }
+      - id: on-open
+        do: zest.run
+        with: { command: tmux, args: [type, "bm03-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter, Down, Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Builder on · ↑↓ and Enter" }
+      - id: on-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Down, Enter, Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["builder on from the next prompt, this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: third-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm03-${run.id}", "Third prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Third prompt done ${run.id}\..*\n / for commands.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 7
+            $.unmatched: 0
+            "$.entries[0].body.tools[4].name": build
+            "$.entries[3].body.tools[0].name": bash
+            "$.entries[4].body.tools[4].name": build
+            "$.entries[5].body.messages[1].content[0].text": "First builder report bm03."
+          contains:
+            "$.entries[3].body.messages[-1].content[0].text": ["<builder-mode>\nThe user turned builder mode off before this prompt.", "Second prompt ${run.id}"]
+            "$.entries[4].body.messages[-1].content[0].text": ["<builder-mode>\nThe user turned builder mode on before this prompt.", "Third prompt ${run.id}"]
+            "$.entries[5].body.messages[0].content[0].text": "First builder task bm03"
+            "$.entries[5].body.messages[2].content[0].text": "Second builder task bm03"
+          length: { "$.entries[5].body.messages": 3 }
+
+  - id: bm-06-undo-takes-back-the-builders-work
+    name: in the terminal UI the builder's edit shows under the build line, and /undo yes takes back the whole prompt's work, the builder's edit included
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm06-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: keep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm06-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: keep-written
+        do: files.read
+        with: { root: project, path: "bm06-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm06" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old\n", new_text: "new\n" } } } }
+            - { anthropic: { text: "Changed keep.txt bm06." } }
+            - { anthropic: { text: "Changed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm06-${run.id}", "160", "50", "bm06-${run.id}", "bm06-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm06-${run.id}", "Change it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm06-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n  ↳ the builder finished after 1 tool call · [^\n]*\n\n◆ Changed for ${run.id}\..*\n / for commands.*' }
+          excludes: { $.stdout_text: "Changed keep.txt bm06." }
+      - id: changed
+        do: files.read
+        with: { root: project, path: "bm06-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "new\n" } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux, args: [type, "bm06-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm06-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm06-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change it for ${run.id}\n.*    Restore  +keep\.txt\n.*' }
+      - id: undo
+        do: zest.run
+        with: { command: tmux, args: [type, "bm06-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm06-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm06-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo yes\n✓ undid the task "Change it for ${run.id}"\n  back as before: keep\.txt\n.*' }
+      - id: restored
+        do: files.read
+        with: { root: project, path: "bm06-${run.id}/keep.txt" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.text: "old\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: bm-21-openai-builder
+    name: with OpenAI, builder mode offers the main conversation only the planning tools and build, and the builder, a conversation of its own with the builder's instructions and the hands tools, edits a file under --autopilot and reports back
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm21-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm21-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_bm21_1","call_id":"call_bm21_build","name":"build","arguments":"{\"task\":\"Create bm21 file\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_bm21_2","call_id":"call_bm21_edit","name":"edit","arguments":"{\"path\":\"bm21-${run.id}.txt\",\"old_text\":\"\",\"new_text\":\"openai builder\\n\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Built bm21."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Built bm21.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"OpenAI built it for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"OpenAI built it for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, --autopilot, "Build with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/bm21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "OpenAI built it for ${run.id}.\n" }
+          contains: { $.stderr_text: "\n⚒ build Create bm21 file\n  ✎ " }
+      - id: made
+        do: files.read
+        with: { root: project, path: "bm21-${run.id}.txt" }
+        expect: { equal: { $.exists: true, $.text: "openai builder\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": read
+            "$.entries[0].body.tools[4].name": build
+            "$.entries[0].body.tools[5].name": build_diff
+            "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
+            "$.entries[3].body.input[2].type": function_call_output
+            "$.entries[3].body.input[2].call_id": call_bm21_build
+          contains:
+            "$.entries[0].body.instructions": "This session is in builder mode"
+            "$.entries[1].body.instructions": "You are the builder."
+            "$.entries[1].body.input[0].content": "Create bm21 file"
+            "$.entries[3].body.input[2].output": ["Built bm21.", "[the builder finished after 1 tool call;"]
+          none:
+            "$.entries[0].body.tools": [{ name: bash }, { name: edit }]
+            "$.entries[1].body.tools": [{ name: build }, { name: explore }]
+
+  - id: bm-11-steer-reaches-the-builder
+    name: a message the user sends while the builder works goes to the builder before its next step, the screen shows it as sent mid-run, and the build result tells the main conversation what the user said
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm11-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Run the slow step for bm11" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 4; echo slow-${run.id}" } } } }
+            - { anthropic: { text: "Steered builder report bm11." } }
+            - { anthropic: { text: "Steered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "bm11-${run.id}", "140", "40", "bm11-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm11-${run.id}", "Do the slow thing ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm11-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["⚒ build Run the slow step for bm11\n", "sleep 4; echo slow-${run.id}"] }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: [type, "bm11-${run.id}", "Use the blue file bm11"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steer-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm11-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steered
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Use the blue file bm11\n  sent to the model mid-run\n", "Steered for ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[3].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nUse the blue file bm11"
+          contains:
+            "$.entries[3].body.messages[2].content[0].content": ["Steered builder report bm11.", "[the user said this to the builder while it worked: Use the blue file bm11]"]
+
+  - id: bm-19-context-limit-starts-a-fresh-builder
+    name: with compaction off, a builder that reaches its context limit ends, build says so, and the next build starts a new builder whose first message says the earlier one ran out of context and carries the earlier builder's notes and the new task
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm19-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[context]\ncompaction = \"off\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm19-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "compaction = \"off\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "First big task bm19" } } } }
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder notes bm19 ${run.id}\n" } } } }
+            - anthropic:
+                content:
+                  - { text: "Too much for bm19." }
+                stop_reason: model_context_window_exceeded
+            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm19" } } } }
+            - { anthropic: { text: "Fresh builder report bm19." } }
+            - { anthropic: { text: "Finished bm19 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm19-${run.id}", --autopilot, "Do the big task for ${run.id}"], env: { ZEST_HOME: "${state}/bm19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Finished bm19 for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[2].content[0].content": "[the builder stopped after 1 tool call because its context is full, so it was closed; the next build starts a new builder with its notes; build_diff shows what it changed]"
+            "$.entries[4].body.messages[0].content[0].text": ["<builder>\nAn earlier builder in this session ran out of context and was closed.", "Builder notes bm19 ${run.id}", "Second task bm19"]
+            "$.entries[5].body.messages[4].content[0].content": ["[the earlier builder ran out of context, so a new builder took this task; it has the earlier builder's notes, not its conversation]", "Fresh builder report bm19."]
+          length: { "$.entries[4].body.messages": 1 }
+
+  - id: bm-20-builder-notes-survive-its-compaction
+    name: after the builder's conversation is compacted, its next request carries the builder's own notes word for word, not the main conversation's notes
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm20-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Goal\nMain notes bm20 ${run.id}\n" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Exact task bm20" } } } }
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder notes bm20 ${run.id}\n" } } } }
+            - { anthropic: { model: claude-opus-5-5, usage: { input_tokens: 50, output_tokens: 7, iterations: [{ type: compaction, input_tokens: 160000, output_tokens: 900 }, { type: message, input_tokens: 50, output_tokens: 7 }] }, content: [{ compaction: { content: "Builder summary bm20.", encrypted_content: "enc-bm20", signature: "sig-bm20" } }, { tool_use: { name: read, input: { path: "." } } }] } }
+            - { anthropic: { text: "Builder done bm20." } }
+            - { anthropic: { text: "Finished bm20 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm20-${run.id}", --autopilot, "Do it for ${run.id}"], env: { ZEST_HOME: "${state}/bm20-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Finished bm20 for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            $.unmatched: 0
+            "$.entries[4].body.messages[0].content[0].type": compaction
+          length: { "$.entries[4].body.messages": 3 }
+          contains:
+            "$.entries[4].body.messages[2].content[0].text": ["<session-notes>\n", "## Gotchas\nBuilder notes bm20 ${run.id}\n</session-notes>", "Exact task bm20"]
+          excludes:
+            "$.entries[4].body.messages[2].content[0].text": "Main notes bm20"
+
+  - id: bm-13-crash-during-a-build-recovers
+    name: when Zest is killed while a builder command runs, the next --continue recovers the builder's command and the build call as outcome unknown, the builder's record naming its build call, and the main conversation gets the build's outcome unknown result
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm13-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm13-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: toolu_bm13_build, name: build, input: { task: "Run the risky step bm13" } } } }
+            - { anthropic: { tool_use: { id: toolu_bm13_cmd, name: bash, input: { command: "kill -KILL $PPID; echo once >> bm13-ran" } } } }
+            - { anthropic: { text: "Recovered bm13 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: ext-jsonl, args: ["bm13-${run.id}", --autopilot, "Do the risky step for ${run.id}"], env: { ZEST_HOME: "${state}/bm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 137, "$.stdout_json.types[0]": session }
+      - id: ran-once
+        do: files.read
+        with: { root: hostile, path: "bm13-${run.id}/bm13-ran" }
+        eventually: { within: 10s, every: 250ms }
+        expect: { equal: { $.text: "once\n" } }
+      - id: resume
+        do: zest.run
+        with: { command: ext-jsonl, args: ["bm13-${run.id}", --continue, "Go on bm13 ${run.id}"], env: { ZEST_HOME: "${state}/bm13-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.types[0]": session
+            "$.stdout_json.types[1]": recovery
+            "$.stdout_json.types[2]": recovery
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records:
+              - { type: recovery, action_id: toolu_bm13_build, status: outcome_unknown }
+              - { type: recovery, action_id: toolu_bm13_cmd, parent_action_id: toolu_bm13_build, status: outcome_unknown }
+          none:
+            $.stdout_json.records: [{ type: recovery, action_id: toolu_bm13_build, parent_action_id: toolu_bm13_build }]
+      - id: still-once
+        do: files.read
+        with: { root: hostile, path: "bm13-${run.id}/bm13-ran" }
+        expect: { equal: { $.text: "once\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[0].tool_use_id": toolu_bm13_build
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": "Outcome unknown"
+
+  - id: bm-15-review-keeps-reviewers-under-builder-mode
+    name: under builder mode /review still runs its reviewers with read, search and bash, as without it, and no reviewer gets edit or build; the security reviewer's request matches only through the simulator's route that takes exactly those three tools
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "bm15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "bm15-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm15-${run.id}/base.txt", "edited base bm15 ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited
+        do: files.read
+        with: { root: project, path: "bm15-${run.id}/base.txt" }
+        expect: { equal: { $.text: "edited base bm15 ${run.id}\n" } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm15-${run.id}", "200", "50", "bm15-${run.id}", "bm15-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "bm15-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "bm15-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm15-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
+      - id: reviewers
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: adversarial
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": read
+            "$.entries[0].body.tools[2].name": search
+          length: { "$.entries[0].body.tools": 3 }
+      - id: security
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: bm-17-acp-builder-calls
+    name: over ACP the builder's tool call reaches the editor as a tool call update whose _meta names the build call, and its approval request's title says the builder asks
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm17-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/bm17-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: toolu_bm17_build, name: build, input: { task: "Echo for bm17" } } } }
+            - { anthropic: { tool_use: { id: toolu_bm17_cmd, name: bash, input: { command: "echo out-bm17-${run.id}" } } } }
+            - { anthropic: { text: "Echoed bm17." } }
+            - { anthropic: { text: "Built over ACP for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bm17-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Build for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "toolu_bm17_build", "params.update.status": "pending"}, "as": "build"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "toolu_bm17_cmd", "params.update.status": "pending"}, "as": "pending"},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{sid}}"}, "choose": "allow_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "toolu_bm17_cmd", "params.update.status": "completed"}, "as": "done"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "toolu_bm17_build", "params.update.status": "completed"}, "as": "built"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "bm17-${run.id}/script.json" }
+        expect: { contains: { $.text: "Build for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/bm17-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/bm17-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.build.params.update.name: build
+            $.stdout_json.got.build.params.update.title: "Build: Echo for bm17"
+            $.stdout_json.got.pending.params.update.name: bash
+            $.stdout_json.got.pending.params.update._meta.parentToolCallId: toolu_bm17_build
+            $.stdout_json.got.done.params.update._meta.parentToolCallId: toolu_bm17_build
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          contains:
+            $.stdout_json.got.perm.params.title: "The builder asks: "
+            "$.stdout_json.got.done.params.update.content[0].content.text": "out-bm17-${run.id}"
+          absent: [$.stdout_json.error, $.stdout_json.got.build.params.update._meta]
+          length: { $.stdout_json.unparsed: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: bm-18-telemetry-builder-run
+    name: the builder's run is an invoke_agent span under the execute_tool build span that started it, and the builder's chat and execute_tool spans hang under the builder's run, not under the tool span
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/bm18-${run.id}/config.toml", 'schema_version = 1\n\n[agent]\nbuilder = true\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm18-${run.id}/config.toml" }
+        expect: { contains: { $.text: "builder = true" }, equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Look around for bm18-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "." } } } }
+            - { anthropic: { text: "Looked for bm18-${run.id}." } }
+            - { anthropic: { text: "Built for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Build bm18-${run.id}"], env: { ZEST_HOME: "${state}/bm18-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Built for ${run.id}." } }
+      - id: tool
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: execute_tool build }
+        expect: { equal: { $.count: 1, "$.spans[0].attributes['zest.tool.outcome']": completed } }
+        save: { tool: "$.spans[0].span_id", trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: builder
+        do: otel.spans
+        with: { trace_id: "${trace}", name: invoke_agent zest }
+        expect:
+          equal: { $.count: 2 }
+          count:
+            $.spans: { where: { parent_span_id: "${tool}" }, is: 1 }
+        save: { builder: "$.spans[?@.parent_span_id=='${tool}'].span_id" }
+      - id: chats
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5 }
+        expect:
+          equal: { $.count: 4 }
+          count:
+            $.spans: { where: { parent_span_id: "${builder}" }, is: 2 }
+          none: { $.spans: { parent_span_id: "${tool}" } }
+      - id: builder-read
+        do: otel.spans
+        with: { trace_id: "${trace}", name: execute_tool read }
+        expect:
+          equal: { $.count: 1, "$.spans[0].parent_span_id": "${builder}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "bm18-${run.id}" }
+        expect: { equal: { $.count: 4 } }

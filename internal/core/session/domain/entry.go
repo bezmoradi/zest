@@ -37,6 +37,7 @@ const (
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
 	RecordReadOnlyChanged     RecordType = "read_only_changed"
+	RecordBuilderChanged      RecordType = "builder_changed"
 	RecordUndo                RecordType = "undo"
 	RecordBackgroundEnded     RecordType = "background_ended"
 	RecordForked              RecordType = "forked"
@@ -45,16 +46,18 @@ const (
 )
 
 const (
-	ActionCommand = "command"
-	ActionEdit    = "edit"
-	ActionSkill   = "skill"
-	ActionMCP     = "mcp"
-	ActionRead    = "read"
-	ActionSearch  = "search"
-	ActionExplore = "explore"
-	ActionShell   = "shell"
-	ActionNotes   = "notes"
-	ActionToolbox = "toolbox"
+	ActionCommand   = "command"
+	ActionEdit      = "edit"
+	ActionSkill     = "skill"
+	ActionMCP       = "mcp"
+	ActionRead      = "read"
+	ActionSearch    = "search"
+	ActionExplore   = "explore"
+	ActionShell     = "shell"
+	ActionNotes     = "notes"
+	ActionToolbox   = "toolbox"
+	ActionBuild     = "build"
+	ActionBuildDiff = "build_diff"
 )
 
 const ShellStop = "stop"
@@ -96,7 +99,11 @@ type Entry struct {
 
 	Model    string
 	ReadOnly bool
+	Builder  bool
+	Agent    string
 }
+
+const AgentBuilder = "builder"
 
 type Assistant struct {
 	Message conversation.Message

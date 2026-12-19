@@ -2,8 +2,10 @@ package main
 
 import (
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
 	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
+	"github.com/bezmoradi/zest/internal/adapters/tools/build"
 	"github.com/bezmoradi/zest/internal/adapters/tools/explore"
 	"github.com/bezmoradi/zest/internal/adapters/tools/notes"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -58,7 +60,7 @@ func withShells(ws agentports.Workspace, cfg configs.Config, sh shell, sanitizer
 	return ws, nil
 }
 
-func withNotes(ws agentports.Workspace, store agentports.SessionNotes, saved *savedOutputFolder) (agentports.Workspace, error) {
+func withNotes(ws agentports.Workspace, store *jsonl.Store, saved *savedOutputFolder, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {
 	tool, err := notes.New(store, saved.sessionID)
 	if err != nil {
 		return ws, err
@@ -66,5 +68,25 @@ func withNotes(ws agentports.Workspace, store agentports.SessionNotes, saved *sa
 	if err := ws.Tools.Register(tool); err != nil {
 		return ws, err
 	}
+	return withBuilder(ws, store.BuilderNotes(), saved, sanitizer)
+}
+
+func withBuilder(ws agentports.Workspace, builderNotes agentports.SessionNotes, saved *savedOutputFolder, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {
+	buildTool, diffTool, err := build.New(sanitizer)
+	if err != nil {
+		return ws, err
+	}
+	if err := ws.Tools.Register(buildTool); err != nil {
+		return ws, err
+	}
+	if err := ws.Tools.Register(diffTool); err != nil {
+		return ws, err
+	}
+	ownNotes, err := notes.New(builderNotes, saved.sessionID)
+	if err != nil {
+		return ws, err
+	}
+	ws.BuilderTools = tools.NewView(ws.Tools, []string{buildTool.Name(), diffTool.Name(), explore.Name}, ownNotes)
+	ws.BuilderNotes = builderNotes
 	return ws, nil
 }

@@ -63,6 +63,7 @@ func (t *Tool) Name() string {
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
+		Role:        conversation.RolePlanning,
 		Name:        name,
 		Description: description,
 		InputSchema: t.schema,

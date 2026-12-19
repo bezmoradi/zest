@@ -47,6 +47,8 @@ type Deps struct {
 	Watch         ports.ShellWatch
 	Snapshots     sessionports.Snapshots
 	Instructions  ports.ProjectInstructions
+	BuilderTools  ports.ToolRegistry
+	BuilderNotes  ports.SessionNotes
 }
 
 type Config struct {
@@ -83,6 +85,10 @@ type Config struct {
 	Undoable              []session.Undoable
 	EarlierPrompts        []string
 	HiddenKeys            []string
+	Builder               bool
+	LeftBuilder           bool
+	BuilderState          *session.Resumed
+	BuilderFresh          bool
 }
 
 type Runner struct {
@@ -127,6 +133,15 @@ type Runner struct {
 	waiting          map[string]int
 	backgroundErr    error
 	warm             chan struct{}
+	builderOn        bool
+	recordedBuilder  bool
+	builderSaid      bool
+	builder          *builder
+	activeBuilder    *builder
+	builderResume    *session.Resumed
+	builderFresh     bool
+	parent           *Runner
+	lent             *domain.Budget
 }
 
 var (
@@ -176,6 +191,11 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		sharedBudget:     sharedBudget(cfg),
+		builderOn:        cfg.Builder,
+		recordedBuilder:  cfg.LeftBuilder,
+		builderSaid:      cfg.Builder == cfg.LeftBuilder || len(cfg.History) == 0,
+		builderResume:    cfg.BuilderState,
+		builderFresh:     cfg.BuilderFresh,
 	}
 }
 
@@ -206,6 +226,8 @@ type run struct {
 	shown           map[string]bool
 	reply           string
 	readOnlyRun     bool
+	builderRun      bool
+	builderLimit    domain.LimitKind
 	offered         []conversation.ToolSpec
 	prompt          string
 	task            *task
@@ -289,6 +311,9 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		sent, typed = attached+"\n\n"+prompt.Text, prompt.Shown()
 	}
 	if notice := rn.takeReadOnlyNotice(); notice != "" {
+		sent, typed = notice+"\n\n"+sent, prompt.Shown()
+	}
+	if notice := rn.takeBuilderNotice(); notice != "" {
 		sent, typed = notice+"\n\n"+sent, prompt.Shown()
 	}
 	if undone := rn.takeUndoNotice(); undone != "" {
@@ -465,7 +490,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
-			System:          domain.SystemFor(rn.cfg.System, rn.readOnlyRun),
+			System:          domain.SystemFor(rn.cfg.System, rn.mode()),
 			Tools:           rn.offered,
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,

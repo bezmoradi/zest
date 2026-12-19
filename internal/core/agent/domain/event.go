@@ -70,6 +70,7 @@ func NoticeText(parts []NoticePart) string {
 
 type Event struct {
 	Kind            EventKind
+	ParentCallID    string
 	Session         SessionInfo
 	Text            string
 	Notice          []NoticePart

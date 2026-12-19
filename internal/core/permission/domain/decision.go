@@ -27,6 +27,7 @@ const (
 	SourceOwnShell    Source = "own-shell"
 	SourceOwnNotes    Source = "own-notes"
 	SourceSession     Source = "session-grant"
+	SourceBuilder     Source = "builder"
 )
 
 type Decision struct {
@@ -52,7 +53,15 @@ type ApprovalRequest struct {
 	Later                func() []ApprovalRequest
 	Batch                []ApprovalRequest
 	Asker                string
+	Agent                string
 	Waiting              func() int
+}
+
+func (r ApprovalRequest) Who() string {
+	if r.Asker != "" {
+		return r.Asker
+	}
+	return r.Agent
 }
 
 func (r *ApprovalRequest) DropLater(drop func(ApprovalRequest) bool) {

@@ -62,11 +62,22 @@ func (rn *run) takeReadOnlyNotice() string {
 	return domain.ReadOnlySwitched(rn.readOnlyRun, rn.offered)
 }
 
-func (r *Runner) offeredTools(specs []conversation.ToolSpec, readOnly bool) []conversation.ToolSpec {
-	return domain.OfferedTools(specs, readOnly, r.liveReadOnly)
+func (r *Runner) offeredTools(specs []conversation.ToolSpec, mode domain.ToolMode) []conversation.ToolSpec {
+	return domain.OfferedTools(specs, mode, r.liveSpec)
 }
 
-func (r *Runner) liveReadOnly(name string) bool {
+func (r *Runner) liveSpec(name string) (conversation.ToolSpec, bool) {
 	tool, ok := r.deps.Tools.Lookup(name)
-	return ok && tool.Spec().ReadOnly
+	if !ok {
+		return conversation.ToolSpec{}, false
+	}
+	return tool.Spec(), true
+}
+
+func (rn *run) mode() domain.ToolMode {
+	return domain.ToolMode{ReadOnly: rn.readOnlyRun, Builder: rn.builderRun}
+}
+
+func (r *Runner) toolMode() domain.ToolMode {
+	return domain.ToolMode{ReadOnly: r.readOnly, Builder: r.builderOn}
 }

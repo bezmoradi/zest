@@ -44,6 +44,7 @@ type Settings interface {
 	SaveProvider(name string) (bool, error)
 	Web() (bool, error)
 	SaveWeb(on bool) error
+	SaveBuilder(on bool) error
 }
 
 type ProviderChoice struct {
@@ -66,6 +67,7 @@ const (
 	settingWeb
 	settingSession
 	settingFork
+	settingBuilder
 )
 
 var settingLabels = map[settingKind]string{
@@ -78,6 +80,7 @@ var settingLabels = map[settingKind]string{
 	settingNotify:    "Notifications",
 	settingVerbosity: "Verbosity",
 	settingProvider:  "Provider",
+	settingBuilder:   "Builder",
 	settingWeb:       "Web search",
 }
 
@@ -180,6 +183,9 @@ func (m *model) settingRows() []settingRow {
 		rows = append(rows, settingRow{kind: settingTheme, value: m.reveal(m.theme.Name())})
 	}
 	rows = append(rows, settingRow{kind: settingAutopilot, value: onOff(m.autopilotOn) + thisSession})
+	if m.session.Builder != nil {
+		rows = append(rows, settingRow{kind: settingBuilder, value: m.builderRow()})
+	}
 	if m.session.ReadOnly != nil {
 		rows = append(rows, settingRow{kind: settingReadOnly, value: onOff(m.readOnly) + thisSession})
 	}
@@ -291,6 +297,12 @@ func (m *model) openSetting(kind settingKind) {
 	case settingVerbosity:
 		p.choices = verbosityChoices()
 		p.pick = pickOf(p.choices, m.cfg.Verbosity)
+	case settingBuilder:
+		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		if m.builderOn {
+			p.pick = 1
+		}
+		p.note = "builder mode takes effect from the next prompt"
 	case settingProvider:
 		for _, c := range m.cfg.Providers {
 			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
@@ -513,6 +525,8 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 		return value != m.cfg.Notify.setting
 	case settingVerbosity:
 		return value != m.cfg.Verbosity
+	case settingBuilder:
+		return value != onOff(m.builderOn)
 	case settingLimit:
 		micro, _, err := m.cfg.Settings.ParseLimit(value)
 		return err == nil && micro != m.cfg.MaxRunCostMicroUSD
@@ -547,6 +561,8 @@ func (m *model) applySettingScope(kind settingKind, value string, save bool) err
 		return m.applyNotify(value, save)
 	case settingVerbosity:
 		return m.applyVerbosity(value, save)
+	case settingBuilder:
+		return m.applyBuilder(value, save)
 	case settingLimit:
 		return m.applyLimit(value, save)
 	}

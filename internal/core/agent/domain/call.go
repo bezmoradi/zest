@@ -26,6 +26,8 @@ type ExecHooks struct {
 	Writing    func(EditHashes) error
 	SaveOutput func([]byte)
 	Explore    func(ctx context.Context, callID string, action permission.Action) ExploreResult
+	Build      func(ctx context.Context, callID string, action permission.Action) BuildResult
+	BuildDiff  func(ctx context.Context, path string) (string, error)
 	Ended      func()
 	Steered    <-chan struct{}
 }

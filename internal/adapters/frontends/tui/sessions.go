@@ -129,6 +129,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.shellCalls = map[string]permission.Action{}
 	m.afterHooks = map[string][]agentdomain.HookRun{}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
+	m.carryBuilder()
 	m.leaving = false
 	if o.purpose == openNew || o.purpose == openFork {
 		m.carryReadOnly(m.readOnly)
@@ -281,7 +282,10 @@ var choiceText = map[session.RecoveryChoice]string{
 }
 
 func recoveredWhose(call session.RunningCall) string {
-	if call.ParentCallID != "" {
+	switch {
+	case call.Agent == session.AgentBuilder:
+		return "a builder's command"
+	case call.ParentCallID != "":
 		return "a /review reviewer's command"
 	}
 	return "a command"

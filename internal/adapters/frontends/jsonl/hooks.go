@@ -37,7 +37,7 @@ func (s *Sink) hookRun(ev domain.Event) error {
 		command[i] = s.exact(a)
 	}
 	rec := hookRunRecord{
-		header:    head("hook_run"),
+		header:    s.head("hook_run", ev),
 		Event:     string(run.Hook.Event),
 		ActionID:  s.exact(ev.CallID),
 		Command:   command,

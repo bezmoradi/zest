@@ -27,6 +27,9 @@ func (m *model) reveal(text string) string {
 }
 
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
+	if m.builderEvent(ev) {
+		return nil
+	}
 	switch ev.Kind {
 	case agentdomain.EventUserMessage:
 		if ev.Steer {
@@ -59,6 +62,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.searches[ev.CallID] = ev.Action
 		case permission.ActionExplore:
 			m.commitExploreCall(ev.CallID, ev.Action)
+		case permission.ActionBuild, permission.ActionBuildDiff:
+			m.commitBuildCall(ev.CallID, ev.Action)
 		case permission.ActionShell:
 			m.shellCalls[ev.CallID] = ev.Action
 		case permission.ActionNotes:

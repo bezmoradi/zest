@@ -110,7 +110,7 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 	if state == execution.ProcessGone {
 		return domain.Recovery{Identity: identity, Result: domain.OutcomeUnknownResult("")}, nil, nil
 	}
-	running := &domain.RunningCall{CallID: p.Call.ID, ParentCallID: p.ParentCallID, Action: p.Action, Launch: p.Launch, Identity: identity}
+	running := &domain.RunningCall{CallID: p.Call.ID, ParentCallID: p.ParentCallID, Agent: p.Agent, Action: p.Action, Launch: p.Launch, Identity: identity}
 	if cfg.Chooser == nil {
 		return domain.Recovery{Pending: true, Identity: identity}, running, nil
 	}

@@ -15,7 +15,7 @@ const readOnlyPrompt = "\n\nThis session is in read-only mode: Zest offers only 
 
 func ReadOnlyAction(a permission.Action) bool {
 	switch a.Kind {
-	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox:
+	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox, permission.ActionBuildDiff:
 		return true
 	case permission.ActionShell:
 		return slices.Contains([]string{permission.ShellOutput, permission.ShellWatch, permission.ShellUnwatch}, a.Shell.Operation)
@@ -34,26 +34,12 @@ func UnknownToolRefusal(name, tools string) string {
 	return fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", name, tools)
 }
 
-func OfferedTools(all []conversation.ToolSpec, readOnly bool, toolReadOnly func(name string) bool) []conversation.ToolSpec {
-	if !readOnly {
-		return all
-	}
-	return slices.DeleteFunc(slices.Clone(all), func(s conversation.ToolSpec) bool { return !toolReadOnly(s.Name) })
-}
-
 func ToolNames(specs []conversation.ToolSpec) string {
 	names := make([]string, 0, len(specs))
 	for _, s := range specs {
 		names = append(names, s.Name)
 	}
 	return strings.Join(names, ", ")
-}
-
-func SystemFor(system string, readOnly bool) string {
-	if !readOnly {
-		return system
-	}
-	return system + readOnlyPrompt
 }
 
 func ReadOnlySwitched(on bool, tools []conversation.ToolSpec) string {

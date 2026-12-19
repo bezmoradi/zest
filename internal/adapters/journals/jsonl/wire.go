@@ -52,6 +52,7 @@ type wireEntry struct {
 	Web         []wireWeb      `json:"web,omitzero"`
 	CallID      string         `json:"call_id,omitzero"`
 	ParentCall  string         `json:"parent_call_id,omitzero"`
+	Agent       string         `json:"agent,omitzero"`
 	Tool        string         `json:"tool,omitzero"`
 	Action      *wireAction    `json:"action,omitzero"`
 	Allowed     *bool          `json:"allowed,omitzero"`
@@ -75,6 +76,7 @@ type wireEntry struct {
 	Config      []wireSetting  `json:"config,omitzero"`
 	Model       string         `json:"model,omitzero"`
 	ReadOnly    *bool          `json:"read_only,omitzero"`
+	Builder     *bool          `json:"builder,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`

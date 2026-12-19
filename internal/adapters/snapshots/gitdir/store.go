@@ -351,6 +351,26 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
 	return slices.Sorted(maps.Keys(changes)), nil
 }
 
+func (r *Repo) Diff(ctx context.Context, from, to, path string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer cancel()
+	g, err := r.open(ctx)
+	if err != nil {
+		return "", err
+	}
+	args := []string{"diff-tree", "-r", "-p", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", from, to}
+	if path != "" {
+		args = append(args, "--", path)
+	}
+	out, err := g.run(ctx, nil, args...)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
 func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain.UndoPlan, map[string]domain.PathChange, error) {
 	now, _, err := r.take(ctx, g)
 	if err != nil {

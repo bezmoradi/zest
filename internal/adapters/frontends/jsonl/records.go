@@ -3,8 +3,19 @@ package jsonl
 const schemaVersion = 1
 
 type header struct {
-	SchemaVersion int    `json:"schema_version"`
-	Type          string `json:"type"`
+	SchemaVersion  int    `json:"schema_version"`
+	Type           string `json:"type"`
+	ParentActionID string `json:"parent_action_id,omitzero"`
+}
+
+type buildAction struct {
+	Kind string `json:"kind"`
+	Task string `json:"task"`
+}
+
+type buildDiffAction struct {
+	Kind string `json:"kind"`
+	Path string `json:"path,omitzero"`
 }
 
 type sessionRecord struct {
@@ -125,11 +136,10 @@ type actionResultRecord struct {
 
 type recoveryRecord struct {
 	header
-	ActionID       string `json:"action_id"`
-	ParentActionID string `json:"parent_action_id,omitempty"`
-	Status         string `json:"status"`
-	NotRunReason   string `json:"not_run_reason,omitempty"`
-	ProcessGroup   *int   `json:"process_group,omitempty"`
+	ActionID     string `json:"action_id"`
+	Status       string `json:"status"`
+	NotRunReason string `json:"not_run_reason,omitempty"`
+	ProcessGroup *int   `json:"process_group,omitempty"`
 }
 
 type usageRecord struct {

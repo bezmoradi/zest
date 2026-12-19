@@ -32,40 +32,57 @@ func New(cfg Config) *Sink {
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
+	if ev.ParentCallID != "" {
+		return s.builderEvent(ev)
+	}
+	return s.event(ev, s.progress)
+}
+
+func (s *Sink) builderEvent(ev domain.Event) error {
+	switch ev.Kind {
+	case domain.EventAssistantText, domain.EventUserMessage, domain.EventRunEnd:
+		return nil
+	}
+	return s.event(ev, func(line string) error {
+		return s.progress("  " + strings.ReplaceAll(line, "\n", "\n  "))
+	})
+}
+
+func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	switch ev.Kind {
 	case domain.EventUserMessage:
 		if ev.Skill != "" {
-			return s.progress("» loaded skill " + s.exact(ev.Skill))
+			return progress("» loaded skill " + s.exact(ev.Skill))
 		}
 	case domain.EventAssistantText:
 		s.final = ev.Text
 	case domain.EventActionRequested:
-		return s.progress(s.requested(ev.Action))
+		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed {
-			return s.progress(s.denied(ev))
+			return progress(s.denied(ev))
 		}
 	case domain.EventActionResult:
-		if err := s.progress("  " + s.result(ev.Outcome)); err != nil {
+		if err := progress("  " + s.result(ev.Outcome)); err != nil {
 			return err
 		}
-		return s.flushAfterHooks(ev.CallID)
+		return s.flushAfterHooks(ev.CallID, progress)
 	case domain.EventHookRun:
 		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
 		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
 			s.afterHooks[ev.Hook.CallID] = append(s.afterHooks[ev.Hook.CallID], line)
 			return nil
 		}
-		return s.progress(line)
+		return progress(line)
 	case domain.EventNotice:
-		return s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
+		return progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
 	case domain.EventOutputLimitContinue:
-		return s.progress("zest: " + ev.Continue.Notice())
+		return progress("zest: " + ev.Continue.Notice())
 	case domain.EventWeb:
-		return s.progress(s.web(ev))
+		return progress(s.web(ev))
 	case domain.EventRunEnd:
 		for _, id := range slices.Sorted(maps.Keys(s.afterHooks)) {
-			if err := s.flushAfterHooks(id); err != nil {
+			if err := s.flushAfterHooks(id, progress); err != nil {
 				return err
 			}
 		}
@@ -74,11 +91,11 @@ func (s *Sink) Emit(ev domain.Event) error {
 	return nil
 }
 
-func (s *Sink) flushAfterHooks(callID string) error {
+func (s *Sink) flushAfterHooks(callID string, progress func(string) error) error {
 	lines := s.afterHooks[callID]
 	delete(s.afterHooks, callID)
 	for _, line := range lines {
-		if err := s.progress(line); err != nil {
+		if err := progress(line); err != nil {
 			return err
 		}
 	}
@@ -101,6 +118,10 @@ func (s *Sink) requested(a permission.Action) string {
 		return strings.TrimSpace("» " + a.HelperLabel() + " " + strings.ReplaceAll(s.exact(a.Question), "\n", " "))
 	case permission.ActionNotes:
 		return "» notes"
+	case permission.ActionBuild:
+		return "⚒ build " + s.firstLine(a.Task)
+	case permission.ActionBuildDiff:
+		return strings.TrimSpace("» build_diff " + s.exact(a.DiffPath))
 	case permission.ActionToolbox:
 		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:

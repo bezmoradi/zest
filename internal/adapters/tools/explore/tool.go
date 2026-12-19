@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	name             = "explore"
+	Name             = "explore"
+	name             = Name
 	maxInputBytes    = 64 << 10
 	maxQuestionRunes = 4000
 	inputSchema      = `{"type":"object","properties":{"question":{"type":"string"},"helper":{"type":"string"},"close":{"type":"string"}},"additionalProperties":false}`
@@ -55,7 +56,7 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: t.description, InputSchema: []byte(inputSchema), ReadOnly: true}
+	return conversation.ToolSpec{Name: name, Description: t.description, InputSchema: []byte(inputSchema), ReadOnly: true, Role: conversation.RolePlanning}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {

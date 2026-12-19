@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 const maxSessionIDLength = 128
 
@@ -74,6 +74,15 @@ func (l Loaded) ReadOnly() bool {
 					return s.Value == "true"
 				}
 			}
+		}
+	}
+	return false
+}
+
+func (l Loaded) Builder() bool {
+	for _, e := range slices.Backward(l.Entries) {
+		if e.Type == RecordBuilderChanged {
+			return e.Builder
 		}
 	}
 	return false

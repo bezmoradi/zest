@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Builder mode, off by default: with the Builder row in `/settings` or `agent.builder = true`, the main conversation plans, reads and reviews with no tool that changes anything, and hands every change and check to one builder with `build`, which keeps the session's rules, skills, approvals, hooks, limits and undo, its own notes, and its conversation across prompts and resumes; `build_diff` shows its work. `--output jsonl` marks the builder's records with `parent_action_id` ([builder.md](docs/reference/builder.md)).
+- **Breaking:** the session journal is version 5, for builder mode; Zest no longer resumes a session written by an earlier version ([journal.md](docs/reference/journal.md#versions)).
 - With OpenAI, a stream that ends with `data: [DONE]` before its `response.completed` event is reported as a malformed response and no longer sent again as if the connection had dropped ([openai.md](docs/reference/openai.md)).
 - The welcome screen starts by asking for the provider, Anthropic or OpenAI, saves it as `provider.name`, then asks for that provider's key and offers its models, so a new user can set up OpenAI there ([commands.md](docs/reference/commands.md#the-welcome-screen)).
 - An edit in the session shows its path relative to the project, or under `~`, instead of in full, and at the default `minimal` verbosity a successful edit no longer adds an `↳ edited` or `↳ created` line; the approval prompt still shows the full path ([commands.md](docs/reference/commands.md#in-the-session)).

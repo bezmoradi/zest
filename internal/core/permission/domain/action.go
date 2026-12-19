@@ -18,6 +18,8 @@ const (
 	ActionShell
 	ActionNotes
 	ActionToolbox
+	ActionBuild
+	ActionBuildDiff
 )
 
 type Location int
@@ -134,6 +136,8 @@ type Action struct {
 	HelperOp   HelperOp
 	Notes      string
 	Toolbox    ToolboxLookup
+	Task       string
+	DiffPath   string
 }
 
 type HelperOp int

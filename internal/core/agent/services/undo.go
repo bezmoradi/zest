@@ -251,7 +251,7 @@ func (rn *run) snapshotsOn() bool {
 }
 
 func (rn *run) changesFiles(a permission.Action) bool {
-	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit || rn.hasHooks(domain.HookBeforeTool) || rn.hasHooks(domain.HookAfterTool)
+	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit || a.Kind == permission.ActionBuild || rn.hasHooks(domain.HookBeforeTool) || rn.hasHooks(domain.HookAfterTool)
 }
 
 func (rn *run) hasHooks(event domain.HookEvent) bool {

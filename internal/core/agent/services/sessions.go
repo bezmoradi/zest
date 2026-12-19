@@ -52,6 +52,7 @@ type SessionSettings struct {
 	Runner          string
 	Snapshot        []session.Setting
 	ReadOnly        bool
+	Builder         bool
 	Web             bool
 	ExploreApprover permissionports.Approver
 }
@@ -66,6 +67,7 @@ type Session struct {
 	State         session.Resumed
 	Recovery      session.RecoveryReport
 	LeftReadOnly  bool
+	LeftBuilder   bool
 	workspace     ports.Workspace
 }
 
@@ -134,6 +136,7 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
 	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
+	resumed.LeftBuilder = opened.Loaded.Builder()
 	return resumed, nil
 }
 
@@ -171,6 +174,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Notes:         s.deps.Notes,
 		Watch:         sess.workspace.Watch,
 		Snapshots:     s.snapshots(sess.Header),
+		BuilderTools:  sess.workspace.BuilderTools,
+		BuilderNotes:  sess.workspace.BuilderNotes,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
@@ -203,6 +208,10 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Undoable:              sess.State.Undoable,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
+		Builder:               settings.Builder,
+		LeftBuilder:           sess.LeftBuilder,
+		BuilderState:          sess.State.Builder,
+		BuilderFresh:          sess.State.BuilderFresh,
 	})
 	runner.warmSnapshots(ctx)
 	return runner, nil

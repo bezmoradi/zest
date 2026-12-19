@@ -200,7 +200,7 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 }
 
 func (rn *run) toolNames() string {
-	return domain.ToolNames(rn.offeredTools(rn.deps.Tools.Specs(), rn.readOnlyRun))
+	return domain.ToolNames(rn.offeredTools(rn.deps.Tools.Specs(), rn.mode()))
 }
 
 type admittedCall struct {
@@ -260,7 +260,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	rn.budget.CountToolCall()
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
-	if !ok || (rn.readOnlyRun && !tool.Spec().ReadOnly) {
+	if !ok || !rn.mode().Offers(tool.Spec()) {
 		return nil, rejected(domain.UnknownToolRefusal(call.Name, rn.toolNames())), nil
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
@@ -386,6 +386,9 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	if rn.canExplore() {
 		hooks.Explore = rn.explore
 	}
+	if rn.builderRun {
+		hooks.Build, hooks.BuildDiff = rn.build, rn.buildDiff
+	}
 	if a.background {
 		hooks.Ended = rn.backgroundEnded(a.id)
 	}
@@ -423,6 +426,9 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	h := rn.afterTool(a.call, a.prepared, &out)
+	if h == nil && rn.builderLimit != domain.LimitNone {
+		h = &halt{end: rn.limitEnd(rn.builderLimit), rest: domain.NotRunLimit}
+	}
 	return out, h
 }
 
@@ -465,5 +471,5 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 }
 
 func syncedBeforeEffect(a permission.Action) bool {
-	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit
+	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit || a.Kind == permission.ActionBuild
 }

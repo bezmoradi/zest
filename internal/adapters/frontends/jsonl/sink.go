@@ -50,18 +50,25 @@ func New(cfg Config) *Sink {
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
+	if ev.ParentCallID != "" {
+		switch ev.Kind {
+		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventNotice:
+		default:
+			return nil
+		}
+	}
 	switch ev.Kind {
 	case domain.EventSessionStarted:
 		return s.write(s.session(ev.Session))
 	case domain.EventUserMessage:
 		return s.write(textRecord{header: head("user_message"), Text: s.clean(ev.Text)})
 	case domain.EventAssistantText:
-		return s.write(textRecord{header: head("assistant_text"), Text: s.clean(ev.Text)})
+		return s.write(textRecord{header: s.head("assistant_text", ev), Text: s.clean(ev.Text)})
 	case domain.EventActionRequested:
 		return s.actionRequested(ev)
 	case domain.EventDecision:
 		return s.write(decisionRecord{
-			header:   head("decision"),
+			header:   s.head("decision", ev),
 			ActionID: s.exact(ev.CallID),
 			Allowed:  ev.Decision.Allowed,
 			Source:   s.clean(string(ev.Decision.Source)),
@@ -94,6 +101,12 @@ func head(recordType string) header {
 	return header{SchemaVersion: schemaVersion, Type: recordType}
 }
 
+func (s *Sink) head(recordType string, ev domain.Event) header {
+	h := head(recordType)
+	h.ParentActionID = s.exact(ev.ParentCallID)
+	return h
+}
+
 func (s *Sink) session(info domain.SessionInfo) sessionRecord {
 	return sessionRecord{
 		header:       head("session"),
@@ -116,7 +129,7 @@ var locations = map[permission.Location]string{
 
 func (s *Sink) actionRequested(ev domain.Event) error {
 	rec := actionRequestedRecord{
-		header:   head("action_requested"),
+		header:   s.head("action_requested", ev),
 		ActionID: s.exact(ev.CallID),
 		Tool:     s.exact(ev.Action.Tool),
 	}
@@ -156,6 +169,10 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 		rec.Action = exploreAction{Kind: "explore", Operation: helperOps[ev.Action.HelperOp], Helper: ev.Action.Helper, Question: s.exact(ev.Action.Question)}
 	case permission.ActionNotes:
 		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
+	case permission.ActionBuild:
+		rec.Action = buildAction{Kind: "build", Task: s.exact(ev.Action.Task)}
+	case permission.ActionBuildDiff:
+		rec.Action = buildDiffAction{Kind: "build_diff", Path: s.exact(ev.Action.DiffPath)}
 	case permission.ActionToolbox:
 		t := ev.Action.Toolbox
 		rec.Action = toolboxAction{Kind: "toolbox", Operation: t.Operation, Query: s.exact(t.Query), Server: s.exact(t.Group), Name: s.exact(t.Tool), Page: t.Page}
@@ -180,7 +197,7 @@ func (s *Sink) actionResult(ev domain.Event) error {
 		return fmt.Errorf("jsonl: action %s has unknown status %d", ev.CallID, o.Status)
 	}
 	rec := actionResultRecord{
-		header:    head("action_result"),
+		header:    s.head("action_result", ev),
 		ActionID:  s.exact(ev.CallID),
 		Status:    status,
 		Truncated: o.Truncated,
@@ -208,12 +225,13 @@ func (s *Sink) recovery(c domain.RecoveredCall) error {
 	if !ok {
 		return fmt.Errorf("jsonl: recovered action %s has unknown status %d", c.CallID, c.Status)
 	}
+	h := head("recovery")
+	h.ParentActionID = s.exact(c.ParentCallID)
 	rec := recoveryRecord{
-		header:         head("recovery"),
-		ActionID:       s.exact(c.CallID),
-		ParentActionID: s.exact(c.ParentCallID),
-		Status:         status,
-		NotRunReason:   s.clean(c.NotRun),
+		header:       h,
+		ActionID:     s.exact(c.CallID),
+		Status:       status,
+		NotRunReason: s.clean(c.NotRun),
 	}
 	if c.Status == domain.RecoveryStillRunning {
 		pgid := c.PGID
@@ -225,7 +243,7 @@ func (s *Sink) recovery(c domain.RecoveredCall) error {
 func (s *Sink) usage(ev domain.Event) usageRecord {
 	u := ev.Usage
 	return usageRecord{
-		header:             head("usage"),
+		header:             s.head("usage", ev),
 		InputTokens:        u.InputTokens,
 		OutputTokens:       u.OutputTokens,
 		CacheReadTokens:    u.CacheReadTokens,

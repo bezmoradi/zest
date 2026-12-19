@@ -44,13 +44,13 @@ scenarios:
           contains:
             $.stdout_text:
               - "Settings"
-              - "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Opus 5.5\n"
+              - "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            Claude Opus 5.5\n"
               - "  Spending limit   no limit\n  Theme            default\n"
               - "↑↓ to move · Enter to change · Esc to close"
           matches: { $.stdout_text: '(?s).*\nSettings · saved in /[^\n]+\n.*' }
       - id: model-open
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: model-list
         do: zest.run
@@ -94,7 +94,7 @@ scenarios:
           contains: { $.stdout_text: ["effort low from the next request, and saved for new sessions", "› Effort           low\n"] }
       - id: limit-up
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Up] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Up, Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-open
         do: zest.run
@@ -812,10 +812,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Opus 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            Claude Opus 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: row
         do: zest.run
-        with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Down] }
+        with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Down, Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: row-chosen
         do: zest.run
@@ -990,6 +990,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› Autopilot        off, this session only\n", "  Model            Claude Opus 5.5\n"] }
+      - id: model-row
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Down] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: model-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Down, Down, Enter, Down, Enter] }
@@ -1049,7 +1053,7 @@ scenarios:
         expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"low\"\n" } }
       - id: limit-up
         do: zest.run
-        with: { command: tmux, args: [keys, "st6-${run.id}", Up] }
+        with: { command: tmux, args: [keys, "st6-${run.id}", Up, Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-open
         do: zest.run
@@ -1338,7 +1342,11 @@ scenarios:
           contains: { $.stdout_text: ["› Autopilot        on, this session only\n", "  Model            Claude Opus 5.5\n"] }
       - id: model-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st8-${run.id}", Down, Down, Enter, Down, Enter] }
+        with: { command: tmux, args: [keys, "st8-${run.id}", Down, Down, Down, Enter, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-choose
+        do: zest.run
+        with: { command: tmux, args: [keys, "st8-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: model-question
         do: zest.run
@@ -1529,10 +1537,14 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Sonnet 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            Claude Sonnet 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: list-open
         do: zest.run
-        with: { command: tmux, args: [keys, "st7-${run.id}", Down, Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st7-${run.id}", Down, Down, Down, Down, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: list
         do: zest.run
@@ -1724,7 +1736,11 @@ scenarios:
           contains: { $.stdout_text: "  Provider         Anthropic\n" }
       - id: list-open
         do: zest.run
-        with: { command: tmux, args: [keys, "st9-${run.id}", Down, Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st9-${run.id}", Down, Down, Down, Down, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st9-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: list
         do: zest.run
@@ -1831,7 +1847,11 @@ scenarios:
           contains: { $.stdout_text: "  Provider         Anthropic\n" }
       - id: list-open
         do: zest.run
-        with: { command: tmux, args: [keys, "st10-${run.id}", Down, Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st10-${run.id}", Down, Down, Down, Down, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st10-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: list
         do: zest.run
@@ -2006,7 +2026,11 @@ scenarios:
           contains: { $.stdout_text: "  Provider         Anthropic\n" }
       - id: list-open
         do: zest.run
-        with: { command: tmux, args: [keys, "st12-${run.id}", Down, Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st12-${run.id}", Down, Down, Down, Down, Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st12-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: list
         do: zest.run
@@ -2285,10 +2309,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            GPT-6.2 Sol\n  Notifications    auto\n  Provider         OpenAI\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            GPT-6.2 Sol\n  Notifications    auto\n  Provider         OpenAI\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: left-on-top
         do: zest.run
-        with: { command: tmux, args: [keys, "st14-${run.id}", Left, Down] }
+        with: { command: tmux, args: [keys, "st14-${run.id}", Left, Down, Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: still-open
         do: zest.run
@@ -2296,7 +2320,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Autopilot        off, this session only\n› Effort           the model's default\n", "↑↓ to move · Enter to change · Esc to close"] }
+          contains: { $.stdout_text: ["  Builder          off\n› Effort           the model's default\n", "↑↓ to move · Enter to change · Esc to close"] }
       - id: effort-open
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Enter] }

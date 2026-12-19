@@ -27,6 +27,7 @@ var valueKinds = map[string]valueKind{
 	"agent.max_turns":            kindWhole,
 	"agent.max_tool_calls":       kindWhole,
 	runCostKey:                   kindDollars,
+	BuilderKey:                   kindBool,
 	"shell.timeout_seconds":      kindWhole,
 	"shell.max_output_bytes":     kindWhole,
 	"context.compact_at_tokens":  kindWhole,
@@ -63,6 +64,7 @@ const (
 	allowMCPKey   = "permissions.allow_mcp_tools"
 	mcpServersKey = "mcp.servers"
 	runCostKey    = "agent.max_run_cost_usd"
+	BuilderKey    = "agent.builder"
 )
 
 type KeyError struct{ Problem string }

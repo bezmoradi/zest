@@ -176,20 +176,22 @@ type model struct {
 	focus      focusState
 	shiftEnter bool
 
-	edits        map[string]permission.EditChange
-	skillReads   map[string]permission.SkillRead
-	notesCalls   map[string]int
-	toolboxCalls map[string]permission.ToolboxLookup
-	mcpCalls     map[string]permission.MCPCall
-	fileReads    map[string]permission.FileRead
-	searches     map[string]permission.Action
-	explores     map[string]exploreStart
-	shellCalls   map[string]permission.Action
-	afterHooks   map[string][]agentdomain.HookRun
-	autopilotOn  bool
-	readOnly     bool
-	leaving      bool
-	localPrompt  uint64
+	edits         map[string]permission.EditChange
+	skillReads    map[string]permission.SkillRead
+	notesCalls    map[string]int
+	toolboxCalls  map[string]permission.ToolboxLookup
+	mcpCalls      map[string]permission.MCPCall
+	fileReads     map[string]permission.FileRead
+	searches      map[string]permission.Action
+	explores      map[string]exploreStart
+	shellCalls    map[string]permission.Action
+	afterHooks    map[string][]agentdomain.HookRun
+	autopilotOn   bool
+	readOnly      bool
+	builderOn     bool
+	builderChosen bool
+	leaving       bool
+	localPrompt   uint64
 
 	menuFor      string
 	themeNames   []string

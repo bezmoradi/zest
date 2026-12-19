@@ -52,6 +52,7 @@ type hookAction struct {
 	Name        string  `json:"name,omitzero"`
 	Args        string  `json:"arguments,omitzero"`
 	Text        *string `json:"text,omitzero"`
+	Task        string  `json:"task,omitzero"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -157,6 +158,10 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionNotes:
 		text := a.Notes
 		return &hookAction{Kind: "notes", Text: &text}, nil
+	case permission.ActionBuild:
+		return &hookAction{Kind: "build", Task: a.Task}, nil
+	case permission.ActionBuildDiff:
+		return &hookAction{Kind: "build_diff", Path: a.DiffPath}, nil
 	case permission.ActionSearch:
 		return &hookAction{Kind: "search", Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}, nil
 	case permission.ActionMCP:

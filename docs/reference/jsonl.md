@@ -19,6 +19,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 - A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code. A resumed session's `recovery` records, if any, come right after `session`.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. When a run stops before some of a reply's calls start (Ctrl+C at an approval, a limit, a journal error), each of those calls still gets `action_requested` with its action, then, with no `decision`, an `action_result` with status `not_run` and its `not_run_reason`, such as `cancelled`; one whose input is invalid gets only the `action_result`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has an edit inside the project that fails its checks before approval (no match, several matches, a file that exists or doesn't, a link, a large or binary file): its `output` starts `edit failed, nothing written:` and a space, then the reason.
 - A `usage` record follows each model reply.
+- In [builder mode](builder.md), the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records come between the `build` call's `decision` and `action_result`, each with `parent_action_id` naming the `build` call. The builder's `assistant_text` is its report, not an answer to you; the run's own answer is the last `assistant_text` without `parent_action_id`.
 - Streamed text isn't written. The text of each reply Zest kept arrives once, as `assistant_text`. A reply Zest discarded (for example, cut off at the output limit) has no `assistant_text`; a reply cut off at the output limit that Zest asked the model to continue after is followed by its `usage` and an `output_limit_continue` record. When a run stops at its turn, tool-call or cost limit, Zest asks the model for a short summary with no tool allowed: that reply's `usage` and, if Zest kept it, its `assistant_text` come just before `run_end`, so the summary is the run's last `assistant_text`.
 
 Every string is sanitized before it's written, so no record carries a terminal escape sequence:
@@ -56,7 +57,7 @@ A call that a resumed or continued session (`--resume` or `--continue`) found un
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call, as the earlier run's `action_id` named it |
-| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to |
+| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for |
 | `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
 | `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
@@ -89,7 +90,7 @@ The model asked for an action.
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
 | `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), or `toolbox` for a toolbox lookup |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), `toolbox` for a toolbox lookup, `build` for a task for the [builder](builder.md), or `build_diff` for its changes |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (a protected path, which asks on its own and never in a batch: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
@@ -102,6 +103,8 @@ The model asked for an action.
 | `action.question` | string | for `explore`, the question the model asked, left out for `close`; the helper's own calls get no records, and its answer is the `action_result` output |
 | `action.operation`, `action.query`, `action.server`, `action.name`, `action.page` | string, integer, optional | for `toolbox`, the lookup, `list`, `search` or `open`, and when given, the search's words, the server it is narrowed to, the tool opened and the page past the first |
 | `action.text` | string | for `notes`, the whole new text of the session's notes |
+| `action.task` | string | for `build`, the task the main conversation gave the builder; the builder's report is the `action_result` output |
+| `action.path` | string, optional | for `build_diff`, the file or folder to show, relative to the project; absent for every change |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file or to fill an empty one |
@@ -258,6 +261,7 @@ These are the values version 1 writes. Expect new ones.
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
 | `own-shell` | a `shell_output`, `shell_stop` or `shell_watch` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
 | `own-notes` | a `notes` call, which only replaces this session's own notes in Zest's state folder and never asks |
+| `builder` | a `build` call, which never asks itself: the builder asks for each of its own calls ([builder.md](builder.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
 

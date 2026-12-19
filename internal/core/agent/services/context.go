@@ -28,7 +28,7 @@ func (rn *run) warnOverhead() error {
 	}
 	rn.overheadChecked = true
 	trigger := rn.deps.Provider.CompactionTrigger(rn.cfg.Model)
-	texts := []string{domain.SystemFor(rn.cfg.System, rn.readOnlyRun), rn.instructionsText(), rn.cfg.Skills}
+	texts := []string{domain.SystemFor(rn.cfg.System, rn.mode()), rn.instructionsText(), rn.cfg.Skills}
 	for _, t := range rn.offered {
 		texts = append(texts, t.Name, t.Description, string(t.InputSchema))
 	}
@@ -63,8 +63,8 @@ func (r *Runner) Context() (domain.ContextSnapshot, error) {
 	snap := domain.ContextSnapshot{
 		ContextFill:      r.fill(),
 		Model:            r.cfg.Model,
-		System:           domain.SystemFor(r.cfg.System, r.readOnly),
-		Tools:            r.offeredTools(slices.Clone(r.tools), r.readOnly),
+		System:           domain.SystemFor(r.cfg.System, r.toolMode()),
+		Tools:            r.offeredTools(slices.Clone(r.tools), r.toolMode()),
 		Messages:         slices.Clone(r.messages),
 		Compacted:        r.compacted,
 		InstructionFiles: r.instructionFiles(),

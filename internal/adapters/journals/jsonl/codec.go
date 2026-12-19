@@ -60,6 +60,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordHookStarted:     true,
 	domain.RecordReview:          true,
 	domain.RecordReadOnlyChanged: true,
+	domain.RecordBuilderChanged:  true,
 	domain.RecordUndo:            true,
 	domain.RecordBackgroundEnded: true,
 	domain.RecordForked:          true,
@@ -254,9 +255,10 @@ func decodeHeader(line []byte) (domain.Header, error) {
 
 func encodeEntry(e domain.Entry) ([]byte, error) {
 	w := wireEntry{Seq: e.Seq, ID: e.ID, ParentID: e.ParentID, Time: formatTime(e.Time), Type: string(e.Type), RunID: e.RunID}
-	if e.Type.CallRecord() {
+	if e.Type.CallRecord() || e.Agent != "" {
 		w.ParentCall = e.ParentCallID
 	}
+	w.Agent = e.Agent
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
@@ -308,6 +310,9 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordReadOnlyChanged:
 		on := e.ReadOnly
 		w.ReadOnly = &on
+	case domain.RecordBuilderChanged:
+		on := e.Builder
+		w.Builder = &on
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
 		if err != nil {
@@ -390,6 +395,12 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionExplore {
 		w.Question, w.Helper, w.Operation = a.Question, a.Helper, a.Operation
 	}
+	if a.Kind == domain.ActionBuild {
+		w.Question = a.Question
+	}
+	if a.Kind == domain.ActionBuildDiff {
+		w.Path = a.Path
+	}
 	if a.Kind == domain.ActionToolbox {
 		w.Operation, w.Pattern, w.Server, w.Name, w.Offset = a.Operation, a.Pattern, a.Server, a.Name, a.Offset
 	}
@@ -441,6 +452,13 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 		a.Operation, a.Pattern, a.Server, a.Name, a.Offset = w.Operation, w.Pattern, w.Server, w.Name, w.Offset
 	case domain.ActionExplore:
 		return decodeExplore(w, a)
+	case domain.ActionBuild:
+		if w.Question == "" {
+			return domain.Action{}, errors.New("a build action without its task")
+		}
+		a.Question = w.Question
+	case domain.ActionBuildDiff:
+		a.Path = w.Path
 	case domain.ActionSearch:
 		if w.Path == "" || w.Location == "" || w.Pattern == "" && w.Name == "" {
 			return domain.Action{}, errors.New("a search action without its path, location, or a pattern or name")
@@ -477,6 +495,10 @@ func strayActionFields(w *wireAction) error {
 		rest.Operation, rest.Pattern, rest.Server, rest.Name, rest.Offset = "", "", "", "", 0
 	case domain.ActionEdit:
 		rest.Path, rest.Location, rest.Create, rest.OldText, rest.NewText = "", "", false, nil, nil
+	case domain.ActionBuild:
+		rest.Question = ""
+	case domain.ActionBuildDiff:
+		rest.Path = ""
 	case domain.ActionNotes:
 	default:
 		return fmt.Errorf("an action of unknown kind %q", w.Kind)
@@ -669,10 +691,19 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 	if e.Type.CallRecord() && w.CallID == "" {
 		return domain.Entry{}, fmt.Errorf("a %s record without a call_id", e.Type)
 	}
-	if w.ParentCall != "" && !e.Type.CallRecord() {
-		return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
+	switch w.Agent {
+	case "":
+		if w.ParentCall != "" && !e.Type.CallRecord() {
+			return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
+		}
+	case domain.AgentBuilder:
+		if w.ParentCall == "" {
+			return domain.Entry{}, fmt.Errorf("a builder's %s record without the parent_call_id of its build call", e.Type)
+		}
+	default:
+		return domain.Entry{}, fmt.Errorf("a %s record of unknown agent %q", e.Type, w.Agent)
 	}
-	e.CallID, e.ParentCallID = w.CallID, w.ParentCall
+	e.CallID, e.ParentCallID, e.Agent = w.CallID, w.ParentCall, w.Agent
 	switch e.Type {
 	case domain.RecordUserMessage:
 		if w.Text == nil {
@@ -754,6 +785,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a read_only_changed record without read_only")
 		}
 		e.ReadOnly = *w.ReadOnly
+	case domain.RecordBuilderChanged:
+		if w.Builder == nil {
+			return domain.Entry{}, errors.New("a builder_changed record without builder")
+		}
+		e.Builder = *w.Builder
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {

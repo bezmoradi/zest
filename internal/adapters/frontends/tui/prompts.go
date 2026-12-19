@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -56,7 +57,7 @@ func (m *model) batchPathsKnown() bool {
 
 func (m *model) promptTitle() string {
 	title := m.actionTitle()
-	if asker := m.approval.req.Asker; asker != "" && m.approval.kind == promptApproval {
+	if asker := m.approval.req.Who(); asker != "" && m.approval.kind == promptApproval {
 		return "The " + m.sanitize(asker) + " asks: " + title
 	}
 	return title
@@ -65,6 +66,8 @@ func (m *model) promptTitle() string {
 func (m *model) actionTitle() string {
 	a := m.approval
 	switch {
+	case a.kind == promptRecovery && a.call.Agent == session.AgentBuilder:
+		return "A builder's command from before the crash may still be running"
 	case a.kind == promptRecovery && a.call.ParentCallID != "":
 		return "A /review reviewer's command from before the crash may still be running"
 	case a.kind == promptRecovery:

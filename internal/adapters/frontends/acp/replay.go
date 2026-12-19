@@ -12,16 +12,18 @@ import (
 )
 
 var recordedKinds = map[string]permission.ActionKind{
-	session.ActionCommand: permission.ActionCommand,
-	session.ActionEdit:    permission.ActionEdit,
-	session.ActionSkill:   permission.ActionSkill,
-	session.ActionMCP:     permission.ActionMCP,
-	session.ActionRead:    permission.ActionRead,
-	session.ActionSearch:  permission.ActionSearch,
-	session.ActionExplore: permission.ActionExplore,
-	session.ActionShell:   permission.ActionShell,
-	session.ActionNotes:   permission.ActionNotes,
-	session.ActionToolbox: permission.ActionToolbox,
+	session.ActionCommand:   permission.ActionCommand,
+	session.ActionEdit:      permission.ActionEdit,
+	session.ActionSkill:     permission.ActionSkill,
+	session.ActionMCP:       permission.ActionMCP,
+	session.ActionRead:      permission.ActionRead,
+	session.ActionSearch:    permission.ActionSearch,
+	session.ActionExplore:   permission.ActionExplore,
+	session.ActionShell:     permission.ActionShell,
+	session.ActionNotes:     permission.ActionNotes,
+	session.ActionToolbox:   permission.ActionToolbox,
+	session.ActionBuild:     permission.ActionBuild,
+	session.ActionBuildDiff: permission.ActionBuildDiff,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -46,6 +48,8 @@ func recordedAction(a session.Action) permission.Action {
 		Helper:     a.Helper,
 		HelperOp:   recordedHelperOps[a.Operation],
 		Toolbox:    permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Page: a.Offset},
+		Task:       a.Question,
+		DiffPath:   a.Path,
 	}
 }
 

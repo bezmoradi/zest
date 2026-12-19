@@ -14,7 +14,16 @@ type ToolSpec struct {
 	InputSchema []byte
 	Native      NativeHint
 	ReadOnly    bool
+	Role        ToolRole
 }
+
+type ToolRole int
+
+const (
+	RoleHands ToolRole = iota
+	RolePlanning
+	RoleOrchestrating
+)
 
 type Request struct {
 	Model           string
