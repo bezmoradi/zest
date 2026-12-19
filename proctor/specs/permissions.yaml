@@ -15,7 +15,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "echo \"$(whoami)\" > pm01-${run.id}-word.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-word.txt && echo hi > \"$(whoami)\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-push && git push origin main" } } }
             - { anthropic: { text: "Reasons named for ${run.id}." } }
         expect: { equal: { $.active: true } }

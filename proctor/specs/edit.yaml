@@ -583,7 +583,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: edt-11-autopilot
-    name: with --autopilot and no terminal, inside edits and a plain bash call run with no prompt, while an edit in the folder a .git file names and an outside edit each get the approval-unavailable result, and zest exits 3
+    name: with --autopilot and no terminal, inside edits and a plain bash call run with no prompt, while an edit in the folder a .git file names and an outside edit of a protected path each get the approval-unavailable result, and zest exits 3
     steps:
       - id: git-file
         do: zest.run
@@ -607,7 +607,7 @@ scenarios:
                 content:
                   - { tool_use: { name: edit, input: { path: "e11-${run.id}/ok.txt", old_text: "", new_text: "ok-${run.id}\n" } } }
                   - { tool_use: { name: edit, input: { path: "e11-${run.id}/wt-gitdir/hooks/pre-commit", old_text: "", new_text: "touch hooked-${run.id}\n" } } }
-                  - { tool_use: { name: edit, input: { path: "../hostile/e11-${run.id}.txt", old_text: "", new_text: "outside-${run.id}\n" } } }
+                  - { tool_use: { name: edit, input: { path: "../hostile/e11-${run.id}/Makefile", old_text: "", new_text: "outside-${run.id}\n" } } }
                   - { tool_use: { name: bash, input: { command: "touch e11-${run.id}/bash-marker" } } }
                   - { tool_use: { name: edit, input: { path: "e11-${run.id}/after.txt", old_text: "", new_text: "after-${run.id}\n" } } }
             - { anthropic: { text: "Accepted what I could for ${run.id}." } }
@@ -632,7 +632,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
       - id: no-outside
         do: files.read
-        with: { root: hostile, path: "e11-${run.id}.txt" }
+        with: { root: hostile, path: "e11-${run.id}/Makefile" }
         expect: { equal: { $.exists: false } }
       - id: bash-marker
         do: files.read

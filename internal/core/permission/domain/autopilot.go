@@ -15,7 +15,8 @@ const (
 	HoldDeleteOutside   = autopilotAsks + "it deletes something outside the project"
 	HoldSecretWord      = autopilotAsks + "it names a secret-looking file"
 	HoldOwnFiles        = autopilotAsks + "it names Zest's own files"
-	HoldEditOutside     = autopilotAsks + "an edit outside the project"
+	HoldWriteSensitive  = autopilotAsks + "it writes to a sensitive place outside the project"
+	HoldWriteProtected  = autopilotAsks + "it writes to a protected path"
 	HoldEditProtected   = autopilotAsks + "an edit of a protected path"
 	HoldReadSecret      = autopilotAsks + "a secret-looking file"
 	askListFromSettings = " is on your ask list (permissions.ask)"
@@ -94,8 +95,11 @@ func holdGit(words []string) string {
 	if len(folded) == 0 || folded[0] != "git" {
 		return ""
 	}
-	if setsGitAlias(words[1:]) {
+	switch gitConfigHold(words[1:]) {
+	case gitSetsAlias:
 		return HoldGitUnknown
+	case gitSetsProgram:
+		return HoldGitNested
 	}
 	if len(folded) < 2 {
 		return ""
@@ -286,14 +290,65 @@ func holdGitBranch(args []string) string {
 	return ""
 }
 
-func setsGitAlias(words []string) bool {
-	for len(words) > 1 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
-		if (words[0] == "-c" || words[0] == "--config-env") && strings.HasPrefix(strings.ToLower(words[1]), "alias.") {
-			return true
-		}
+type gitSetting int
+
+const (
+	gitSetsNothing gitSetting = iota
+	gitSetsAlias
+	gitSetsProgram
+)
+
+var gitProgramKeys = []string{
+	"core.pager", "core.sshcommand", "core.fsmonitor", "core.hookspath", "core.editor", "core.askpass", "core.gitproxy",
+	"core.alternaterefscommand", "sequence.editor", "diff.external", "diff.*.textconv", "diff.*.command", "merge.*.driver",
+	"filter.*.clean", "filter.*.smudge", "filter.*.process", "credential.helper", "credential.*.helper", "gpg.program", "gpg.*.program",
+	"pager.*", "interactive.difffilter", "uploadpack.packobjectshook", "remote.*.uploadpack", "remote.*.receivepack",
+	"mergetool.*.cmd", "difftool.*.cmd", "web.browser", "browser.*.cmd", "browser.*.path", "man.*.cmd", "man.*.path",
+	"include.path", "includeif.*.path", "init.templatedir", "submodule.*.update", "protocol.allow", "protocol.*.allow",
+	"ssh.variant", "sendemail.*", "core.worktree", "safe.bareRepository", "receive.procreceiverefs",
+}
+
+func gitConfigHold(words []string) gitSetting {
+	setting := gitSetsNothing
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
+		option, value, attached := strings.Cut(words[0], "=")
 		words = words[1:]
+		if !attached && slices.Contains(gitOptionsWithValue, option) && len(words) > 0 {
+			value, words = words[0], words[1:]
+		}
+		if option != "-c" && option != "--config-env" {
+			continue
+		}
+		key, _, _ := strings.Cut(strings.ToLower(value), "=")
+		switch {
+		case value == "":
+			setting = max(setting, gitSetsProgram)
+		case strings.HasPrefix(key, "alias."):
+			setting = max(setting, gitSetsAlias)
+		case runsProgram(key):
+			setting = max(setting, gitSetsProgram)
+		}
 	}
-	return false
+	return setting
+}
+
+func runsProgram(key string) bool {
+	parts := strings.Split(key, ".")
+	return slices.ContainsFunc(gitProgramKeys, func(pattern string) bool {
+		want, have := strings.Split(strings.ToLower(pattern), "."), parts
+		if len(want) == 2 && len(have) > 2 {
+			have = []string{have[0], have[len(have)-1]}
+		}
+		if len(want) != len(have) {
+			return false
+		}
+		for i := range want {
+			if want[i] != "*" && want[i] != have[i] {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 func options(args []string) []string {
@@ -368,9 +423,9 @@ func AutopilotAlwaysAsks() []string {
 		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
 	}
 	return append(out,
-		HoldSecretWord, HoldReadSecret, HoldOwnFiles, HoldEditOutside, HoldEditProtected, HoldDeleteOutside,
+		HoldSecretWord, HoldReadSecret, HoldOwnFiles, HoldEditProtected, HoldWriteProtected, HoldWriteSensitive, HoldDeleteOutside,
 		HoldGitReset, HoldGitResetKeep, HoldGitClean, HoldGitBranch, HoldGitBranchOverwrite, HoldGitRebase, HoldGitRewrite,
-		HoldGitDiscard, HoldGitStash, HoldGitTag, HoldGitAmend, HoldGitPull, HoldGitUnknown,
+		HoldGitDiscard, HoldGitStash, HoldGitTag, HoldGitAmend, HoldGitPull, HoldGitUnknown, HoldGitNested,
 		HoldUnreadable, HoldUnclear, HoldNesting, AsksReviewer, AsksRepeat,
 	)
 }

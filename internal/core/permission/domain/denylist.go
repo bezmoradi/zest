@@ -62,3 +62,10 @@ func gitSubcommand(words []string) []string {
 	}
 	return words
 }
+
+func GitSubcommandAt(words []string) int {
+	if len(words) == 0 {
+		return 0
+	}
+	return len(words) - len(gitSubcommand(words[1:]))
+}

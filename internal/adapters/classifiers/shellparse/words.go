@@ -19,6 +19,9 @@ const (
 	maxSequence     = 256
 	globMetas       = "*?["
 	numberPattern   = "[-0-9]*"
+	opaqueMark      = "\x00"
+	mktempName      = "tmp.XXXXXXXXXX"
+	defaultTemp     = "/tmp"
 )
 
 var (
@@ -41,6 +44,10 @@ type expander struct {
 	lookup     func(string) (string, bool)
 	assigned   map[string][]string
 	unknown    map[string]bool
+	opaque     map[string]bool
+	baseOpaque bool
+	cdTargets  [][2]uint
+	basesReady bool
 	numeric    map[string]bool
 	anything   bool
 	changesDir bool
@@ -52,7 +59,7 @@ type expander struct {
 }
 
 func newExpander(file *syntax.File, root, home string, lookup func(string) (string, bool), args []string) *expander {
-	e := &expander{root: root, home: home, lookup: lookup, assigned: map[string][]string{}, unknown: map[string]bool{}, numeric: map[string]bool{}, args: args}
+	e := &expander{root: root, home: home, lookup: lookup, assigned: map[string][]string{}, unknown: map[string]bool{}, opaque: map[string]bool{}, numeric: map[string]bool{}, args: args}
 	e.collectNames(file)
 	e.settle(file)
 	e.collectBases(file)
@@ -212,8 +219,11 @@ func (e *expander) assign(a *syntax.Assign) bool {
 		return e.add(name, []string{""})
 	}
 	values, ok := e.word(a.Value, true, true)
-	if !ok {
+	switch {
+	case !ok:
 		return e.markUnknown(name)
+	case isOpaque(values):
+		return e.markOpaque(name)
 	}
 	return e.add(name, values)
 }
@@ -229,6 +239,9 @@ func (e *expander) iterate(it *syntax.WordIter) bool {
 		if !ok {
 			return e.markUnknown(name)
 		}
+		if isOpaque(items) {
+			return e.markOpaque(name)
+		}
 		values = append(values, items...)
 	}
 	return e.add(name, values)
@@ -240,6 +253,18 @@ func (e *expander) markUnknown(name string) bool {
 	}
 	e.unknown[name] = true
 	return true
+}
+
+func (e *expander) markOpaque(name string) bool {
+	if e.opaque[name] {
+		return false
+	}
+	e.opaque[name] = true
+	return true
+}
+
+func isOpaque(values []string) bool {
+	return slices.ContainsFunc(values, func(v string) bool { return strings.Contains(v, opaqueMark) })
 }
 
 func (e *expander) add(name string, values []string) bool {
@@ -283,9 +308,14 @@ func (e *expander) collectBases(file *syntax.File) {
 			e.addBase(e.home)
 			return true
 		}
-		paths, ok := e.paths(targets[0])
-		if !ok {
+		paths, opaque, ok := e.paths(targets[0])
+		switch {
+		case !ok:
 			e.unclear = true
+			return true
+		case opaque:
+			e.baseOpaque = true
+			e.cdTargets = append(e.cdTargets, [2]uint{targets[0].Pos().Offset(), targets[0].End().Offset()})
 			return true
 		}
 		for _, p := range paths {
@@ -293,6 +323,7 @@ func (e *expander) collectBases(file *syntax.File) {
 		}
 		return true
 	})
+	e.basesReady = true
 }
 
 func (e *expander) addBase(path string) {
@@ -313,19 +344,42 @@ func unwrappedWords(args []*syntax.Word) []*syntax.Word {
 	return args[len(args)-len(kept):]
 }
 
-func (e *expander) paths(w *syntax.Word) ([]string, bool) {
+func (e *expander) paths(w *syntax.Word) ([]string, bool, bool) {
 	patterns, ok := e.word(w, false, false)
 	if !ok {
-		return nil, false
+		return nil, false, false
+	}
+	if isOpaque(patterns) {
+		return nil, true, true
 	}
 	var out []string
 	for _, p := range patterns {
 		if p == "" || strings.HasPrefix(p, "-") {
 			continue
 		}
+		if e.baseOpaque && !filepath.IsAbs(p) && !e.inCdTarget(w) {
+			return nil, false, false
+		}
 		for _, located := range e.locate(p) {
 			out = append(out, globbed(located)...)
 		}
+	}
+	return out, false, true
+}
+
+func (e *expander) inCdTarget(w *syntax.Word) bool {
+	return slices.ContainsFunc(e.cdTargets, func(span [2]uint) bool {
+		return span[0] <= w.Pos().Offset() && w.End().Offset() <= span[1]
+	})
+}
+
+func (e *expander) textPaths(text string) ([]string, bool) {
+	if e.baseOpaque && !filepath.IsAbs(text) {
+		return nil, false
+	}
+	var out []string
+	for _, located := range e.locate(escapeGlob(text)) {
+		out = append(out, withReal(unescapeGlob(located))...)
 	}
 	return out, true
 }
@@ -351,9 +405,29 @@ func globbed(pattern string) []string {
 	}
 	var out []string
 	for _, m := range matches {
-		out = append(out, withReal(m)...)
+		if !hiddenFromGlob(pattern, m) {
+			out = append(out, withReal(m)...)
+		}
+	}
+	if len(out) == 0 {
+		return withReal(unescapeGlob(pattern))
 	}
 	return out
+}
+
+func hiddenFromGlob(pattern, match string) bool {
+	patterns := strings.Split(filepath.ToSlash(pattern), "/")
+	names := strings.Split(filepath.ToSlash(match), "/")
+	if len(patterns) != len(names) {
+		return false
+	}
+	for i, name := range names {
+		p := patterns[i]
+		if hasGlob(p) && strings.HasPrefix(name, ".") && !strings.HasPrefix(p, ".") && !strings.HasPrefix(p, `\.`) {
+			return true
+		}
+	}
+	return false
 }
 
 func withReal(path string) []string {
@@ -379,6 +453,9 @@ func (e *expander) word(w *syntax.Word, quoted, assignment bool) ([]string, bool
 		alts, ok := e.part(part, i == 0, quoted, assignment)
 		if !ok {
 			return nil, false
+		}
+		if isOpaque(alts) {
+			return []string{opaqueMark}, true
 		}
 		out = product(out, alts)
 		if len(out) > maxAlternatives {
@@ -419,8 +496,48 @@ func (e *expander) part(part syntax.WordPart, first, quoted, assignment bool) ([
 		return []string{"*"}, true
 	case *syntax.ArithmExp:
 		return []string{numberPattern}, true
+	case *syntax.CmdSubst:
+		return e.substitution(p)
 	}
 	return nil, false
+}
+
+func (e *expander) substitution(c *syntax.CmdSubst) ([]string, bool) {
+	if dir, ok := e.mktemp(c); ok {
+		return []string{escapeGlob(filepath.Join(dir, mktempName))}, true
+	}
+	return []string{opaqueMark}, true
+}
+
+func (e *expander) mktemp(c *syntax.CmdSubst) (string, bool) {
+	if len(c.Stmts) != 1 || len(c.Last) != 0 {
+		return "", false
+	}
+	s := c.Stmts[0]
+	if s.Negated || s.Background || s.Coprocess || len(s.Redirs) != 0 {
+		return "", false
+	}
+	call, ok := s.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) != 0 || len(call.Args) == 0 {
+		return "", false
+	}
+	for i, w := range call.Args {
+		text, ok := plainLiteral(w)
+		if !ok || i == 0 && text != "mktemp" || i > 0 && text != "-d" && text != "-q" {
+			return "", false
+		}
+	}
+	if e.catSwapped || e.anything {
+		return "", false
+	}
+	dir, ok := e.lookup("TMPDIR")
+	if !ok || dir == "" {
+		dir = defaultTemp
+	}
+	if !filepath.IsAbs(dir) {
+		return "", false
+	}
+	return dir, true
 }
 
 func (e *expander) quoted(parts []syntax.WordPart) ([]string, bool) {
@@ -440,10 +557,15 @@ func (e *expander) quoted(parts []syntax.WordPart) ([]string, bool) {
 			alts = []string{numberPattern}
 		case *syntax.CmdSubst:
 			text, ok := heredocText(p)
-			if !ok || e.catSwapped {
+			switch {
+			case ok && e.catSwapped:
 				return nil, false
+			case ok:
+				alts = []string{escapeGlob(text)}
+			default:
+				subst, _ := e.substitution(p)
+				alts = subst
 			}
-			alts = []string{escapeGlob(text)}
 		default:
 			return nil, false
 		}
@@ -490,6 +612,9 @@ func (e *expander) param(p *syntax.ParamExp, quoted bool) ([]string, bool) {
 		return nil, false
 	}
 	values, ok := e.variable(p.Param.Value)
+	if ok && isOpaque(values) {
+		return []string{opaqueMark}, true
+	}
 	if !ok || !quoted && e.splitting {
 		return nil, false
 	}
@@ -667,6 +792,9 @@ func (e *expander) variable(name string) ([]string, bool) {
 	if e.anything || e.unknown[name] || !validName(name) {
 		return nil, false
 	}
+	if e.opaque[name] {
+		return []string{opaqueMark}, true
+	}
 	if e.numeric[name] {
 		return []string{numberPattern}, true
 	}
@@ -675,10 +803,16 @@ func (e *expander) variable(name string) ([]string, bool) {
 	case "HOME":
 		values = append(values, escapeGlob(e.home))
 	case "PWD":
-		if e.changesDir {
+		if !e.changesDir {
+			values = append(values, escapeGlob(e.root))
+			break
+		}
+		if !e.basesReady || e.baseOpaque || e.unclear {
 			return nil, false
 		}
-		values = append(values, escapeGlob(e.root))
+		for _, base := range e.bases {
+			values = append(values, escapeGlob(base))
+		}
 	default:
 		if slices.Contains(numberShell, name) {
 			values = append(values, numberPattern)

@@ -41,9 +41,9 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	if err != nil {
 		return domain.Classification{Unreadable: true}
 	}
-	out := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
+	out := domain.Classification{Hints: hints(file, sessionRoot)}
 	e := newExpander(file, sessionRoot, os.Getenv("HOME"), c.lookup, positional(script))
-	out.Paths, out.DeletesOutside, out.Unclear, out.UnclearWord = paths(command, file, e, sessionRoot)
+	analyze(command, file, e, sessionRoot, &out)
 	if words, ok := simpleWords(command, file); ok {
 		out.Simple = true
 		out.Words = words
@@ -95,17 +95,6 @@ func simpleWords(command string, file *syntax.File) ([]string, bool) {
 		words = append(words, text)
 	}
 	return words, true
-}
-
-func calls(file *syntax.File) [][]string {
-	var out [][]string
-	syntax.Walk(file, func(node syntax.Node) bool {
-		if call, ok := node.(*syntax.CallExpr); ok && len(call.Args) > 0 {
-			out = append(out, wordTexts(call.Args))
-		}
-		return true
-	})
-	return out
 }
 
 func plainLiteral(w *syntax.Word) (string, bool) {
@@ -258,38 +247,6 @@ func callHints(words []string, root string) []domain.Hint {
 		out = append(out, domain.HintProjectCode)
 	}
 	return out
-}
-
-func paths(command string, file *syntax.File, e *expander, root string) (out []string, deletesOutside bool, word string, unclear bool) {
-	add := func(w *syntax.Word) ([]string, bool) {
-		found, ok := e.paths(w)
-		if !ok && !unclear {
-			unclear = true
-			word = sourceText(command, w)
-		}
-		out = append(out, found...)
-		return found, ok
-	}
-	syntax.Walk(file, func(node syntax.Node) bool {
-		switch n := node.(type) {
-		case *syntax.CallExpr:
-			args := unwrappedWords(n.Args)
-			texts := wordTexts(args)
-			removes := len(texts) > 0 && deletes(domain.ProgramKey(texts[0]), texts)
-			for i, w := range n.Args {
-				found, ok := add(w)
-				if removes && i > len(n.Args)-len(args) && (!ok || anyOutside(found, root)) {
-					deletesOutside = true
-				}
-			}
-		case *syntax.Redirect:
-			if readsWord(n.Op) {
-				add(n.Word)
-			}
-		}
-		return true
-	})
-	return out, deletesOutside, word, unclear || e.unclear
 }
 
 func sourceText(command string, node syntax.Node) string {

@@ -39,7 +39,7 @@ type PolicyConfig struct {
 	GitConfig     ports.GitConfig
 	RootHoldsHome bool
 	NeverAsks     string
-	OwnFolders    []string
+	Places        domain.Places
 }
 
 type Policy struct {
@@ -166,7 +166,9 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 	case domain.ActionEdit:
 		switch req.Action.Edit.Location {
 		case domain.LocationOutside:
-			return domain.HoldEditOutside
+			if p.cfg.Places.Sensitive(req.Action.Edit.Path) || p.cfg.Places.Sensitive(req.Action.Edit.Target) {
+				return domain.HoldWriteSensitive
+			}
 		case domain.LocationProtected:
 			return domain.HoldEditProtected
 		}
@@ -186,7 +188,12 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 		return domain.HoldDeleteOutside
 	}
 	for _, path := range c.Paths {
-		if hold := domain.HoldPath(path, p.cfg.OwnFolders); hold != "" {
+		if hold := domain.HoldPath(path, p.cfg.Places.Own); hold != "" {
+			return hold
+		}
+	}
+	for _, path := range c.Writes {
+		if hold := p.cfg.Places.WriteHold(path, root, c.RealRoot); hold != "" {
 			return hold
 		}
 	}

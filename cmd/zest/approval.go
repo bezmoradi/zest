@@ -3,12 +3,16 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/shells/gitconfig"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
@@ -30,7 +34,7 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
 		GitConfig:     gitconfig.New(commandEnv(cfg), gitConfigGit),
 		RootHoldsHome: home,
-		OwnFolders:    zestFolders(cfg.Paths),
+		Places:        writePlaces(cfg),
 	}
 }
 
@@ -43,4 +47,17 @@ func gitConfigGit(root string) (string, error) {
 		return "", fmt.Errorf("find git: %w", err)
 	}
 	return path, nil
+}
+
+func writePlaces(cfg configs.Config) permission.Places {
+	places := permission.Places{Own: zestFolders(cfg.Paths)}
+	if home, err := os.UserHomeDir(); err == nil {
+		places.Home = home
+	}
+	for _, kv := range commandEnv(cfg) {
+		if value, ok := strings.CutPrefix(kv, "PATH="); ok {
+			places.PathDirs = filepath.SplitList(value)
+		}
+	}
+	return places
 }
