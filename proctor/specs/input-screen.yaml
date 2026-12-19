@@ -2602,13 +2602,13 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /th\n", "\n▸ /theme [default|calm|high-contrast|exact]\n"] }
+          contains: { $.stdout_text: ["cursor-row=› /th\n", "\n▸ /theme [calm|default|exact|high-contrast]\n"] }
       - id: slash-regular
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\x1b\[38;2;161;178;195m▸ /theme \[default\|calm\|high-contrast\|exact\].*' }
+          matches: { $.stdout_text: '(?s).*\n\x1b\[38;2;161;178;195m▸ /theme \[calm\|default\|exact\|high-contrast\].*' }
       - id: slash-clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }

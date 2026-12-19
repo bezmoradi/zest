@@ -190,7 +190,12 @@ func (m *model) settingRows() []settingRow {
 	if m.cfg.Notifier != nil {
 		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
 	}
+	slices.SortStableFunc(rows, func(a, b settingRow) int { return byName(settingLabels[a.kind], settingLabels[b.kind]) })
 	return rows
+}
+
+func byName(a, b string) int {
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
 }
 
 func (m *model) modelName(id string) string {
@@ -290,6 +295,7 @@ func (m *model) openSetting(kind settingKind) {
 		for _, c := range m.cfg.Providers {
 			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
 		}
+		slices.SortStableFunc(p.choices, func(a, b settingChoice) int { return byName(a.cols[0], b.cols[0]) })
 		p.pick = pickOf(p.choices, m.shownProvider())
 		p.note = "a new provider takes effect from the next /new"
 	case settingWeb:
@@ -370,6 +376,7 @@ func (m *model) themeChoices() ([]settingChoice, error) {
 	for _, t := range themes {
 		choices = append(choices, settingChoice{value: t.Name, cols: []string{m.reveal(t.Name), m.themeAbout(t)}})
 	}
+	slices.SortStableFunc(choices, func(a, b settingChoice) int { return byName(a.value, b.value) })
 	return choices, nil
 }
 
@@ -403,6 +410,10 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	switch stroke {
+	case "left":
+		if !p.direct {
+			m.panelDone()
+		}
 	case "up":
 		p.pick = (max(p.pick, 0) + len(p.choices) - 1) % len(p.choices)
 	case "down":
@@ -576,6 +587,10 @@ func (m *model) scopeKey(stroke string) {
 	switch stroke {
 	case "esc", "ctrl+c":
 		m.scopeBack()
+	case "left":
+		if !q.alone {
+			m.scopeBack()
+		}
 	case "up", "down":
 		p.pick = 1 - p.pick
 	case "enter":

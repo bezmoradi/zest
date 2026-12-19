@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -198,6 +199,9 @@ func uiModels(cfg configs.Config) []tui.ModelChoice {
 	for _, c := range wiring.models() {
 		models = append(models, tui.ModelChoice{ID: c.id, Name: c.name, About: c.strength, Rates: c.rates})
 	}
+	slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return models
 }
 

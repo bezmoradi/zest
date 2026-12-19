@@ -222,6 +222,7 @@ func (m *model) refreshThemeNames() {
 			m.themeNames = append(m.themeNames, m.reveal(t.Name))
 		}
 	}
+	slices.SortStableFunc(m.themeNames, byName)
 }
 
 func (m *model) commandUsage(name, rest string) string {

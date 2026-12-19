@@ -272,7 +272,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
       - id: folder-shown
         do: zest.output
         on: zest
@@ -293,18 +293,6 @@ scenarios:
         with: { text: "\e[B" }
         expect: { equal: { $.closed: false } }
       - id: down-3
-        do: zest.stdin
-        on: zest
-        wait: 300ms
-        with: { text: "\e[B" }
-        expect: { equal: { $.closed: false } }
-      - id: down-4
-        do: zest.stdin
-        on: zest
-        wait: 300ms
-        with: { text: "\e[B" }
-        expect: { equal: { $.closed: false } }
-      - id: down-5
         do: zest.stdin
         on: zest
         wait: 300ms
@@ -376,7 +364,7 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - "theme nosuch isn't on the list; choose default, calm, high-contrast, broken, paper or probe"
+              - "theme nosuch isn't on the list; choose broken, calm, default, high-contrast, paper or probe"
       - id: bad-name
         do: zest.stdin
         on: zest
@@ -390,7 +378,7 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - "theme ../probe isn't on the list; choose default, calm, high-contrast, broken, paper or probe"
+              - "theme ../probe isn't on the list; choose broken, calm, default, high-contrast, paper or probe"
       - id: list-again
         do: zest.stdin
         on: zest
@@ -663,7 +651,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
       - id: keep
         do: zest.stdin
         on: zest
