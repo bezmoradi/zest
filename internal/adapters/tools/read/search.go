@@ -100,6 +100,9 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if s.read.guarded(read.Path, real) {
 		return domain.PreparedCall{}, s.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it")
 	}
+	if ownProcess(read.Path, real) {
+		return domain.PreparedCall{}, s.refused(read.Shown + ownProcessRefusal + ", so the search tool never searches it")
+	}
 	if !exists {
 		return domain.PreparedCall{}, s.refused(read.Shown + " does not exist")
 	}
@@ -201,8 +204,11 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
 	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside}
-	run.guarded = func(rel string) bool { return s.read.guardedByName(filepath.Join(base, filepath.FromSlash(rel))) }
-	folders := s.read.guardedFolders()
+	run.guarded = func(rel string) bool {
+		p := filepath.Join(base, filepath.FromSlash(rel))
+		return s.read.guardedByName(p) || ownProcess(p)
+	}
+	folders := append(s.read.guardedFolders(), ownProcessFolders()...)
 	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
 	if a.Search.Pattern != "" {
 		if err := run.setPattern(a.Search.Pattern); err != nil {

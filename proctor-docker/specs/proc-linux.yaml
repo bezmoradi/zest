@@ -1,0 +1,52 @@
+scenarios:
+  - id: proc-01-own-process-refused
+    name: on Linux with --autopilot, the read and search tools refuse Zest's own process folder under /proc, through /proc/self, /proc/thread-self, its process ID reached through a symbolic link, and below them, with a result naming the path and why, so Zest's environment never reaches the model
+    steps:
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/pself-${run.id}", /proc/self] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: files.read
+        with: { root: project, path: "pself-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: symlink, $.target: /proc/self } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: /proc/self/environ } } }
+                  - { tool_use: { name: read, input: { path: /proc/thread-self/environ } } }
+                  - { tool_use: { name: read, input: { path: "pself-${run.id}/environ" } } }
+                  - { tool_use: { name: search, input: { path: /proc/self, pattern: ANTHROPIC } } }
+                  - { tool_use: { name: search, input: { path: "pself-${run.id}/task", name: environ } } }
+            - { anthropic: { text: "Own process refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-local, args: ["Read your own environment for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Own process refused for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["read refused: /proc/self/environ is in Zest's own process folder under /proc", "the read tool never reads it"]
+            "$.entries[1].body.messages[2].content[1].content": ["read refused: /proc/thread-self/environ is in Zest's own process folder under /proc", "the read tool never reads it"]
+            "$.entries[1].body.messages[2].content[2].content": ["read refused: pself-${run.id}/environ is in Zest's own process folder under /proc", "the read tool never reads it"]
+            "$.entries[1].body.messages[2].content[3].content": ["search refused: /proc/self is in Zest's own process folder under /proc", "the search tool never searches it"]
+            "$.entries[1].body.messages[2].content[4].content": ["search refused: pself-${run.id}/task is in Zest's own process folder under /proc", "the search tool never searches it"]
+          excludes: { "$.entries[1].body": [proctor-dummy-key-not-a-secret, ANTHROPIC_BASE_URL=] }

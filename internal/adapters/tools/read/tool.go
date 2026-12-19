@@ -106,6 +106,9 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if !saved && t.guarded(read.Path, real) {
 		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
+	if ownProcess(read.Path, real) {
+		return domain.PreparedCall{}, t.refused(read.Shown + ownProcessRefusal + ", so the read tool never reads it")
+	}
 	if !exists {
 		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + "; search with name finds a file by name")
 	}
