@@ -1218,6 +1218,68 @@ scenarios:
             "$.entries[5].body.messages[4].content[0].content": ["[the earlier builder ran out of context, so a new builder took this task; it has the earlier builder's notes, not its conversation]", "Fresh builder report bm19."]
           length: { "$.entries[4].body.messages": 1 }
 
+  - id: bm-23-resume-after-a-fresh-builder-worked
+    name: a session resumed after a new builder worked past the earlier one's context limit gives the next build that builder's conversation without telling it, or the main conversation, that it is new
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm23-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[context]\ncompaction = \"off\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "compaction = \"off\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "First big task bm23" } } } }
+            - anthropic:
+                content:
+                  - { text: "Too much for bm23." }
+                stop_reason: model_context_window_exceeded
+            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm23" } } } }
+            - { anthropic: { text: "Fresh builder report bm23." } }
+            - { anthropic: { text: "Finished bm23 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Third task bm23" } } } }
+            - { anthropic: { text: "Third report bm23." } }
+            - { anthropic: { text: "Third done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: ext-print, args: ["bm23-${run.id}", --autopilot, "Do the big task for ${run.id}"], env: { ZEST_HOME: "${state}/bm23-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Finished bm23 for ${run.id}.\n" }
+      - id: second
+        do: zest.run
+        with: { command: ext-print, args: ["bm23-${run.id}", --autopilot, --continue, "Do the third task for ${run.id}"], env: { ZEST_HOME: "${state}/bm23-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Third done for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            $.unmatched: 0
+            "$.entries[6].body.messages[1].content[0].text": "Fresh builder report bm23."
+          contains:
+            "$.entries[3].body.messages[0].content[0].text": ["<builder>\nAn earlier builder in this session ran out of context and was closed.", "Second task bm23"]
+            "$.entries[6].body.messages[2].content[0].text": "Third task bm23"
+            "$.entries[7].body.messages[-1].content[0].content": "Third report bm23."
+          excludes:
+            "$.entries[6].body.messages[2].content[0].text": "An earlier builder"
+            "$.entries[7].body.messages[-1].content[0].content": "ran out of context"
+          length: { "$.entries[6].body.messages": 3 }
+
   - id: bm-20-builder-notes-survive-its-compaction
     name: after the builder's conversation is compacted, its next request carries the builder's own notes word for word, not the main conversation's notes
     steps:

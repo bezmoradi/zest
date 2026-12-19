@@ -267,8 +267,8 @@ func (r *Resumed) rebuildBuilder(entries []Entry) error {
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 		}
 	}
-	r.BuilderFresh = from > 0
 	if from == len(entries) {
+		r.BuilderFresh = from > 0
 		return nil
 	}
 	parents := map[string]string{}
