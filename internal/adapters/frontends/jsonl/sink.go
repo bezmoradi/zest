@@ -277,12 +277,22 @@ func (s *Sink) runEnd(end domain.RunEnd) error {
 	if !ok {
 		return fmt.Errorf("jsonl: unknown end reason %d", end.Reason)
 	}
+	if line := end.CheckFiles.Line(); line != "" {
+		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(line)+"\n"); err != nil {
+			return fmt.Errorf("writing a notice to stderr: %w", err)
+		}
+	}
+	var changed []string
+	for _, p := range end.CheckFiles.Files {
+		changed = append(changed, s.exact(p))
+	}
 	return s.write(runEndRecord{
-		header:   head("run_end"),
-		Reason:   reason,
-		Limit:    s.clean(string(end.Limit)),
-		ExitCode: end.ExitCode,
-		Message:  s.clean(end.Message),
+		header:            head("run_end"),
+		Reason:            reason,
+		Limit:             s.clean(string(end.Limit)),
+		ExitCode:          end.ExitCode,
+		Message:           s.clean(end.Message),
+		CheckFilesChanged: changed,
 	})
 }
 

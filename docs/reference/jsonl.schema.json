@@ -498,6 +498,13 @@
         },
         "message": {
           "type": "string"
+        },
+        "check_files_changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
         }
       },
       "required": [

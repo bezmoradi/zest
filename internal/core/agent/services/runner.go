@@ -219,6 +219,8 @@ type run struct {
 	maxOutputTokens int
 	noChannel       int
 	unasked         []domain.Unasked
+	checkHooks      []domain.Hook
+	checkFiles      domain.CheckFiles
 	sentBack        int
 	continued       int
 	textErr         error
@@ -279,6 +281,7 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 	r.setLastEnd(end)
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
+	end.CheckFiles = rn.checkFiles
 	end.ExitCode = domain.ExitCodeFor(end)
 	if err := rn.record(endRecord(end)); err != nil {
 		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
@@ -287,6 +290,7 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 			end = journalEnd(err)
 			end.NoChannelDenials = rn.noChannel
 			end.Unasked = rn.unasked
+			end.CheckFiles = rn.checkFiles
 			end.ExitCode = domain.ExitCodeFor(end)
 		}
 	}
@@ -296,6 +300,7 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 			Message:          fmt.Sprintf("writing output: %v", err),
 			NoChannelDenials: rn.noChannel,
 			Unasked:          rn.unasked,
+			CheckFiles:       rn.checkFiles,
 		}
 		end.ExitCode = domain.ExitCodeFor(end)
 	}

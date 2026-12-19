@@ -385,6 +385,9 @@ func (s *sess) finish(j *job, end agentdomain.RunEnd) {
 	if line := agentdomain.UnaskedLine(end.Unasked); line != "" {
 		s.notice("info", line)
 	}
+	if line := end.CheckFiles.Line(); line != "" {
+		s.notice("warning", line)
+	}
 	idle := stateUpdate{SessionUpdate: "state_update", State: stateIdle, StopReason: stopReason(end.Reason)}
 	if idle.StopReason == "error" {
 		idle.Error = &wireError{Code: codeInternal, Message: s.a.cfg.Sanitizer.Sanitize(end.Message)}

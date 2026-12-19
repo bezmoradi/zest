@@ -417,6 +417,9 @@ func (m *model) commitEnd(end agentdomain.RunEnd) {
 	if line := agentdomain.UnaskedLine(end.Unasked); line != "" {
 		m.commitInfo([]span{{line, m.th.muted}})
 	}
+	if line := end.CheckFiles.Line(); line != "" {
+		m.commitNotice(m.sanitize(line))
+	}
 }
 
 func (m *model) commitEndReason(end agentdomain.RunEnd) {

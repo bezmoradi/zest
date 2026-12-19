@@ -246,6 +246,7 @@ type task struct {
 	at       time.Time
 	before   string
 	after    string
+	checked  string
 	failure  string
 	recorded bool
 	ran      bool
@@ -366,7 +367,7 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Before: t.before, After: after, Failure: failure})
 		rn.mu.Unlock()
 	}
-	for _, notice := range []string{notice, rn.refusedNotice()} {
+	for _, notice := range []string{notice, rn.refusedNotice(), rn.noteCheckFiles()} {
 		if notice == "" {
 			continue
 		}
@@ -375,6 +376,19 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 		}
 	}
 	return end
+}
+
+func (rn *run) noteCheckFiles() string {
+	t := rn.task
+	if t.before == "" || t.checked == "" || len(rn.checkHooks) == 0 {
+		return ""
+	}
+	changed, err := rn.deps.Snapshots.Changed(context.WithoutCancel(rn.ctx), t.before, t.checked)
+	if err != nil {
+		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", err)
+	}
+	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.SessionRoot, changed)
+	return ""
 }
 
 func (rn *run) refusedNotice() string {

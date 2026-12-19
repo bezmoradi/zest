@@ -236,6 +236,7 @@ How the run ended. Always the last record.
 | `limit` | string, optional | with reason `limit`, which limit stopped it (values below) |
 | `exit_code` | integer | Zest's exit code |
 | `message` | string, optional | a human-readable explanation, such as a provider error |
+| `check_files_changed` | array of strings, optional | when a `turn_end` hook ran, the files, relative to the session root, the model changed in the task before it that the check may depend on, sorted ([hooks.md](hooks.md#when-the-model-changed-what-a-check-reads)); left out when there are none |
 
 ```json
 {"schema_version":1,"type":"run_end","reason":"limit","limit":"max_turns","exit_code":4,"message":"the run stopped at its limit of model replies (max_turns = 2)"}

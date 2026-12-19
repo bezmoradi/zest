@@ -2,7 +2,7 @@
 
 A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has three moments, or events: `turn_end`, when the model finishes a reply without asking for a tool, `before_tool`, when a tool call is prepared and before its approval is decided, and `after_tool`, when a tool call has run, such as a formatter after an edit. A hook can send the model back to work, block a tool call or add to a call's result; it can never allow anything without asking, change a call's input or undo a call. [`/undo`](commands.md#undo) takes back what any hook changes in the project together with the rest of its task, the run for one prompt.
 
-Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook fires and without asking. With autopilot on, the model can change those scripts and tests, and the `Makefile` itself, before the hook runs them, without asking. Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)). No hook runs in [read-only mode](commands.md#read-only-mode) either, since a hook runs a command.
+Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook fires and without asking. With autopilot on, the model can change those scripts and tests, and the `Makefile` itself, before the hook runs them, without asking, so a passing check can hide a weakened test; when the run ends, Zest names the files a `turn_end` hook may depend on that the model changed ([below](#when-the-model-changed-what-a-check-reads)). Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)). No hook runs in [read-only mode](commands.md#read-only-mode) either, since a hook runs a command.
 
 ## Setting a hook
 
@@ -80,8 +80,25 @@ Zest sends the model back at most 3 times for one user message. When a `turn_end
 - In the session, each hook run shows its event, its command and how it ended, such as `passed`, `failed: exit code 1` or `couldn't run: timed out after 60 s`. A failed hook that printed something adds ` · ` and the first non-empty line of its stderr, or of its stdout when its stderr is empty, such as `failed: exit code 1 · guard: the word forbidden is blocked`; the rest of its output goes to the model. When a `before_tool` hook blocks a call, the line under it reads `✗ denied (hook)`, since the hook's lines above it already say which hook and why. An `after_tool` hook's lines come after the call's own result line, here and with `--print`, though the journal and `--output jsonl` record the hook run before the call's result.
 - `--print` writes the same two lines on stderr, starting with `⚑ hook`, the failed hook's first output line included, and a hook that couldn't run at `turn_end` adds a `zest: warning:` line.
 - `--output jsonl` writes a [`hook_run` record](jsonl.md#hook_run) for each run.
+- When the run ends, each of these names the files the model changed that a `turn_end` hook may depend on ([When the model changed what a check reads](#when-the-model-changed-what-a-check-reads)).
 - In each of these, a hook given as one string shows as `sh -c '<line>'`, the command Zest runs.
 - The session journal records each run in a [`hook_run` record](journal.md#record-types), with the message sent to the model when a `turn_end` hook sent it back, so a resumed session sends the same conversation.
+
+## When the model changed what a check reads
+
+A `turn_end` hook is usually a check, such as `make check`, and a check that passes says only that the files it read pass it. When a run in which a `turn_end` hook ran (passed or failed, not one that couldn't run) ends, Zest names the files the model changed in the task, before the hook last ran, that the check may depend on:
+
+- a file the hook's command names, as a word of the command relative to the session root or an absolute path inside it, such as `scripts/check.sh` in `sh ./scripts/check.sh`;
+- a build file, by name in any folder: `Makefile`, `makefile`, `GNUmakefile`, `*.mk`, `justfile`, `Justfile`, `.justfile`, `Taskfile.yml`, `Taskfile.yaml`, `package.json`, `pyproject.toml`, `setup.cfg`, `tox.ini`, `pytest.ini`, `noxfile.py` and `conftest.py`, and anything under `.github/workflows/`;
+- a test file: `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*` and `*.spec.*` for `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts` and `cts`, and anything in a folder named `test`, `tests` or `__tests__`.
+
+```text
+the turn_end hook ran after the model changed files it may depend on: Makefile, pkg/a_test.go, scripts/check.sh
+```
+
+The session shows it as a notice after the run's last line, `--print` and `--output jsonl` write it on stderr as a line starting `zest:`, `--output jsonl` also lists the files in the [`run_end` record](jsonl.md#run_end)'s `check_files_changed`, and an editor over [ACP](acp.md) gets it as a `warning` notice. The line names the first 10 files and counts the rest (`and 3 more`); `check_files_changed` holds them all.
+
+Zest can't know what a check really reads, so these are only the likely files: a check can read a file this list misses, such as a fixture or a helper script its `Makefile` calls, and a file named here may not matter to it. Read the changes to them before you trust the result. Zest takes the changed files from the task's [undo snapshots](commands.md#undo), so it names nothing in a session that takes none, for a task whose snapshot failed (the session already says so), or for git-ignored files and files outside the session root, and it doesn't name a file the model changed and then put back as it was.
 
 ## Under `--isolate`
 

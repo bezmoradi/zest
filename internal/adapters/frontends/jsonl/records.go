@@ -167,10 +167,11 @@ type webRecord struct {
 
 type runEndRecord struct {
 	header
-	Reason   string `json:"reason"`
-	Limit    string `json:"limit,omitempty"`
-	ExitCode int    `json:"exit_code"`
-	Message  string `json:"message,omitempty"`
+	Reason            string   `json:"reason"`
+	Limit             string   `json:"limit,omitempty"`
+	ExitCode          int      `json:"exit_code"`
+	Message           string   `json:"message,omitempty"`
+	CheckFilesChanged []string `json:"check_files_changed,omitempty"`
 }
 
 type outputLimitContinueRecord struct {

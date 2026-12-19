@@ -3198,3 +3198,88 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: acp-42-check-files-notice
+    name: a prompt whose turn_end hook ran after the model changed the Makefile ends with a warning notice naming it, before the session goes idle
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a42-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "exit 0"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a42-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[[hooks]]" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a42-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 'check:' >> Makefile" } } } }
+            - { anthropic: { text: "Changed it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a42-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Change it for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{sid}}"}, "choose": "allow_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "as": "check"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "check", "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a42-${run.id}/script.json" }
+        expect: { contains: { $.text: "Change it for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a42-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a42-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.check.params.update.title: "the turn_end hook ran after the model changed files it may depend on: Makefile"
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: makefile
+        do: files.read
+        with: { root: project, path: "a42-${run.id}/Makefile" }
+        expect: { equal: { $.text: "check:\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

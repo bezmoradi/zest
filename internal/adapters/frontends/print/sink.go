@@ -152,6 +152,11 @@ func (s *Sink) end(end domain.RunEnd) error {
 			return err
 		}
 	}
+	if line := end.CheckFiles.Line(); line != "" {
+		if err := s.progress("zest: " + s.cfg.Sanitizer.Sanitize(line)); err != nil {
+			return err
+		}
+	}
 	if s.final == "" {
 		return nil
 	}

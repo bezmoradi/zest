@@ -2134,7 +2134,7 @@ drivers:
             - zest-ui
           kind: act
           targets: [extensions]
-          extra_args: 2
+          extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 120s
           grace: 5s

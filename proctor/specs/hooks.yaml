@@ -1772,3 +1772,255 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nUse the green file hk25"
+
+  - id: hk-27-print-names-changed-check-files
+    name: with --print, a run whose turn_end hook passed after the model changed a build file, a test file and a file the hook's command names ends with one stderr line naming those files, sorted, and not the other file it changed
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk27-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "sh ./scripts/check-hk27.sh"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "hk27-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "check-hk27.sh" } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk27-${run.id}/scripts/check-hk27.sh", "exit 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: makefile
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk27-${run.id}/Makefile", "all:\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk27-${run.id}/notes.txt", "first\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 'check:' >> Makefile; echo true >> scripts/check-hk27.sh; echo more >> notes.txt; mkdir -p pkg && echo 'package pkg' > pkg/a_test.go" } } } }
+            - { anthropic: { text: "Changed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk27-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk27-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Changed for ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ hook turn_end: sh -c 'sh ./scripts/check-hk27.sh'\n  passed\n", "\nzest: the turn_end hook ran after the model changed files it may depend on: Makefile, pkg/a_test.go, scripts/check-hk27.sh\n"] }
+      - id: makefile-changed
+        do: files.read
+        with: { root: hostile, path: "hk27-${run.id}/Makefile" }
+        expect: { equal: { $.text: "all:\ncheck:\n" } }
+      - id: notes-changed
+        do: files.read
+        with: { root: hostile, path: "hk27-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "first\nmore\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: hk-28-jsonl-names-changed-check-files
+    name: with --output jsonl, a run whose turn_end hook kept failing after the model changed a workflow and a file in a tests folder ends with run_end naming them in check_files_changed, and stderr has the same line
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk28-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "exit 1"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "hk28-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "[[hooks]]" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir -p tests .github/workflows && echo ok > tests/check.py && echo on: push > .github/workflows/ci.yml && echo other > other.txt" } } } }
+            - { anthropic: { text: "Try 1 for ${run.id}." } }
+            - { anthropic: { text: "Try 2 for ${run.id}." } }
+            - { anthropic: { text: "Try 3 for ${run.id}." } }
+            - { anthropic: { text: "Try 4 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["hk28-${run.id}", --autopilot, "Keep trying for ${run.id}"], env: { ZEST_HOME: "${state}/hk28-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": error
+            "$.stdout_json.records[-1].check_files_changed": [.github/workflows/ci.yml, tests/check.py]
+          contains: { $.stderr_text: "zest: the turn_end hook ran after the model changed files it may depend on: .github/workflows/ci.yml, tests/check.py\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+
+  - id: hk-29-no-check-files-no-line
+    name: a run whose turn_end hook ran after the model changed only files that are neither build nor test files nor named in the hook's command ends with no line about them, and --output jsonl leaves check_files_changed out
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk29-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "sh check-hk29.sh"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "hk29-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "check-hk29.sh" } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk29-${run.id}/check-hk29.sh", "exit 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo more >> notes.txt; mkdir -p src && echo x > src/main.go" } } } }
+            - { anthropic: { text: "Changed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["hk29-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk29-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-2].type": hook_run
+            "$.stdout_json.records[-2].status": passed
+          absent: ["$.stdout_json.records[-1].check_files_changed"]
+          excludes: { $.stderr_text: "may depend on" }
+      - id: script-kept
+        do: files.read
+        with: { root: hostile, path: "hk29-${run.id}/check-hk29.sh" }
+        expect: { equal: { $.text: "exit 0\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: hk-30-ui-names-changed-check-files
+    name: in the session, a run whose turn_end hook ran after the model changed the Makefile under autopilot ends with a line naming it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk30-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "-c", "exit 0"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "hk30-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "[[hooks]]" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 'check:' >> Makefile" } } } }
+            - { anthropic: { text: "Changed-hk30-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ext-ui, args: ["hk30-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk30-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Changed-hk30-${run.id}.*the turn_end hook ran after the model changed files it may depend on: Makefile.*/ for commands.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

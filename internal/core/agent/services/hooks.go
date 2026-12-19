@@ -69,6 +69,9 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 				return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 			}
 		}
+		if !rn.task.changing {
+			rn.task.checked = rn.task.after
+		}
 		if err := rn.recordTaskBefore(true); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
@@ -97,6 +100,9 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		if r.err != nil {
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running %s: %v", r.run.Hook, r.err)}
 			return nil, &halt{end: end, rest: domain.NotRunInterrupted}
+		}
+		if r.run.Hook.Event == domain.HookTurnEnd && r.run.Ran() {
+			rn.noteCheckHook(r.run.Hook)
 		}
 		switch {
 		case r.run.Status == domain.HookCancelled:
@@ -141,6 +147,13 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		rn.messages = append(rn.messages, conversation.UserMessage(text, nil))
 	}
 	return failed, nil
+}
+
+func (rn *run) noteCheckHook(hook domain.Hook) {
+	same := func(h domain.Hook) bool { return slices.Equal(h.Command, hook.Command) }
+	if !slices.ContainsFunc(rn.checkHooks, same) {
+		rn.checkHooks = append(rn.checkHooks, hook)
+	}
 }
 
 func (rn *run) turnEnd() (domain.RunEnd, bool) {

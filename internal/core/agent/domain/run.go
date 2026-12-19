@@ -47,6 +47,7 @@ type RunEnd struct {
 	Message          string
 	NoChannelDenials int
 	Unasked          []Unasked
+	CheckFiles       CheckFiles
 	ExitCode         int
 	Resendable       bool
 }
