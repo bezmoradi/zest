@@ -133,7 +133,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	defer b.onPanic()
 	waitErr := cmd.Wait()
-	outErr := waitOutputs(defaultGrace, out)
+	outErr := waitOutputs(time.Now().Add(defaultGrace), out)
 	stopErr := b.runner.stopGroup(s.pgid, &s.termAt)
 	finishErr := b.runner.finished(s.pgid)
 	end := "ended"

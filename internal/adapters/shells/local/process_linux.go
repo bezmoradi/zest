@@ -282,6 +282,8 @@ func newPipe() ([2]int, error) {
 	return fds, err
 }
 
+const batchOutput = true
+
 func growPipe(fd, size int) (bool, error) {
 	if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETPIPE_SZ, size); err != nil {
 		return false, err

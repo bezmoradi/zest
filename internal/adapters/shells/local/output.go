@@ -12,7 +12,7 @@ import (
 
 const (
 	outputPipeBytes  = 1 << 20
-	outputReadBytes  = 1 << 20
+	firstReadBytes   = 64 << 10
 	smallOutputRead  = 16 << 10
 	smallOutputPause = time.Millisecond
 )
@@ -23,17 +23,14 @@ type outputPipe struct {
 	writer *os.File
 	quit   *os.File
 	done   chan error
-	batch  bool
+	runner *Runner
+	ctx    context.Context
 }
 
 func (r *Runner) openOutputPipe(ctx context.Context) (*outputPipe, error) {
 	data, err := newPipe()
 	if err != nil {
 		return nil, fmt.Errorf("create the output pipe: %w", err)
-	}
-	grown, err := growPipe(data[0], outputPipeBytes)
-	if err != nil {
-		r.cfg.Warn(ctx, "a command's output pipe keeps its default size, so reading a flood of output costs more CPU time", "error", err.Error())
 	}
 	stop, err := newPipe()
 	if err != nil {
@@ -45,8 +42,24 @@ func (r *Runner) openOutputPipe(ctx context.Context) (*outputPipe, error) {
 		writer: os.NewFile(uintptr(data[1]), "output"),
 		quit:   os.NewFile(uintptr(stop[1]), "output stop"),
 		done:   make(chan error, 1),
-		batch:  grown,
+		runner: r,
+		ctx:    context.WithoutCancel(ctx),
 	}, nil
+}
+
+func (p *outputPipe) grow() bool {
+	grown, err := growPipe(p.data, outputPipeBytes)
+	if err != nil {
+		p.runner.warnPipeOnce(p.ctx, err)
+	}
+	return grown
+}
+
+func (r *Runner) warnPipeOnce(ctx context.Context, err error) {
+	if r.cfg.Warn == nil || !r.pipeWarned.CompareAndSwap(false, true) {
+		return
+	}
+	r.cfg.Warn(ctx, "a command's output pipe keeps its default size, so reading a flood of output costs more CPU time", "error", err.Error())
 }
 
 func (p *outputPipe) closeWriter() error {
@@ -65,7 +78,8 @@ func (p *outputPipe) drain(keep func([]byte)) {
 }
 
 func (p *outputPipe) copy(keep func([]byte)) error {
-	buf := make([]byte, outputReadBytes)
+	buf := make([]byte, firstReadBytes)
+	growable := true
 	fds := []unix.PollFd{{Fd: int32(p.data), Events: unix.POLLIN}, {Fd: int32(p.stop), Events: unix.POLLIN}}
 	for {
 		if _, err := retryInterrupted(func() (int, error) { return unix.Poll(fds, -1) }); err != nil {
@@ -82,14 +96,20 @@ func (p *outputPipe) copy(keep func([]byte)) error {
 			return nil
 		}
 		keep(buf[:n])
-		if p.batch && n < smallOutputRead {
+		if growable && n == len(buf) {
+			growable = false
+			if p.grow() {
+				buf = make([]byte, outputPipeBytes)
+			}
+		}
+		if batchOutput && n < smallOutputRead {
 			time.Sleep(smallOutputPause)
 		}
 	}
 }
 
-func waitOutputs(grace time.Duration, pipes ...*outputPipe) error {
-	ctx, cancel := context.WithTimeout(context.Background(), grace)
+func waitOutputs(deadline time.Time, pipes ...*outputPipe) error {
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	var errs []error
 	for _, p := range pipes {

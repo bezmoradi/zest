@@ -130,6 +130,52 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
           contains: { "$.entries[1].body.messages[2].content[0].content": "held-${run.id}" }
 
+  - id: s17-cancel-term-ignoring-shell
+    name: Ctrl+C during a command whose shell and child both ignore SIGTERM ends the run within the one 2-second grace, not two back to back, and stops the child
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM; (sleep 6; touch m17-stubborn-${run.id}) & touch m17-stubborn-started-${run.id}; wait" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-auto-start, args: ["Start a stubborn command for ${run.id}"], close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "m17-stubborn-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 3s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m17-stubborn-${run.id}" }
+        consistently: { for: 7s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: s30-no-controlling-terminal
     name: a command has no controlling terminal, so writing an escape sequence to /dev/tty and reading it both fail at once and nothing reaches any output
     steps:

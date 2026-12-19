@@ -54,6 +54,8 @@ func newPipe() ([2]int, error) {
 	return fds, nil
 }
 
+const batchOutput = false
+
 func growPipe(int, int) (bool, error) {
 	return false, nil
 }

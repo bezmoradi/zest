@@ -41,6 +41,8 @@ type Runner struct {
 	mu   sync.Mutex
 	info *domain.ShellInfo
 	live map[int]struct{}
+
+	pipeWarned atomic.Bool
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -257,7 +259,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 
 	gateErr := release(pgid, launched, gateWrite, held)
 	waitErr := cmd.Wait()
-	outErr := waitOutputs(defaultGrace, stdoutPipe, stderrPipe)
+	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
 	cleanupErr := errors.Join(r.stopGroup(pgid, &termAt), r.finished(pgid))
 	if gateErr != nil {
@@ -392,4 +394,14 @@ func signalGroup(pgid int, sig syscall.Signal) error {
 		return nil
 	}
 	return err
+}
+
+func drainDeadline(termAt *atomic.Int64) time.Time {
+	deadline := time.Now().Add(defaultGrace)
+	if at := termAt.Load(); at != 0 {
+		if fromTerm := time.Unix(0, at).Add(defaultGrace); fromTerm.Before(deadline) {
+			return fromTerm
+		}
+	}
+	return deadline
 }
