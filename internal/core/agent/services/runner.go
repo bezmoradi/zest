@@ -376,7 +376,15 @@ func (rn *run) turns() domain.RunEnd {
 			} else if steered {
 				continue
 			}
-			if end, again := rn.turnEnd(); !again {
+			end, again := rn.turnEnd()
+			if !again && end.Reason == domain.EndFinished {
+				steerEnd, ok, steered := rn.applySteers()
+				if !ok {
+					return steerEnd
+				}
+				again = steered
+			}
+			if !again {
 				return end
 			}
 		case conversation.StopToolUse:

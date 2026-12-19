@@ -17,9 +17,16 @@ func (r *Runner) StoreAutopilot(on bool) {
 
 func (r *Runner) setActiveRun(id string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.activeRun = id
+	var unheard []string
 	if id == "" {
-		r.steers = nil
+		unheard, r.steers = r.steers, nil
+	}
+	r.mu.Unlock()
+	if r.parent == nil {
+		return
+	}
+	for _, text := range unheard {
+		r.parent.queueSteer(text)
 	}
 }

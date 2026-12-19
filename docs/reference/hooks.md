@@ -61,7 +61,7 @@ A hook that **ran** either passed (exit code 0) or failed (any other exit code).
 
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|
-| `turn_end` | The next hook runs; after the last, the run ends as usual | Zest sends the model back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: the model can't fix a missing or hung script, so it isn't sent back |
+| `turn_end` | The next hook runs; after the last, the run ends as usual, unless you sent a message while the hooks ran: the model then gets it and works on | Zest sends the model back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: the model can't fix a missing or hung script, so it isn't sent back |
 | `before_tool` | The next hook runs; after the last, the call goes on to the normal approval: the allowlist, autopilot, `--isolate` or a prompt | The call is blocked without asking, even under autopilot: the decision's source is `hook`, and the model gets `Not run (denied)` with the hook's result as the call's result | The same as failed: the call is blocked (fail closed), and the decision says why |
 | `after_tool` | The next hook runs | The call has run and its result stands: the model gets the result with the hook's result after it, naming the hook. Hooks after it don't run for this call | A warning to you, and the next hook runs; the model isn't told |
 

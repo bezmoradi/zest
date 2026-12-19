@@ -11,12 +11,16 @@ import (
 const steerLead = "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\n"
 
 func (r *Runner) Steer(text string) bool {
-	if strings.TrimSpace(text) != "" && r.steerBuilder(text) {
-		return true
+	if strings.TrimSpace(text) == "" {
+		return false
 	}
+	return r.steerBuilder(text) || r.queueSteer(text)
+}
+
+func (r *Runner) queueSteer(text string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun == "" || strings.TrimSpace(text) == "" {
+	if r.activeRun == "" {
 		return false
 	}
 	r.steers = append(r.steers, text)

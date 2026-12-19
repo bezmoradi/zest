@@ -20,7 +20,6 @@ type builder struct {
 	runner  *Runner
 	sink    *builderSink
 	journal *builderJournal
-	steers  []string
 }
 
 func (r *Runner) BuilderOn() bool {
@@ -85,7 +84,7 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 	if b.sink.err != nil && end.Reason != domain.EndCancelled {
 		end = outputError(b.sink.err)
 	}
-	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: rn.takeBuilderSteers(b), Fresh: fresh}
+	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh}
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
@@ -193,14 +192,6 @@ func (rn *run) setActiveBuilder(b *builder) {
 	rn.activeBuilder = b
 }
 
-func (rn *run) takeBuilderSteers(b *builder) []string {
-	rn.mu.Lock()
-	defer rn.mu.Unlock()
-	steers := b.steers
-	b.steers = nil
-	return steers
-}
-
 func (rn *run) dropBuilder() {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
@@ -211,13 +202,7 @@ func (r *Runner) steerBuilder(text string) bool {
 	r.mu.Lock()
 	b := r.activeBuilder
 	r.mu.Unlock()
-	if b == nil || !b.runner.Steer(text) {
-		return false
-	}
-	r.mu.Lock()
-	b.steers = append(b.steers, text)
-	r.mu.Unlock()
-	return true
+	return b != nil && b.runner.Steer(text)
 }
 
 type builderSink struct {
@@ -225,6 +210,7 @@ type builderSink struct {
 	mu     sync.Mutex
 	parent string
 	answer string
+	steers []string
 	calls  int
 	err    error
 }
@@ -232,7 +218,7 @@ type builderSink struct {
 func (s *builderSink) start(callID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.parent, s.answer, s.calls, s.err = callID, "", 0, nil
+	s.parent, s.answer, s.steers, s.calls, s.err = callID, "", nil, 0, nil
 }
 
 func (s *builderSink) Emit(ev domain.Event) error {
@@ -246,6 +232,7 @@ func (s *builderSink) Emit(ev domain.Event) error {
 			s.mu.Unlock()
 			return nil
 		}
+		s.steers = append(s.steers, ev.Text)
 	case domain.EventAssistantText:
 		s.answer = ev.Text
 	case domain.EventActionRequested:
