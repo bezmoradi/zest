@@ -2024,3 +2024,72 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: hk-31-check-file-named-through-another-root-spelling
+    name: with --print, a turn_end hook whose command names a changed file by a path through a symlink to the session root still gets that file named in the stderr line, and not the other file the model changed
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: projects
+        do: zest.run
+        with: { command: fixture, args: [path, hostile, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { projects: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk31-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["/bin/sh", "${projects}/hk31-link-${run.id}/scripts/check-hk31.sh"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "hk31-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "hk31-link-${run.id}/scripts/check-hk31.sh" } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk31-${run.id}/scripts/check-hk31.sh", "exit 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk31-${run.id}/notes.txt", "first\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/hk31-link-${run.id}", "hk31-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo true >> scripts/check-hk31.sh; echo more >> notes.txt" } } } }
+            - { anthropic: { text: "Changed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk31-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk31-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Changed for ${run.id}.\n" }
+          contains: { $.stderr_text: ["\n  passed\n", "\nzest: the turn_end hook ran after the model changed files it may depend on: scripts/check-hk31.sh\n"] }
+      - id: script-changed
+        do: files.read
+        with: { root: hostile, path: "hk31-${run.id}/scripts/check-hk31.sh" }
+        expect: { equal: { $.text: "exit 0\ntrue\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

@@ -387,7 +387,7 @@ func (rn *run) noteCheckFiles() string {
 	if err != nil {
 		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", err)
 	}
-	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.SessionRoot, changed)
+	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.RootSpellings, changed)
 	return ""
 }
 

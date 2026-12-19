@@ -14,6 +14,7 @@ type Workspace struct {
 	Skills        domain.Skills
 	SkillCommands SkillCommands
 	Hooks         []domain.Hook
+	RootSpellings []string
 	HookRunner    HookRunner
 	ExploreTools  ToolRegistry
 	ReviewTools   ToolRegistry

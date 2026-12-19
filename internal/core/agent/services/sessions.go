@@ -185,6 +185,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ShareBudget:           settings.ShareBudget,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
+		RootSpellings:         sess.workspace.RootSpellings,
 		SavedOutput:           outputFolder,
 		Web:                   settings.Web,
 		Hooks:                 sess.workspace.Hooks,

@@ -22,15 +22,11 @@ var (
 
 const workflowFolder = ".github/workflows/"
 
-func ChangedCheckFiles(hooks []Hook, root string, changed []string) CheckFiles {
+func ChangedCheckFiles(hooks []Hook, rootSpellings []string, changed []string) CheckFiles {
 	named := map[string]bool{}
-	for _, hook := range hooks {
-		for _, arg := range hook.Command {
-			for _, word := range strings.FieldsFunc(arg, commandWordBreak) {
-				if p, ok := projectPath(root, word); ok {
-					named[p] = true
-				}
-			}
+	for _, word := range commandWords(hooks) {
+		if p, ok := projectPath(rootSpellings, word); ok {
+			named[p] = true
 		}
 	}
 	var files []string
@@ -62,14 +58,38 @@ func (c CheckFiles) Line() string {
 	return fmt.Sprintf("%s ran after the model changed files %s may depend on: %s", subject, pronoun, shown)
 }
 
+func AbsoluteCommandPaths(hooks []Hook) []string {
+	var paths []string
+	for _, word := range commandWords(hooks) {
+		if path.IsAbs(word) {
+			paths = append(paths, path.Clean(word))
+		}
+	}
+	return paths
+}
+
+func commandWords(hooks []Hook) []string {
+	var words []string
+	for _, hook := range hooks {
+		for _, arg := range hook.Command {
+			words = append(words, strings.FieldsFunc(arg, commandWordBreak)...)
+		}
+	}
+	return words
+}
+
 func commandWordBreak(r rune) bool {
 	return unicode.IsSpace(r) || strings.ContainsRune(";|&<>()'\"`=,", r)
 }
 
-func projectPath(root, word string) (string, bool) {
+func projectPath(rootSpellings []string, word string) (string, bool) {
 	if path.IsAbs(word) {
-		rest, ok := strings.CutPrefix(path.Clean(word), path.Clean(root)+"/")
-		return rest, ok
+		for _, root := range rootSpellings {
+			if rest, ok := strings.CutPrefix(path.Clean(word), strings.TrimSuffix(path.Clean(root), "/")+"/"); ok && rest != "" {
+				return rest, true
+			}
+		}
+		return "", false
 	}
 	p := path.Clean(word)
 	return p, p != "." && !strings.HasPrefix(p, "../") && p != ".."

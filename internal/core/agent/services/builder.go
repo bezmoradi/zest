@@ -150,6 +150,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Limits:                rn.limits,
 		SessionID:             rn.cfg.SessionID,
 		SessionRoot:           rn.cfg.SessionRoot,
+		RootSpellings:         rn.cfg.RootSpellings,
 		SavedOutput:           rn.cfg.SavedOutput,
 		Hooks:                 rn.cfg.Hooks,
 		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,

@@ -60,6 +60,7 @@ type Config struct {
 	ShareBudget           bool
 	SessionID             string
 	SessionRoot           string
+	RootSpellings         []string
 	SavedOutput           string
 	Web                   bool
 	Hooks                 []domain.Hook
