@@ -173,7 +173,7 @@ done
 } | write f15e-hook-text
 
 {
-	header 5 f15e-newer "$now"
+	header 6 f15e-newer "$now"
 	user 1 "$now" "Fixture prompt for f15e-newer."
 } | write f15e-newer
 
