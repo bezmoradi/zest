@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
 	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -128,7 +129,7 @@ func (s shell) stopBackground() error {
 }
 
 func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch, logger contracts.Logger) (shell, error) {
-	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn})
+	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey})
 	forget := kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {

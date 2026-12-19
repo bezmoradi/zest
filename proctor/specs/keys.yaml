@@ -637,6 +637,34 @@ scenarios:
           contains: { $.text: "[Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
 
+  - id: k28-key-across-output-cut
+    name: Zest's API key printed across the points where a long command output is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 16374 /dev/zero | tr '\\0' a; printf 'proctor-dummy-%s' key-not-a-secret; head -c 40000 /dev/zero | tr '\\0' b; printf 'proctor-dummy-%s' key-not-a-secret; head -c 16370 /dev/zero | tr '\\0' c" } } } }
+            - { anthropic: { text: "Printed across the cut for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Print the key across the cut for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed across the cut for ${run.id}.\n" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0\nstdout (truncated: kept the first 16384 and the last 16384 of ", "bytes):\naaaa", "omitted ...]\n", "cccc"] }
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": [aproc, ecretc, bbbb]
+            "$.entries[1].body": proctor-dummy-key-not-a-secret
+
   - id: k26-set-makes-folder-private
     name: zest key set makes an existing config folder that other users can read private, mode 0700, and stores the key there with mode 0600
     steps:

@@ -74,7 +74,10 @@ func (p *outputPipe) discard() error {
 }
 
 func (p *outputPipe) drain(keep func([]byte)) {
-	p.done <- errors.Join(p.copy(keep), closeFDs(p.data, p.stop))
+	h := newHider(p.runner.cfg.Secrets, p.runner.cfg.SecretMark, keep)
+	err := p.copy(h.write)
+	h.flush()
+	p.done <- errors.Join(err, closeFDs(p.data, p.stop))
 }
 
 func (p *outputPipe) copy(keep func([]byte)) error {

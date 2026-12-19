@@ -12,6 +12,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -41,7 +42,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	if !iso.isolate {
 		return newShell(ctx, cfg, root, kills, logger)
 	}
-	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn})
+	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey})
 	sh := shell{isolated: true, forget: []func(){kills.add(host.KillActive)}}
 	runner, err := startContainer(ctx, iso, cfg, root, host)
 	if err != nil {

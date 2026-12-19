@@ -35,6 +35,8 @@ type Config struct {
 	Executable  string
 	SessionRoot string
 	Warn        func(ctx context.Context, message string, args ...any)
+	Secrets     []string
+	SecretMark  string
 }
 
 type Runner struct {
