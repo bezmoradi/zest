@@ -200,7 +200,7 @@ scenarios:
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
           contains:
-            "$.entries[0].body.tools[?@.name=='shell_output'].description": ["waits until the shell ends or that many seconds pass", "To wait on a long command, use 60"]
+            "$.entries[0].body.tools[?@.name=='shell_output'].description": ["waits until the shell ends, that many seconds pass or the user sends a message", "To wait on a long command, use 60"]
           matches:
             "$.entries[2].body.messages[4].content[0].content": '^bg1 is still running after [0-9]+ s\.\n\ntick-1-${run.id}\ntick-2-${run.id}\ntick-3-${run.id}\ntick-4-${run.id}\ntick-5-${run.id}\n$'
             "$.entries[4].body.messages[8].content[0].content": '^bg2 ended: exit code 0\.\n\nfin-${run.id}\n$'

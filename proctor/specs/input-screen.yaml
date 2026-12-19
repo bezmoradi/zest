@@ -2670,3 +2670,72 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+  - id: ins-32-steer-ends-a-shell-wait
+    name: "a steer sent while shell_output waits on a background shell ends the wait at once: the model gets what the shell printed so far, a line saying it stopped waiting because the user sent a message, and the steer with the same request, long before the wait would have ended"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 50", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 60 } } } }
+            - { anthropic: { text: "Steered while waiting ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "40", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait on the build ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "What is the status ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steer-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 8s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› What is the status ${run.id}\n  sent to the model mid-run\n", "Steered while waiting ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[5].role": user
+            "$.entries[2].body.messages[5].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nWhat is the status ${run.id}"
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": ["bg1 is still running after ", "Stopped waiting because the user sent a message; it comes next.", "started-${run.id}"]

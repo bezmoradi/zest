@@ -108,6 +108,7 @@ type Runner struct {
 	readOnlySaid     bool
 	activeRun        string
 	steers           []string
+	steerWake        chan struct{}
 	lastEnd          string
 	lastResendable   bool
 	maxOutputTokens  int

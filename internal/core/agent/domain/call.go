@@ -27,6 +27,7 @@ type ExecHooks struct {
 	SaveOutput func([]byte)
 	Explore    func(ctx context.Context, callID string, action permission.Action) ExploreResult
 	Ended      func()
+	Steered    <-chan struct{}
 }
 
 type RejectedError struct {

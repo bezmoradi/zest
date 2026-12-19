@@ -18,7 +18,25 @@ func (r *Runner) Steer(text string) bool {
 		return false
 	}
 	r.steers = append(r.steers, text)
+	if r.steerWake != nil {
+		close(r.steerWake)
+		r.steerWake = nil
+	}
 	return true
+}
+
+func (r *Runner) steered() <-chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.steers) > 0 {
+		pending := make(chan struct{})
+		close(pending)
+		return pending
+	}
+	if r.steerWake == nil {
+		r.steerWake = make(chan struct{})
+	}
+	return r.steerWake
 }
 
 func (r *Runner) takeSteers() []string {

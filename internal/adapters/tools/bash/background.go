@@ -21,6 +21,7 @@ const (
 	shellOutputName   = "shell_output"
 	shellStopName     = "shell_stop"
 	maxWaitSeconds    = 60
+	steeredWait       = "Stopped waiting because the user sent a message; it comes next."
 	shellStopSchema   = `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`
 	shellOutputSchema = `{"type":"object","properties":{"id":{"type":"string"},"wait_seconds":{"type":"integer","minimum":1,"maximum":60}},"required":["id"],"additionalProperties":false}`
 	shellInputBytes   = 4 << 10
@@ -29,7 +30,7 @@ const (
 )
 
 var shellOutputAbout = fmt.Sprintf("Gives what a background shell, started with bash and background true, printed since the last read, stdout and stderr together, and whether it still runs or how it ended. "+
-	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it waits until the shell ends or that many seconds pass, and gives everything printed meanwhile; use it instead of sleep. "+
+	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it waits until the shell ends, that many seconds pass or the user sends a message, and gives everything printed meanwhile; use it instead of sleep. "+
 	"To wait on a long command, use 60 and read again only when it returns; for a line you expect soon, such as a server saying it is ready, use a few seconds. "+
 	"A read gives at most the last %s of what is new and says how much older output it left out; the shell keeps at most its last %s. It runs without asking.",
 	maxWaitSeconds, byteSize(execution.BackgroundReadBytes), byteSize(execution.BackgroundBufferBytes))
@@ -147,7 +148,7 @@ func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	}, nil
 }
 
-func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
 	if a.Kind != permission.ActionShell || a.Tool != t.name {
 		return domain.Outcome{}, fmt.Errorf("%s: call %s is not a %s call", t.name, call.CallID, t.name)
@@ -163,13 +164,16 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 			head = a.Shell.ID + " had already ended: " + out.Shell.End + "."
 		}
 	} else {
-		out, err = t.output(ctx, a.Shell)
+		var steered bool
+		out, steered, err = t.output(ctx, a.Shell, hooks.Steered)
 		if ctx.Err() != nil {
 			return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while shell_output waited", IsError: true}, nil
 		}
 		head = fmt.Sprintf("%s is still running after %d s.", a.Shell.ID, int(time.Since(out.Shell.Started)/time.Second))
 		if !out.Shell.Running {
 			head = a.Shell.ID + " ended: " + out.Shell.End + "."
+		} else if steered {
+			head += " " + steeredWait
 		}
 	}
 	if err != nil {
@@ -190,22 +194,26 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, _ dom
 	}, nil
 }
 
-func (t *ShellTool) output(ctx context.Context, op permission.ShellOp) (execution.ShellOutput, error) {
+func (t *ShellTool) output(ctx context.Context, op permission.ShellOp, steer <-chan struct{}) (execution.ShellOutput, bool, error) {
+	steered := false
 	if op.Wait > 0 {
 		done, err := t.shells.Done(op.ID)
 		if err != nil {
-			return execution.ShellOutput{}, err
+			return execution.ShellOutput{}, false, err
 		}
 		timer := time.NewTimer(op.Wait)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			return execution.ShellOutput{}, nil
+			return execution.ShellOutput{}, false, nil
 		case <-done:
 		case <-timer.C:
+		case <-steer:
+			steered = true
 		}
 	}
-	return t.shells.Output(op.ID)
+	out, err := t.shells.Output(op.ID)
+	return out, steered, err
 }
 
 func (t *ShellTool) summary(out execution.ShellOutput) string {

@@ -382,7 +382,7 @@ func (rn *run) showUnrun(call conversation.ToolCall) error {
 
 func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: a.id}
-	hooks := domain.ExecHooks{Launched: rn.recordLaunch(a.id), Writing: rn.recordWriting(a.id), SaveOutput: saved.save}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(a.id), Writing: rn.recordWriting(a.id), SaveOutput: saved.save, Steered: rn.steered()}
 	if rn.canExplore() {
 		hooks.Explore = rn.explore
 	}
