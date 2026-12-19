@@ -2783,7 +2783,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Run this command?" }
+          contains: { $.stdout_text: ["Run this command?", "\n┃ y or Enter run · a always · s session · n or Esc deny · Ctrl+C stop\n"] }
       - id: deny-command
         do: zest.run
         wait: 1s
@@ -2795,7 +2795,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Apply this edit?" }
+          contains: { $.stdout_text: ["Apply this edit?", "\n┃ y or Enter apply it · n or Esc don't apply · Ctrl+C stop\n"] }
       - id: deny-edit
         do: zest.run
         wait: 1s
