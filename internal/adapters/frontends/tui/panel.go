@@ -183,7 +183,7 @@ func (m *model) settingRows() []settingRow {
 	if m.session.ReadOnly != nil {
 		rows = append(rows, settingRow{kind: settingReadOnly, value: onOff(m.readOnly) + thisSession})
 	}
-	rows = append(rows, settingRow{kind: settingWeb, value: m.webRow()})
+	rows = append(rows, settingRow{kind: settingVerbosity, value: m.cfg.Verbosity}, settingRow{kind: settingWeb, value: m.webRow()})
 	if len(m.cfg.Providers) > 1 {
 		rows = append(rows, settingRow{kind: settingProvider, value: m.providerRow()})
 	}

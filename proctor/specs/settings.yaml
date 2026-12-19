@@ -92,6 +92,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["effort low from the next request, and saved for new sessions", "› Effort           low\n"] }
+      - id: limit-up
+        do: zest.run
+        with: { command: tmux, args: [keys, "st1-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: limit-open
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Up, Up, Up, Up, Enter] }
@@ -178,7 +182,7 @@ scenarios:
           contains: { $.stdout_text: ["spending limit $5 per run from the next request, and saved for new sessions", "› Spending limit   $5 per run\n"] }
       - id: edits-open
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "st1-${run.id}", Down, Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edits-list
         do: zest.run
@@ -285,7 +289,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: open-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st2-${run.id}", Enter, Up, Up, Enter] }
+        with: { command: tmux, args: [keys, "st2-${run.id}", Enter, Up, Up, Up, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: themes
         do: zest.run
@@ -808,7 +812,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Opus 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Opus 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: row
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Down] }
@@ -1043,6 +1047,10 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/st06-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"low\"\n" } }
+      - id: limit-up
+        do: zest.run
+        with: { command: tmux, args: [keys, "st6-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: limit-open
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Up, Up, Up, Up, Enter] }
@@ -1521,7 +1529,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Sonnet 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            Claude Sonnet 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Down, Down, Down, Down, Enter] }
@@ -2061,7 +2069,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Theme            default\n› Web search       on\n" }
+          contains: { $.stdout_text: "  Theme            default\n  Verbosity        minimal\n› Web search       on\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", Enter] }
@@ -2136,6 +2144,106 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
+  - id: st-15-settings-verbosity
+    name: /settings has a Verbosity row between Theme and Web search; its choices are minimal, normal and verbose in that order with the one in use selected, and choosing normal asks and saves ui.verbosity exactly as /verbosity normal does, in a panel that fits 80 columns
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st15-${run.id}", "80", "40", "st15-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st15-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st15-${run.id}", Enter, Up, Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Spending limit   no limit\n  Theme            default\n› Verbosity        minimal\n  Web search       on\n" }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st15-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Verbosity · ↑↓ to move · Enter to choose · Esc to go back" }
+          matches: { $.stdout_text: '(?s).*\n› minimal +each call on one line[^\n]*\n  normal +each call and its result line[^\n]*\n  verbose +also the last lines[^\n]*\n.*' }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st15-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Verbosity normal · ↑↓ and Enter", "› save as the default for new sessions\n  this session only\n"] }
+      - id: save
+        do: zest.run
+        with: { command: tmux, args: [keys, "st15-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["verbosity normal now, and saved for new sessions\n", "› Verbosity        normal\n"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/st15-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n" } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st15-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st15-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st15-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+
   - id: st-14-lists-sorted-left-goes-back
     name: /settings lists its rows, the models, the themes and the providers in alphabetical order while Effort keeps its natural order; Left goes back one level from a choice list like Esc, and does nothing in the spending limit field or on the top list
     steps:
@@ -2177,7 +2285,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            GPT-6.2 Sol\n  Notifications    auto\n  Provider         OpenAI\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Effort           the model's default\n  Model            GPT-6.2 Sol\n  Notifications    auto\n  Provider         OpenAI\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: left-on-top
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Left, Down] }
